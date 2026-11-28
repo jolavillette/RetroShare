@@ -68,12 +68,6 @@ option(
 )
 
 option(
-	RS_SERVICE_DESKTOP
-	"Install icons and shortcuts for desktop environements"
-	OFF
-)
-
-option(
 	RS_SERVICE_TERMINAL_LOGIN
 	"Enable RetroShare login via terminal"
 	ON
@@ -250,7 +244,8 @@ install(TARGETS ${PROJECT_NAME}
 	COMPONENT retroshare-service
 )
 
-if(UNIX AND NOT APPLE AND RS_SERVICE_DESKTOP)
+# menu entry and icons: freedesktop.org systems only
+if(UNIX AND NOT APPLE)
 	install(
 		FILES data/retroshare-service.svg
 		DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps/
