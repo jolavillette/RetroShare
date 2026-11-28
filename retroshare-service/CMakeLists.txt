@@ -220,23 +220,26 @@ install(TARGETS ${PROJECT_NAME}
 	COMPONENT retroshare-service
 )
 
-install(
-	FILES data/retroshare-service.svg
-	DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps/
-	COMPONENT retroshare-service
-)
-
-foreach(size 48x48 128x128)
+# menu entry and icons: freedesktop.org systems only
+if(UNIX AND NOT APPLE)
 	install(
-		FILES data/retroshare-service_${size}.png
-		DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/${size}/apps/
-		RENAME retroshare-service.png
+		FILES data/retroshare-service.svg
+		DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps/
 		COMPONENT retroshare-service
 	)
-endforeach()
 
-install(
-	FILES data/retroshare-service.desktop
-	DESTINATION ${CMAKE_INSTALL_DATADIR}/applications/
-	COMPONENT retroshare-service
-)
+	foreach(size 48x48 128x128)
+		install(
+			FILES data/retroshare-service_${size}.png
+			DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/${size}/apps/
+			RENAME retroshare-service.png
+			COMPONENT retroshare-service
+		)
+	endforeach()
+
+	install(
+		FILES data/retroshare-service.desktop
+		DESTINATION ${CMAKE_INSTALL_DATADIR}/applications/
+		COMPONENT retroshare-service
+	)
+endif()
