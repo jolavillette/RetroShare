@@ -83,6 +83,11 @@ if [ -f "$QTMM/libffmpegmediaplugin.so" ] && [ -f "$QTMM/libgstreamermediaplugin
 	rm -f "$QTMM/libgstreamermediaplugin.so" "$APPDIR"/usr/lib/libgst*-1.0.so* "$APPDIR"/usr/lib/liborc-0.4.so*
 fi
 
+# appimagetool makes .DirIcon, the AppImage's own icon, from a PNG at the
+# AppDir root named after the desktop entry's Icon=; linuxdeploy put only
+# the SVG there
+ln -sf usr/share/icons/hicolor/128x128/apps/retroshare.png "$APPDIR/retroshare.png"
+
 echo ">>> linuxdeploy: AppImage"
 export LINUXDEPLOY_OUTPUT_VERSION="${LINUXDEPLOY_OUTPUT_VERSION:-$(git -C "$ROOT" describe --tags --always 2>/dev/null || echo dev)}"
 ( cd "$OUT" && "$LD" --appdir "$APPDIR" "${DEPS_ONLY[@]}" --output appimage > "$OUT/appimage-output.log" 2>&1 ) \
