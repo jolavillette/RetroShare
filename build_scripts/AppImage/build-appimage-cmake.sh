@@ -84,8 +84,10 @@ if [ -f "$QTMM/libffmpegmediaplugin.so" ] && [ -f "$QTMM/libgstreamermediaplugin
 fi
 
 echo ">>> linuxdeploy: AppImage"
+# the GUI's desktop entry, named again: given none, linuxdeploy takes the
+# first one in usr/share/applications for the AppImage's name and icon
 export LINUXDEPLOY_OUTPUT_VERSION="${LINUXDEPLOY_OUTPUT_VERSION:-$(git -C "$ROOT" describe --tags --always 2>/dev/null || echo dev)}"
-( cd "$OUT" && "$LD" --appdir "$APPDIR" "${DEPS_ONLY[@]}" --output appimage > "$OUT/appimage-output.log" 2>&1 ) \
+( cd "$OUT" && "$LD" --appdir "$APPDIR" --desktop-file "$DESKTOP" "${DEPS_ONLY[@]}" --output appimage > "$OUT/appimage-output.log" 2>&1 ) \
 	|| die "AppImage generation failed, see $OUT/appimage-output.log"
 
 IMAGE="$(ls -1t "$OUT"/*.AppImage | head -1)"
