@@ -337,6 +337,13 @@ else
         echo "  WARNING: 'strip' tool not found. Skipping stripping of debug symbols."
     fi
 fi
+# 9.6 plugins.sha1 next to retroshare-gui.exe lists the plugins as shipped
+# (after the strip above): RetroShare loads a plugin listed there without asking.
+echo ">>> Writing plugins.sha1..."
+if [ -d "$DEPLOY_DIR/Data/extensions6" ]; then
+    (cd "$DEPLOY_DIR/Data/extensions6" && find . -maxdepth 1 -type f -name "*.dll" -exec sha1sum {} +) > "$DEPLOY_DIR/plugins.sha1"
+fi
+[ -s "$DEPLOY_DIR/plugins.sha1" ] || rm -f "$DEPLOY_DIR/plugins.sha1"
 
 # 10. Déploiement de la WebUI (si présente)
 echo ">>> Deploying WebUI static assets..."

@@ -117,3 +117,7 @@ if(WIN32)
 		endforeach()
 	endif()
 endif()
+
+# plugins.sha1 next to the GUI executable (see cmake/RsPluginManifest.cmake).
+# Last, once every plugin target exists.
+include(cmake/RsPluginManifest.cmake)
