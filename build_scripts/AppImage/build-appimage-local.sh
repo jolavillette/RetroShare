@@ -241,12 +241,27 @@ if [ -f "$QTMM/libffmpegmediaplugin.so" ] && [ -f "$QTMM/libgstreamermediaplugin
           "$APPDIR"/usr/lib/libgst*-1.0.so* "$APPDIR"/usr/lib/liborc-0.4.so*
 fi
 
+# plugins.sha1 next to the GUI lists the plugins as shipped, after linuxdeploy
+# set their rpath in pass 1: RetroShare loads a plugin listed there without
+# asking. Pass 2 is expected to leave them as they are; the check after it
+# warns if it did not.
+if [ -d "$PLUGINDIR" ]; then
+    (cd "$PLUGINDIR" && sha1sum *.so) > "$APPDIR/usr/bin/plugins.sha1"
+    echo ">>> plugins.sha1 written next to the GUI"
+fi
+
 # Pass 2: emit the AppImage. linuxdeploy re-deploys the dependencies of every
 # ELF already in the AppDir first, so a library removed above that something
 # else still links comes back.
 "$LD" --appdir "$APPDIR" \
     ${DEPS_ONLY[@]+"${DEPS_ONLY[@]}"} \
     --output appimage
+
+if [ -f "$APPDIR/usr/bin/plugins.sha1" ] &&
+   ! (cd "$PLUGINDIR" && sha1sum --quiet -c "$APPDIR/usr/bin/plugins.sha1"); then
+    echo ">>> WARNING: pass 2 changed a plugin after plugins.sha1 was written:"
+    echo "    RetroShare will ask before loading it."
+fi
 
 # --- 4. rename to the descriptive scheme --------------------------------------
 #   RetroShare-v<ver>-<YYYYMMDD>-<count>-g<hash>-lib-<count>-g<hash>-Qt-<qtver>-glibc-<min>-x86_64.AppImage
