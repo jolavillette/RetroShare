@@ -23210,16 +23210,16 @@ p, li { white-space: pre-wrap; }
     </message>
     <message>
         <location line="+0"/>
-        <source>The password to your SSL certificate (your node) will be stored encrypted in your Gnome Keyring. 
+        <source>The password to your SSL certificate (your node) will be stored encrypted in your desktop&apos;s keyring. 
 
  Your PGP passwd will not be stored.
 
 This choice can be reverted in settings.</source>
-        <translation>Le mot de passe de votre certificat SSL (votre noeud) sera stocké chiffré dans votre trousseau de clés Gnome.
+        <translation>Le mot de passe de votre certificat SSL (votre noeud) sera stocké chiffré dans le trousseau de clés de votre bureau.
 
 Votre mot de passe PGP ne sera pas stocké.
 
-Ce choix peut être inversé dans des paramétrages.</translation>
+Vous pourrez revenir sur ce choix dans Préférences &gt; Général (case Connexion automatique).</translation>
     </message>
     <message>
         <location line="-3"/>
@@ -23232,7 +23232,7 @@ This choice can be reverted in settings.</source>
 
 Votre mot de passe PGP ne sera pas stocké.
 
-Ce choix peut être inversé dans des paramétrages.</translation>
+Vous pourrez revenir sur ce choix dans Préférences &gt; Général (case Connexion automatique).</translation>
     </message>
     <message>
         <location line="-3"/>
@@ -23241,11 +23241,11 @@ Ce choix peut être inversé dans des paramétrages.</translation>
  Your PGP password will not be stored.
 
 This choice can be reverted in settings.</source>
-        <translation>Le mot de passe de votre certificat SSL (votre noeud) sera stocké chiffré dans le fichier clés/help.dta. Ceci n&apos;est pas sécurisé.
+        <translation>Le mot de passe de votre certificat SSL (votre noeud) sera stocké chiffré dans le fichier keys/help.dta. Ceci n&apos;est pas sécurisé.
 
 Votre mot de passe PGP ne sera pas stocké.
 
-Ce choix peut être inversé dans des paramétrages.</translation>
+Vous pourrez revenir sur ce choix dans Préférences &gt; Général (case Connexion automatique).</translation>
     </message>
 </context>
 <context>
