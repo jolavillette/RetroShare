@@ -509,12 +509,11 @@ void CreateGxsChannelMsg::addExtraFile()
 	std::cerr << std::endl;
 #endif
 
-	QStringList files;
-	if (misc::getOpenFileNames(this, RshareSettings::LASTDIR_EXTRAFILE, tr("Add Extra File"), "", files)) {
-		for (QStringList::iterator fileIt = files.begin(); fileIt != files.end(); ++fileIt) {
-			addAttachment((*fileIt).toUtf8().constData());
-		}
-	}
+	misc::openFileNames(this, RshareSettings::LASTDIR_EXTRAFILE, tr("Add Extra File"), "", [this](const QStringList& files)
+	{
+		for (const QString& file: files)
+			addAttachment(file.toUtf8().constData());
+	});
 }
 
 void CreateGxsChannelMsg::addSubject(const QString& text)
@@ -830,16 +829,14 @@ void CreateGxsChannelMsg::sendMessage(const std::string &subject, const std::str
 
 void CreateGxsChannelMsg::addThumbnail()
 {
-    QPixmap img = misc::getOpenThumbnailedPicture(this, tr("Load thumbnail picture"), 0,0);	// 0,0 means: no scale.
+    misc::openThumbnailedPicture(this, tr("Load thumbnail picture"), 0,0, [this](const QPixmap& img)	// 0,0 means: no scale.
+    {
+        picture = img;
 
-	if (img.isNull())
-		return;
-
-	picture = img;
-
-	// to show the selected
-	preview_W->setPixmap(picture, aspectRatio_CB->currentIndex()==0);
-	removeButton->show();
+        // to show the selected
+        preview_W->setPixmap(picture, aspectRatio_CB->currentIndex()==0);
+        removeButton->show();
+    });
 }
 
 void CreateGxsChannelMsg::loadOriginalChannelPostInfo()

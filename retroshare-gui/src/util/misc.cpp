@@ -368,6 +368,70 @@ bool misc::getOpenFileNames(QWidget *parent, RshareSettings::enumLastDir type
     return true;
 }
 
+// QDialog::exec() runs the native Windows dialog on the calling thread, open() in a thread of its own.
+static void openFileDialog(QWidget *parent, RshareSettings::enumLastDir type
+                           , const QString &caption, const QString &filter
+                           , QFileDialog::FileMode mode, QFileDialog::Options options
+                           , const std::function<void(const QStringList&)>& done)
+{
+    QFileDialog *dialog = new QFileDialog(parent, caption, Settings->getLastDir(type), filter);
+
+    dialog->setFileMode(mode);
+#ifdef RS_NATIVEDIALOGS
+    dialog->setOptions(QFileDialog::DontResolveSymlinks |                                    options);
+#else
+    dialog->setOptions(QFileDialog::DontResolveSymlinks | QFileDialog::DontUseNativeDialog | options);
+#endif
+
+    QObject::connect(dialog, &QDialog::finished, dialog, [dialog,type,done](int result)
+    {
+        dialog->deleteLater();
+
+        QStringList files = dialog->selectedFiles();
+
+        if (result != QDialog::Accepted || files.isEmpty())
+            return;
+
+        Settings->setLastDir(type, QFileInfo(files.front()).absoluteDir().absolutePath());
+
+#ifdef WINDOWS_SYS
+        // fix bug in Qt for Windows Vista and higher, convert path from native separators
+        for (QString& file: files)
+            file = QDir::fromNativeSeparators(file);
+#endif
+
+        done(files);
+    });
+
+    dialog->open();
+}
+
+void misc::openFileNames(QWidget *parent, RshareSettings::enumLastDir type
+                         , const QString &caption, const QString &filter
+                         , const std::function<void(const QStringList&)>& done
+                         , QFileDialog::Options options)
+{
+    openFileDialog(parent, type, caption, filter, QFileDialog::ExistingFiles, options, done);
+}
+
+void misc::openThumbnailedPicture(QWidget *parent, const QString &caption, int width, int height
+                                  , const std::function<void(const QPixmap&)>& done)
+{
+    openFileDialog(parent, RshareSettings::LASTDIR_IMAGES, caption, tr("Pictures (*.png *.jpeg *.xpm *.jpg *.tiff *.gif *.webp)")
+                   , QFileDialog::ExistingFile, QFileDialog::Options()
+                   , [width,height,done](const QStringList& files)
+    {
+        // Read from disk, not through the FilesDefs pixmap cache: the file may have been edited since it was last picked.
+        QPixmap picture(files.front());
+
+        if (width > 0 && height > 0)
+            picture = picture.scaledToHeight(height, Qt::SmoothTransformation).copy( 0, 0, width, height);
+
+        if (!picture.isNull())
+            done(picture);
+    });
+}
+
 bool misc::getSaveFileName(QWidget *parent, RshareSettings::enumLastDir type
 													 , const QString &caption , const QString &filter
 													 , QString &file, QString *selectedFilter
