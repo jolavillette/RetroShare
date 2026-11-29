@@ -772,7 +772,16 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
     if(!Settings->getWebinterfaceFilesDirectory().isNull())
         rsWebUi->setHtmlFilesDirectory(Settings->getWebinterfaceFilesDirectory().toStdString());
 #endif
-    RsInit::startupWebServices(conf,false);
+    /* Without -J on the command line, the JSON API page decides whether the
+     * JSON API starts, and on which port and address. */
+    bool startJsonApi = true;
+    if(conf.jsonApiPort < 1024)
+    {
+        startJsonApi = Settings->getJsonApiEnabled();
+        conf.jsonApiPort = Settings->getJsonApiPort();
+        conf.jsonApiBindAddress = Settings->getJsonApiListenAddress().toStdString();
+    }
+    RsInit::startupWebServices(conf, startJsonApi);
 #endif
 
     /* dive into the endless loop */
