@@ -29,6 +29,7 @@
 #include <util/misc.h>
 #include <QSystemTrayIcon>
 #include "rsharesettings.h"
+#include "UrlSchemeHandler.h"
 
 /** Constructor */
 GeneralPage::GeneralPage(QWidget * parent, Qt::WindowFlags flags) :
@@ -44,32 +45,12 @@ GeneralPage::GeneralPage(QWidget * parent, Qt::WindowFlags flags) :
     ui.chkRunRetroshareAtSystemStartup->setEnabled(false);
     ui.chkRunRetroshareAtSystemStartupMinimized->setEnabled(false);
 #endif
-    ui.desktopFileMissingLabel->setVisible(false);
 
 #else
     ui.chkRunRetroshareAtSystemStartup->setVisible(false);
     ui.chkRunRetroshareAtSystemStartupMinimized->setVisible(false);
-    ui.registerRetroShareProtocol->setVisible(false);
-    ui.adminLabel->setVisible(false);
 #endif
 
-    if (Settings->canSetRetroShareProtocol()) {
-        ui.registerRetroShareProtocol->setEnabled(true);
-#ifdef Q_OS_WIN
-        ui.adminLabel->setEnabled(true);
-        ui.adminLabel->setToolTip(tr("You have sufficient rights."));
-#else
-        ui.desktopFileMissingLabel->setVisible(false);
-#endif
-    } else {
-        ui.registerRetroShareProtocol->setEnabled(false);
-#ifdef Q_OS_WIN
-        ui.adminLabel->setEnabled(false);
-        ui.adminLabel->setToolTip(tr("You don't have sufficient rights. Run RetroShare as Admin to change this setting."));
-#else
-        ui.desktopFileMissingLabel->setVisible(true);
-#endif
-    }
     ui.useLocalServer->setEnabled(true);
 
 #ifdef RS_AUTOLOGIN
@@ -99,7 +80,8 @@ GeneralPage::GeneralPage(QWidget * parent, Qt::WindowFlags flags) :
     connect(ui.chkRunRetroshareAtSystemStartupMinimized,    SIGNAL(toggled(bool)),     this,SLOT(updateRunRSOnBoot())) ;
     //connect(ui.runStartWizard_PB,                           SIGNAL(clicked()),         this,SLOT(runStartWizard())) ;
     connect(ui.checkAdvanced,                               SIGNAL(toggled(bool)),     this,SLOT(updateAdvancedMode())) ;
-    connect(ui.registerRetroShareProtocol,                  SIGNAL(toggled(bool)),     this,SLOT(updateRegisterRSProtocol())) ;
+    connect(ui.linksUseThisButton,                          SIGNAL(clicked()),         this,SLOT(updateRegisterRSProtocol())) ;
+    connect(ui.linksAutoRegister, &QCheckBox::toggled, this, [](bool checked) { UrlSchemeHandler::setAutoRegisterEnabled(checked); });
 
 	// hide advanced checkbox, since the option is not used.
 
@@ -140,19 +122,61 @@ void GeneralPage::updateRunRSOnBoot()
 #endif
 }
 
+/** Makes this RetroShare the program that opens retroshare:// links */
 void GeneralPage::updateRegisterRSProtocol()
 {
-	if (ui.registerRetroShareProtocol->isChecked() != Settings->getRetroShareProtocol())
-    {
-		QString error ="";
-		if (Settings->setRetroShareProtocol(ui.registerRetroShareProtocol->isChecked(), error) == false) {
-			if (ui.registerRetroShareProtocol->isChecked()) {
-				QMessageBox::critical(this, tr("Error"), tr("Could not add retroshare:// as protocol.").append("\n").append(error));
-			} else {
-				QMessageBox::critical(this, tr("Error"), tr("Could not remove retroshare:// protocol.").append("\n").append(error));
-			}
+	ui.linksUseThisButton->setEnabled(false);
+	ui.linksHandlerLabel->setStyleSheet(QString());
+	ui.linksHandlerLabel->setText(tr("Registering..."));
+
+	UrlSchemeHandler::registerThisProgram(this, [this](const QString& error)
+	{
+		if(!error.isEmpty())
+			QMessageBox::critical(this, tr("Error"), tr("Could not make this RetroShare open the retroshare:// links.") + "\n" + error);
+
+		refreshUrlSchemeState();
+	});
+}
+
+void GeneralPage::refreshUrlSchemeState()
+{
+	ui.linksUseThisButton->setEnabled(false);
+	ui.linksHandlerLabel->setStyleSheet(QString());
+	ui.linksHandlerLabel->setToolTip(QString());
+	ui.linksHandlerLabel->setText(tr("Checking..."));
+
+	UrlSchemeHandler::query(this, [this](const UrlSchemeHandler::State& state)
+	{
+		typedef UrlSchemeHandler::State State;
+
+		QString text;
+		bool fine = false;
+
+		switch(state.kind)
+		{
+		case State::THIS_PROGRAM:
+			text = tr("%1 (this RetroShare)").arg(state.program);
+			fine = true;
+			break;
+		case State::OTHER_PROGRAM:
+			text = tr("%1 (another program: the links do not reach this RetroShare)").arg(state.program);
+			break;
+		case State::MISSING:
+			text = tr("%1 (does not exist any more: the links go nowhere)").arg(state.program);
+			break;
+		case State::NONE:
+			text = tr("No program: the links go nowhere");
+			break;
+		case State::UNKNOWN:
+			text = tr("Unknown: %1").arg(state.error);
+			break;
 		}
-	}
+
+		ui.linksHandlerLabel->setText(text);
+		ui.linksHandlerLabel->setToolTip(state.details);
+		ui.linksHandlerLabel->setStyleSheet(fine ? QString() : QString("QLabel { color: red; }"));
+		ui.linksUseThisButton->setEnabled(state.kind != State::THIS_PROGRAM);
+	});
 }
 
 /** Loads the settings for this page */
@@ -177,8 +201,10 @@ void GeneralPage::load()
   whileBlocking(ui.checkQuit)->setChecked(Settings->value("doQuit", false).toBool());
   whileBlocking(ui.checkCloseToTray)->setChecked(Settings->getCloseToTray());
   whileBlocking(ui.autoLogin)->setChecked(RsInit::getAutoLogin());
-  whileBlocking(ui.registerRetroShareProtocol)->setChecked(Settings->getRetroShareProtocol());
+  whileBlocking(ui.linksAutoRegister)->setChecked(UrlSchemeHandler::autoRegisterEnabled());
   whileBlocking(ui.useLocalServer)->setChecked(Settings->getUseLocalServer());
 
   whileBlocking(ui.idleSpinBox)->setValue(Settings->getMaxTimeBeforeIdle());
+
+  refreshUrlSchemeState();
 }

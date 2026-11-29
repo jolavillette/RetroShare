@@ -53,6 +53,7 @@ CrashStackTrace gCrashStackTrace;
 #include "gui/FileTransfer/TransfersDialog.h"
 #include "gui/settings/RsharePeerSettings.h"
 #include "gui/settings/rsharesettings.h"
+#include "gui/settings/UrlSchemeHandler.h"
 #include "idle/idle.h"
 #include "lang/languagesupport.h"
 #include "util/RsGxsUpdateBroadcast.h"
@@ -755,6 +756,10 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
     } else {
         w->show();
     }
+
+    /* Take the retroshare:// links clicked outside RetroShare when no program
+     * opens them. Asynchronous: does not delay the start. */
+    UrlSchemeHandler::registerAtStartupIfUnclaimed();
 
     /* Startup a Timer to keep the gui's updated */
     //QTimer *timer = new QTimer(w);

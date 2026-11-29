@@ -7355,6 +7355,109 @@ et l&apos;utiliser au moyen du bouton d&apos;importation afin de le charger</tra
         <source>Minimize to Tray Icon</source>
         <translation>Réduire dans la zone de notification</translation>
     </message>
+    <message>
+        <source>retroshare:// links</source>
+        <translation>Liens retroshare://</translation>
+    </message>
+    <message>
+        <source>Links clicked outside RetroShare (web browser, mail) open with:</source>
+        <translation>Les liens cliqués hors de RetroShare (navigateur web, messagerie) s&apos;ouvrent avec :</translation>
+    </message>
+    <message>
+        <source>Make this RetroShare the program that opens retroshare:// links, for your user account.</source>
+        <translation>Faire de ce RetroShare le programme qui ouvre les liens retroshare://, pour votre compte utilisateur.</translation>
+    </message>
+    <message>
+        <source>Use this RetroShare</source>
+        <translation>Utiliser ce RetroShare</translation>
+    </message>
+    <message>
+        <source>Only when no program, or a program that does not exist any more, opens the links. Never takes them from another program.</source>
+        <translation>Seulement si aucun programme n&apos;ouvre les liens, ou un programme qui n&apos;existe plus. Ne les prend jamais à un autre programme.</translation>
+    </message>
+    <message>
+        <source>At startup, take the links when no program opens them</source>
+        <translation>Au démarrage, prendre les liens si aucun programme ne les ouvre</translation>
+    </message>
+    <message>
+        <source>When a link or a collection file is opened from outside RetroShare, the system starts RetroShare again with it. When checked, that second start hands it to this running RetroShare and stops.</source>
+        <translation>Quand un lien ou un fichier de collection est ouvert hors de RetroShare, le système relance RetroShare avec. Si la case est cochée, ce second lancement le transmet au RetroShare déjà ouvert, puis s&apos;arrête.</translation>
+    </message>
+    <message>
+        <source>Hand links and collection files opened from outside to this running RetroShare</source>
+        <translation>Transmettre au RetroShare ouvert les liens et fichiers de collection ouverts de l&apos;extérieur</translation>
+    </message>
+    <message>
+        <source>Registering...</source>
+        <translation>Enregistrement...</translation>
+    </message>
+    <message>
+        <source>Could not make this RetroShare open the retroshare:// links.</source>
+        <translation>Impossible de faire ouvrir les liens retroshare:// par ce RetroShare.</translation>
+    </message>
+    <message>
+        <source>Checking...</source>
+        <translation>Vérification...</translation>
+    </message>
+    <message>
+        <source>%1 (this RetroShare)</source>
+        <translation>%1 (ce RetroShare)</translation>
+    </message>
+    <message>
+        <source>%1 (another program: the links do not reach this RetroShare)</source>
+        <translation>%1 (un autre programme : les liens n&apos;arrivent pas à ce RetroShare)</translation>
+    </message>
+    <message>
+        <source>%1 (does not exist any more: the links go nowhere)</source>
+        <translation>%1 (n&apos;existe plus : les liens ne vont nulle part)</translation>
+    </message>
+    <message>
+        <source>No program: the links go nowhere</source>
+        <translation>Aucun programme : les liens ne vont nulle part</translation>
+    </message>
+    <message>
+        <source>Unknown: %1</source>
+        <translation>Inconnu : %1</translation>
+    </message>
+</context>
+<context>
+    <name>UrlSchemeHandler</name>
+    <message>
+        <source>The desktop file %1 is registered, but it does not exist.</source>
+        <translation>Le fichier desktop %1 est enregistré, mais il n&apos;existe pas.</translation>
+    </message>
+    <message>
+        <source>Could not write the registry key %1.</source>
+        <translation>Impossible d&apos;écrire la clé de registre %1.</translation>
+    </message>
+    <message>
+        <source>xdg-mime is not installed (package xdg-utils).</source>
+        <translation>xdg-mime n&apos;est pas installé (paquet xdg-utils).</translation>
+    </message>
+    <message>
+        <source>xdg-mime failed: %1</source>
+        <translation>Échec de xdg-mime : %1</translation>
+    </message>
+    <message>
+        <source>Not supported on this system.</source>
+        <translation>Non pris en charge sur ce système.</translation>
+    </message>
+    <message>
+        <source>Could not create the directory %1.</source>
+        <translation>Impossible de créer le dossier %1.</translation>
+    </message>
+    <message>
+        <source>Could not write %1: %2</source>
+        <translation>Impossible d&apos;écrire %1 : %2</translation>
+    </message>
+    <message>
+        <source>Application chosen by LaunchServices for retroshare:// links</source>
+        <translation>Application choisie par LaunchServices pour les liens retroshare://</translation>
+    </message>
+    <message>
+        <source>Choosing the application that opens retroshare:// links needs macOS 12 or newer.</source>
+        <translation>Choisir l&apos;application qui ouvre les liens retroshare:// demande macOS 12 ou plus récent.</translation>
+    </message>
 </context>
 <context>
     <name>GetStartedDialog</name>

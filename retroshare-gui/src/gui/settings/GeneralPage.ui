@@ -110,65 +110,85 @@
         </property>
        </widget>
       </item>
-      <item row="3" column="0">
-       <layout class="QHBoxLayout" name="retroshareProtocolHLayout">
-        <item>
-         <widget class="QCheckBox" name="registerRetroShareProtocol">
-          <property name="minimumSize">
-           <size>
-            <width>0</width>
-            <height>16</height>
-           </size>
-          </property>
-          <property name="text">
-           <string>Register retroshare:// as URL protocol</string>
-          </property>
-         </widget>
-        </item>
-        <item>
-         <widget class="QLabel" name="adminLabel">
-          <property name="minimumSize">
-           <size>
-            <width>16</width>
-            <height>16</height>
-           </size>
-          </property>
-          <property name="toolTip">
-           <string>You need administrator rights to change this option.</string>
-          </property>
-          <property name="pixmap">
-           <pixmap resource="../images.qrc">:/images/admin-16.png</pixmap>
-          </property>
-         </widget>
-        </item>
-       </layout>
-      </item>
-      <item row="5" column="0">
-       <widget class="QCheckBox" name="useLocalServer">
-        <property name="toolTip">
-         <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;When checked, this retroshare instance will accept calls by your operating system to open Retroshare collection files, and download links.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
-        </property>
+     </layout>
+    </widget>
+   </item>
+   <item>
+    <widget class="QGroupBox" name="linksGBox">
+     <property name="title">
+      <string>retroshare:// links</string>
+     </property>
+     <layout class="QVBoxLayout" name="linksGBoxVLayout">
+      <property name="spacing">
+       <number>2</number>
+      </property>
+      <item>
+       <widget class="QLabel" name="linksHandlerTitleLabel">
         <property name="text">
-         <string>Accept operating systems calls</string>
+         <string>Links clicked outside RetroShare (web browser, mail) open with:</string>
         </property>
-        <property name="checked">
+        <property name="wordWrap">
          <bool>true</bool>
         </property>
        </widget>
       </item>
-      <item row="4" column="0">
-       <widget class="QLabel" name="desktopFileMissingLabel">
-        <property name="font">
-         <font>
-          <weight>75</weight>
-          <bold>true</bold>
-         </font>
+      <item>
+       <widget class="QLabel" name="linksHandlerLabel">
+        <property name="wordWrap">
+         <bool>true</bool>
         </property>
+        <property name="textInteractionFlags">
+         <set>Qt::TextSelectableByMouse</set>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <layout class="QHBoxLayout" name="linksUseThisHLayout">
+        <item>
+         <widget class="QPushButton" name="linksUseThisButton">
+          <property name="toolTip">
+           <string>Make this RetroShare the program that opens retroshare:// links, for your user account.</string>
+          </property>
+          <property name="text">
+           <string>Use this RetroShare</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <spacer name="linksUseThisHSpacer">
+          <property name="orientation">
+           <enum>Qt::Horizontal</enum>
+          </property>
+          <property name="sizeHint" stdset="0">
+           <size>
+            <width>40</width>
+            <height>0</height>
+           </size>
+          </property>
+         </spacer>
+        </item>
+       </layout>
+      </item>
+      <item>
+       <widget class="QCheckBox" name="linksAutoRegister">
         <property name="toolTip">
-         <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Install RetroShare with a package installer to get&lt;/p&gt;&lt;p&gt;/usr/share/applications/retroshare.desktop&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+         <string>Only when no program, or a program that does not exist any more, opens the links. Never takes them from another program.</string>
         </property>
         <property name="text">
-         <string>!!!The RetroShare's desktop file is missing or wrong!!!</string>
+         <string>At startup, take the links when no program opens them</string>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QCheckBox" name="useLocalServer">
+        <property name="toolTip">
+         <string>When a link or a collection file is opened from outside RetroShare, the system starts RetroShare again with it. When checked, that second start hands it to this running RetroShare and stops.</string>
+        </property>
+        <property name="text">
+         <string>Hand links and collection files opened from outside to this running RetroShare</string>
+        </property>
+        <property name="checked">
+         <bool>true</bool>
         </property>
        </widget>
       </item>
