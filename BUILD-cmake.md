@@ -125,7 +125,7 @@ sudo apt-get install -y \
   qtbase5-dev qtbase5-dev-tools qtmultimedia5-dev libqt5svg5-dev \
   libqt5x11extras5-dev qttools5-dev qttools5-dev-tools \
   libssl-dev zlib1g-dev libbz2-dev libbotan-2-dev libjson-c-dev \
-  libasio-dev libsqlcipher-dev \
+  libasio-dev libsqlcipher-dev libsecret-1-dev \
   libspeex-dev libspeexdsp-dev libminiupnpc-dev \
   libavcodec-dev libavutil-dev \
   libxml2-dev libxslt1-dev libcurl4-openssl-dev \
@@ -141,7 +141,7 @@ sudo apt-get install -y \
   qt6-base-dev qt6-base-dev-tools qt6-multimedia-dev \
   qt6-5compat-dev qt6-tools-dev qt6-tools-dev-tools \
   libssl-dev zlib1g-dev libbz2-dev libbotan-2-dev libjson-c-dev \
-  libasio-dev libsqlcipher-dev \
+  libasio-dev libsqlcipher-dev libsecret-1-dev \
   libspeex-dev libspeexdsp-dev libminiupnpc-dev \
   libavcodec-dev libavutil-dev \
   libxml2-dev libxslt1-dev libcurl4-openssl-dev \
@@ -150,6 +150,11 @@ sudo apt-get install -y \
 > On Ubuntu 24.04 the Core5Compat dev headers come from `qt6-5compat-dev` (there
 > is no `libqt6core5compat6-dev`). Svg/X11Extras dev packages aren't needed on
 > Linux for Qt6.
+
+> `libsecret-1-dev` lets the login window remember the node password in the
+> desktop keyring (GNOME Keyring, KWallet or any other Secret Service). Without
+> it, configure with `-DRS_AUTOLOGIN=OFF`: the "Remember Password" box is then
+> hidden.
 
 Build — **Qt5**:
 ```bash
