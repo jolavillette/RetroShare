@@ -60,6 +60,7 @@ CrashStackTrace gCrashStackTrace;
 #include "util/rstime.h"
 #include "retroshare/rsinit.h"
 #include "util/RsQtVersion.h"
+#include "util/qtthreadsutils.h"
 
 #ifdef MESSENGER_WINDOW
 #include "gui/MessengerWindow.h"
@@ -766,6 +767,14 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
     // jsonapi is started before node ID selection in retroshare-service.
 
 #ifdef RS_JSONAPI
+    /* A JSON API client asking RetroShare to quit (/rsControl/rsGlobalShutDown)
+     * leaves the event loop like the Quit action, without its confirmation
+     * dialog, so the shutdown below runs once, on this thread. */
+    RsControl::instance()->setShutdownRequestHandler([]()
+    {
+        RsQThreadUtils::postToObject([]() { qApp->quit(); });
+    });
+
 #ifdef RS_WEBUI
     conf.enableWebUI = Settings->getWebinterfaceEnabled();
 
