@@ -1444,7 +1444,7 @@ void MainWindow::receiveNewArgs(QStringList args)
             s = QUrl(s).toLocalFile();
 
         if(QFile(s).exists() && s.endsWith(".rscollection"))
-            rscollection_files.append(s);
+            rscollection_files.append(QFileInfo(s).absoluteFilePath());
         else if(s.startsWith("retroshare://"))
         {
             RetroShareLink link(s);
@@ -1454,8 +1454,12 @@ void MainWindow::receiveNewArgs(QStringList args)
         }
     };
 
+    links_and_files.removeDuplicates();
+
     for(const QString& s:links_and_files)
         sort(s);
+
+    rscollection_files.removeDuplicates();
 
     // Now handle links and rscollection files.
 

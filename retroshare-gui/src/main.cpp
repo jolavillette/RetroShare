@@ -519,6 +519,7 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
     /* Setup The GUI Stuff */
     //Rshare rshare(args, argc, argv,  QString::fromUtf8(RsAccounts::ConfigDirectory().c_str()));
     RsApplication rshare(conf);
+    rshare.deliverArgs(externalArgs(rslink, rsfile, links_and_files));
 
     if(!setLanguage(language))
         return 1;
@@ -761,7 +762,6 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
 
     /* Links and collection files: those this process was started with, when no
      * RetroShare was running, and those received since (login dialog, start). */
-    rshare.deliverArgs(externalArgs(rslink, rsfile, links_and_files));
     rshare.startArgsDelivery();
 
     /* only show window, if not startMinimized */

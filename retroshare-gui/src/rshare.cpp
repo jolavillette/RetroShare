@@ -202,11 +202,17 @@ void RsApplication::startArgsDelivery()
 {
     mArgsDelivery = true;
 
-    // Opening a link can show a modal dialog: not before the event loop runs.
-    for(const QStringList& args : mPendingArgs)
-        QTimer::singleShot(0, this, [this, args]() { emit newArgsReceived(args); });
+    // All together, for the receiver to see the same link twice.
+    QStringList args;
+
+    for(const QStringList& pending : mPendingArgs)
+        args += pending;
 
     mPendingArgs.clear();
+
+    // Opening a link can show a modal dialog: not before the event loop runs.
+    if(!args.empty())
+        QTimer::singleShot(0, this, [this, args]() { emit newArgsReceived(args); });
 }
 
 /**
