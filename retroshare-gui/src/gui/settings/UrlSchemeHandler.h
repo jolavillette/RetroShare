@@ -28,8 +28,9 @@
 class QObject;
 
 /* Which program the operating system starts for retroshare:// links, the ones
- * clicked outside RetroShare (web browser, mail client, file manager). That
- * program hands the link to the running RetroShare through the local server.
+ * clicked outside RetroShare (web browser, mail client, file manager). On Linux
+ * and Windows that program hands the link to the running RetroShare through the
+ * local server; macOS hands it to the running application itself.
  *
  * The registration is made for the current user only and needs no
  * administrator rights:
@@ -57,6 +58,13 @@ namespace UrlSchemeHandler
 		QString program; // the registered program, as the operating system names it
 		QString details; // where the registration was read, for a tooltip
 		QString error;   // why the state is UNKNOWN
+
+		// The registration is one that registerThisProgram() makes for the user
+		// (by this program or another RetroShare): unregister() can remove it.
+		bool ours = false;
+
+		// THIS_PROGRAM, but written in a form that some desktops do not start.
+		bool unreliable = false;
 	};
 
 	/* The program this RetroShare registers: the executable, the .AppImage
@@ -69,9 +77,15 @@ namespace UrlSchemeHandler
 	 * gets an empty string on success, the reason of the failure otherwise. */
 	void registerThisProgram(QObject *context, std::function<void(const QString& error)> callback);
 
-	/* Called once at startup: registers this RetroShare when no program, or a
-	 * program that does not exist any more, opens the links, and the user
-	 * left that option on. Never takes the links from another program. */
+	/* Removes the registration made for the user. Nothing to call on macOS,
+	 * where LaunchServices only lets the user choose another application. */
+	bool canUnregister();
+	void unregister(QObject *context, std::function<void(const QString& error)> callback);
+
+	/* Called once at startup, when the user turned that option on (it is off by
+	 * default): registers this RetroShare when no program opens the links, or
+	 * when the registration of a RetroShare that does not exist any more is
+	 * still there. Never takes the links from another program. */
 	void registerAtStartupIfUnclaimed();
 
 	bool autoRegisterEnabled();

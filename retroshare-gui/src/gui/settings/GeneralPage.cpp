@@ -52,6 +52,7 @@ GeneralPage::GeneralPage(QWidget * parent, Qt::WindowFlags flags) :
 #endif
 
     ui.useLocalServer->setEnabled(true);
+    ui.linksStopButton->setVisible(UrlSchemeHandler::canUnregister());
 
 #ifdef RS_AUTOLOGIN
 	ui.autoLogin->setToolTip(tr("For security reasons the usage of auto-login is discouraged, you can enable it but you are on your own!"));
@@ -81,7 +82,9 @@ GeneralPage::GeneralPage(QWidget * parent, Qt::WindowFlags flags) :
     //connect(ui.runStartWizard_PB,                           SIGNAL(clicked()),         this,SLOT(runStartWizard())) ;
     connect(ui.checkAdvanced,                               SIGNAL(toggled(bool)),     this,SLOT(updateAdvancedMode())) ;
     connect(ui.linksUseThisButton,                          SIGNAL(clicked()),         this,SLOT(updateRegisterRSProtocol())) ;
+    connect(ui.linksStopButton, &QPushButton::clicked, this, [this]() { stopUrlScheme(); });
     connect(ui.linksAutoRegister, &QCheckBox::toggled, this, [](bool checked) { UrlSchemeHandler::setAutoRegisterEnabled(checked); });
+    connect(ui.useLocalServer, &QCheckBox::toggled, this, [this](bool) { refreshUrlSchemeState(); });
 
 	// hide advanced checkbox, since the option is not used.
 
@@ -134,48 +137,91 @@ void GeneralPage::updateRegisterRSProtocol()
 		if(!error.isEmpty())
 			QMessageBox::critical(this, tr("Error"), tr("Could not make this RetroShare open the retroshare:// links.") + "\n" + error);
 
+		refreshUrlSchemeState(error.isEmpty());
+	});
+}
+
+void GeneralPage::stopUrlScheme()
+{
+	ui.linksStopButton->setEnabled(false);
+
+	UrlSchemeHandler::unregister(this, [this](const QString& error)
+	{
+		if(error.isEmpty())
+		{
+			// Otherwise the next start takes the links again.
+			UrlSchemeHandler::setAutoRegisterEnabled(false);
+			whileBlocking(ui.linksAutoRegister)->setChecked(false);
+		}
+		else
+			QMessageBox::critical(this, tr("Error"), error);
+
 		refreshUrlSchemeState();
 	});
 }
 
-void GeneralPage::refreshUrlSchemeState()
+void GeneralPage::refreshUrlSchemeState(bool justRegistered)
 {
 	ui.linksUseThisButton->setEnabled(false);
+	ui.linksStopButton->setEnabled(false);
 	ui.linksHandlerLabel->setStyleSheet(QString());
 	ui.linksHandlerLabel->setToolTip(QString());
 	ui.linksHandlerLabel->setText(tr("Checking..."));
 
-	UrlSchemeHandler::query(this, [this](const UrlSchemeHandler::State& state)
+	UrlSchemeHandler::query(this, [this, justRegistered](const UrlSchemeHandler::State& state)
 	{
 		typedef UrlSchemeHandler::State State;
 
 		QString text;
 		bool fine = false;
 
+#ifdef Q_OS_MACOS
+		const bool handedOver = true; // by the system
+#else
+		const bool handedOver = Settings->getUseLocalServer();
+#endif
+
 		switch(state.kind)
 		{
 		case State::THIS_PROGRAM:
-			text = tr("%1 (this RetroShare)").arg(state.program);
-			fine = true;
+			if(state.unreliable)
+				text = tr("%1 (this RetroShare, registered by an older version: click \"Use this RetroShare\" again)").arg(state.program);
+			else if(!handedOver)
+				text = tr("%1 (this RetroShare, but the last option below is off: a link starts a second RetroShare)").arg(state.program);
+			else
+			{
+				text = tr("%1 (this RetroShare)").arg(state.program);
+				fine = true;
+			}
 			break;
 		case State::OTHER_PROGRAM:
-			text = tr("%1 (another program: the links do not reach this RetroShare)").arg(state.program);
+			text = tr("%1 (another program)").arg(state.program);
+			fine = true;
 			break;
 		case State::MISSING:
-			text = tr("%1 (does not exist any more: the links go nowhere)").arg(state.program);
+			text = tr("%1 (does not exist any more)").arg(state.program);
 			break;
 		case State::NONE:
-			text = tr("No program: the links go nowhere");
+			text = tr("No program");
 			break;
 		case State::UNKNOWN:
 			text = tr("Unknown: %1").arg(state.error);
 			break;
 		}
 
+		const bool here = (state.kind == State::THIS_PROGRAM);
+
+		if(justRegistered && !here)
+		{
+			text += "\n" + tr("Registered, but the system does not choose this RetroShare.");
+			fine = false;
+		}
+
 		ui.linksHandlerLabel->setText(text);
 		ui.linksHandlerLabel->setToolTip(state.details);
 		ui.linksHandlerLabel->setStyleSheet(fine ? QString() : QString("QLabel { color: red; }"));
-		ui.linksUseThisButton->setEnabled(state.kind != State::THIS_PROGRAM);
+		ui.linksUseThisButton->setEnabled(!here || state.unreliable);
+		ui.linksStopButton->setEnabled(state.ours && (here || state.kind == State::MISSING));
 	});
 }
 

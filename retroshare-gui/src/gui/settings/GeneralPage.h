@@ -45,7 +45,9 @@ public:
 	virtual QString helpText() const { return ""; }
 
 	/** Shows which program opens the retroshare:// links */
-	void refreshUrlSchemeState();
+	void refreshUrlSchemeState(bool justRegistered = false);
+	/** Removes the registration of the retroshare:// links */
+	void stopUrlScheme();
 
 public slots:
 	//void runStartWizard() ;

@@ -34,6 +34,7 @@
 #	include <QStandardPaths>
 #	include <QTimer>
 #elif defined(Q_OS_WIN)
+#	include <QRegularExpression>
 #	include <QSettings>
 #endif
 
@@ -83,6 +84,32 @@ static bool sameFile(const QString& a, const QString& b)
 static const char DESKTOP_FILE_ID[] = "retroshare-links.desktop";
 static const char MIME_TYPE[] = "x-scheme-handler/" URL_SCHEME;
 
+/* The desktop file that registerThisProgram() writes. */
+static QString ownDesktopFile()
+{
+	return QStandardPaths::writableLocation(QStandardPaths::ApplicationsLocation) + "/" + DESKTOP_FILE_ID;
+}
+
+/* The symbolic link to the program, for a program whose path cannot be written
+ * as it is in a desktop file. */
+static QString ownProgramLink()
+{
+	return QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + "/retroshare/link-handler";
+}
+
+/* True when the path can be the Exec of a desktop file without any quoting.
+ * xdg-open and xdg-mime (xdg-utils) take the first word of Exec as it is: a
+ * quoted path starts nothing on the desktops they serve themselves (sway, i3,
+ * LXDE...) and xdg-mime does not see the registration. */
+static bool isPlainPath(const QString& path)
+{
+	for(const QChar c : path)
+		if(!c.isLetterOrNumber() && !QString("/._+-@,:").contains(c))
+			return false;
+
+	return path.startsWith('/');
+}
+
 /* Runs xdg-mime with args. done gets whether it started, its exit code and its
  * output. */
 static void runXdgMime(QObject *context, const QStringList& args,
@@ -126,6 +153,8 @@ static void runXdgMime(QObject *context, const QStringList& args,
  * place of each '/'. */
 static QString findDesktopFile(const QString& id)
 {
+	QString byName;
+
 	for(const QString& dir : QStandardPaths::standardLocations(QStandardPaths::ApplicationsLocation))
 	{
 		const QString direct = dir + "/" + id;
@@ -141,10 +170,14 @@ static QString findDesktopFile(const QString& id)
 
 			if(QDir(dir).relativeFilePath(path).replace('/', '-') == id)
 				return path;
+
+			// xdg-mime may give the name of such a file without its directory.
+			if(byName.isEmpty() && it.fileName() == id)
+				byName = path;
 		}
 	}
 
-	return QString();
+	return byName;
 }
 
 /* The Exec value of the [Desktop Entry] group, with the string escapes of the
@@ -200,7 +233,7 @@ static QString desktopEntryExec(const QString& path)
 	return QString();
 }
 
-/* The first argument of an Exec value: the program. */
+/* The first argument of an Exec value, the program, unquoted. */
 static QString firstExecArgument(const QString& exec)
 {
 	QString arg;
@@ -225,27 +258,7 @@ static QString firstExecArgument(const QString& exec)
 			arg += exec[i];
 	}
 
-	return arg;
-}
-
-/* An Exec argument quoted as the Desktop Entry Specification wants it: inside
- * double quotes '"', '`', '$' and '\' take a backslash, then the string escape
- * doubles every backslash, and a literal '%' is written "%%". */
-static QString quoteExecArgument(const QString& arg)
-{
-	QString quoted = "\"";
-
-	for(const QChar c : arg)
-	{
-		if(c == '"' || c == '`' || c == '$' || c == '\\')
-			quoted += '\\';
-
-		quoted += c;
-	}
-
-	quoted += '"';
-
-	return quoted.replace("\\", "\\\\").replace("%", "%%");
+	return arg.replace("%%", "%");
 }
 
 static State linuxState(const QString& desktopId)
@@ -262,16 +275,26 @@ static State linuxState(const QString& desktopId)
 
 	if(desktopFile.isEmpty())
 	{
-		state.kind = State::MISSING;
-		state.program = desktopId;
-		state.details = Tr::tr("The desktop file %1 is registered, but it does not exist.").arg(desktopId);
+		// Not MISSING: another process may see more directories than this one.
+		state.error = Tr::tr("the desktop file %1 was not found").arg(desktopId);
 		return state;
 	}
 
 	const QString exec = desktopEntryExec(desktopFile);
 	QString program = firstExecArgument(exec);
 
-	if(!program.isEmpty() && !program.contains('/'))
+	state.details = desktopFile + "\nExec=" + exec;
+	state.ours = (desktopFile == ownDesktopFile());
+
+	if(program.isEmpty())
+	{
+		// Started by D-Bus activation.
+		state.kind = State::OTHER_PROGRAM;
+		state.program = desktopFile;
+		return state;
+	}
+
+	if(!program.contains('/'))
 	{
 		const QString found = QStandardPaths::findExecutable(program);
 
@@ -279,17 +302,83 @@ static State linuxState(const QString& desktopId)
 			program = found;
 	}
 
-	state.program = program.isEmpty() ? desktopFile : program;
-	state.details = desktopFile + "\nExec=" + exec;
+	const bool exists = program.contains('/') && QFileInfo(program).isFile();
 
-	if(!program.contains('/') || !QFileInfo(program).isFile())
+	if(!exists)
 		state.kind = State::MISSING;
 	else if(sameFile(program, thisProgram()))
 		state.kind = State::THIS_PROGRAM;
 	else
 		state.kind = State::OTHER_PROGRAM;
 
+	state.unreliable = (state.ours && exec.startsWith('"'));
+	state.program = (program == ownProgramLink()) ? QFileInfo(program).symLinkTarget() : program;
+
 	return state;
+}
+
+/* Writes the desktop file that runs this program. Returns the error. */
+static QString writeDesktopFile()
+{
+	const QString program = thisProgram();
+	const QString link = ownProgramLink();
+	const bool plain = isPlainPath(program);
+
+	if(!plain && !isPlainPath(link))
+		return Tr::tr("The path %1 has characters that a desktop file cannot hold.").arg(link);
+
+	if(QFileInfo(link).isSymLink() && !QFile::remove(link))
+		return Tr::tr("Could not write %1.").arg(link);
+
+	if(!plain && (!QDir().mkpath(QFileInfo(link).path()) || !QFile::link(program, link)))
+		return Tr::tr("Could not write %1.").arg(link);
+
+	const QString path = ownDesktopFile();
+
+	if(!QDir().mkpath(QFileInfo(path).path()))
+		return Tr::tr("Could not write %1.").arg(path);
+
+	QSaveFile file(path);
+
+	const QString content =
+	        "[Desktop Entry]\n"
+	        "Type=Application\n"
+	        "Name=RetroShare links\n"
+	        "Comment=Opens " URL_SCHEME ":// links in RetroShare\n"
+	        "Exec=" + (plain ? program : link) + " %U\n"
+	        "MimeType=" + QString(MIME_TYPE) + ";\n"
+	        "NoDisplay=true\n"
+	        "Terminal=false\n";
+
+	if(!file.open(QIODevice::WriteOnly | QIODevice::Text) || file.write(content.toUtf8()) < 0 || !file.commit())
+		return Tr::tr("Could not write %1.").arg(path) + " " + file.errorString();
+
+	return QString();
+}
+
+static QString removeDesktopFile()
+{
+	const QString path = ownDesktopFile();
+	const QString link = ownProgramLink();
+
+	if(QFile::exists(path) && !QFile::remove(path))
+		return Tr::tr("Could not remove %1.").arg(path);
+
+	if(QFileInfo(link).isSymLink())
+		QFile::remove(link);
+
+	return QString();
+}
+
+static QString xdgMimeError(bool started, int exitCode, const QString& err)
+{
+	if(!started)
+		return Tr::tr("xdg-mime is not installed (package xdg-utils).");
+
+	if(exitCode < 0)
+		return Tr::tr("xdg-mime did not answer.");
+
+	return Tr::tr("xdg-mime failed: %1").arg(err.trimmed().isEmpty() ? QString::number(exitCode) : err.trimmed());
 }
 
 #elif defined(Q_OS_WIN)
@@ -316,15 +405,24 @@ static State windowsState()
 		return state;
 	}
 
-	QString program;
+	state.details = "HKEY_CLASSES_ROOT\\" URL_SCHEME "\\shell\\open\\command\n" + value;
 
-	if(value.startsWith('"'))
-		program = value.mid(1, value.indexOf('"', 1) - 1);
-	else
-		program = value.section(' ', 0, 0);
+	QSettings userCommand(QString(CLASSES_KEY) + "\\shell\\open\\command", QSettings::NativeFormat);
+	const QRegularExpression ownForm("^\"[^\"%]+\" -r \"%1\"$");
+	state.ours = ownForm.match(userCommand.value("Default").toString().trimmed()).hasMatch();
+
+	// Only a quoted absolute path names its program for sure: the others (path
+	// cut at a space, environment variable, rundll32...) are not looked up.
+	const QString program = value.startsWith('"') ? value.mid(1, value.indexOf('"', 1) - 1) : QString();
+
+	if(program.isEmpty() || program.contains('%') || !QFileInfo(program).isAbsolute())
+	{
+		state.kind = State::OTHER_PROGRAM;
+		state.program = value;
+		return state;
+	}
 
 	state.program = QDir::toNativeSeparators(program);
-	state.details = "HKEY_CLASSES_ROOT\\" URL_SCHEME "\\shell\\open\\command\n" + value;
 
 	if(!QFileInfo(program).isFile())
 		state.kind = State::MISSING;
@@ -358,6 +456,18 @@ static QString windowsRegister()
 	return QString();
 }
 
+static QString windowsUnregister()
+{
+	QSettings classes("HKEY_CURRENT_USER\\Software\\Classes", QSettings::NativeFormat);
+	classes.remove(URL_SCHEME);
+	classes.sync();
+
+	if(classes.status() != QSettings::NoError)
+		return Tr::tr("Could not write the registry key %1.").arg(CLASSES_KEY);
+
+	return QString();
+}
+
 #endif
 
 QString thisProgram()
@@ -366,10 +476,15 @@ QString thisProgram()
 	return macThisProgram();
 #elif defined(Q_OS_LINUX)
 	// An AppImage runs from a mount point that disappears when it stops: the
-	// program to register is the .AppImage file itself.
+	// program to register is the .AppImage file itself. The variables are also
+	// inherited from another AppImage (an IDE, a terminal) that starts this
+	// program, so APPIMAGE is ours only when this program runs under APPDIR.
 	const QString appImage = qEnvironmentVariable("APPIMAGE");
+	const QString appDir = qEnvironmentVariable("APPDIR");
+	const QString mount = appDir.isEmpty() ? QString() : QFileInfo(appDir).canonicalFilePath();
+	const QString program = QFileInfo(QCoreApplication::applicationFilePath()).canonicalFilePath();
 
-	if(!appImage.isEmpty() && QFileInfo(appImage).isFile())
+	if(!mount.isEmpty() && program.startsWith(mount + "/") && QFileInfo(appImage).isFile())
 		return appImage;
 
 	return QCoreApplication::applicationFilePath();
@@ -386,12 +501,14 @@ void query(QObject *context, std::function<void(const State&)> callback)
 	{
 		State state;
 
-		if(!started)
-			state.error = Tr::tr("xdg-mime is not installed (package xdg-utils).");
-		else if(exitCode != 0)
-			state.error = Tr::tr("xdg-mime failed: %1").arg(err.trimmed());
-		else
+		// On Plasma 5 xdg-mime exits with 4 and prints nothing when no program
+		// is registered.
+		const bool none = (exitCode == 4 && out.trimmed().isEmpty() && err.trimmed().isEmpty());
+
+		if(started && (exitCode == 0 || none))
 			state = linuxState(out.section('\n', 0, 0).trimmed());
+		else
+			state.error = xdgMimeError(started, exitCode, err);
 
 		callback(state);
 	});
@@ -411,43 +528,39 @@ void query(QObject *context, std::function<void(const State&)> callback)
 void registerThisProgram(QObject *context, std::function<void(const QString& error)> callback)
 {
 #if defined(Q_OS_LINUX)
-	const QString dir = QStandardPaths::writableLocation(QStandardPaths::ApplicationsLocation);
+	// xdg-mime replaces the file: one that another tool manages would be lost.
+	const QFileInfo list(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/mimeapps.list");
 
-	if(dir.isEmpty() || !QDir().mkpath(dir))
+	if(list.isSymLink() || (list.exists() && !list.isWritable()))
 	{
-		const QString error = Tr::tr("Could not create the directory %1.").arg(dir);
+		const QString error = Tr::tr("%1 is a symbolic link or is read-only: another tool manages it.").arg(list.filePath());
 		deliver(context, [callback, error]() { callback(error); });
 		return;
 	}
 
-	QSaveFile file(dir + "/" + DESKTOP_FILE_ID);
+	const bool existed = QFile::exists(ownDesktopFile());
+	const QString error = writeDesktopFile();
 
-	const QString content =
-	        "[Desktop Entry]\n"
-	        "Type=Application\n"
-	        "Name=RetroShare links\n"
-	        "Comment=Opens " URL_SCHEME ":// links in RetroShare\n"
-	        "Exec=" + quoteExecArgument(thisProgram()) + " %U\n"
-	        "MimeType=" + QString(MIME_TYPE) + ";\n"
-	        "NoDisplay=true\n"
-	        "Terminal=false\n";
-
-	if(!file.open(QIODevice::WriteOnly | QIODevice::Text) || file.write(content.toUtf8()) < 0 || !file.commit())
+	if(!error.isEmpty())
 	{
-		const QString error = Tr::tr("Could not write %1: %2").arg(file.fileName(), file.errorString());
 		deliver(context, [callback, error]() { callback(error); });
 		return;
 	}
 
 	runXdgMime(context, QStringList() << "default" << DESKTOP_FILE_ID << MIME_TYPE,
-	           [callback](bool started, int exitCode, const QString&, const QString& err)
+	           [callback, existed](bool started, int exitCode, const QString&, const QString& err)
 	{
-		if(!started)
-			callback(Tr::tr("xdg-mime is not installed (package xdg-utils)."));
-		else if(exitCode != 0)
-			callback(Tr::tr("xdg-mime failed: %1").arg(err.trimmed()));
-		else
+		if(started && exitCode == 0)
+		{
 			callback(QString());
+			return;
+		}
+
+		// Left in place, the new file would still be a candidate.
+		if(!existed)
+			removeDesktopFile();
+
+		callback(xdgMimeError(started, exitCode, err));
 	});
 #elif defined(Q_OS_WIN)
 	const QString error = windowsRegister();
@@ -467,14 +580,41 @@ void registerThisProgram(QObject *context, std::function<void(const QString& err
 #endif
 }
 
+bool canUnregister()
+{
+#if defined(Q_OS_LINUX) || defined(Q_OS_WIN)
+	return true;
+#else
+	return false;
+#endif
+}
+
+void unregister(QObject *context, std::function<void(const QString& error)> callback)
+{
+#if defined(Q_OS_LINUX)
+	const QString error = removeDesktopFile();
+#elif defined(Q_OS_WIN)
+	const QString error = windowsUnregister();
+#else
+	const QString error = Tr::tr("Not supported on this system.");
+#endif
+	deliver(context, [callback, error]() { callback(error); });
+}
+
 void registerAtStartupIfUnclaimed()
 {
 	if(!autoRegisterEnabled())
 		return;
 
+#ifndef Q_OS_MACOS
+	// Without the local server a link would start a second RetroShare.
+	if(!Settings->getUseLocalServer())
+		return;
+#endif
+
 	query(qApp, [](const State& state)
 	{
-		if(state.kind != State::NONE && state.kind != State::MISSING)
+		if(state.kind != State::NONE && !(state.kind == State::MISSING && state.ours))
 			return;
 
 		registerThisProgram(qApp, [](const QString& error)
@@ -491,7 +631,7 @@ void registerAtStartupIfUnclaimed()
 
 bool autoRegisterEnabled()
 {
-	return Settings->value("UrlSchemeAutoRegister", true).toBool();
+	return Settings->value("UrlSchemeAutoRegister", false).toBool();
 }
 
 void setAutoRegisterEnabled(bool enabled)

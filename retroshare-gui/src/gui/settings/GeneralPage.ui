@@ -155,6 +155,16 @@
          </widget>
         </item>
         <item>
+         <widget class="QPushButton" name="linksStopButton">
+          <property name="toolTip">
+           <string>Remove the registration made for your user account, and turn off the option below.</string>
+          </property>
+          <property name="text">
+           <string>Stop using it</string>
+          </property>
+         </widget>
+        </item>
+        <item>
          <spacer name="linksUseThisHSpacer">
           <property name="orientation">
            <enum>Qt::Horizontal</enum>
@@ -172,7 +182,7 @@
       <item>
        <widget class="QCheckBox" name="linksAutoRegister">
         <property name="toolTip">
-         <string>Only when no program, or a program that does not exist any more, opens the links. Never takes them from another program.</string>
+         <string>Only when no program opens the links, or when a RetroShare that does not exist any more was registered. Never takes them from another program.</string>
         </property>
         <property name="text">
          <string>At startup, take the links when no program opens them</string>
@@ -182,7 +192,7 @@
       <item>
        <widget class="QCheckBox" name="useLocalServer">
         <property name="toolTip">
-         <string>When a link or a collection file is opened from outside RetroShare, the system starts RetroShare again with it. When checked, that second start hands it to this running RetroShare and stops.</string>
+         <string>On Linux and Windows, when a link or a collection file is opened from outside RetroShare, the system starts RetroShare again with it. When checked, that second start hands it to this running RetroShare and stops.</string>
         </property>
         <property name="text">
          <string>Hand links and collection files opened from outside to this running RetroShare</string>

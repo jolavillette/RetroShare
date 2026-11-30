@@ -7372,16 +7372,8 @@ et l&apos;utiliser au moyen du bouton d&apos;importation afin de le charger</tra
         <translation>Utiliser ce RetroShare</translation>
     </message>
     <message>
-        <source>Only when no program, or a program that does not exist any more, opens the links. Never takes them from another program.</source>
-        <translation>Seulement si aucun programme n&apos;ouvre les liens, ou un programme qui n&apos;existe plus. Ne les prend jamais à un autre programme.</translation>
-    </message>
-    <message>
         <source>At startup, take the links when no program opens them</source>
         <translation>Au démarrage, prendre les liens si aucun programme ne les ouvre</translation>
-    </message>
-    <message>
-        <source>When a link or a collection file is opened from outside RetroShare, the system starts RetroShare again with it. When checked, that second start hands it to this running RetroShare and stops.</source>
-        <translation>Quand un lien ou un fichier de collection est ouvert hors de RetroShare, le système relance RetroShare avec. Si la case est cochée, ce second lancement le transmet au RetroShare déjà ouvert, puis s&apos;arrête.</translation>
     </message>
     <message>
         <source>Hand links and collection files opened from outside to this running RetroShare</source>
@@ -7404,28 +7396,52 @@ et l&apos;utiliser au moyen du bouton d&apos;importation afin de le charger</tra
         <translation>%1 (ce RetroShare)</translation>
     </message>
     <message>
-        <source>%1 (another program: the links do not reach this RetroShare)</source>
-        <translation>%1 (un autre programme : les liens n&apos;arrivent pas à ce RetroShare)</translation>
-    </message>
-    <message>
-        <source>%1 (does not exist any more: the links go nowhere)</source>
-        <translation>%1 (n&apos;existe plus : les liens ne vont nulle part)</translation>
-    </message>
-    <message>
-        <source>No program: the links go nowhere</source>
-        <translation>Aucun programme : les liens ne vont nulle part</translation>
-    </message>
-    <message>
         <source>Unknown: %1</source>
         <translation>Inconnu : %1</translation>
+    </message>
+    <message>
+        <source>%1 (this RetroShare, registered by an older version: click &quot;Use this RetroShare&quot; again)</source>
+        <translation>%1 (ce RetroShare, enregistré par une version plus ancienne : cliquez à nouveau sur « Utiliser ce RetroShare »)</translation>
+    </message>
+    <message>
+        <source>%1 (this RetroShare, but the last option below is off: a link starts a second RetroShare)</source>
+        <translation>%1 (ce RetroShare, mais la dernière option ci-dessous est décochée : un lien lance un second RetroShare)</translation>
+    </message>
+    <message>
+        <source>%1 (another program)</source>
+        <translation>%1 (un autre programme)</translation>
+    </message>
+    <message>
+        <source>%1 (does not exist any more)</source>
+        <translation>%1 (n&apos;existe plus)</translation>
+    </message>
+    <message>
+        <source>No program</source>
+        <translation>Aucun programme</translation>
+    </message>
+    <message>
+        <source>Registered, but the system does not choose this RetroShare.</source>
+        <translation>Enregistré, mais le système ne choisit pas ce RetroShare.</translation>
+    </message>
+    <message>
+        <source>Remove the registration made for your user account, and turn off the option below.</source>
+        <translation>Retirer l&apos;enregistrement fait pour votre compte utilisateur, et décocher l&apos;option ci-dessous.</translation>
+    </message>
+    <message>
+        <source>Stop using it</source>
+        <translation>Ne plus l&apos;utiliser</translation>
+    </message>
+    <message>
+        <source>Only when no program opens the links, or when a RetroShare that does not exist any more was registered. Never takes them from another program.</source>
+        <translation>Seulement si aucun programme n&apos;ouvre les liens, ou si un RetroShare qui n&apos;existe plus était enregistré. Ne les prend jamais à un autre programme.</translation>
+    </message>
+    <message>
+        <source>On Linux and Windows, when a link or a collection file is opened from outside RetroShare, the system starts RetroShare again with it. When checked, that second start hands it to this running RetroShare and stops.</source>
+        <translation>Sous Linux et Windows, quand un lien ou un fichier de collection est ouvert hors de RetroShare, le système relance RetroShare avec. Si la case est cochée, ce second lancement le transmet au RetroShare déjà ouvert, puis s&apos;arrête.</translation>
     </message>
 </context>
 <context>
     <name>UrlSchemeHandler</name>
-    <message>
-        <source>The desktop file %1 is registered, but it does not exist.</source>
-        <translation>Le fichier desktop %1 est enregistré, mais il n&apos;existe pas.</translation>
-    </message>
     <message>
         <source>Could not write the registry key %1.</source>
         <translation>Impossible d&apos;écrire la clé de registre %1.</translation>
@@ -7443,20 +7459,36 @@ et l&apos;utiliser au moyen du bouton d&apos;importation afin de le charger</tra
         <translation>Non pris en charge sur ce système.</translation>
     </message>
     <message>
-        <source>Could not create the directory %1.</source>
-        <translation>Impossible de créer le dossier %1.</translation>
-    </message>
-    <message>
-        <source>Could not write %1: %2</source>
-        <translation>Impossible d&apos;écrire %1 : %2</translation>
-    </message>
-    <message>
         <source>Application chosen by LaunchServices for retroshare:// links</source>
         <translation>Application choisie par LaunchServices pour les liens retroshare://</translation>
     </message>
     <message>
         <source>Choosing the application that opens retroshare:// links needs macOS 12 or newer.</source>
         <translation>Choisir l&apos;application qui ouvre les liens retroshare:// demande macOS 12 ou plus récent.</translation>
+    </message>
+    <message>
+        <source>the desktop file %1 was not found</source>
+        <translation>le fichier desktop %1 est introuvable</translation>
+    </message>
+    <message>
+        <source>The path %1 has characters that a desktop file cannot hold.</source>
+        <translation>Le chemin %1 contient des caractères impossibles dans un fichier desktop.</translation>
+    </message>
+    <message>
+        <source>Could not write %1.</source>
+        <translation>Impossible d&apos;écrire %1.</translation>
+    </message>
+    <message>
+        <source>Could not remove %1.</source>
+        <translation>Impossible de supprimer %1.</translation>
+    </message>
+    <message>
+        <source>xdg-mime did not answer.</source>
+        <translation>xdg-mime n&apos;a pas répondu.</translation>
+    </message>
+    <message>
+        <source>%1 is a symbolic link or is read-only: another tool manages it.</source>
+        <translation>%1 est un lien symbolique ou est en lecture seule : un autre outil le gère.</translation>
     </message>
 </context>
 <context>

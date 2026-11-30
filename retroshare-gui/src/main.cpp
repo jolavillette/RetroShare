@@ -757,8 +757,8 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
         w->show();
     }
 
-    /* Take the retroshare:// links clicked outside RetroShare when no program
-     * opens them. Asynchronous: does not delay the start. */
+    /* If that option is on, take the retroshare:// links clicked outside RetroShare
+     * when no program opens them. Asynchronous: does not delay the start. */
     UrlSchemeHandler::registerAtStartupIfUnclaimed();
 
     /* Startup a Timer to keep the gui's updated */
