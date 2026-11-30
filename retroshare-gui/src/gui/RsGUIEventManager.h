@@ -61,10 +61,11 @@ class RsGUIEventManager: public QObject
 		void enable() ;
 
 		/* While events are held, those meant for the GUI thread are kept instead
-		 * of being posted to it; releaseEvents() posts them in the order they
-		 * came. For the times when the GUI thread runs its event queue although
-		 * the handling of an event cannot work yet: before the settings exist,
-		 * and while the library starts. */
+		 * of being posted to it; the releaseEvents() that matches the first
+		 * holdEvents() posts them in the order they came. For the times when
+		 * the GUI thread runs its event queue although the handling of an event
+		 * cannot work yet: before the settings exist, and while the library
+		 * starts. */
 		void holdEvents();
 		void releaseEvents();
 
@@ -140,7 +141,7 @@ class RsGUIEventManager: public QObject
         void postOrHoldEvent(std::shared_ptr<const RsEvent> e);
 
         QMutex mHeldEventsMutex;
-        bool mHoldEvents;
+        int mHoldEvents;
         std::vector<std::shared_ptr<const RsEvent> > mHeldEvents;
 };
 

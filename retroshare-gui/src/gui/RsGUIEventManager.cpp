@@ -91,7 +91,7 @@ void RsGUIEventManager::SetDisableAll(bool bValue)
 	}
 }
 
-RsGUIEventManager::RsGUIEventManager() : cDialog(NULL), mHoldEvents(false)
+RsGUIEventManager::RsGUIEventManager() : cDialog(NULL), mHoldEvents(0)
 {
 	runningToasterTimer = new QTimer(this);
 	connect(runningToasterTimer, SIGNAL(timeout()), this, SLOT(runningTick()));
@@ -127,7 +127,7 @@ void RsGUIEventManager::postOrHoldEvent(std::shared_ptr<const RsEvent> event)
     // Posted under the mutex, so that the events keep their order around a release.
     QMutexLocker m(&mHeldEventsMutex);
 
-    if(mHoldEvents)
+    if(mHoldEvents > 0)
         mHeldEvents.push_back(event);
     else
         RsQThreadUtils::postToObject([=](){ async_handleIncomingEvent(event); }, this );
@@ -136,13 +136,15 @@ void RsGUIEventManager::postOrHoldEvent(std::shared_ptr<const RsEvent> event)
 void RsGUIEventManager::holdEvents()
 {
     QMutexLocker m(&mHeldEventsMutex);
-    mHoldEvents = true;
+    ++mHoldEvents;
 }
 
 void RsGUIEventManager::releaseEvents()
 {
     QMutexLocker m(&mHeldEventsMutex);
-    mHoldEvents = false;
+
+    if(mHoldEvents == 0 || --mHoldEvents > 0)
+        return;
 
     for(const std::shared_ptr<const RsEvent>& event: mHeldEvents)
         RsQThreadUtils::postToObject([=](){ async_handleIncomingEvent(event); }, this );

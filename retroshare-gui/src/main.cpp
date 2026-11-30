@@ -450,8 +450,7 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
 
     RsGUIEventManager::Create();
 
-    /* Nothing can handle the events before the settings exist: held until the
-       splash screen of RsInit::InitRetroShare() is gone. */
+    /* Nothing can handle the events before the settings exist: held until then. */
     RsGUIEventManager::getInstance()->holdEvents();
     //rsNotify->registerNotifyClient(notify);
 
@@ -606,6 +605,7 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
        path maybe wrong, when no profile exist
        in this case it can be use only for default values */
     RshareSettings::Create ();
+    RsGUIEventManager::getInstance()->releaseEvents();
 
     if(LanguageSupport::isValidLanguageCode(QString::fromStdString(language)))
         conf.language = QString::fromStdString(language);
