@@ -155,13 +155,13 @@ void StartDialog::notSecureWarning()
 	/* some error msg */
 	if (ui.autologin_checkbox->isChecked())
 #ifdef WINDOWS_SYS
-        QMessageBox::warning ( this, tr("Warning"), tr("The password to your SSL certificate (your node) will be stored encrypted in the keys/help.dta file. This is not secure. \n\n Your PGP password will not be stored.\n\nThis choice can be reverted in settings."), QMessageBox::Ok);
+        QMessageBox::warning ( this, tr("Warning"), tr("RetroShare will start this node without asking for your password.\n\nYour password is not stored. What is stored, in the file keys/help.dta, is the key that protects all the data of this node. Any program running under your Windows account can read it. Whoever has this key and a copy of the node's folder can read all its data and run a copy of the node in your name.\n\nYou can undo this in Preferences > General (Auto Login box)."), QMessageBox::Ok);
 #else
 #ifdef __APPLE__
-		QMessageBox::warning ( this, tr("Warning"), tr("The password to your SSL certificate (your node) will be stored encrypted in your Keychain. \n\n Your PGP passwd will not be stored.\n\nThis choice can be reverted in settings."), QMessageBox::Ok);
+		QMessageBox::warning ( this, tr("Warning"), tr("RetroShare will start this node without asking for your password.\n\nYour password is not stored. What is stored, in your Keychain, is the key that protects all the data of this node. Your Keychain gives it to another program only with your permission. Whoever has this key and a copy of the node's folder can read all its data and run a copy of the node in your name.\n\nYou can undo this in Preferences > General (Auto Login box)."), QMessageBox::Ok);
 #else
         // this handles all linux systems at once.
-        QMessageBox::warning ( this, tr("Warning"), tr("The password to your SSL certificate (your node) will be stored encrypted in your desktop's keyring. \n\n Your PGP passwd will not be stored.\n\nThis choice can be reverted in settings."), QMessageBox::Ok);
+        QMessageBox::warning ( this, tr("Warning"), tr("RetroShare will start this node without asking for your password.\n\nYour password is not stored. What is stored, in your desktop's keyring, is the key that protects all the data of this node. Any program running in your session can read it. Whoever has this key and a copy of the node's folder can read all its data and run a copy of the node in your name.\n\nYou can undo this in Preferences > General (Auto Login box)."), QMessageBox::Ok);
 #endif
 #endif
 }
