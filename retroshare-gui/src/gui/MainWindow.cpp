@@ -25,6 +25,7 @@
 #include <QMessageBox>
 #include <QMouseEvent>
 #include <QPixmap>
+#include <QPointer>
 #include <QStatusBar>
 #include <QString>
 #include <QUrl>
@@ -1375,15 +1376,24 @@ void MainWindow::doQuit()
 	  queryWrn.clear();
 	  queryWrn.append(tr("Do you really want to exit RetroShare ?"));
 
-		if ((QMessageBox::question(this, tr("Really quit ?"),queryWrn,QMessageBox::Yes|QMessageBox::No, QMessageBox::Yes))== QMessageBox::Yes)
-		{
-			qApp->quit();
-		}
-		else
+		if ((QMessageBox::question(this, tr("Really quit ?"),queryWrn,QMessageBox::Yes|QMessageBox::No, QMessageBox::Yes))!= QMessageBox::Yes)
 			return;
 	}
 
-	rApp->quit();
+	// The other windows are closed first, so that they save their state and ask
+	// about unsent messages; one of them can refuse to close and cancel the quit.
+	// exit() and not quit(): with Qt 6 quit() closes the windows in no defined
+	// order, this one included, and closeEvent() refuses to close it.
+	QList<QPointer<QWidget> > windows;
+	foreach (QWidget *widget, QApplication::topLevelWidgets())
+		if (widget != this && widget->isVisible() && widget->windowType() != Qt::Desktop)
+			windows.append(widget);
+
+	foreach (const QPointer<QWidget> &widget, windows)
+		if (widget && widget->isVisible() && !widget->close())
+			return;
+
+	qApp->exit(0);
 }
 
 // This method parses arguments passed by the operating system. All arguments
