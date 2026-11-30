@@ -23210,42 +23210,18 @@ p, li { white-space: pre-wrap; }
     </message>
     <message>
         <location line="+0"/>
-        <source>RetroShare will start this node without asking for your password.
-
-Your password is not stored. What is stored, in your desktop&apos;s keyring, is the key that protects all the data of this node. Any program running in your session can read it. Whoever has this key and a copy of the node&apos;s folder can read all its data and run a copy of the node in your name.
-
-You can undo this in Preferences &gt; General (Auto Login box).</source>
-        <translation>RetroShare démarrera ce noeud sans vous demander votre mot de passe.
-
-Votre mot de passe n&apos;est pas stocké. Ce qui est stocké, dans le trousseau de clés de votre bureau, est la clé qui protège toutes les données de ce noeud. Tout programme lancé dans votre session peut la lire. Celui qui a cette clé et une copie du dossier du noeud peut lire toutes ses données et faire tourner une copie du noeud à votre nom.
-
-Vous pourrez revenir sur ce choix dans Préférences &gt; Général (case Connexion automatique).</translation>
+        <source>This is not recommended. RetroShare will start this node without asking for your password. Your password is not stored. What is stored, in your desktop&apos;s keyring, is the key that protects all the data of this node. Any program running in your session can read it. Whoever has this key and a copy of the node&apos;s folder can read all its data and run a copy of the node in your name. You can undo this in Preferences &gt; General (Auto Login box).</source>
+        <translation>Ceci est déconseillé. RetroShare démarrera ce noeud sans vous demander votre mot de passe. Votre mot de passe n&apos;est pas stocké. Ce qui est stocké, dans le trousseau de clés de votre bureau, est la clé qui protège toutes les données de ce noeud. Tout programme lancé dans votre session peut la lire. Celui qui a cette clé et une copie du dossier du noeud peut lire toutes ses données et faire tourner une copie du noeud à votre nom. Vous pourrez revenir sur ce choix dans Préférences &gt; Général (case Connexion automatique).</translation>
     </message>
     <message>
         <location line="-3"/>
-        <source>RetroShare will start this node without asking for your password.
-
-Your password is not stored. What is stored, in your Keychain, is the key that protects all the data of this node. Your Keychain gives it to another program only with your permission. Whoever has this key and a copy of the node&apos;s folder can read all its data and run a copy of the node in your name.
-
-You can undo this in Preferences &gt; General (Auto Login box).</source>
-        <translation>RetroShare démarrera ce noeud sans vous demander votre mot de passe.
-
-Votre mot de passe n&apos;est pas stocké. Ce qui est stocké, dans votre trousseau de clés, est la clé qui protège toutes les données de ce noeud. Votre trousseau ne la donne à un autre programme qu&apos;avec votre accord. Celui qui a cette clé et une copie du dossier du noeud peut lire toutes ses données et faire tourner une copie du noeud à votre nom.
-
-Vous pourrez revenir sur ce choix dans Préférences &gt; Général (case Connexion automatique).</translation>
+        <source>This is not recommended. RetroShare will start this node without asking for your password. Your password is not stored. What is stored, in your Keychain, is the key that protects all the data of this node. Your Keychain gives it to another program only with your permission. Whoever has this key and a copy of the node&apos;s folder can read all its data and run a copy of the node in your name. You can undo this in Preferences &gt; General (Auto Login box).</source>
+        <translation>Ceci est déconseillé. RetroShare démarrera ce noeud sans vous demander votre mot de passe. Votre mot de passe n&apos;est pas stocké. Ce qui est stocké, dans votre trousseau de clés, est la clé qui protège toutes les données de ce noeud. Votre trousseau ne la donne à un autre programme qu&apos;avec votre accord. Celui qui a cette clé et une copie du dossier du noeud peut lire toutes ses données et faire tourner une copie du noeud à votre nom. Vous pourrez revenir sur ce choix dans Préférences &gt; Général (case Connexion automatique).</translation>
     </message>
     <message>
         <location line="-3"/>
-        <source>RetroShare will start this node without asking for your password.
-
-Your password is not stored. What is stored, in the file keys/help.dta, is the key that protects all the data of this node. Any program running under your Windows account can read it. Whoever has this key and a copy of the node&apos;s folder can read all its data and run a copy of the node in your name.
-
-You can undo this in Preferences &gt; General (Auto Login box).</source>
-        <translation>RetroShare démarrera ce noeud sans vous demander votre mot de passe.
-
-Votre mot de passe n&apos;est pas stocké. Ce qui est stocké, dans le fichier keys/help.dta, est la clé qui protège toutes les données de ce noeud. Tout programme lancé sous votre compte Windows peut la lire. Celui qui a cette clé et une copie du dossier du noeud peut lire toutes ses données et faire tourner une copie du noeud à votre nom.
-
-Vous pourrez revenir sur ce choix dans Préférences &gt; Général (case Connexion automatique).</translation>
+        <source>This is not recommended. RetroShare will start this node without asking for your password. Your password is not stored. What is stored, in the file keys/help.dta, is the key that protects all the data of this node. Any program running under your Windows account can read it. Whoever has this key and a copy of the node&apos;s folder can read all its data and run a copy of the node in your name. You can undo this in Preferences &gt; General (Auto Login box).</source>
+        <translation>Ceci est déconseillé. RetroShare démarrera ce noeud sans vous demander votre mot de passe. Votre mot de passe n&apos;est pas stocké. Ce qui est stocké, dans le fichier keys/help.dta, est la clé qui protège toutes les données de ce noeud. Tout programme lancé sous votre compte Windows peut la lire. Celui qui a cette clé et une copie du dossier du noeud peut lire toutes ses données et faire tourner une copie du noeud à votre nom. Vous pourrez revenir sur ce choix dans Préférences &gt; Général (case Connexion automatique).</translation>
     </message>
 </context>
 <context>
