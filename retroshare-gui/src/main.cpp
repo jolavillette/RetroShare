@@ -77,6 +77,10 @@ CrashStackTrace gCrashStackTrace;
 
 #include "retroshare/rsidentity.h"
 #include "retroshare/rspeers.h"
+#include "retroshare/rsevents.h"
+
+#include <QThread>
+#include <memory>
 
 #ifdef SIGFPE_DEBUG
 #include <fenv.h>
@@ -273,6 +277,91 @@ static void displayWarningAboutDSAKeys()
     msgBox.exec();
 }
 
+static QString startupStepText(RsStartupStep step)
+{
+    switch(step)
+    {
+    case RsStartupStep::LOADING_KEYRING:         return QCoreApplication::translate("SplashScreen", "Loading the PGP keyring");
+    case RsStartupStep::READING_ACCOUNTS:        return QCoreApplication::translate("SplashScreen", "Reading the profiles");
+    case RsStartupStep::CHECKING_SAVED_PASSWORD: return QCoreApplication::translate("SplashScreen", "Looking for a saved password");
+    case RsStartupStep::LOADING_CERTIFICATES:    return QCoreApplication::translate("SplashScreen", "Loading the certificates");
+    case RsStartupStep::SETTING_UP_NETWORK:      return QCoreApplication::translate("SplashScreen", "Setting up the network");
+    case RsStartupStep::LOADING_PLUGINS:         return QCoreApplication::translate("SplashScreen", "Loading the plugins");
+    case RsStartupStep::OPENING_IDENTITIES:      return QCoreApplication::translate("SplashScreen", "Opening identities and circles");
+    case RsStartupStep::OPENING_BOARDS:          return QCoreApplication::translate("SplashScreen", "Opening boards");
+    case RsStartupStep::OPENING_FORUMS:          return QCoreApplication::translate("SplashScreen", "Opening forums");
+    case RsStartupStep::OPENING_CHANNELS:        return QCoreApplication::translate("SplashScreen", "Opening channels");
+    case RsStartupStep::OPENING_MAIL:            return QCoreApplication::translate("SplashScreen", "Opening mail and chat");
+    case RsStartupStep::OPENING_FILES:           return QCoreApplication::translate("SplashScreen", "Opening shared files");
+    case RsStartupStep::LOADING_CONFIGURATION:   return QCoreApplication::translate("SplashScreen", "Load configuration");
+    case RsStartupStep::STARTING_SERVICES:       return QCoreApplication::translate("SplashScreen", "Starting the services");
+    case RsStartupStep::NONE:                    break;
+    }
+    return QString();
+}
+
+/* Shows on a splash screen, for as long as it lives, the steps of the startup
+ * that the library announces. The library announces them on the thread that
+ * starts it, here the GUI thread, which is busy until the start is over: the
+ * splash screen is repainted from the event handler. */
+class StartupProgress
+{
+public:
+    explicit StartupProgress(QSplashScreen& splash): mSplash(splash), mHandlerId(0)
+    {
+        rsEvents->registerEventsHandler([this](std::shared_ptr<const RsEvent> event)
+        {
+            const RsSystemEvent *ev = dynamic_cast<const RsSystemEvent*>(event.get());
+
+            if(ev && ev->mEventCode == RsSystemEventCode::STARTUP_PROGRESS && QThread::currentThread() == mSplash.thread())
+                show(startupStepText(ev->mStartupStep));
+        }, mHandlerId, RsEventType::SYSTEM);
+    }
+    ~StartupProgress() { rsEvents->unregisterEventsHandler(mHandlerId); }
+
+    void show(const QString& text)
+    {
+        if(text.isEmpty())
+            return;
+
+        mSplash.showMessage(text, Qt::AlignHCenter | Qt::AlignBottom);
+        QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
+    }
+
+private:
+    QSplashScreen& mSplash;
+    RsEventsHandlerId_t mHandlerId;
+};
+
+/* Splash screen for RsInit::InitRetroShare(), which loads the PGP keyring and
+ * reads the profiles: that takes long with many keys, and nothing else is on
+ * screen yet. RsApplication needs the base directory that very call finds, so
+ * this splash screen has an application object of its own, and must be
+ * destroyed before another one is made. */
+class LoginSplash
+{
+public:
+    LoginSplash(char *executable, const std::string& language)
+        : mArgc(1), mArgv{ executable, nullptr }, mApp(mArgc, mArgv)
+    {
+        setLanguage(language);
+
+        // Not from the FilesDefs cache: this pixmap must not outlive mApp.
+        mSplash.setPixmap(QPixmap(":/images/logo/logo_splash.png"));
+        mSplash.show();
+
+        mProgress.reset(new StartupProgress(mSplash));
+        mProgress->show(QCoreApplication::translate("SplashScreen", "Starting RetroShare"));
+    }
+
+private:
+    int mArgc;
+    char *mArgv[2];
+    QApplication mApp;
+    QSplashScreen mSplash;
+    std::unique_ptr<StartupProgress> mProgress;
+};
+
 #ifdef WINDOWS_SYS
 #if QT_VERSION >= QT_VERSION_CHECK (5, 0, 0) && QT_VERSION < QT_VERSION_CHECK (5, 3, 0)
 QStringList filedialog_open_filenames_hook(QWidget * parent, const QString &caption, const QString &dir, const QString &filter, QString *selectedFilter, QFileDialog::Options options)
@@ -429,11 +518,14 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
         return 0;
     }
 
+    std::unique_ptr<LoginSplash> loginSplash(new LoginSplash(argv[0], language));
+
     // Now start RS login system
 
     conf.main_executable_path = applicationFilePath.toStdString();
 
     int initResult = RsInit::InitRetroShare(conf);
+    loginSplash.reset();
 
     if(initResult == RS_INIT_NO_KEYRING)	// happens when we already have accounts, but no pgp key. This is when switching to the openpgp-sdk version.
     {
@@ -642,10 +734,14 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
     QCoreApplication::processEvents();
 
     /* stop Retroshare if startup fails */
-    if (!RsControl::instance()->StartupRetroShare())
     {
-        std::cerr << "libretroshare failed to startup!" << std::endl;
-        return 1;
+        StartupProgress progress(splashScreen);
+
+        if (!RsControl::instance()->StartupRetroShare())
+        {
+            std::cerr << "libretroshare failed to startup!" << std::endl;
+            return 1;
+        }
     }
 
     if(is_auto_tor)
