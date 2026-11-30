@@ -768,11 +768,12 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
 
 #ifdef RS_JSONAPI
     /* A JSON API client asking RetroShare to quit (/rsControl/rsGlobalShutDown)
-     * leaves the event loop like the Quit action, without its confirmation
-     * dialog, so the shutdown below runs once, on this thread. */
+     * leaves the event loop, so the shutdown below runs once, on this thread.
+     * exit() and not quit(): with Qt 6 quit() asks every window to close first
+     * and gives up when one refuses, which the main window does. */
     RsControl::instance()->setShutdownRequestHandler([]()
     {
-        RsQThreadUtils::postToObject([]() { qApp->quit(); });
+        RsQThreadUtils::postToObject([]() { qApp->exit(0); });
     });
 
 #ifdef RS_WEBUI
