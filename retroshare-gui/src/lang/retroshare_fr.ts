@@ -23157,7 +23157,7 @@ Sélectionnez les amis avec lesquels vous voulez partager votre chaîne.</transl
     <message>
         <location line="+7"/>
         <source>Remember Password</source>
-        <translation>Se rappeler du mot de passe</translation>
+        <translation>Mémoriser le mot de passe</translation>
     </message>
     <message>
         <location line="+17"/>
