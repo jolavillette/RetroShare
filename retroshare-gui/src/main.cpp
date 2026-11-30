@@ -80,9 +80,12 @@ CrashStackTrace gCrashStackTrace;
 #include "retroshare/rsevents.h"
 
 #include <QElapsedTimer>
+#include <QFileOpenEvent>
+#include <QList>
 #include <QPainter>
 #include <QThread>
 #include <QTimer>
+#include <QUrl>
 #include <QWindow>
 #include <memory>
 
@@ -455,6 +458,30 @@ private:
     RsEventsHandlerId_t mHandlerId;
 };
 
+/* Application object of LoginSplash. Keeps what the system asks to open while
+ * it lives: on macOS, the link or the file that started RetroShare. */
+class SplashApplication: public QApplication
+{
+public:
+    SplashApplication(int& argc, char **argv): QApplication(argc, argv) {}
+
+    const QList<QUrl>& opened() const { return mOpened; }
+
+protected:
+    bool event(QEvent *event) override
+    {
+        if(event->type() == QEvent::FileOpen)
+        {
+            mOpened.append(static_cast<QFileOpenEvent*>(event)->url());
+            return true;
+        }
+        return QApplication::event(event);
+    }
+
+private:
+    QList<QUrl> mOpened;
+};
+
 /* Splash screen for RsInit::InitRetroShare(), which loads the PGP keyring and
  * reads the profiles: that takes long with many keys, and nothing else is on
  * screen yet. RsApplication needs the base directory that very call finds, so
@@ -476,10 +503,13 @@ public:
         mProgress->show(QCoreApplication::translate("SplashScreen", "Starting RetroShare"));
     }
 
+    /* Links and files the system asked to open meanwhile. */
+    QList<QUrl> opened() const { return mApp.opened(); }
+
 private:
     int mArgc;
     char *mArgv[2];
-    QApplication mApp;
+    SplashApplication mApp;
     QSplashScreen mSplash;
     std::unique_ptr<StartupProgress> mProgress;
 };
@@ -650,6 +680,7 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
     conf.main_executable_path = applicationFilePath.toStdString();
 
     int initResult = RsInit::InitRetroShare(conf);
+    const QList<QUrl> openedDuringSplash = loginSplash->opened();
     loginSplash.reset();
 
     if(initResult == RS_INIT_NO_KEYRING)	// happens when we already have accounts, but no pgp key. This is when switching to the openpgp-sdk version.
@@ -732,6 +763,10 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
 
     /* Start RetroShare */
     QString sDefaultGXSIdToCreate = "";
+
+    for(const QUrl& url : openedDuringSplash)	// handled as if the system had asked now
+        QCoreApplication::postEvent(&rshare, new QFileOpenEvent(url));
+
     std::unique_ptr<QSplashScreen> profileSplash;
     showProfileSplash(profileSplash, QCoreApplication::translate("SplashScreen", "Starting RetroShare"));
     switch (initResult) {

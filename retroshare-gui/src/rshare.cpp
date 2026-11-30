@@ -137,6 +137,15 @@ RsApplication::RsApplication(const RsGUIConfigOptions& conf)
     /* set default window icon */
     setWindowIcon(FilesDefs::getIconFromQtResourcePath(":/icons/logo_128.png"));
 
+#else
+
+    /* An application object made earlier (splash screen, message box) took the
+       handler of the links opened from outside with it: see util/MacUrlEvents.mm. */
+    extern bool rsMacInstallUrlEventHandler();
+
+    if(!rsMacInstallUrlEventHandler())
+        std::cerr << "RsApplication: no handler for the links opened from outside." << std::endl;
+
 #endif
 
     mBlink = true;

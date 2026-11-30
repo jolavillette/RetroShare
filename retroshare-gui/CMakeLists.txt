@@ -185,6 +185,11 @@ file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/include/qmake_info.h"
 	"#endif // INFO_H\n"
 )
 
+if(APPLE)
+    list(APPEND RS_GUI_SOURCES src/util/MacUrlEvents.mm)
+    set_source_files_properties(src/util/MacUrlEvents.mm PROPERTIES COMPILE_FLAGS "-x objective-c++")
+endif()
+
 if(WIN32)
     list(APPEND RS_GUI_SOURCES src/gui/images/retroshare_win.rc)
 elseif(APPLE)
