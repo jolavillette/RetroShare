@@ -61,7 +61,8 @@ public slots:
 	void updateStartMinimized()   ;
 	void updateDoQuit()           ;
 	void updateCloseToTray()      ;
-	void updateAutoLogin()        ;
+	void forgetPassword()         ;
+	void updateForgetPassword()   ;
 	void updateRunRSOnBoot()      ;
 	void updateRegisterRSProtocol();
 
