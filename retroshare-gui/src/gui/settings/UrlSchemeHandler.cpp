@@ -44,6 +44,9 @@
 
 #define URL_SCHEME "retroshare"
 
+/* The program that this profile registered last. */
+#define LAST_PROGRAM_KEY "UrlSchemeRegisteredProgram"
+
 namespace UrlSchemeHandler
 {
 
@@ -65,7 +68,6 @@ static void deliver(const QPointer<QObject>& context, std::function<void()> f)
 	QMetaObject::invokeMethod(qApp, [ctx, f]() { if(ctx) f(); }, Qt::QueuedConnection);
 }
 
-#if defined(Q_OS_LINUX) || defined(Q_OS_WIN)
 static bool sameFile(const QString& a, const QString& b)
 {
 	const QString ca = QFileInfo(a).canonicalFilePath();
@@ -77,7 +79,6 @@ static bool sameFile(const QString& a, const QString& b)
 	return !ca.isEmpty() && ca == cb;
 #endif
 }
-#endif
 
 #if defined(Q_OS_LINUX)
 
@@ -261,6 +262,46 @@ static QString firstExecArgument(const QString& exec)
 	return arg.replace("%%", "%");
 }
 
+/* True when the list of the user names this desktop file for the links, or names
+ * none. xdg-mime passes over a name whose file is gone, other programs do not. */
+static bool isFirstChoice(const QString& desktopId)
+{
+	QFile file(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/mimeapps.list");
+
+	if(!file.open(QIODevice::ReadOnly | QIODevice::Text))
+		return true;
+
+	const QString key = QString(MIME_TYPE) + "=";
+	bool inDefaults = false;
+
+	while(!file.atEnd())
+	{
+		const QString line = QString::fromUtf8(file.readLine()).trimmed();
+
+		if(line.startsWith('['))
+			inDefaults = (line == "[Default Applications]");
+		else if(inDefaults && line.startsWith(key))
+			return line.mid(key.size()).section(';', 0, 0).trimmed() == desktopId;
+	}
+
+	return true;
+}
+
+/* The program of the registration made for the user, empty if there is none.
+ * quoted: in the form that some desktops do not start. */
+static QString registeredProgram(bool *quoted)
+{
+	const QString exec = desktopEntryExec(ownDesktopFile());
+	const QString program = firstExecArgument(exec);
+
+	*quoted = exec.startsWith('"');
+
+	if(program == ownProgramLink())
+		return QFileInfo(program).symLinkTarget();
+
+	return program;
+}
+
 static State linuxState(const QString& desktopId)
 {
 	State state;
@@ -311,7 +352,7 @@ static State linuxState(const QString& desktopId)
 	else
 		state.kind = State::OTHER_PROGRAM;
 
-	state.unreliable = (state.ours && exec.startsWith('"'));
+	state.unreliable = state.ours && (exec.startsWith('"') || !isFirstChoice(DESKTOP_FILE_ID));
 	state.program = (program == ownProgramLink()) ? QFileInfo(program).symLinkTarget() : program;
 
 	return state;
@@ -390,6 +431,11 @@ static QString windowsCommand()
 	return "\"" + QDir::toNativeSeparators(thisProgram()) + "\" -r \"%1\"";
 }
 
+static bool isOwnCommand(const QString& command)
+{
+	return QRegularExpression("^\"[^\"%]+\" -r \"%1\"$").match(command).hasMatch();
+}
+
 static State windowsState()
 {
 	State state;
@@ -408,8 +454,7 @@ static State windowsState()
 	state.details = "HKEY_CLASSES_ROOT\\" URL_SCHEME "\\shell\\open\\command\n" + value;
 
 	QSettings userCommand(QString(CLASSES_KEY) + "\\shell\\open\\command", QSettings::NativeFormat);
-	const QRegularExpression ownForm("^\"[^\"%]+\" -r \"%1\"$");
-	state.ours = ownForm.match(userCommand.value("Default").toString().trimmed()).hasMatch();
+	state.ours = isOwnCommand(userCommand.value("Default").toString().trimmed());
 
 	// Only a quoted absolute path names its program for sure: the others (path
 	// cut at a space, environment variable, rundll32...) are not looked up.
@@ -434,8 +479,27 @@ static State windowsState()
 	return state;
 }
 
+/* The program of the registration made for the user, empty if there is none in
+ * the form that windowsRegister() writes. */
+static QString registeredProgram(bool *quoted)
+{
+	*quoted = false;
+
+	QSettings command(QString(CLASSES_KEY) + "\\shell\\open\\command", QSettings::NativeFormat);
+	const QString value = command.value("Default").toString().trimmed();
+
+	if(!isOwnCommand(value))
+		return QString();
+
+	return QDir::fromNativeSeparators(value.mid(1, value.indexOf('"', 1) - 1));
+}
+
 static QString windowsRegister()
 {
+	// Windows would read it as an environment variable.
+	if(thisProgram().contains('%'))
+		return Tr::tr("The path %1 has characters that the registry cannot hold.").arg(thisProgram());
+
 	QSettings scheme(CLASSES_KEY, QSettings::NativeFormat);
 	scheme.setValue("Default", "URL:RetroShare protocol");
 	scheme.setValue("URL Protocol", "");
@@ -525,8 +589,16 @@ void query(QObject *context, std::function<void(const State&)> callback)
 #endif
 }
 
-void registerThisProgram(QObject *context, std::function<void(const QString& error)> callback)
+void registerThisProgram(QObject *context, std::function<void(const QString& error)> done)
 {
+	const std::function<void(const QString&)> callback = [done](const QString& error)
+	{
+		if(error.isEmpty())
+			Settings->setValue(LAST_PROGRAM_KEY, thisProgram());
+
+		done(error);
+	};
+
 #if defined(Q_OS_LINUX)
 	// xdg-mime replaces the file: one that another tool manages would be lost.
 	const QFileInfo list(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/mimeapps.list");
@@ -591,61 +663,87 @@ bool canUnregister()
 
 void unregister(QObject *context, std::function<void(const QString& error)> callback)
 {
-#if defined(Q_OS_LINUX)
-	const QString error = removeDesktopFile();
-#elif defined(Q_OS_WIN)
-	const QString error = windowsUnregister();
+#if defined(Q_OS_LINUX) || defined(Q_OS_WIN)
+	bool quoted;
+	const QString program = registeredProgram(&quoted);
+	QString error;
+
+	if(QFileInfo(program).isFile() && !sameFile(program, thisProgram()))
+		error = Tr::tr("The links now open with another RetroShare, %1").arg(program);
+	else
+#	if defined(Q_OS_LINUX)
+		error = removeDesktopFile();
+#	else
+		error = windowsUnregister();
+#	endif
 #else
 	const QString error = Tr::tr("Not supported on this system.");
 #endif
 	deliver(context, [callback, error]() { callback(error); });
 }
 
-void renewAtStartup()
+static void renew()
 {
-	bool wanted = keepRegistered();
-
-#ifndef Q_OS_MACOS
-	// Without the local server a link would start a second RetroShare.
-	wanted = wanted && Settings->getUseLocalServer();
-#endif
-
-#if defined(Q_OS_LINUX)
-	if(!wanted && !QFile::exists(ownDesktopFile()))
-		return;
-#else
-	if(!wanted)
-		return;
-#endif
-
-	query(qApp, [wanted](const State& state)
+	registerThisProgram(qApp, [](const QString& error)
 	{
-		const bool rewrite = (state.kind == State::THIS_PROGRAM && state.unreliable);
-		const bool lost = (state.kind == State::NONE || (state.kind == State::MISSING && state.ours));
-
-		if(!rewrite && !(wanted && lost))
-			return;
-
-		registerThisProgram(qApp, [](const QString& error)
-		{
-			if(error.isEmpty())
-				RsInfo() << "Registered " << thisProgram().toStdString()
-				         << " to open " URL_SCHEME ":// links";
-			else
-				RsWarn() << "Could not register " << thisProgram().toStdString()
-				         << " to open " URL_SCHEME ":// links: " << error.toStdString();
-		});
+		if(error.isEmpty())
+			RsInfo() << "Registered " << thisProgram().toStdString()
+			         << " to open " URL_SCHEME ":// links";
+		else
+			RsWarn() << "Could not register " << thisProgram().toStdString()
+			         << " to open " URL_SCHEME ":// links: " << error.toStdString();
 	});
 }
 
-bool keepRegistered()
+void renewAtStartup()
 {
-	return Settings->value("UrlSchemeKeepRegistered", false).toBool();
-}
+	const QString last = Settings->value(LAST_PROGRAM_KEY, QString()).toString();
 
-void setKeepRegistered(bool keep)
-{
-	Settings->setValue("UrlSchemeKeepRegistered", keep);
+#if defined(Q_OS_LINUX) || defined(Q_OS_WIN)
+	bool quoted = false;
+	const QString program = registeredProgram(&quoted);
+
+	if(program.isEmpty())
+		return;
+
+	if(sameFile(program, thisProgram()))
+	{
+#	if defined(Q_OS_LINUX)
+		// The choice of the user does not change, only the form of the file.
+		if(quoted)
+			writeDesktopFile();
+#	endif
+		if(last != thisProgram())
+			Settings->setValue(LAST_PROGRAM_KEY, thisProgram());
+
+		return;
+	}
+
+	// Without the local server a link would start a second RetroShare.
+	if(!Settings->getUseLocalServer())
+		return;
+
+	const bool gone = !QFileInfo(program).isFile();
+
+	if(!gone && !sameFile(program, last))
+		return;
+
+	query(qApp, [gone, program](const State& state)
+	{
+		if(gone ? (state.kind == State::NONE || (state.kind == State::MISSING && state.ours))
+		        : (state.kind == State::OTHER_PROGRAM && state.ours && sameFile(state.program, program)))
+			renew();
+	});
+#else
+	if(last.isEmpty() || sameFile(last, thisProgram()))
+		return;
+
+	query(qApp, [last](const State& state)
+	{
+		if(state.kind == State::OTHER_PROGRAM && sameFile(state.program, last))
+			renew();
+	});
+#endif
 }
 
 } // namespace UrlSchemeHandler

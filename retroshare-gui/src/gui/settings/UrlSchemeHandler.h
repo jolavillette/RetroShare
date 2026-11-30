@@ -63,7 +63,7 @@ namespace UrlSchemeHandler
 		// (by this program or another RetroShare): unregister() can remove it.
 		bool ours = false;
 
-		// THIS_PROGRAM, but written in a form that some desktops do not start.
+		// THIS_PROGRAM, but some applications or desktops do not start it.
 		bool unreliable = false;
 	};
 
@@ -77,20 +77,20 @@ namespace UrlSchemeHandler
 	 * gets an empty string on success, the reason of the failure otherwise. */
 	void registerThisProgram(QObject *context, std::function<void(const QString& error)> callback);
 
-	/* Removes the registration made for the user. Nothing to call on macOS,
+	/* Removes the registration made for the user, if it still is the one of this
+	 * program or of one that does not exist any more. Nothing to call on macOS,
 	 * where LaunchServices only lets the user choose another application. */
 	bool canUnregister();
 	void unregister(QObject *context, std::function<void(const QString& error)> callback);
 
-	/* The user wants the links here: the box of the page is ticked. Off by
-	 * default. */
-	bool keepRegistered();
-	void setKeepRegistered(bool keep);
-
-	/* Called once at startup. Registers this RetroShare again when the user wants
-	 * the links here and no program opens them any more, for example after an
-	 * update of the AppImage; never takes them from another program. Also writes
-	 * again a registration of this program that some desktops do not start. */
+	/* Called once at startup. Keeps the registration that the user made, and makes
+	 * none: without one there is nothing to do, so a registration that the user
+	 * removed does not come back. It is made again for this RetroShare
+	 *   - when its program does not exist any more and no other opens the links;
+	 *   - when it names the program that this profile registered before, as after
+	 *     an update of the AppImage whose old file was kept.
+	 * Never takes the links from another program. On Linux it also writes again
+	 * the desktop file of this program in a form that every desktop starts. */
 	void renewAtStartup();
 }
 

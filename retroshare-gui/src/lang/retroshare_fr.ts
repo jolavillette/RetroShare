@@ -7392,10 +7392,6 @@ et l&apos;utiliser au moyen du bouton d&apos;importation afin de le charger</tra
         <translation>macOS le garde ainsi tant qu&apos;une autre application ne prend pas les liens.</translation>
     </message>
     <message>
-        <source>Set when RetroShare was installed.</source>
-        <translation>Réglé à l&apos;installation de RetroShare.</translation>
-    </message>
-    <message>
         <source>NO: the links open with another program, %1</source>
         <translation>NON : les liens s&apos;ouvrent avec un autre programme, %1</translation>
     </message>
@@ -7410,6 +7406,18 @@ et l&apos;utiliser au moyen du bouton d&apos;importation afin de le charger</tra
     <message>
         <source>The box was ticked, but the system does not choose this RetroShare.</source>
         <translation>La case a été cochée, mais le système ne choisit pas ce RetroShare.</translation>
+    </message>
+    <message>
+        <source>Checking...</source>
+        <translation>Vérification...</translation>
+    </message>
+    <message>
+        <source>YES, but not for every application: untick and tick the box again.</source>
+        <translation>OUI, mais pas pour toutes les applications : décochez puis recochez la case.</translation>
+    </message>
+    <message>
+        <source>Set outside RetroShare: it cannot be removed from here.</source>
+        <translation>Réglé en dehors de RetroShare : impossible à retirer d&apos;ici.</translation>
     </message>
 </context>
 <context>
@@ -7461,6 +7469,14 @@ et l&apos;utiliser au moyen du bouton d&apos;importation afin de le charger</tra
     <message>
         <source>%1 is a symbolic link or is read-only: another tool manages it.</source>
         <translation>%1 est un lien symbolique ou est en lecture seule : un autre outil le gère.</translation>
+    </message>
+    <message>
+        <source>The path %1 has characters that the registry cannot hold.</source>
+        <translation>Le chemin %1 contient des caractères impossibles dans le registre.</translation>
+    </message>
+    <message>
+        <source>The links now open with another RetroShare, %1</source>
+        <translation>Les liens s&apos;ouvrent maintenant avec un autre RetroShare, %1</translation>
     </message>
 </context>
 <context>

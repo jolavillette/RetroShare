@@ -49,6 +49,10 @@ public:
 	/** Removes the registration of the retroshare:// links */
 	void stopUrlScheme();
 
+protected:
+	/** The program that opens the links can change while the page is hidden */
+	virtual void showEvent(QShowEvent *event);
+
 public slots:
 	//void runStartWizard() ;
 	void updateAdvancedMode();

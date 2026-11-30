@@ -133,9 +133,7 @@ void GeneralPage::updateRegisterRSProtocol()
 
 	UrlSchemeHandler::registerThisProgram(this, [this](const QString& error)
 	{
-		if(error.isEmpty())
-			UrlSchemeHandler::setKeepRegistered(true);
-		else
+		if(!error.isEmpty())
 			QMessageBox::critical(this, tr("Error"), tr("Could not make this RetroShare open the retroshare:// links.") + "\n" + error);
 
 		refreshUrlSchemeState(error.isEmpty());
@@ -148,18 +146,24 @@ void GeneralPage::stopUrlScheme()
 
 	UrlSchemeHandler::unregister(this, [this](const QString& error)
 	{
-		if(error.isEmpty())
-			UrlSchemeHandler::setKeepRegistered(false);
-		else
+		if(!error.isEmpty())
 			QMessageBox::critical(this, tr("Error"), error);
 
 		refreshUrlSchemeState();
 	});
 }
 
+void GeneralPage::showEvent(QShowEvent *event)
+{
+	ConfigPage::showEvent(event);
+	refreshUrlSchemeState();
+}
+
 void GeneralPage::refreshUrlSchemeState(bool justRegistered)
 {
 	ui.linksHere->setEnabled(false);
+	ui.linksStateLabel->setStyleSheet(QString());
+	ui.linksStateLabel->setText(tr("Checking..."));
 
 	UrlSchemeHandler::query(this, [this, justRegistered](const UrlSchemeHandler::State& state)
 	{
@@ -179,8 +183,10 @@ void GeneralPage::refreshUrlSchemeState(bool justRegistered)
 		switch(state.kind)
 		{
 		case State::THIS_PROGRAM:
-			problem = !handedOver;
-			if(problem)
+			problem = !handedOver || state.unreliable;
+			if(state.unreliable)
+				text = tr("YES, but not for every application: untick and tick the box again.");
+			else if(!handedOver)
 				text = tr("YES, but each link starts a second RetroShare: tick the box below.");
 			else
 				text = tr("YES: a link clicked in a web browser or a mail opens in this RetroShare.");
@@ -188,7 +194,7 @@ void GeneralPage::refreshUrlSchemeState(bool justRegistered)
 #ifdef Q_OS_MACOS
 				text += "\n" + tr("macOS keeps it so until another application takes the links.");
 #else
-				text += "\n" + tr("Set when RetroShare was installed.");
+				text += "\n" + tr("Set outside RetroShare: it cannot be removed from here.");
 #endif
 			break;
 		case State::OTHER_PROGRAM:
@@ -245,6 +251,4 @@ void GeneralPage::load()
   whileBlocking(ui.useLocalServer)->setChecked(Settings->getUseLocalServer());
 
   whileBlocking(ui.idleSpinBox)->setValue(Settings->getMaxTimeBeforeIdle());
-
-  refreshUrlSchemeState();
 }
