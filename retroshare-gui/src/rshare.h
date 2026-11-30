@@ -123,12 +123,14 @@ public:
   static void setOpMode(const QString& op ) { options.opModeStr = op.toStdString(); }
   static QString opmode() { return QString::fromStdString(options.opModeStr); }
 
-#ifdef __APPLE__
-  /** Returns links passed by arguments. */
-  static QStringList* links() { return &_links; }
-  /** Returns files passed by arguments. */
-  static QStringList* files()  {return &_files; }
-#endif
+  /** Hands over arguments received from the operating system (retroshare links,
+   * collection files) with newArgsReceived(), or keeps them until
+   * startArgsDelivery() is called. */
+  void deliverArgs(const QStringList& args);
+  /** The main window is ready: hands over the arguments kept so far, from the
+   * event loop, then the next ones at once. */
+  void startArgsDelivery();
+
   /** Returns Rshare's application startup time. */
   static QDateTime startupTime();
 
@@ -192,10 +194,8 @@ private:
   static bool argNeedsValue(const QString &argName);
 #endif
 
-#ifdef __APPLE__
-  static QStringList _links;           /**< List of links passed by arguments. */
-  static QStringList _files;           /**< List of files passed by arguments. */
-#endif
+  bool mArgsDelivery = false;          // the main window is ready to receive arguments
+  QList<QStringList> mPendingArgs;     // arguments received before that
   static QDateTime mStartupTime;       // startup time
   bool mBlink;
   static QLocalServer* localServer;

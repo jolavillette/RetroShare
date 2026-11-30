@@ -169,6 +169,23 @@ static bool notifyRunningInstance()
     }
 }
 
+/* The links and collection files of the command line, in the form that
+ * MainWindow::receiveNewArgs() takes. Files get an absolute path: the RetroShare
+ * that opens them may run in another directory. */
+static QStringList externalArgs(const std::string& link, const std::string& file, const std::list<std::string>& links_and_files)
+{
+    auto absolute = [](const QString& s) { return QFileInfo(s).isFile() ? QFileInfo(s).absoluteFilePath() : s; };
+    QStringList args;
+
+    if(!link.empty()) args << "-r" << QString::fromUtf8(link.c_str());
+    if(!file.empty()) args << "-f" << absolute(QString::fromUtf8(file.c_str()));
+
+    for(auto s:links_and_files)
+        args << absolute(QString::fromUtf8(s.c_str()));
+
+    return args;
+}
+
 static void sendArgsToRunningInstance(const QStringList& args)
 {
     QString serverName = QString(TARGET);
@@ -414,14 +431,8 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
 
     if((!rslink.empty() || !rsfile.empty() || !links_and_files.empty() || !conf.opModeStr.empty()) && notifyRunningInstance())
     {
-        QStringList args;
+        QStringList args = externalArgs(rslink, rsfile, links_and_files);
         RsErr() << "Sending rscollection files, retroshare links and opmode parameters to the runnning retroshare server." ;
-
-        if(!rslink.empty()) { args.push_back("-l"); args.push_back(QString::fromUtf8(rslink.c_str())); }
-        if(!rsfile.empty()) { args.push_back("-f"); args.push_back(QString::fromUtf8(rsfile.c_str())); }
-
-        for(auto s:links_and_files)
-            args.push_back(QString::fromUtf8(s.c_str()));
 
         if(!conf.opModeStr.empty()) { args.push_back("-o"); args.push_back(QString::fromStdString(conf.opModeStr)); }
 
@@ -747,6 +758,11 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
 //  QObject::connect(notify,SIGNAL(errorOccurred(int,int,const QString&)),w,SLOT(displayErrorMessage(int,int,const QString&))) ;
 
     w->installGroupChatNotifier();
+
+    /* Links and collection files: those this process was started with, when no
+     * RetroShare was running, and those received since (login dialog, start). */
+    rshare.deliverArgs(externalArgs(rslink, rsfile, links_and_files));
+    rshare.startArgsDelivery();
 
     /* only show window, if not startMinimized */
     if (RsInit::getStartMinimised() || Settings->getStartMinimized())
