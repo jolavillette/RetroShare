@@ -33,6 +33,7 @@ CrashStackTrace gCrashStackTrace;
 #include <QBuffer>
 #include <QSharedMemory>
 #include <QLocalSocket>
+#include <QThread>
 
 #include <rshare.h>
 #include "gui/common/FilesDefs.h"
@@ -157,7 +158,6 @@ static bool notifyRunningInstance()
 #ifdef DEBUG
         std::cerr << "RsApplication::RsApplication Connection etablished. Waiting for disconnection." << std::endl;
 #endif
-        localSocket.waitForDisconnected(1000);
         return true;
     }
     else
@@ -173,6 +173,26 @@ static void sendArgsToRunningInstance(const QStringList& args)
 {
     QString serverName = QString(TARGET);
 
+    switch(RsApplication::sendArgs(args, 60000))
+    {
+    case RsApplication::SEND_DONE:
+        std::cerr << "RsApplication::RsApplication Arguments was sended." << std::endl
+              << " To disable it, in Options - General - Misc," << std::endl
+              << " uncheck \"Use Local Server to get new Arguments\"." << std::endl;
+        ::exit(EXIT_SUCCESS); // Terminate the program using STDLib's exit function
+
+    case RsApplication::SEND_NO_ANSWER:
+        std::cerr << "(EE) The running RetroShare did not take the arguments in time." << std::endl;
+        ::exit(EXIT_FAILURE);
+
+    case RsApplication::SEND_NOBODY:
+        std::cerr << "RsApplication::RsApplication failed to connect to other instance." << std::endl;
+        return;
+
+    case RsApplication::SEND_NOT_UNDERSTOOD:
+        break; // an earlier version: it takes them from shared memory
+    }
+
     // load into shared memory
     QBuffer buffer;
     buffer.open(QBuffer::ReadWrite);
@@ -184,7 +204,16 @@ static void sendArgsToRunningInstance(const QStringList& args)
     newArgs.setKey(serverName + "_newArgs");
     if (newArgs.isAttached()) newArgs.detach();
 
-    if (!newArgs.create(size)) {
+    // Another process may be handing over its own arguments.
+    bool created = newArgs.create(size);
+
+    for(int i=0;i<50 && !created && newArgs.error() == QSharedMemory::AlreadyExists;++i)
+    {
+        QThread::msleep(100);
+        created = newArgs.create(size);
+    }
+
+    if (!created) {
         std::cerr << "(EE) RsApplication::RsApplication Unable to create shared memory segment of size:"
               << size << " error:" << newArgs.errorString().toStdString() << "." << std::endl;
 #ifdef Q_OS_UNIX
@@ -201,8 +230,12 @@ static void sendArgsToRunningInstance(const QStringList& args)
     newArgs.unlock();
 
     std::cerr << "RsApplication::RsApplication waitForConnected to other instance." << std::endl;
-    if(notifyRunningInstance())
+    QLocalSocket localSocket;
+    localSocket.connectToServer(serverName);
+
+    if(localSocket.waitForConnected(100))
     {
+        localSocket.waitForDisconnected(1000);
         newArgs.detach();
         std::cerr << "RsApplication::RsApplication Arguments was sended." << std::endl
               << " To disable it, in Options - General - Misc," << std::endl
