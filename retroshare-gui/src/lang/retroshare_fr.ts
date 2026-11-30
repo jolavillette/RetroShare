@@ -23147,6 +23147,11 @@ Sélectionnez les amis avec lesquels vous voulez partager votre chaîne.</transl
     </message>
     <message>
         <location line="+1"/>
+        <source>Load profile</source>
+        <translation>Chargement du profil</translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Loading the PGP keyring</source>
         <translation>Chargement du trousseau PGP</translation>
     </message>

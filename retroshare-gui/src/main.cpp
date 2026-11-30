@@ -82,6 +82,7 @@ CrashStackTrace gCrashStackTrace;
 #include <QElapsedTimer>
 #include <QPainter>
 #include <QThread>
+#include <QTimer>
 #include <QWindow>
 #include <memory>
 
@@ -362,6 +363,57 @@ static void waitForSplashOnScreen(QSplashScreen& splash)
     else
         RsWarn() << "Splash screen not exposed after " << timer.elapsed() << " ms" ;
 }
+
+/* Splash screen for the times when no other window is on screen between the
+ * splash screen of RsInit::InitRetroShare() and the one of the start of the
+ * library: while the login dialog is made, then, after the login, while the
+ * certificate is loaded (here with the automatic login, in the login dialog
+ * otherwise) and the settings and the style of the node are read. Several
+ * seconds on a slow machine. Makes the splash screen if needed. */
+static void showProfileSplash(std::unique_ptr<QSplashScreen>& splash, const QString& text)
+{
+    if(!splash)
+    {
+        splash.reset(new QSplashScreen(FilesDefs::getPixmapFromQtResourcePath(":/images/logo/logo_splash.png")));
+        splash->show();
+        waitForSplashOnScreen(*splash);
+    }
+    showSplashText(*splash, text);
+}
+
+/* Closes a splash screen once a window has painted itself for the first time.
+ * A big window is on screen, empty, well before that: the splash screen stays
+ * over it meanwhile. Closes it after 20 s in any case, for a window that never
+ * paints (shown minimised). Deletes itself. */
+class SplashCloser: public QObject
+{
+public:
+    SplashCloser(QSplashScreen& splash, QWidget *window): QObject(window), mSplash(&splash)
+    {
+        window->installEventFilter(this);
+        mSplash->raise();
+
+        QSplashScreen *s = mSplash;
+        QTimer::singleShot(20000, s, [s]() { s->close(); });
+    }
+
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        if(event->type() == QEvent::Paint)
+        {
+            watched->removeEventFilter(this);
+
+            // After the paint in progress, which draws the whole window.
+            QSplashScreen *s = mSplash;
+            QTimer::singleShot(0, s, [s]() { s->close(); });
+            deleteLater();
+        }
+        return false;
+    }
+
+private:
+    QSplashScreen *mSplash;
+};
 
 /* Shows on a splash screen, for as long as it lives, the steps of the startup
  * that the library announces. The library announces them on the thread that
@@ -680,6 +732,8 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
 
     /* Start RetroShare */
     QString sDefaultGXSIdToCreate = "";
+    std::unique_ptr<QSplashScreen> profileSplash;
+    showProfileSplash(profileSplash, QCoreApplication::translate("SplashScreen", "Starting RetroShare"));
     switch (initResult) {
     case RS_INIT_OK:
         {
@@ -690,6 +744,7 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
             if (RsAccounts::GetAccountIds(accountIds) && (accountIds.size() > 0))
             {
                 StartDialog sd;
+                QTimer::singleShot(0, &sd, [&profileSplash]() { profileSplash.reset(); });	// once the dialog is on screen
                 if (sd.exec() == QDialog::Rejected) {
                     return 1;
                 }
@@ -705,6 +760,7 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
             if (genCert)
             {
                 GenCertDialog gd(false);
+                QTimer::singleShot(0, &gd, [&profileSplash]() { profileSplash.reset(); });	// once the dialog is on screen
 
                 if (gd.exec () == QDialog::Rejected)
                     return 1;
@@ -717,8 +773,7 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
         break;
     case RS_INIT_HAVE_ACCOUNT:
         {
-            //splashScreen.show();
-            //splashScreen.showMessage(rshare.translate("SplashScreen", "Load profile"), Qt::AlignHCenter | Qt::AlignBottom);
+            showProfileSplash(profileSplash, QCoreApplication::translate("SplashScreen", "Load profile"));
 
             RsPeerId preferredId;
             RsAccounts::GetPreferredAccountId(preferredId);
@@ -737,6 +792,8 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
         QMessageBox::warning(0, QObject::tr("RetroShare"), QObject::tr("An unexpected error occured. Please report 'RsInit::InitRetroShare unexpected return code %1'.").arg(initResult));
         return 1;
     }
+
+    showProfileSplash(profileSplash, QCoreApplication::translate("SplashScreen", "Load profile"));
 
     /* recreate global settings object, now with correct path, specific to the selected node */
     RshareSettings::Create(true);
@@ -806,6 +863,7 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
     showSplashText(splashScreen, rshare.translate("SplashScreen", "Load configuration"));
 
     std::unique_ptr<StartupProgress> startupProgress(new StartupProgress(splashScreen));
+    profileSplash.reset();
 
     QCoreApplication::processEvents();
 
@@ -857,8 +915,6 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
     AvatarDialog::load();
 
     if (Settings->value(QString::fromUtf8("FirstRun"), true).toBool()) {
-        splashScreen.hide();
-
         Settings->setValue(QString::fromUtf8("FirstRun"), false);
 
         SoundManager::initDefault();
@@ -875,6 +931,8 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
 // This is now disabled - as it doesn't add very much.
 // Need to make sure that defaults are sensible!
 #ifdef ENABLE_QUICKSTART_WIZARD
+        splashScreen.hide();
+
         QuickStartWizard qstartWizard;
         qstartWizard.exec();
 #endif
@@ -882,7 +940,6 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
     }
 
     MainWindow *w = MainWindow::Create ();
-    splashScreen.finish(w);
 
     if (!sDefaultGXSIdToCreate.isEmpty()) {
         RsIdentityParameters params;
@@ -923,6 +980,7 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
         splashScreen.close();
     } else {
         w->show();
+        new SplashCloser(splashScreen, w);	// the splash screen stays until the main window is drawn
     }
 
     /* Startup a Timer to keep the gui's updated */
