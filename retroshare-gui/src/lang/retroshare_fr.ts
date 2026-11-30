@@ -7372,16 +7372,16 @@ et l&apos;utiliser au moyen du bouton d&apos;importation afin de le charger</tra
         <translation>Ouvrir les liens retroshare:// avec ce RetroShare</translation>
     </message>
     <message>
-        <source>If RetroShare is already running, open the link in it instead of starting a second one</source>
-        <translation>Si RetroShare est déjà ouvert, y ouvrir le lien au lieu d&apos;en lancer un second</translation>
+        <source>If RetroShare is already running, open the link there instead of starting another RetroShare</source>
+        <translation>Si RetroShare est déjà ouvert, y ouvrir le lien au lieu de lancer un autre RetroShare</translation>
     </message>
     <message>
         <source>Also for collection files opened from outside RetroShare.</source>
         <translation>Aussi pour les fichiers de collection ouverts hors de RetroShare.</translation>
     </message>
     <message>
-        <source>YES, but each link starts a second RetroShare: tick the box below.</source>
-        <translation>OUI, mais chaque lien lance un second RetroShare : cochez la case ci-dessous.</translation>
+        <source>YES, but each link starts another RetroShare: tick the box below.</source>
+        <translation>OUI, mais chaque lien lance un autre RetroShare : cochez la case ci-dessous.</translation>
     </message>
     <message>
         <source>YES: a link clicked in a web browser or a mail opens in this RetroShare.</source>

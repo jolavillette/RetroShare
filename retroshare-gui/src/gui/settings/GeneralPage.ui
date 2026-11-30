@@ -148,7 +148,7 @@
          <string>Also for collection files opened from outside RetroShare.</string>
         </property>
         <property name="text">
-         <string>If RetroShare is already running, open the link in it instead of starting a second one</string>
+         <string>If RetroShare is already running, open the link there instead of starting another RetroShare</string>
         </property>
         <property name="checked">
          <bool>true</bool>

@@ -187,7 +187,7 @@ void GeneralPage::refreshUrlSchemeState(bool justRegistered)
 			if(state.unreliable)
 				text = tr("YES, but not for every application: untick and tick the box again.");
 			else if(!handedOver)
-				text = tr("YES, but each link starts a second RetroShare: tick the box below.");
+				text = tr("YES, but each link starts another RetroShare: tick the box below.");
 			else
 				text = tr("YES: a link clicked in a web browser or a mail opens in this RetroShare.");
 			if(!removable)
