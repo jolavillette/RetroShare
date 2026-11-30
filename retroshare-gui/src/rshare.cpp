@@ -682,9 +682,24 @@ bool RsApplication::updateLocalServer()
 				return false;
 			}
 
+#ifndef Q_OS_WIN
+			// Any other failure can come from a RetroShare that runs but does not
+			// accept connections at the moment, stopped in a debugger for instance.
+			if (other.error() != QLocalSocket::ConnectionRefusedError
+			        && other.error() != QLocalSocket::ServerNotFoundError) {
+				scheduleLocalServerRetry();
+				return false;
+			}
+#endif
+
 			// Only the file left by a RetroShare that crashed, if any.
 			localServer->removeServer(serverName);
-			return localServer->listen(serverName);
+
+			if (localServer->listen(serverName))
+				return true;
+
+			scheduleLocalServerRetry();
+			return false;
 		}
 		localServer->close();
 	}
