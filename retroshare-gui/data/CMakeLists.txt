@@ -49,10 +49,10 @@ target_sources(${PROJECT_NAME}
 
 # the desktop entry and the AppStream metadata are freedesktop.org
 # conventions, see logos/. The metadata names the desktop entry by its file
-# name, retroshare.desktop.
+# name, retroshare-gui.desktop.
 if(UNIX AND NOT APPLE)
 	install(
-		FILES retroshare.desktop
+		FILES retroshare-gui.desktop
 		DESTINATION "${CMAKE_INSTALL_DATADIR}/applications/"
 		COMPONENT retroshare-gui
 	)
