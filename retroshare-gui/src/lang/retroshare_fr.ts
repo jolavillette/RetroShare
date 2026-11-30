@@ -7360,84 +7360,56 @@ et l&apos;utiliser au moyen du bouton d&apos;importation afin de le charger</tra
         <translation>Liens retroshare://</translation>
     </message>
     <message>
-        <source>Links clicked outside RetroShare (web browser, mail) open with:</source>
-        <translation>Les liens cliqués hors de RetroShare (navigateur web, messagerie) s&apos;ouvrent avec :</translation>
-    </message>
-    <message>
-        <source>Make this RetroShare the program that opens retroshare:// links, for your user account.</source>
-        <translation>Faire de ce RetroShare le programme qui ouvre les liens retroshare://, pour votre compte utilisateur.</translation>
-    </message>
-    <message>
-        <source>Use this RetroShare</source>
-        <translation>Utiliser ce RetroShare</translation>
-    </message>
-    <message>
-        <source>At startup, take the links when no program opens them</source>
-        <translation>Au démarrage, prendre les liens si aucun programme ne les ouvre</translation>
-    </message>
-    <message>
-        <source>Hand links and collection files opened from outside to this running RetroShare</source>
-        <translation>Transmettre au RetroShare ouvert les liens et fichiers de collection ouverts de l&apos;extérieur</translation>
-    </message>
-    <message>
-        <source>Registering...</source>
-        <translation>Enregistrement...</translation>
-    </message>
-    <message>
         <source>Could not make this RetroShare open the retroshare:// links.</source>
         <translation>Impossible de faire ouvrir les liens retroshare:// par ce RetroShare.</translation>
-    </message>
-    <message>
-        <source>Checking...</source>
-        <translation>Vérification...</translation>
-    </message>
-    <message>
-        <source>%1 (this RetroShare)</source>
-        <translation>%1 (ce RetroShare)</translation>
     </message>
     <message>
         <source>Unknown: %1</source>
         <translation>Inconnu : %1</translation>
     </message>
     <message>
-        <source>%1 (this RetroShare, registered by an older version: click &quot;Use this RetroShare&quot; again)</source>
-        <translation>%1 (ce RetroShare, enregistré par une version plus ancienne : cliquez à nouveau sur « Utiliser ce RetroShare »)</translation>
+        <source>Open retroshare:// links with this RetroShare</source>
+        <translation>Ouvrir les liens retroshare:// avec ce RetroShare</translation>
     </message>
     <message>
-        <source>%1 (this RetroShare, but the last option below is off: a link starts a second RetroShare)</source>
-        <translation>%1 (ce RetroShare, mais la dernière option ci-dessous est décochée : un lien lance un second RetroShare)</translation>
+        <source>If RetroShare is already running, open the link in it instead of starting a second one</source>
+        <translation>Si RetroShare est déjà ouvert, y ouvrir le lien au lieu d&apos;en lancer un second</translation>
     </message>
     <message>
-        <source>%1 (another program)</source>
-        <translation>%1 (un autre programme)</translation>
+        <source>Also for collection files opened from outside RetroShare.</source>
+        <translation>Aussi pour les fichiers de collection ouverts hors de RetroShare.</translation>
     </message>
     <message>
-        <source>%1 (does not exist any more)</source>
-        <translation>%1 (n&apos;existe plus)</translation>
+        <source>YES, but each link starts a second RetroShare: tick the box below.</source>
+        <translation>OUI, mais chaque lien lance un second RetroShare : cochez la case ci-dessous.</translation>
     </message>
     <message>
-        <source>No program</source>
-        <translation>Aucun programme</translation>
+        <source>YES: a link clicked in a web browser or a mail opens in this RetroShare.</source>
+        <translation>OUI : un lien cliqué dans un navigateur ou un mail s&apos;ouvre dans ce RetroShare.</translation>
     </message>
     <message>
-        <source>Registered, but the system does not choose this RetroShare.</source>
-        <translation>Enregistré, mais le système ne choisit pas ce RetroShare.</translation>
+        <source>macOS keeps it so until another application takes the links.</source>
+        <translation>macOS le garde ainsi tant qu&apos;une autre application ne prend pas les liens.</translation>
     </message>
     <message>
-        <source>Remove the registration made for your user account, and turn off the option below.</source>
-        <translation>Retirer l&apos;enregistrement fait pour votre compte utilisateur, et décocher l&apos;option ci-dessous.</translation>
+        <source>Set when RetroShare was installed.</source>
+        <translation>Réglé à l&apos;installation de RetroShare.</translation>
     </message>
     <message>
-        <source>Stop using it</source>
-        <translation>Ne plus l&apos;utiliser</translation>
+        <source>NO: the links open with another program, %1</source>
+        <translation>NON : les liens s&apos;ouvrent avec un autre programme, %1</translation>
     </message>
     <message>
-        <source>Only when no program opens the links, or when a RetroShare that does not exist any more was registered. Never takes them from another program.</source>
-        <translation>Seulement si aucun programme n&apos;ouvre les liens, ou si un RetroShare qui n&apos;existe plus était enregistré. Ne les prend jamais à un autre programme.</translation>
+        <source>NO: the links open with a program that does not exist any more, %1</source>
+        <translation>NON : les liens s&apos;ouvrent avec un programme qui n&apos;existe plus, %1</translation>
     </message>
     <message>
-        <source>On Linux and Windows, when a link or a collection file is opened from outside RetroShare, the system starts RetroShare again with it. When checked, that second start hands it to this running RetroShare and stops.</source>
-        <translation>Sous Linux et Windows, quand un lien ou un fichier de collection est ouvert hors de RetroShare, le système relance RetroShare avec. Si la case est cochée, ce second lancement le transmet au RetroShare déjà ouvert, puis s&apos;arrête.</translation>
+        <source>NO: no program opens the links.</source>
+        <translation>NON : aucun programme n&apos;ouvre les liens.</translation>
+    </message>
+    <message>
+        <source>The box was ticked, but the system does not choose this RetroShare.</source>
+        <translation>La case a été cochée, mais le système ne choisit pas ce RetroShare.</translation>
     </message>
 </context>
 <context>

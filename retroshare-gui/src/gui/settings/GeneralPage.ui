@@ -123,19 +123,19 @@
        <number>2</number>
       </property>
       <item>
-       <widget class="QLabel" name="linksHandlerTitleLabel">
+       <widget class="QCheckBox" name="linksHere">
         <property name="text">
-         <string>Links clicked outside RetroShare (web browser, mail) open with:</string>
-        </property>
-        <property name="wordWrap">
-         <bool>true</bool>
+         <string>Open retroshare:// links with this RetroShare</string>
         </property>
        </widget>
       </item>
       <item>
-       <widget class="QLabel" name="linksHandlerLabel">
+       <widget class="QLabel" name="linksStateLabel">
         <property name="wordWrap">
          <bool>true</bool>
+        </property>
+        <property name="indent">
+         <number>24</number>
         </property>
         <property name="textInteractionFlags">
          <set>Qt::TextSelectableByMouse</set>
@@ -143,59 +143,12 @@
        </widget>
       </item>
       <item>
-       <layout class="QHBoxLayout" name="linksUseThisHLayout">
-        <item>
-         <widget class="QPushButton" name="linksUseThisButton">
-          <property name="toolTip">
-           <string>Make this RetroShare the program that opens retroshare:// links, for your user account.</string>
-          </property>
-          <property name="text">
-           <string>Use this RetroShare</string>
-          </property>
-         </widget>
-        </item>
-        <item>
-         <widget class="QPushButton" name="linksStopButton">
-          <property name="toolTip">
-           <string>Remove the registration made for your user account, and turn off the option below.</string>
-          </property>
-          <property name="text">
-           <string>Stop using it</string>
-          </property>
-         </widget>
-        </item>
-        <item>
-         <spacer name="linksUseThisHSpacer">
-          <property name="orientation">
-           <enum>Qt::Horizontal</enum>
-          </property>
-          <property name="sizeHint" stdset="0">
-           <size>
-            <width>40</width>
-            <height>0</height>
-           </size>
-          </property>
-         </spacer>
-        </item>
-       </layout>
-      </item>
-      <item>
-       <widget class="QCheckBox" name="linksAutoRegister">
-        <property name="toolTip">
-         <string>Only when no program opens the links, or when a RetroShare that does not exist any more was registered. Never takes them from another program.</string>
-        </property>
-        <property name="text">
-         <string>At startup, take the links when no program opens them</string>
-        </property>
-       </widget>
-      </item>
-      <item>
        <widget class="QCheckBox" name="useLocalServer">
         <property name="toolTip">
-         <string>On Linux and Windows, when a link or a collection file is opened from outside RetroShare, the system starts RetroShare again with it. When checked, that second start hands it to this running RetroShare and stops.</string>
+         <string>Also for collection files opened from outside RetroShare.</string>
         </property>
         <property name="text">
-         <string>Hand links and collection files opened from outside to this running RetroShare</string>
+         <string>If RetroShare is already running, open the link in it instead of starting a second one</string>
         </property>
         <property name="checked">
          <bool>true</bool>

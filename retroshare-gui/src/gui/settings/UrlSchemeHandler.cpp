@@ -601,20 +601,29 @@ void unregister(QObject *context, std::function<void(const QString& error)> call
 	deliver(context, [callback, error]() { callback(error); });
 }
 
-void registerAtStartupIfUnclaimed()
+void renewAtStartup()
 {
-	if(!autoRegisterEnabled())
-		return;
+	bool wanted = keepRegistered();
 
 #ifndef Q_OS_MACOS
 	// Without the local server a link would start a second RetroShare.
-	if(!Settings->getUseLocalServer())
+	wanted = wanted && Settings->getUseLocalServer();
+#endif
+
+#if defined(Q_OS_LINUX)
+	if(!wanted && !QFile::exists(ownDesktopFile()))
+		return;
+#else
+	if(!wanted)
 		return;
 #endif
 
-	query(qApp, [](const State& state)
+	query(qApp, [wanted](const State& state)
 	{
-		if(state.kind != State::NONE && !(state.kind == State::MISSING && state.ours))
+		const bool rewrite = (state.kind == State::THIS_PROGRAM && state.unreliable);
+		const bool lost = (state.kind == State::NONE || (state.kind == State::MISSING && state.ours));
+
+		if(!rewrite && !(wanted && lost))
 			return;
 
 		registerThisProgram(qApp, [](const QString& error)
@@ -629,14 +638,14 @@ void registerAtStartupIfUnclaimed()
 	});
 }
 
-bool autoRegisterEnabled()
+bool keepRegistered()
 {
-	return Settings->value("UrlSchemeAutoRegister", false).toBool();
+	return Settings->value("UrlSchemeKeepRegistered", false).toBool();
 }
 
-void setAutoRegisterEnabled(bool enabled)
+void setKeepRegistered(bool keep)
 {
-	Settings->setValue("UrlSchemeAutoRegister", enabled);
+	Settings->setValue("UrlSchemeKeepRegistered", keep);
 }
 
 } // namespace UrlSchemeHandler

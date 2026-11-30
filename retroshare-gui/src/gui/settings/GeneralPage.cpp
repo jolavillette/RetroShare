@@ -52,7 +52,10 @@ GeneralPage::GeneralPage(QWidget * parent, Qt::WindowFlags flags) :
 #endif
 
     ui.useLocalServer->setEnabled(true);
-    ui.linksStopButton->setVisible(UrlSchemeHandler::canUnregister());
+#ifdef Q_OS_MACOS
+    // The system itself hands the links to the running application.
+    ui.useLocalServer->setVisible(false);
+#endif
 
 #ifdef RS_AUTOLOGIN
 	ui.autoLogin->setToolTip(tr("For security reasons the usage of auto-login is discouraged, you can enable it but you are on your own!"));
@@ -81,9 +84,7 @@ GeneralPage::GeneralPage(QWidget * parent, Qt::WindowFlags flags) :
     connect(ui.chkRunRetroshareAtSystemStartupMinimized,    SIGNAL(toggled(bool)),     this,SLOT(updateRunRSOnBoot())) ;
     //connect(ui.runStartWizard_PB,                           SIGNAL(clicked()),         this,SLOT(runStartWizard())) ;
     connect(ui.checkAdvanced,                               SIGNAL(toggled(bool)),     this,SLOT(updateAdvancedMode())) ;
-    connect(ui.linksUseThisButton,                          SIGNAL(clicked()),         this,SLOT(updateRegisterRSProtocol())) ;
-    connect(ui.linksStopButton, &QPushButton::clicked, this, [this]() { stopUrlScheme(); });
-    connect(ui.linksAutoRegister, &QCheckBox::toggled, this, [](bool checked) { UrlSchemeHandler::setAutoRegisterEnabled(checked); });
+    connect(ui.linksHere, &QCheckBox::clicked, this, [this](bool checked) { if(checked) updateRegisterRSProtocol(); else stopUrlScheme(); });
     connect(ui.useLocalServer, &QCheckBox::toggled, this, [this](bool) { refreshUrlSchemeState(); });
 
 	// hide advanced checkbox, since the option is not used.
@@ -128,13 +129,13 @@ void GeneralPage::updateRunRSOnBoot()
 /** Makes this RetroShare the program that opens retroshare:// links */
 void GeneralPage::updateRegisterRSProtocol()
 {
-	ui.linksUseThisButton->setEnabled(false);
-	ui.linksHandlerLabel->setStyleSheet(QString());
-	ui.linksHandlerLabel->setText(tr("Registering..."));
+	ui.linksHere->setEnabled(false);
 
 	UrlSchemeHandler::registerThisProgram(this, [this](const QString& error)
 	{
-		if(!error.isEmpty())
+		if(error.isEmpty())
+			UrlSchemeHandler::setKeepRegistered(true);
+		else
 			QMessageBox::critical(this, tr("Error"), tr("Could not make this RetroShare open the retroshare:// links.") + "\n" + error);
 
 		refreshUrlSchemeState(error.isEmpty());
@@ -143,16 +144,12 @@ void GeneralPage::updateRegisterRSProtocol()
 
 void GeneralPage::stopUrlScheme()
 {
-	ui.linksStopButton->setEnabled(false);
+	ui.linksHere->setEnabled(false);
 
 	UrlSchemeHandler::unregister(this, [this](const QString& error)
 	{
 		if(error.isEmpty())
-		{
-			// Otherwise the next start takes the links again.
-			UrlSchemeHandler::setAutoRegisterEnabled(false);
-			whileBlocking(ui.linksAutoRegister)->setChecked(false);
-		}
+			UrlSchemeHandler::setKeepRegistered(false);
 		else
 			QMessageBox::critical(this, tr("Error"), error);
 
@@ -162,18 +159,16 @@ void GeneralPage::stopUrlScheme()
 
 void GeneralPage::refreshUrlSchemeState(bool justRegistered)
 {
-	ui.linksUseThisButton->setEnabled(false);
-	ui.linksStopButton->setEnabled(false);
-	ui.linksHandlerLabel->setStyleSheet(QString());
-	ui.linksHandlerLabel->setToolTip(QString());
-	ui.linksHandlerLabel->setText(tr("Checking..."));
+	ui.linksHere->setEnabled(false);
 
 	UrlSchemeHandler::query(this, [this, justRegistered](const UrlSchemeHandler::State& state)
 	{
 		typedef UrlSchemeHandler::State State;
 
+		const bool here = (state.kind == State::THIS_PROGRAM);
+		const bool removable = state.ours && UrlSchemeHandler::canUnregister();
 		QString text;
-		bool fine = false;
+		bool problem = false;
 
 #ifdef Q_OS_MACOS
 		const bool handedOver = true; // by the system
@@ -184,44 +179,44 @@ void GeneralPage::refreshUrlSchemeState(bool justRegistered)
 		switch(state.kind)
 		{
 		case State::THIS_PROGRAM:
-			if(state.unreliable)
-				text = tr("%1 (this RetroShare, registered by an older version: click \"Use this RetroShare\" again)").arg(state.program);
-			else if(!handedOver)
-				text = tr("%1 (this RetroShare, but the last option below is off: a link starts a second RetroShare)").arg(state.program);
+			problem = !handedOver;
+			if(problem)
+				text = tr("YES, but each link starts a second RetroShare: tick the box below.");
 			else
-			{
-				text = tr("%1 (this RetroShare)").arg(state.program);
-				fine = true;
-			}
+				text = tr("YES: a link clicked in a web browser or a mail opens in this RetroShare.");
+			if(!removable)
+#ifdef Q_OS_MACOS
+				text += "\n" + tr("macOS keeps it so until another application takes the links.");
+#else
+				text += "\n" + tr("Set when RetroShare was installed.");
+#endif
 			break;
 		case State::OTHER_PROGRAM:
-			text = tr("%1 (another program)").arg(state.program);
-			fine = true;
+			text = tr("NO: the links open with another program, %1").arg(state.program);
 			break;
 		case State::MISSING:
-			text = tr("%1 (does not exist any more)").arg(state.program);
+			text = tr("NO: the links open with a program that does not exist any more, %1").arg(state.program);
 			break;
 		case State::NONE:
-			text = tr("No program");
+			text = tr("NO: no program opens the links.");
 			break;
 		case State::UNKNOWN:
+			problem = true;
 			text = tr("Unknown: %1").arg(state.error);
 			break;
 		}
 
-		const bool here = (state.kind == State::THIS_PROGRAM);
-
 		if(justRegistered && !here)
 		{
-			text += "\n" + tr("Registered, but the system does not choose this RetroShare.");
-			fine = false;
+			problem = true;
+			text += "\n" + tr("The box was ticked, but the system does not choose this RetroShare.");
 		}
 
-		ui.linksHandlerLabel->setText(text);
-		ui.linksHandlerLabel->setToolTip(state.details);
-		ui.linksHandlerLabel->setStyleSheet(fine ? QString() : QString("QLabel { color: red; }"));
-		ui.linksUseThisButton->setEnabled(!here || state.unreliable);
-		ui.linksStopButton->setEnabled(state.ours && (here || state.kind == State::MISSING));
+		ui.linksStateLabel->setText(text);
+		ui.linksStateLabel->setToolTip(here ? state.program + "\n" + state.details : state.details);
+		ui.linksStateLabel->setStyleSheet(problem ? QString("QLabel { color: red; }") : QString());
+		whileBlocking(ui.linksHere)->setChecked(here);
+		ui.linksHere->setEnabled(!here || removable);
 	});
 }
 
@@ -247,7 +242,6 @@ void GeneralPage::load()
   whileBlocking(ui.checkQuit)->setChecked(Settings->value("doQuit", false).toBool());
   whileBlocking(ui.checkCloseToTray)->setChecked(Settings->getCloseToTray());
   whileBlocking(ui.autoLogin)->setChecked(RsInit::getAutoLogin());
-  whileBlocking(ui.linksAutoRegister)->setChecked(UrlSchemeHandler::autoRegisterEnabled());
   whileBlocking(ui.useLocalServer)->setChecked(Settings->getUseLocalServer());
 
   whileBlocking(ui.idleSpinBox)->setValue(Settings->getMaxTimeBeforeIdle());

@@ -82,14 +82,16 @@ namespace UrlSchemeHandler
 	bool canUnregister();
 	void unregister(QObject *context, std::function<void(const QString& error)> callback);
 
-	/* Called once at startup, when the user turned that option on (it is off by
-	 * default): registers this RetroShare when no program opens the links, or
-	 * when the registration of a RetroShare that does not exist any more is
-	 * still there. Never takes the links from another program. */
-	void registerAtStartupIfUnclaimed();
+	/* The user wants the links here: the box of the page is ticked. Off by
+	 * default. */
+	bool keepRegistered();
+	void setKeepRegistered(bool keep);
 
-	bool autoRegisterEnabled();
-	void setAutoRegisterEnabled(bool enabled);
+	/* Called once at startup. Registers this RetroShare again when the user wants
+	 * the links here and no program opens them any more, for example after an
+	 * update of the AppImage; never takes them from another program. Also writes
+	 * again a registration of this program that some desktops do not start. */
+	void renewAtStartup();
 }
 
 #endif // URLSCHEMEHANDLER_H
