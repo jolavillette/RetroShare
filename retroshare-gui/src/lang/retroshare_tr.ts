@@ -23105,12 +23105,12 @@ Kanalınızı paylaşmak istediğiniz Arkadaşlarınızı seçin.</translation>
     <name>SplashScreen</name>
     <message>
         <location filename="../main.cpp" line="+313"/>
-        <source>Load configuration</source>
+        <source>Loading the configuration</source>
         <translation>Yapılandırmayı yükle</translation>
     </message>
     <message>
         <location line="+42"/>
-        <source>Create interface</source>
+        <source>Creating the interface</source>
         <translation>Arayüz ekle</translation>
     </message>
 </context>

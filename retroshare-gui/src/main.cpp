@@ -297,7 +297,7 @@ static QString startupStepText(RsStartupStep step)
     case RsStartupStep::OPENING_CHANNELS:        return QCoreApplication::translate("SplashScreen", "Opening channels");
     case RsStartupStep::OPENING_MAIL:            return QCoreApplication::translate("SplashScreen", "Opening mail and chat");
     case RsStartupStep::OPENING_FILES:           return QCoreApplication::translate("SplashScreen", "Opening shared files");
-    case RsStartupStep::LOADING_CONFIGURATION:   return QCoreApplication::translate("SplashScreen", "Load configuration");
+    case RsStartupStep::LOADING_CONFIGURATION:   return QCoreApplication::translate("SplashScreen", "Loading the configuration");
     case RsStartupStep::STARTING_SERVICES:       return QCoreApplication::translate("SplashScreen", "Starting the services");
     case RsStartupStep::NONE:                    break;
     }
@@ -773,7 +773,7 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
         break;
     case RS_INIT_HAVE_ACCOUNT:
         {
-            showProfileSplash(profileSplash, QCoreApplication::translate("SplashScreen", "Load profile"));
+            showProfileSplash(profileSplash, QCoreApplication::translate("SplashScreen", "Loading the profile"));
 
             RsPeerId preferredId;
             RsAccounts::GetPreferredAccountId(preferredId);
@@ -793,7 +793,7 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
         return 1;
     }
 
-    showProfileSplash(profileSplash, QCoreApplication::translate("SplashScreen", "Load profile"));
+    showProfileSplash(profileSplash, QCoreApplication::translate("SplashScreen", "Loading the profile"));
 
     /* recreate global settings object, now with correct path, specific to the selected node */
     RshareSettings::Create(true);
@@ -860,7 +860,7 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
     QSplashScreen splashScreen(FilesDefs::getPixmapFromQtResourcePath(":/images/logo/logo_splash.png")/* , Qt::WindowStaysOnTopHint*/);
 
     splashScreen.show();
-    showSplashText(splashScreen, rshare.translate("SplashScreen", "Load configuration"));
+    showSplashText(splashScreen, rshare.translate("SplashScreen", "Loading the configuration"));
 
     std::unique_ptr<StartupProgress> startupProgress(new StartupProgress(splashScreen));
     profileSplash.reset();
@@ -906,7 +906,7 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
 
     RsApplication::initPlugins();
 
-    showSplashText(splashScreen, rshare.translate("SplashScreen", "Create interface"));
+    showSplashText(splashScreen, rshare.translate("SplashScreen", "Creating the interface"));
     QCoreApplication::processEvents();	// forces splashscreen to show up
 
     RsharePeerSettings::Create();

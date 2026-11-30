@@ -23132,12 +23132,12 @@ Sélectionnez les amis avec lesquels vous voulez partager votre chaîne.</transl
     <name>SplashScreen</name>
     <message>
         <location filename="../main.cpp" line="+313"/>
-        <source>Load configuration</source>
+        <source>Loading the configuration</source>
         <translation>Chargement de la configuration</translation>
     </message>
     <message>
         <location line="+42"/>
-        <source>Create interface</source>
+        <source>Creating the interface</source>
         <translation>Création de l&apos;interface</translation>
     </message>
     <message>
@@ -23147,7 +23147,7 @@ Sélectionnez les amis avec lesquels vous voulez partager votre chaîne.</transl
     </message>
     <message>
         <location line="+1"/>
-        <source>Load profile</source>
+        <source>Loading the profile</source>
         <translation>Chargement du profil</translation>
     </message>
     <message>
