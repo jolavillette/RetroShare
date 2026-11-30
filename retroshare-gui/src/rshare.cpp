@@ -72,6 +72,34 @@ QLocalServer*      RsApplication::localServer;
 /* The answer to arguments sent by another process. */
 static const char ARGS_ACK[] = "RSOK";
 
+/* The largest list, as it is written on the connection. */
+static const int ARGS_MAX_SIZE = 1024 * 1024;
+
+/* A list of strings as QDataStream writes it. The number of strings is checked: one
+ * that is not a number of strings would make operator>> reserve gigabytes. */
+static bool readStringList(QDataStream& in, QStringList& list)
+{
+	quint32 count = 0;
+	in >> count;
+
+	// A string takes four bytes or more.
+	if(in.status() != QDataStream::Ok || count > in.device()->bytesAvailable() / 4)
+		return false;
+
+	for(quint32 i = 0; i < count; ++i)
+	{
+		QString string;
+		in >> string;
+
+		if(in.status() != QDataStream::Ok)
+			return false;
+
+		list.append(string);
+	}
+
+	return true;
+}
+
 /** Catches debugging messages from Qt and sends them to RetroShare's logs. If Qt
  * emits a QtFatalMsg, we will write the message to the log and then abort().
  */
@@ -203,6 +231,8 @@ void RsApplication::slotConnectionEstablished()
 {
 	while(QLocalSocket *socket = localServer->nextPendingConnection())
 	{
+		socket->setReadBufferSize(ARGS_MAX_SIZE);
+
 		connect(socket, &QLocalSocket::readyRead, this, [this, socket]() { readArgs(socket); });
 		connect(socket, &QLocalSocket::disconnected, this, [this, socket]() { readArgs(socket); socket->deleteLater(); });
 
@@ -210,6 +240,10 @@ void RsApplication::slotConnectionEstablished()
 		// memory segment until this process closes the connection.
 		QTimer::singleShot(200, socket, [this, socket]()
 		{
+			// After a stall, what the sender wrote may not be read yet.
+			if(socket->state() == QLocalSocket::ConnectedState && socket->bytesAvailable() == 0)
+				socket->waitForReadyRead(0);
+
 			if(socket->state() != QLocalSocket::ConnectedState || socket->property("answered").toBool() || socket->bytesAvailable() > 0)
 				return;
 
@@ -260,11 +294,11 @@ void RsApplication::readSharedArgs()
 	newArgs.lock();
 	buffer.setData((char*)newArgs.constData(), newArgs.size());
 	buffer.open(QBuffer::ReadOnly);
-	in >> args;
+	const bool ok = readStringList(in, args);
 	newArgs.unlock();
 	newArgs.detach();
 
-	if(!args.empty())
+	if(ok && !args.empty())
 		QTimer::singleShot(0, this, [this, args]() { argsReceived(args); });
 }
 
@@ -668,14 +702,14 @@ static QByteArray encodeArgs(const QStringList& args)
 /* False until the whole list has been received, and if it is not such a list. */
 bool RsApplication::decodeArgs(QIODevice *device, QStringList& args)
 {
-	const QByteArray data = device->peek(1024 * 1024);
+	const QByteArray data = device->peek(ARGS_MAX_SIZE);
 	QDataStream in(data);
 	in.setVersion(QDataStream::Qt_5_6);
 
 	quint32 marker = 0;
-	in >> marker >> args;
+	in >> marker;
 
-	return in.status() == QDataStream::Ok && marker == ARGS_MARKER;
+	return in.status() == QDataStream::Ok && marker == ARGS_MARKER && readStringList(in, args);
 }
 
 RsApplication::SendResult RsApplication::sendArgs(const QStringList& args, int timeout_ms)
