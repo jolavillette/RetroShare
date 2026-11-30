@@ -303,12 +303,17 @@ static QString startupStepText(RsStartupStep step)
 /* Shows on a splash screen, for as long as it lives, the steps of the startup
  * that the library announces. The library announces them on the thread that
  * starts it, here the GUI thread, which is busy until the start is over: the
- * splash screen is repainted from the event handler. */
+ * splash screen is repainted from the event handler, which runs the event
+ * queue of the GUI thread. The events of the library for the GUI must not be
+ * handled from there, in the middle of the start: RsGUIEventManager holds
+ * them meanwhile. */
 class StartupProgress
 {
 public:
     explicit StartupProgress(QSplashScreen& splash): mSplash(splash), mHandlerId(0)
     {
+        RsGUIEventManager::getInstance()->holdEvents();
+
         rsEvents->registerEventsHandler([this](std::shared_ptr<const RsEvent> event)
         {
             const RsSystemEvent *ev = dynamic_cast<const RsSystemEvent*>(event.get());
@@ -317,7 +322,11 @@ public:
                 show(startupStepText(ev->mStartupStep));
         }, mHandlerId, RsEventType::SYSTEM);
     }
-    ~StartupProgress() { rsEvents->unregisterEventsHandler(mHandlerId); }
+    ~StartupProgress()
+    {
+        rsEvents->unregisterEventsHandler(mHandlerId);
+        RsGUIEventManager::getInstance()->releaseEvents();
+    }
 
     void show(const QString& text)
     {
@@ -440,6 +449,10 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
     RsControl::earlyInitNotificationSystem() ;
 
     RsGUIEventManager::Create();
+
+    /* Nothing can handle the events before the settings exist: held until the
+       splash screen of RsInit::InitRetroShare() is gone. */
+    RsGUIEventManager::getInstance()->holdEvents();
     //rsNotify->registerNotifyClient(notify);
 
     /* RetroShare Core Objects */
@@ -731,18 +744,17 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
     splashScreen.show();
     splashScreen.showMessage(rshare.translate("SplashScreen", "Load configuration"), Qt::AlignHCenter | Qt::AlignBottom);
 
+    std::unique_ptr<StartupProgress> startupProgress(new StartupProgress(splashScreen));
+
     QCoreApplication::processEvents();
 
     /* stop Retroshare if startup fails */
+    if (!RsControl::instance()->StartupRetroShare())
     {
-        StartupProgress progress(splashScreen);
-
-        if (!RsControl::instance()->StartupRetroShare())
-        {
-            std::cerr << "libretroshare failed to startup!" << std::endl;
-            return 1;
-        }
+        std::cerr << "libretroshare failed to startup!" << std::endl;
+        return 1;
     }
+    startupProgress.reset();
 
     if(is_auto_tor)
     {

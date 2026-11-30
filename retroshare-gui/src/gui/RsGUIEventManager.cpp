@@ -91,7 +91,7 @@ void RsGUIEventManager::SetDisableAll(bool bValue)
 	}
 }
 
-RsGUIEventManager::RsGUIEventManager() : cDialog(NULL)
+RsGUIEventManager::RsGUIEventManager() : cDialog(NULL), mHoldEvents(false)
 {
 	runningToasterTimer = new QTimer(this);
 	connect(runningToasterTimer, SIGNAL(timeout()), this, SLOT(runningTick()));
@@ -114,9 +114,40 @@ RsGUIEventManager::RsGUIEventManager() : cDialog(NULL)
                     ||dynamic_cast<const RsSystemEvent*>(event.get())->mEventCode == RsSystemEventCode::NEW_PLUGIN_FOUND))
 
             sync_handleIncomingEvent(event);
+        else if(event->mType == RsEventType::SYSTEM
+                && dynamic_cast<const RsSystemEvent*>(event.get())->mEventCode == RsSystemEventCode::STARTUP_PROGRESS)
+            return;	// for the splash screen only, see main.cpp
         else
-            RsQThreadUtils::postToObject([=](){ async_handleIncomingEvent(event); }, this );
+            postOrHoldEvent(event);
     }, mEventHandlerId);	// No event type means we expect to catch all possible events
+}
+
+void RsGUIEventManager::postOrHoldEvent(std::shared_ptr<const RsEvent> event)
+{
+    // Posted under the mutex, so that the events keep their order around a release.
+    QMutexLocker m(&mHeldEventsMutex);
+
+    if(mHoldEvents)
+        mHeldEvents.push_back(event);
+    else
+        RsQThreadUtils::postToObject([=](){ async_handleIncomingEvent(event); }, this );
+}
+
+void RsGUIEventManager::holdEvents()
+{
+    QMutexLocker m(&mHeldEventsMutex);
+    mHoldEvents = true;
+}
+
+void RsGUIEventManager::releaseEvents()
+{
+    QMutexLocker m(&mHeldEventsMutex);
+    mHoldEvents = false;
+
+    for(const std::shared_ptr<const RsEvent>& event: mHeldEvents)
+        RsQThreadUtils::postToObject([=](){ async_handleIncomingEvent(event); }, this );
+
+    mHeldEvents.clear();
 }
 
 bool RsGUIEventManager::GUI_askForPassword(const std::string& title, const std::string& key_details, bool prev_is_bad)
