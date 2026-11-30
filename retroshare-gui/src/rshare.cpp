@@ -189,6 +189,7 @@ RsApplication::~RsApplication()
 	{
 		localServer->close();
 		delete localServer;
+		localServer = NULL;
 	}
 }
 
@@ -667,13 +668,38 @@ bool RsApplication::updateLocalServer()
 	if (localServer) {
 		QString serverName = QString(TARGET);
 		if (Settings->getUseLocalServer()) {
+			if (localServer->isListening())
+				return true;
+
+			// Another RetroShare listens: leave it its socket, removeServer() would
+			// make it unreachable. Try again later, it may stop before this one.
+			QLocalSocket other;
+			other.connectToServer(serverName);
+
+			if (other.waitForConnected(100)) {
+				other.abort();
+				scheduleLocalServerRetry();
+				return false;
+			}
+
+			// Only the file left by a RetroShare that crashed, if any.
 			localServer->removeServer(serverName);
-			localServer->listen(serverName);
-			return true;
+			return localServer->listen(serverName);
 		}
 		localServer->close();
 	}
 	return false;
+}
+
+void RsApplication::scheduleLocalServerRetry()
+{
+	static bool scheduled = false;
+
+	if (scheduled || !qApp)
+		return;
+
+	scheduled = true;
+	QTimer::singleShot(60000, qApp, []() { scheduled = false; updateLocalServer(); });
 }
 
 /** Get available geometry of primary screen */
