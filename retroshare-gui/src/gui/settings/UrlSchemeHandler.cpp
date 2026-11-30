@@ -44,8 +44,13 @@
 
 #define URL_SCHEME "retroshare"
 
-/* The program that this profile registered last. */
+/* The program that last had the links with this profile: registered with it, or
+ * started with it while registered. */
 #define LAST_PROGRAM_KEY "UrlSchemeRegisteredProgram"
+
+/* The programs started with this profile, the latest ones. */
+#define STARTED_PROGRAMS_KEY "UrlSchemeStartedPrograms"
+#define STARTED_PROGRAMS_MAX 20
 
 namespace UrlSchemeHandler
 {
@@ -262,29 +267,41 @@ static QString firstExecArgument(const QString& exec)
 	return arg.replace("%%", "%");
 }
 
-/* True when the list of the user names this desktop file for the links, or names
- * none. xdg-mime passes over a name whose file is gone, other programs do not. */
+/* True when the lists of the user name this desktop file for the links: the list of
+ * the desktop, then the common one. xdg-mime passes over a name whose file is gone,
+ * and finds a program that no list names; other programs do not. */
 static bool isFirstChoice(const QString& desktopId)
 {
-	QFile file(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/mimeapps.list");
-
-	if(!file.open(QIODevice::ReadOnly | QIODevice::Text))
-		return true;
-
 	const QString key = QString(MIME_TYPE) + "=";
-	bool inDefaults = false;
+	QStringList names;
 
-	while(!file.atEnd())
+	for(const QString& desktop : qEnvironmentVariable("XDG_CURRENT_DESKTOP").toLower().split(':'))
+		if(!desktop.isEmpty() && !desktop.contains('/'))
+			names.append(desktop + "-mimeapps.list");
+
+	names.append("mimeapps.list");
+
+	for(const QString& name : names)
 	{
-		const QString line = QString::fromUtf8(file.readLine()).trimmed();
+		QFile file(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/" + name);
 
-		if(line.startsWith('['))
-			inDefaults = (line == "[Default Applications]");
-		else if(inDefaults && line.startsWith(key))
-			return line.mid(key.size()).section(';', 0, 0).trimmed() == desktopId;
+		if(!file.open(QIODevice::ReadOnly | QIODevice::Text))
+			continue;
+
+		bool inDefaults = false;
+
+		while(!file.atEnd())
+		{
+			const QString line = QString::fromUtf8(file.readLine()).trimmed();
+
+			if(line.startsWith('['))
+				inDefaults = (line == "[Default Applications]");
+			else if(inDefaults && line.startsWith(key))
+				return line.mid(key.size()).section(';', 0, 0).trimmed() == desktopId;
+		}
 	}
 
-	return true;
+	return false;
 }
 
 /* The program of the registration made for the user, empty if there is none.
@@ -695,8 +712,30 @@ static void renew()
 	});
 }
 
+/* True the first time that this program is started with this profile. */
+static bool isFirstStart()
+{
+	const QString program = thisProgram();
+	QStringList started = Settings->value(STARTED_PROGRAMS_KEY, QStringList()).toStringList();
+
+	if(!started.isEmpty() && started.last() == program)
+		return false;
+
+	const bool first = (started.removeAll(program) == 0);
+
+	started.append(program);
+
+	while(started.size() > STARTED_PROGRAMS_MAX)
+		started.removeFirst();
+
+	Settings->setValue(STARTED_PROGRAMS_KEY, started);
+
+	return first;
+}
+
 void renewAtStartup()
 {
+	const bool first = isFirstStart();
 	const QString last = Settings->value(LAST_PROGRAM_KEY, QString()).toString();
 
 #if defined(Q_OS_LINUX) || defined(Q_OS_WIN)
@@ -725,8 +764,14 @@ void renewAtStartup()
 
 	const bool gone = !QFileInfo(program).isFile();
 
-	if(!gone && !sameFile(program, last))
+	if(!gone && (!first || !sameFile(program, last)))
 		return;
+
+#	if defined(Q_OS_LINUX)
+	// xdg-mime also answers "none" when it fails, or cannot see the program.
+	if(gone && !isFirstChoice(DESKTOP_FILE_ID))
+		return;
+#	endif
 
 	query(qApp, [gone, program](const State& state)
 	{
@@ -735,7 +780,11 @@ void renewAtStartup()
 			renew();
 	});
 #else
-	if(last.isEmpty() || sameFile(last, thisProgram()))
+	if(!first || last.isEmpty() || sameFile(last, thisProgram()))
+		return;
+
+	// Started from a disk image, or from a copy that macOS made: this path does not last.
+	if(thisProgram().startsWith("/Volumes/") || thisProgram().contains("/AppTranslocation/"))
 		return;
 
 	query(qApp, [last](const State& state)
