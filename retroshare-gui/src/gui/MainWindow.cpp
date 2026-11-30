@@ -1386,7 +1386,7 @@ void MainWindow::doQuit()
 	// order, this one included, and closeEvent() refuses to close it.
 	QList<QPointer<QWidget> > windows;
 	foreach (QWidget *widget, QApplication::topLevelWidgets())
-		if (widget != this && widget->isVisible() && widget->windowType() != Qt::Desktop)
+		if (widget != this && widget->isVisible())
 			windows.append(widget);
 
 	foreach (const QPointer<QWidget> &widget, windows)
