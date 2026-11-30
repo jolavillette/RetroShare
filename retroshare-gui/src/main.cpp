@@ -79,7 +79,10 @@ CrashStackTrace gCrashStackTrace;
 #include "retroshare/rspeers.h"
 #include "retroshare/rsevents.h"
 
+#include <QElapsedTimer>
+#include <QPainter>
 #include <QThread>
+#include <QWindow>
 #include <memory>
 
 #ifdef SIGFPE_DEBUG
@@ -300,6 +303,66 @@ static QString startupStepText(RsStartupStep step)
     return QString();
 }
 
+/* Shows a text on a splash screen. The picture is transparent around the logo,
+ * so a text under it, where QSplashScreen::showMessage() can put it, lies on
+ * whatever is behind the window: the text is painted on the white plate of the
+ * logo, under the tagline. */
+static void showSplashText(QSplashScreen& splash, const QString& text)
+{
+    QPixmap pixmap(":/images/logo/logo_splash.png");	// not from the FilesDefs cache: see LoginSplash
+    {
+        // Free part of the plate, measured on the 600x248 picture.
+        const QRect area(pixmap.width() * 169 / 600, pixmap.height() * 152 / 248, pixmap.width() * 283 / 600, pixmap.height() * 19 / 248);
+
+        QPainter painter(&pixmap);
+        QFont font = painter.font();
+        font.setPixelSize(qMax(8, area.height() * 12 / 19));
+        painter.setFont(font);
+        painter.setPen(QColor(70, 70, 70));
+        painter.setRenderHint(QPainter::TextAntialiasing);
+        painter.drawText(area, Qt::AlignLeft | Qt::AlignVCenter, painter.fontMetrics().elidedText(text, Qt::ElideRight, area.width()));
+    }
+    splash.setPixmap(pixmap);
+    QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
+}
+
+/* A window is on screen only once the window system has exposed it and shown
+ * its first picture, which takes some rounds of the event queue after show().
+ * Needed before work that blocks the GUI thread: the splash screen would stay
+ * invisible until the end of it. Runs the event queue until the window is
+ * exposed, for 150 ms at least, one second at most. */
+static void waitForSplashOnScreen(QSplashScreen& splash)
+{
+    QElapsedTimer timer;
+    timer.start();
+
+    splash.raise();
+
+    bool exposed = false;
+    qint64 exposedAfter = 0;
+
+    while(timer.elapsed() < 1000)
+    {
+        QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
+
+        if(!exposed && splash.windowHandle() && splash.windowHandle()->isExposed())
+        {
+            exposed = true;
+            exposedAfter = timer.elapsed();
+            splash.repaint();
+        }
+        if(exposed && timer.elapsed() >= 150)
+            break;
+
+        QThread::msleep(10);
+    }
+
+    if(exposed)
+        RsInfo() << "Splash screen exposed after " << exposedAfter << " ms" ;
+    else
+        RsWarn() << "Splash screen not exposed after " << timer.elapsed() << " ms" ;
+}
+
 /* Shows on a splash screen, for as long as it lives, the steps of the startup
  * that the library announces. The library announces them on the thread that
  * starts it, here the GUI thread, which is busy until the start is over: the
@@ -313,6 +376,7 @@ public:
     explicit StartupProgress(QSplashScreen& splash): mSplash(splash), mHandlerId(0)
     {
         RsGUIEventManager::getInstance()->holdEvents();
+        waitForSplashOnScreen(mSplash);
 
         rsEvents->registerEventsHandler([this](std::shared_ptr<const RsEvent> event)
         {
@@ -330,11 +394,8 @@ public:
 
     void show(const QString& text)
     {
-        if(text.isEmpty())
-            return;
-
-        mSplash.showMessage(text, Qt::AlignHCenter | Qt::AlignBottom);
-        QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
+        if(!text.isEmpty())
+            showSplashText(mSplash, text);
     }
 
 private:
@@ -355,7 +416,7 @@ public:
     {
         setLanguage(language);
 
-        // Not from the FilesDefs cache: this pixmap must not outlive mApp.
+        // Not from the FilesDefs cache, which would keep the pixmap after mApp.
         mSplash.setPixmap(QPixmap(":/images/logo/logo_splash.png"));
         mSplash.show();
 
@@ -742,7 +803,7 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
     QSplashScreen splashScreen(FilesDefs::getPixmapFromQtResourcePath(":/images/logo/logo_splash.png")/* , Qt::WindowStaysOnTopHint*/);
 
     splashScreen.show();
-    splashScreen.showMessage(rshare.translate("SplashScreen", "Load configuration"), Qt::AlignHCenter | Qt::AlignBottom);
+    showSplashText(splashScreen, rshare.translate("SplashScreen", "Load configuration"));
 
     std::unique_ptr<StartupProgress> startupProgress(new StartupProgress(splashScreen));
 
@@ -787,7 +848,7 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
 
     RsApplication::initPlugins();
 
-    splashScreen.showMessage(rshare.translate("SplashScreen", "Create interface"), Qt::AlignHCenter | Qt::AlignBottom);
+    showSplashText(splashScreen, rshare.translate("SplashScreen", "Create interface"));
     QCoreApplication::processEvents();	// forces splashscreen to show up
 
     RsharePeerSettings::Create();
