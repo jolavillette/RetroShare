@@ -462,31 +462,43 @@ void SearchDialog::download()
 
 void SearchDialog::ban()
 {
-	/* should also be able to handle multi-selection  */
+	/* Copy what is needed from the selected results: results can come and go while the question
+	 * is shown. */
+	struct FileToBan { QString name; qulonglong size; };
+	QMap<QString, FileToBan> files;
 
-	QList<QTreeWidgetItem*> itemsForDownload = ui.searchResultWidget->selectedItems() ;
-	int numdls = itemsForDownload.size() ;
-	QTreeWidgetItem * item ;
+	for(QTreeWidgetItem *item : ui.searchResultWidget->selectedItems())
+	{
+		const QString hash = item->text(SR_HASH_COL);
 
-	for (int i = 0; i < numdls; ++i)
-    {
-		item = itemsForDownload.at(i) ;
-		 //  call the download
-		// *
-		if(!item->text(SR_HASH_COL).isEmpty())
-		{
-			std::cerr << "SearchDialog::download() Calling File Ban" << std::endl ;
+		if(hash.isEmpty() || RsFileHash(hash.toStdString()).isNull() || files.contains(hash))
+			continue;
 
-			RsFileHash hash( item->text(SR_HASH_COL).toStdString()) ;
-
-			rsFiles -> banFile( hash, (item->text(SR_NAME_COL)).toUtf8().constData() , (item->text(SR_SIZE_COL)).toULongLong());
-
-            while(item->parent() != NULL)
-                item = item->parent();
-
-            ui.searchResultWidget->takeTopLevelItem(ui.searchResultWidget->indexOfTopLevelItem(item)) ;
-		}
+		files.insert(hash, FileToBan{ item->text(SR_NAME_COL), item->text(SR_SIZE_COL).toULongLong() });
 	}
+
+	if(files.isEmpty())
+		return;
+
+	const QString question = (files.size() == 1)
+	        ? tr("Do you really want to mark this file as bad?")
+	        : tr("Do you really want to mark these %1 files as bad?").arg(files.size());
+
+	if(QMessageBox::question(this, tr("Mark as bad"), question, QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+		return;
+
+	for(auto it = files.constBegin(); it != files.constEnd(); ++it)
+		rsFiles->banFile(RsFileHash(it.key().toStdString()), it->name.toUtf8().constData(), it->size);
+
+	QList<QTreeWidgetItem*> bannedItems;
+
+	for(QTreeWidgetItemIterator it(ui.searchResultWidget); *it; ++it)
+		if(files.contains((*it)->text(SR_HASH_COL)))
+			bannedItems.push_back(*it);
+
+	/* The iterator gives a parent before its children: delete in reverse order. */
+	while(!bannedItems.isEmpty())
+		delete bannedItems.takeLast();
 }
 
 void SearchDialog::openBannedFiles()
