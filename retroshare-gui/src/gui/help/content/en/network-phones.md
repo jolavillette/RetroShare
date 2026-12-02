@@ -3,8 +3,9 @@
 A friend can run RetroShare on a phone, with the RetroShare app. A phone has
 a small battery and often a costly data plan, so recent versions of
 RetroShare are **phone-friendly**: your node spares the phones among its
-friends and acts as their **home**. There is nothing to set: a recent node
-does it on its own.
+friends and acts as their **home**. A recent node does it on its own; the
+box **Serve the phones of my friends** of the Network page of the
+[Preferences](settings-network.md) turns it off.
 
 ## What your node does for a phone
 
