@@ -361,19 +361,28 @@ RsApplication::setSheet(QString sheet)
     return true;
 }
 
+/* Applies the language and style given on the command line, else those of the current
+ * settings. Called again after the login, it applies those of the node that was opened. */
 void RsApplication::resetLanguageAndStyle()
 {
+    /* The first call comes from the constructor: options still holds the values of the
+     * command line, empty when not given. The setters below replace them with the values
+     * in use, which may be those of the node shown by default before the login. */
+    static const QString commandLineLanguage = options.language;
+    static const QString commandLineStyle = options.guiStyle;
+    static const QString commandLineStyleSheet = options.guiStyleSheetFile;
+
     /** Translate the GUI to the appropriate language. */
-    setLanguage(options.language);
+    setLanguage(commandLineLanguage);
 
     /** Set the locale appropriately. */
-    setLocale(options.language);
+    setLocale(commandLineLanguage);
 
    /** Set the GUI style appropriately. */
-    setStyle(options.guiStyle);
+    setStyle(commandLineStyle);
 
     /** Set the GUI stylesheet appropriately. */
-    setSheet(options.guiStyleSheetFile);
+    setSheet(commandLineStyleSheet);
 }
 
 // RetroShare:
