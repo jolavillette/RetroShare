@@ -67,6 +67,12 @@ before others can find it.
 A node that is reachable only through Tor or I2P. It never shows an IP
 address to its friends. See [Profiles and nodes](start-profile.md).
 
+## Home
+
+A friend's node that spares a phone's battery and data while its app runs in
+the background. Recent versions of RetroShare are the homes of the phones
+among their friends. See [Phones among your friends](network-phones.md).
+
 ## Identity
 
 A name under which you write in chat rooms, forums, channels, boards and
