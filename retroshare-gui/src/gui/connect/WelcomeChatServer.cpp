@@ -51,6 +51,11 @@
  *   POST <server>/v1/invitation  {"invite": "<short invite>"}
  *   200 {"serverInvite": "<short invite of the server>"}
  *   409 this profile was already submitted, 422 invalid or long invite. */
+
+/* The only place that names the default server: nothing else depends on it
+ * (its chat room is found by the server being in it, not by its name). */
+static const char DEFAULT_SERVER_URL[] = "https://retroshare.ch";
+
 static const char WELCOME_GROUP[] = "WelcomeChatServer";
 static const char INVITATION_PATH[] = "/v1/invitation";
 static const int REQUEST_TIMEOUT_MS = 20 * 1000;
@@ -82,19 +87,22 @@ WelcomeChatServer::WelcomeChatServer(QObject *parent)
 
 QString WelcomeChatServer::defaultServerUrl()
 {
-	return QStringLiteral("https://retroshare.ch");
+	return QString::fromLatin1(DEFAULT_SERVER_URL);
 }
 
 QString WelcomeChatServer::serverUrl()
 {
-	QString url = Settings->valueFromGroup(WELCOME_GROUP, "Url", defaultServerUrl()).toString().trimmed();
+	const QString url = Settings->valueFromGroup(WELCOME_GROUP, "Url").toString().trimmed();
 
 	return url.isEmpty() ? defaultServerUrl() : url;
 }
 
 void WelcomeChatServer::setServerUrl(const QString& url)
 {
-	Settings->setValueToGroup(WELCOME_GROUP, "Url", url.trimmed());
+	/* Only an address the user chose is kept, so that a node left on the
+	 * default follows a change of the default. */
+	const QString chosen = url.trimmed();
+	Settings->setValueToGroup(WELCOME_GROUP, "Url", chosen == defaultServerUrl() ? QString() : chosen);
 }
 
 QString WelcomeChatServer::explanation(const QString& serverUrl)
