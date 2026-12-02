@@ -91,7 +91,6 @@ private:
 	QPointer<QNetworkReply> mReply;
 	QTimer mRequestTimer;
 	bool mTimedOut;
-	QString mServerUrl;
 
 	QTimer mRoomTimer;
 	int mRoomChecks;
