@@ -84,6 +84,11 @@ list(
 	src/util/printpreview.cpp 
 	src/util/log.cpp 
 	src/util/misc.cpp 
+	src/util/qrcodegen/qrcodegen.cpp
+	src/util/quirc/decode.c
+	src/util/quirc/identify.c
+	src/util/quirc/quirc.c
+	src/util/quirc/version_db.c
 	src/util/HandleRichText.cpp 
 	src/util/ObjectPainter.cpp 
 	src/util/RsFile.cpp 
@@ -113,6 +118,7 @@ list(
 	src/gui/connect/ConnectFriendWizard.cpp 
 	src/gui/connect/ConnectProgressDialog.cpp 
 	src/gui/connect/FriendRecommendDialog.cpp 
+	src/gui/connect/WelcomeChatServer.cpp 
 
 	src/gui/msgs/MessagesDialog.cpp 
 	src/gui/msgs/MessageComposer.cpp 
@@ -146,6 +152,7 @@ list(
 	src/gui/common/RSTextEdit.cpp 
 	src/gui/common/RSPlainTextEdit.cpp 
 	src/gui/common/RSTreeWidget.cpp 
+	src/gui/common/QrCodeDialog.cpp
 	src/gui/common/RSTreeWidgetItem.cpp 
 	src/gui/common/RSFeedWidget.cpp 
 	src/gui/common/RSTabWidget.cpp 
@@ -512,6 +519,9 @@ list(
 	src/util/printpreview.h 
 	src/util/log.h 
 	src/util/misc.h 
+	src/util/qrcodegen/qrcodegen.hpp
+	src/util/quirc/quirc.h
+	src/util/quirc/quirc_internal.h
 	src/util/HandleRichText.h 
 	src/util/FontSizeHandler.h 
 	src/util/ObjectPainter.h 
@@ -612,6 +622,7 @@ list(
 	src/gui/common/RSTextEdit.h 
 	src/gui/common/RSPlainTextEdit.h 
 	src/gui/common/RSTreeWidget.h 
+	src/gui/common/QrCodeDialog.h
 	src/gui/common/RSTreeWidgetItem.h 
 	src/gui/common/RSFeedWidget.h 
 	src/gui/common/RSTabWidget.h 
@@ -688,6 +699,7 @@ list(
 
 	src/gui/connect/ConnectFriendWizard.h 
 	src/gui/connect/ConnectProgressDialog.h 
+	src/gui/connect/WelcomeChatServer.h 
 
 	src/gui/groups/CreateGroup.h 
 	)
