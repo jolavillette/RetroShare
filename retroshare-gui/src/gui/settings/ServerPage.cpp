@@ -175,8 +175,8 @@ ServerPage::ServerPage(QWidget * parent, Qt::WindowFlags flags)
         mServePhonesCB->setChecked(rsMobileLink->getServePhones());
         QLabel *servePhonesHelp = new QLabel(tr(
             "Friends who use RetroShare on a phone save battery and data when "
-            "your node is their home. If you uncheck this, your node is no "
-            "longer their home: their app shows it with a battery warning."), this);
+            "your node is their base. If you uncheck this, your node is no "
+            "longer their base: their app shows it with a battery warning."), this);
         servePhonesHelp->setWordWrap(true);
 
         QGridLayout *grid = ui.tabNetConfGLayout;
