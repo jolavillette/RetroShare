@@ -32,6 +32,8 @@
 #include "gui/msgs/MessageComposer.h"
 #include "gui/connect/ConnectFriendWizard.h"
 #include "gui/connect/ConfCertDialog.h"
+#include "gui/connect/WelcomeChatServer.h"
+#include "retroshare/rspeers.h"
 #include <gui/QuickStartWizard.h>
 #include "settings/rsharesettings.h"
 
@@ -131,6 +133,22 @@ HomePage::HomePage(QWidget *parent) :
     mEventHandlerId = 0;
     rsEvents->registerEventsHandler( [this](std::shared_ptr<const RsEvent> event) { handleEvent(event); }, mEventHandlerId, RsEventType::NETWORK );
 
+    // The "You need friends" title and the welcome chat server box follow the friend list.
+    connect(ui->welcomeJoinButton, &QPushButton::clicked, this, &HomePage::joinWelcomeChatServer);
+    connect(WelcomeChatServer::instance(), &WelcomeChatServer::statusChanged, this, [this](const QString& status)
+    {
+        mWelcomeStatus = status;
+        updateWelcomeBox();
+    });
+    mFriendEventHandlerId = 0;
+    rsEvents->registerEventsHandler( [this](std::shared_ptr<const RsEvent> event)
+    {
+        const RsFriendListEvent *fe = dynamic_cast<const RsFriendListEvent*>(event.get());
+        if(fe && (fe->mEventCode == RsFriendListEventCode::NODE_ADDED || fe->mEventCode == RsFriendListEventCode::NODE_REMOVED))
+            RsQThreadUtils::postToObject([this]() { updateWelcomeBox(); }, this);
+    }, mFriendEventHandlerId, RsEventType::FRIEND_LIST );
+    updateWelcomeBox();
+
     updateOwnCert();
 
     updateHomeLogo();
@@ -201,6 +219,7 @@ void HomePage::certContextMenu(QPoint /*point*/)
 HomePage::~HomePage()
 {
     rsEvents->unregisterEventsHandler(mEventHandlerId);
+    rsEvents->unregisterEventsHandler(mFriendEventHandlerId);
     delete ui;
 }
 
@@ -432,6 +451,7 @@ void HomePage::showEvent(QShowEvent *event)
 {
 	if (!event->spontaneous()) {
 		updateHomeLogo();
+		updateWelcomeBox();	// the server address may have changed in the settings
 	}
 }
 
@@ -441,4 +461,28 @@ void HomePage::updateHomeLogo()
 		ui->label->setPixmap(FilesDefs::getPixmapFromQtResourcePath(":images/logo/logo_web_nobackground_black.png"));
 	else
 		ui->label->setPixmap(FilesDefs::getPixmapFromQtResourcePath(":images/logo/logo_web_nobackground.png"));
+}
+
+void HomePage::joinWelcomeChatServer()
+{
+    WelcomeChatServer::confirmAndJoin(this);
+    updateWelcomeBox();
+}
+
+void HomePage::updateWelcomeBox()
+{
+    std::list<RsPeerId> friends;
+    const bool noFriend = rsPeers->getFriendList(friends) && friends.empty();
+
+    ui->friendsTitleLabel->setVisible(noFriend);
+
+    /* Shown to a node with no friend, and kept for the rest of the session once
+     * a join was started, so that its progress stays in sight. */
+    ui->welcomeFrame->setVisible(!RsAccounts::isHiddenNode() && (noFriend || !mWelcomeStatus.isEmpty()));
+    ui->welcomeTextLabel->setText(tr("The chat server of %1, run by a third party, can become your friend for a while: "
+                                     "RetroShare then joins its chat room, where you can meet people who are also "
+                                     "looking for friends.").arg(WelcomeChatServer::serverHost(WelcomeChatServer::serverUrl())));
+    ui->welcomeStatusLabel->setText(mWelcomeStatus);
+    ui->welcomeStatusLabel->setVisible(!mWelcomeStatus.isEmpty());
+    ui->welcomeJoinButton->setEnabled(!WelcomeChatServer::instance()->isBusy());
 }

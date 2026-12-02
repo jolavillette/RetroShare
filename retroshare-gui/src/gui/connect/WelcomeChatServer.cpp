@@ -30,7 +30,6 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QPushButton>
-#include <QSplashScreen>
 #include <QUrl>
 
 #include <algorithm>
@@ -107,9 +106,16 @@ void WelcomeChatServer::setServerUrl(const QString& url)
 	Settings->setValueToGroup(WELCOME_GROUP, "Url", chosen == defaultServerUrl() ? QString() : chosen);
 }
 
+QString WelcomeChatServer::serverHost(const QString& serverUrl)
+{
+	const QString host = QUrl(serverUrl).host();
+
+	return host.isEmpty() ? serverUrl : host;
+}
+
 QString WelcomeChatServer::explanation(const QString& serverUrl)
 {
-	const QString host = QUrl(serverUrl).host().isEmpty() ? serverUrl : QUrl(serverUrl).host();
+	const QString host = serverHost(serverUrl);
 
 	return tr("RetroShare will send your Retroshare ID to %1, a chat server run by a third party, "
 	          "and add the server as a friend. Your Retroshare ID contains your IP address, and the "
@@ -119,41 +125,25 @@ QString WelcomeChatServer::explanation(const QString& serverUrl)
 	             "the older ones. Make friends in its chat room before it drops you.");
 }
 
-void WelcomeChatServer::offerAtFirstStart()
+void WelcomeChatServer::confirmAndJoin(QWidget *parent)
 {
-	if(RsAccounts::isHiddenNode())
-		return;
-
-	/* A splash screen stays on top until the main window is drawn: ask after
-	 * it is gone, so that the question is not hidden behind it. */
-	static int splashWaits = 0;
-	for(QWidget *w : QApplication::topLevelWidgets())
-		if(w->isVisible() && qobject_cast<QSplashScreen*>(w) && splashWaits++ < 30)
-		{
-			QTimer::singleShot(1000, &WelcomeChatServer::offerAtFirstStart);
-			return;
-		}
-
-	std::list<RsPeerId> friends;
-	if(!rsPeers->getFriendList(friends) || !friends.empty())
+	WelcomeChatServer *self = instance();
+	if(self->isBusy())
 		return;
 
 	const QString url = serverUrl();
-	QMessageBox box(QApplication::activeWindow());
-	box.setIcon(QMessageBox::Question);
+	QMessageBox box(parent);
+	box.setIcon(QMessageBox::Warning);
 	box.setWindowTitle(tr("Welcome chat room"));
-	box.setText(tr("You have no friend yet. Join the welcome chat room of %1 to meet people?")
-	            .arg(QUrl(url).host().isEmpty() ? url : QUrl(url).host()));
-	box.setInformativeText(explanation(url)
-	                       + "\n\n"
-	                       + tr("You can also join it later from Preferences > Network."));
+	box.setText(tr("Join the welcome chat room of %1?").arg(serverHost(url)));
+	box.setInformativeText(explanation(url));
 	QPushButton *joinButton = box.addButton(tr("Join"), QMessageBox::AcceptRole);
-	box.addButton(tr("Later"), QMessageBox::RejectRole);
+	box.addButton(QMessageBox::Cancel);
 	box.setDefaultButton(joinButton);
 	box.exec();
 
 	if(box.clickedButton() == joinButton)
-		instance()->join(url);
+		self->join(url);
 }
 
 bool WelcomeChatServer::isBusy() const
@@ -407,13 +397,7 @@ void WelcomeChatServer::serverAdded(const RsPeerId& serverId, const QString& mes
 	Settings->setValueToGroup(WELCOME_GROUP, "ServerId", QString::fromStdString(serverId.toStdString()));
 	Settings->setValueToGroup(WELCOME_GROUP, "Joined", QDateTime::currentDateTime());
 
-	setStatus(message + " " + tr("Waiting for its chat room..."));
-
-	QMessageBox::information(QApplication::activeWindow(), tr("Welcome chat room"),
-	                         message + "\n\n"
-	                         + tr("It should connect within a few minutes; RetroShare will then open its chat room.")
-	                         + "\n\n"
-	                         + tr("The server is only a temporary friend: make friends in its chat room."));
+	setStatus(message + " " + tr("It should connect within a few minutes; RetroShare will then open its chat room."));
 
 	mServerId = serverId;
 	mRoomChecks = 0;
@@ -491,7 +475,7 @@ void WelcomeChatServer::lookForRoom()
 		ChatDialog::chatFriend(ChatId(lobby.lobby_id), true);
 
 		mRoomTimer.stop();
-		setStatus(tr("You joined the chat room \"%1\".").arg(name));
+		setStatus(tr("You joined the chat room \"%1\". The server is only a temporary friend: make friends there.").arg(name));
 		return;
 	}
 }

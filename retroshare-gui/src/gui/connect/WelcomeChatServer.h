@@ -31,6 +31,7 @@
 
 class QNetworkAccessManager;
 class QNetworkReply;
+class QWidget;
 
 /**
  * Joins a welcome chat server: a RetroShare node run by a third party (the
@@ -54,12 +55,15 @@ public:
 	static QString serverUrl();
 	static void setServerUrl(const QString& url);
 
+	/** The host name of the server, for the texts. */
+	static QString serverHost(const QString& serverUrl);
+
 	/** What is sent to whom, and why the server is only a temporary friend. */
 	static QString explanation(const QString& serverUrl);
 
-	/** After the creation of a new profile, when the node has no friend:
-	 *  offers to join the welcome chat room. */
-	static void offerAtFirstStart();
+	/** Shows the security warning for the server of the settings and, when the
+	 *  user accepts, joins it. */
+	static void confirmAndJoin(QWidget *parent);
 
 	bool isBusy() const;
 

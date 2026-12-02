@@ -41,7 +41,6 @@
 #include <QCheckBox>
 #include <QMovie>
 #include <QMenu>
-#include <QMessageBox>
 #include <QNetworkProxy>
 #include <QNetworkReply>
 #include <QNetworkRequest>
@@ -1953,14 +1952,7 @@ void ServerPage::saveWelcomeServer()
 void ServerPage::joinWelcomeServer()
 {
     saveWelcomeServer();
-    const QString url = WelcomeChatServer::serverUrl();
-
-    if(QMessageBox::question(this, tr("Welcome chat room"),
-                             WelcomeChatServer::explanation(url) + "\n\n" + tr("Join the welcome chat room now?"),
-                             QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes) != QMessageBox::Yes)
-        return;
-
-    WelcomeChatServer::instance()->join(url);
+    WelcomeChatServer::confirmAndJoin(this);
     updateWelcomeServerStatus();
 }
 
