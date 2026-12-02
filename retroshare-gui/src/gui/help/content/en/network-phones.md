@@ -3,7 +3,7 @@
 A friend can run RetroShare on a phone, with the RetroShare app. A phone has
 a small battery and often a costly data plan, so recent versions of
 RetroShare are **phone-friendly**: your node spares the phones among its
-friends and acts as their **home**. A recent node does it on its own; the
+friends and acts as their **base**. A recent node does it on its own; the
 box **Serve the phones of my friends** of the Network page of the
 [Preferences](settings-network.md) turns it off.
 
@@ -25,7 +25,7 @@ and its data.
 The lines your node keeps are held in memory: if your node restarts, they are
 lost, and the phone asks its other friends for the history of the rooms.
 
-## Nodes that are not homes
+## Nodes that are not bases
 
 An older version of RetroShare is not phone-friendly. Such a node sends a
 phone everything at once, which keeps waking the phone up, drains its battery
@@ -37,5 +37,5 @@ shows a battery icon beside such nodes.
 
 1. Help a friend who uses a phone: add each other as friends as usual, see
    [Adding friends](start-friends.md). Nothing else is needed.
-2. Be a good home: keep your node running and up to date. The phone counts
+2. Be a good base: keep your node running and up to date. The phone counts
    on it while its app is in the background.

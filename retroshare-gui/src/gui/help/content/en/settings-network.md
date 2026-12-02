@@ -87,10 +87,10 @@ Lower part of the tab (not shown on a hidden node):
   somebody. Leaving it checked helps when you have few friends, or when you
   are behind a firewall or a VPN. The tooltip of the list shows the external
   addresses that were found.
-- **Serve the phones of my friends**: your node acts as the home of the
+- **Serve the phones of my friends**: your node acts as the base of the
   phones among your friends and saves their battery and data, see
   [Phones among your friends](network-phones.md). On by default. Unchecked,
-  your node is no longer their home and their app shows it with a battery
+  your node is no longer their base and their app shows it with a battery
   warning. Shown only by the versions of RetroShare that support phones.
 
 ### Hidden Service Configuration tab, Outgoing Manual Tor/I2P

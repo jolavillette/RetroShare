@@ -2,6 +2,12 @@
 
 The words RetroShare uses for its own notions, in alphabetical order.
 
+## Base
+
+A friend's node that spares a phone's battery and data while its app runs in
+the background. Recent versions of RetroShare are the bases of the phones
+among their friends. See [Phones among your friends](network-phones.md).
+
 ## Board
 
 A place where people post links, pictures and short texts, and vote on them.
@@ -66,12 +72,6 @@ before others can find it.
 
 A node that is reachable only through Tor or I2P. It never shows an IP
 address to its friends. See [Profiles and nodes](start-profile.md).
-
-## Home
-
-A friend's node that spares a phone's battery and data while its app runs in
-the background. Recent versions of RetroShare are the homes of the phones
-among their friends. See [Phones among your friends](network-phones.md).
 
 ## Identity
 
