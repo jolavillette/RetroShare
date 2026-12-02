@@ -40,7 +40,7 @@ class QNetworkReply;
  *
  * One click sends one request: our short invite is POSTed to the server's web
  * API, the server's own short invite comes back and is added as an SSL-only
- * friend; then, once the server is connected, the public chat room it sits in
+ * friend; then, once the server is connected, the chat room it sits in
  * is joined. Nothing is ever sent without the user asking for it.
  */
 class WelcomeChatServer : public QObject
