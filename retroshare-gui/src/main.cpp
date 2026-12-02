@@ -515,8 +515,8 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
         return 1;
 
     /* Start RetroShare */
-    QString sDefaultGXSIdToCreate = "";
     bool newProfileCreated = false;
+    QString sDefaultGXSIdToCreate = "";
     switch (initResult) {
     case RS_INIT_OK:
         {
@@ -727,6 +727,12 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
         uint32_t token = 0;
         rsIdentity->createIdentity(token, params);
     }
+
+    /* A new profile has no friend yet: once the main window is up, offer to
+     * join a welcome chat room. */
+    if (newProfileCreated)
+        QTimer::singleShot(2000, w, []() { WelcomeChatServer::offerAtFirstStart(); });
+
     // I'm using a signal to transfer the hashing info to the mainwindow, because Qt schedules signals properly to
     // avoid clashes between infos from threads.
     //
@@ -759,11 +765,6 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
     } else {
         w->show();
     }
-
-    /* A new profile has no friend yet: once the main window is up, offer to
-     * join a welcome chat room. */
-    if (newProfileCreated)
-        QTimer::singleShot(2000, w, []() { WelcomeChatServer::offerAtFirstStart(); });
 
     /* Startup a Timer to keep the gui's updated */
     //QTimer *timer = new QTimer(w);

@@ -30,6 +30,7 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QPushButton>
+#include <QSplashScreen>
 #include <QUrl>
 
 #include <algorithm>
@@ -122,6 +123,16 @@ void WelcomeChatServer::offerAtFirstStart()
 {
 	if(RsAccounts::isHiddenNode())
 		return;
+
+	/* A splash screen stays on top until the main window is drawn: ask after
+	 * it is gone, so that the question is not hidden behind it. */
+	static int splashWaits = 0;
+	for(QWidget *w : QApplication::topLevelWidgets())
+		if(w->isVisible() && qobject_cast<QSplashScreen*>(w) && splashWaits++ < 30)
+		{
+			QTimer::singleShot(1000, &WelcomeChatServer::offerAtFirstStart);
+			return;
+		}
 
 	std::list<RsPeerId> friends;
 	if(!rsPeers->getFriendList(friends) || !friends.empty())
@@ -228,7 +239,6 @@ void WelcomeChatServer::join(const QString& serverUrl)
 	request.setRawHeader("Accept", "application/json");
 	request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
 
-	mServerUrl = base;
 	mTimedOut = false;
 	mRoomTimer.stop();
 	mReply = mManager->post(request, QJsonDocument(body).toJson(QJsonDocument::Compact));
