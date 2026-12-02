@@ -61,6 +61,11 @@ HomePage::HomePage(QWidget *parent) :
 {
     ui->setupUi(this);
 
+    // The page scrolls rather than squeezing its blocks in a small window; the
+    // scroll area keeps the background of the page.
+    ui->homeScrollArea->viewport()->setAutoFillBackground(false);
+    ui->homeScrollContents->setAutoFillBackground(false);
+
     connect(ui->pasteButton, SIGNAL(clicked()), this, SLOT(pasteFriendId()));
     connect(ui->openFileButton, SIGNAL(clicked()), this, SLOT(openFriendFile()));
     connect(ui->copyIDButton, SIGNAL(clicked()), this, SLOT(copyId()));

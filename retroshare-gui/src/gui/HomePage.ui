@@ -13,6 +13,28 @@
   <property name="windowTitle">
    <string>Form</string>
   </property>
+  <layout class="QVBoxLayout" name="homeLayout">
+   <property name="leftMargin">
+    <number>0</number>
+   </property>
+   <property name="topMargin">
+    <number>0</number>
+   </property>
+   <property name="rightMargin">
+    <number>0</number>
+   </property>
+   <property name="bottomMargin">
+    <number>0</number>
+   </property>
+   <item>
+    <widget class="QScrollArea" name="homeScrollArea">
+     <property name="frameShape">
+      <enum>QFrame::NoFrame</enum>
+     </property>
+     <property name="widgetResizable">
+      <bool>true</bool>
+     </property>
+     <widget class="QWidget" name="homeScrollContents">
   <layout class="QGridLayout" name="gridLayout" rowstretch="0,0,0,0,0,0,1">
    <item row="3" column="1" colspan="3">
     <layout class="QHBoxLayout" name="cardsLayout">
@@ -690,6 +712,10 @@ private and secure decentralized communication platform.
        </widget>
       </item>
      </layout>
+    </widget>
+   </item>
+  </layout>
+     </widget>
     </widget>
    </item>
   </layout>
