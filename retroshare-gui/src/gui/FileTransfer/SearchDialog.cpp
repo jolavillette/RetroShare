@@ -133,7 +133,8 @@ SearchDialog::SearchDialog(QWidget *parent)
     connect( ui.searchResultWidget, SIGNAL( customContextMenuRequested( QPoint ) ), this, SLOT( searchResultWidgetCustomPopupMenu( QPoint ) ) );
 
     connect( ui.searchSummaryWidget, SIGNAL( customContextMenuRequested( QPoint ) ), this, SLOT( searchSummaryWidgetCustomPopupMenu( QPoint ) ) );
-    connect( ui.showBannedFiles_TB, SIGNAL( clicked() ), this, SLOT( openBannedFiles() ) );
+    connect( ui.bannedFilesButton, SIGNAL( clicked() ), this, SLOT( openBannedFiles() ) );
+    updateBannedFilesButton();
 
     connect( ui.lineEdit, SIGNAL( returnPressed () ), this, SLOT( searchKeywords() ) );
     connect( ui.lineEdit, SIGNAL( textChanged ( const QString& ) ), this, SLOT( checkText( const QString& ) ) );
@@ -373,6 +374,7 @@ void SearchDialog::searchResultWidgetCustomPopupMenu( QPoint /*point*/ )
 	contextMnu.addSeparator();//--------------------------------------
 
     contextMnu.addAction(QIcon(IMAGE_BANFILE), tr("Mark as bad"), this, SLOT(ban())) ;
+    contextMnu.addAction(tr("Banned files..."), this, SLOT(openBannedFiles())) ;
     contextMnu.addSeparator();//--------------------------------------
 
 	QMenu collectionMenu(tr("Collection"), this);
@@ -490,6 +492,8 @@ void SearchDialog::ban()
 	for(auto it = files.constBegin(); it != files.constEnd(); ++it)
 		rsFiles->banFile(RsFileHash(it.key().toStdString()), it->name.toUtf8().constData(), it->size);
 
+	updateBannedFilesButton();
+
 	QList<QTreeWidgetItem*> bannedItems;
 
 	for(QTreeWidgetItemIterator it(ui.searchResultWidget); *it; ++it)
@@ -505,6 +509,16 @@ void SearchDialog::openBannedFiles()
 {
     BannedFilesDialog d ;
     d.exec();
+
+    updateBannedFilesButton();
+}
+
+void SearchDialog::updateBannedFilesButton()
+{
+	std::map<RsFileHash,BannedFileEntry> bannedFiles;
+	rsFiles->getPrimaryBannedFilesList(bannedFiles);
+
+	ui.bannedFilesButton->setText(tr("Banned files (%1)").arg((qulonglong) bannedFiles.size()));
 }
 
 void SearchDialog::collCreate()
