@@ -25,6 +25,7 @@
 
 #include "util/qtthreadsutils.h"
 #include "util/misc.h"
+#include "gui/help/browser/helpbrowser.h"
 
 #include "gui/common/FilesDefs.h"
 #include "gui/msgs/MessageComposer.h"
@@ -386,7 +387,7 @@ void HomePage::webMail()
 
 void HomePage::openWebHelp()
 {
-    QDesktopServices::openUrl(QUrl(QString("https://retrosharedocs.readthedocs.io/en/latest/")));
+    HelpBrowser::showWindow("start");
 }
 
 void HomePage::showEvent(QShowEvent *event)
