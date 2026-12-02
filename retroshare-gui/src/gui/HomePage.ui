@@ -28,6 +28,9 @@
    </property>
    <item>
     <widget class="QScrollArea" name="homeScrollArea">
+     <property name="styleSheet">
+      <string notr="true">QScrollArea#homeScrollArea { border: none; padding: 0px; background: transparent; }</string>
+     </property>
      <property name="frameShape">
       <enum>QFrame::NoFrame</enum>
      </property>
@@ -572,7 +575,7 @@
      <property name="sizeHint" stdset="0">
       <size>
        <width>20</width>
-       <height>40</height>
+       <height>0</height>
       </size>
      </property>
     </spacer>
@@ -597,7 +600,7 @@
         <set>Qt::AlignCenter</set>
        </property>
        <property name="margin">
-        <number>8</number>
+        <number>2</number>
        </property>
       </widget>
      </item>
@@ -616,7 +619,7 @@ Exchange Retroshare IDs with at least one friend to get started.</string>
           <set>Qt::AlignCenter</set>
          </property>
          <property name="margin">
-          <number>16</number>
+          <number>8</number>
          </property>
         </widget>
      </item>
