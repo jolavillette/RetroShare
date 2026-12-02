@@ -11190,6 +11190,28 @@ new short format</source>
         <source>Home</source>
         <translation>Accueil</translation>
     </message>
+    <message>
+        <source>You need friends to use RetroShare!</source>
+        <translation>Il vous faut des amis pour utiliser RetroShare !</translation>
+    </message>
+    <message>
+        <source>You don&apos;t have friends?</source>
+        <translation>Vous n&apos;avez pas d&apos;amis ?</translation>
+    </message>
+    <message>
+        <source>Join the welcome chat room</source>
+        <translation>Rejoindre le salon de tchat d&apos;accueil</translation>
+    </message>
+    <message>
+        <source>The chat server of %1, run by a third party, can become your friend for a while: RetroShare then joins its chat room, where you can meet people who are also looking for friends.</source>
+        <translation>Le serveur de tchat de %1, tenu par un tiers, peut devenir votre ami pour un temps : RetroShare rejoint alors son salon de tchat, où vous pourrez rencontrer des gens qui cherchent aussi des amis.</translation>
+    </message>
+    <message>
+        <source>Retroshare has no central server: your node only talks to the nodes of your friends.
+Exchange Retroshare IDs with at least one friend to get started.</source>
+        <translation>Retroshare n&apos;a pas de serveur central : votre nœud ne parle qu&apos;aux nœuds de vos amis.
+Échangez vos ID Retroshare avec au moins un ami pour commencer.</translation>
+    </message>
 </context>
 <context>
     <name>IdDetailsDialog</name>
@@ -22632,14 +22654,6 @@ Si vous avez des soucis concernant la connexion via Tor, pensez à lire les logs
         <source>Join</source>
         <translation>Rejoindre</translation>
     </message>
-    <message>
-        <source>Welcome chat room</source>
-        <translation>Salon de tchat d&apos;accueil</translation>
-    </message>
-    <message>
-        <source>Join the welcome chat room now?</source>
-        <translation>Rejoindre le salon de tchat d&apos;accueil maintenant ?</translation>
-    </message>
 </context>
 <context>
     <name>ServicePermissionDialog</name>
@@ -25313,20 +25327,8 @@ p, li { white-space: pre-wrap; }
         <translation>Salon de tchat d&apos;accueil</translation>
     </message>
     <message>
-        <source>You have no friend yet. Join the welcome chat room of %1 to meet people?</source>
-        <translation>Vous n&apos;avez encore aucun ami. Rejoindre le salon de tchat d&apos;accueil de %1 pour rencontrer du monde ?</translation>
-    </message>
-    <message>
-        <source>You can also join it later from Preferences &gt; Network.</source>
-        <translation>Vous pourrez aussi le rejoindre plus tard depuis Préférences &gt; Réseau.</translation>
-    </message>
-    <message>
         <source>Join</source>
         <translation>Rejoindre</translation>
-    </message>
-    <message>
-        <source>Later</source>
-        <translation>Plus tard</translation>
     </message>
     <message>
         <source>Joined on %1. The chat server is in your friend list.</source>
@@ -25401,16 +25403,8 @@ p, li { white-space: pre-wrap; }
         <translation>Impossible d&apos;ajouter le serveur de tchat comme ami. Rien n&apos;a été modifié.</translation>
     </message>
     <message>
-        <source>Waiting for its chat room...</source>
-        <translation>En attente de son salon de tchat...</translation>
-    </message>
-    <message>
         <source>It should connect within a few minutes; RetroShare will then open its chat room.</source>
         <translation>Il devrait se connecter d&apos;ici quelques minutes ; RetroShare ouvrira alors son salon de tchat.</translation>
-    </message>
-    <message>
-        <source>The server is only a temporary friend: make friends in its chat room.</source>
-        <translation>Le serveur n&apos;est qu&apos;un ami temporaire : faites-vous des amis dans son salon de tchat.</translation>
     </message>
     <message>
         <source>The chat room of the server did not show up within %1 minutes. It will be in the chat room list once the server is connected.</source>
@@ -25425,8 +25419,12 @@ p, li { white-space: pre-wrap; }
         <translation>Le salon de tchat &quot;%1&quot; n&apos;accepte que les identités signées, et vous n&apos;en avez aucune.</translation>
     </message>
     <message>
-        <source>You joined the chat room &quot;%1&quot;.</source>
-        <translation>Vous avez rejoint le salon de tchat &quot;%1&quot;.</translation>
+        <source>Join the welcome chat room of %1?</source>
+        <translation>Rejoindre le salon de tchat d&apos;accueil de %1 ?</translation>
+    </message>
+    <message>
+        <source>You joined the chat room &quot;%1&quot;. The server is only a temporary friend: make friends there.</source>
+        <translation>Vous avez rejoint le salon de tchat &quot;%1&quot;. Le serveur n&apos;est qu&apos;un ami temporaire : faites-vous des amis là-bas.</translation>
     </message>
 </context>
 <context>
