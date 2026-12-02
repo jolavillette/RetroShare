@@ -21724,6 +21724,14 @@ prevents the message to be forwarded to your friends.</source>
 <context>
     <name>ServerPage</name>
     <message>
+        <source>Serve the phones of my friends</source>
+        <translation>Servir les téléphones de mes amis</translation>
+    </message>
+    <message>
+        <source>Friends who use RetroShare on a phone save battery and data when your node is their home. If you uncheck this, your node is no longer their home: their app shows it with a battery warning.</source>
+        <translation>Les amis qui utilisent RetroShare sur un téléphone économisent leur batterie et leurs données quand votre nœud est leur home. Si vous décochez cette case, votre nœud n&apos;est plus leur home : leur application l&apos;indique par une alerte batterie.</translation>
+    </message>
+    <message>
         <location filename="../gui/settings/ServerPage.ui" line="+33"/>
         <source>Network Configuration</source>
         <translation>Configuration du réseau</translation>

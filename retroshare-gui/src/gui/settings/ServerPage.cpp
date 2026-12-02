@@ -47,6 +47,14 @@
 #include <QTcpSocket>
 #include <QTimer>
 
+/* MobileLink (phones among the friends) exists in some libretroshare builds
+ * only: the setting shows when its header is there. */
+#if __has_include("retroshare/rsmobilelink.h")
+#include "retroshare/rsmobilelink.h"
+#include <QLabel>
+#define RS_GUI_MOBILE_LINK
+#endif
+
 #ifdef RS_USE_I2P_SAM3
 #include <libsam3.h>
 #endif
@@ -158,6 +166,44 @@ ServerPage::ServerPage(QWidget * parent, Qt::WindowFlags flags)
 
     std::list<std::string> ip_servers ;
     rsPeers->getIPServersList(ip_servers) ;
+
+#ifdef RS_GUI_MOBILE_LINK
+    /* Phones among the friends: at the end of the tab, above the spacer that
+     * closes it. */
+    if (rsMobileLink) {
+        mServePhonesCB = new QCheckBox(tr("Serve the phones of my friends"), this);
+        mServePhonesCB->setChecked(rsMobileLink->getServePhones());
+        QLabel *servePhonesHelp = new QLabel(tr(
+            "Friends who use RetroShare on a phone save battery and data when "
+            "your node is their home. If you uncheck this, your node is no "
+            "longer their home: their app shows it with a battery warning."), this);
+        servePhonesHelp->setWordWrap(true);
+
+        QGridLayout *grid = ui.tabNetConfGLayout;
+        int row = grid->rowCount();
+        QLayoutItem *spacer = nullptr;
+        for (int i = 0; i < grid->count(); ++i) {
+            int r, c, rowSpan, columnSpan;
+            grid->getItemPosition(i, &r, &c, &rowSpan, &columnSpan);
+            if (r == grid->rowCount() - 1 && grid->itemAt(i)->spacerItem()) {
+                spacer = grid->takeAt(i);
+                row = r;
+                break;
+            }
+        }
+        grid->addWidget(mServePhonesCB, row, 0);
+        grid->addWidget(servePhonesHelp, row + 1, 0);
+        if (spacer) {
+            grid->addItem(spacer, row + 2, 0);
+        }
+
+        connect(mServePhonesCB, &QCheckBox::toggled, this, [](bool serve) {
+            if (rsMobileLink) {
+                rsMobileLink->setServePhones(serve);
+            }
+        });
+    }
+#endif
 
     for(std::list<std::string>::const_iterator it(ip_servers.begin());it!=ip_servers.end();++it)
         ui.IPServersLV->addItem(QString::fromStdString(*it)) ;
@@ -379,6 +425,12 @@ void ServerPage::load()
 #ifdef SERVER_DEBUG
     std::cerr << "ServerPage::load() called";
     std::cerr << std::endl;
+#endif
+
+#ifdef RS_GUI_MOBILE_LINK
+    if (mServePhonesCB && rsMobileLink) {
+        whileBlocking(mServePhonesCB)->setChecked(rsMobileLink->getServePhones());
+    }
 #endif
 
     /* load up configuration from rsPeers */
