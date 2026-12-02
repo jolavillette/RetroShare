@@ -616,6 +616,7 @@ HEADERS +=  rshare.h \
             gui/feeds/NewsFeedUserNotify.h \
             gui/connect/ConnectFriendWizard.h \
             gui/connect/ConnectProgressDialog.h \
+            gui/connect/WelcomeChatServer.h \
             gui/groups/CreateGroup.h \
             gui/GetStartedDialog.h \
             gui/statistics/BWGraph.h \
@@ -971,6 +972,7 @@ SOURCES +=  main.cpp \
             gui/connect/ConnectFriendWizard.cpp \
             gui/connect/ConnectProgressDialog.cpp \
             gui/connect/FriendRecommendDialog.cpp \
+            gui/connect/WelcomeChatServer.cpp \
             gui/groups/CreateGroup.cpp \
             gui/GetStartedDialog.cpp \
             gui/statistics/BandwidthGraphWindow.cpp \
