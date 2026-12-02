@@ -425,10 +425,10 @@ void WelcomeChatServer::lookForRoom()
 	std::vector<VisibleChatLobbyRecord> lobbies;
 	rsChats->getListOfNearbyChatLobbies(lobbies);	// also asks the connected friends for theirs
 
+	/* A friend only shows us its public rooms, and the private ones we were
+	 * already in: any room the server shows and sits in is its welcome room. */
 	for(const VisibleChatLobbyRecord& lobby : lobbies)
 	{
-		if(!(lobby.lobby_flags & RS_CHAT_LOBBY_FLAGS_PUBLIC))
-			continue;
 		if(lobby.participating_friends.find(mServerId) == lobby.participating_friends.end())
 			continue;
 
