@@ -32,6 +32,7 @@ CrashStackTrace gCrashStackTrace;
 #include <QMessageBox>
 #include <QBuffer>
 #include <QSharedMemory>
+#include <QTimer>
 #include <QLocalSocket>
 
 #include <rshare.h>
@@ -47,6 +48,7 @@ CrashStackTrace gCrashStackTrace;
 #include "gui/StartDialog.h"
 #include "gui/chat/ChatDialog.h"
 #include "gui/connect/ConfCertDialog.h"
+#include "gui/connect/WelcomeChatServer.h"
 #include "gui/common/AvatarDialog.h"
 #include "gui/common/Emoticons.h"
 #include "gui/FileTransfer/SearchDialog.h"
@@ -514,6 +516,7 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
 
     /* Start RetroShare */
     QString sDefaultGXSIdToCreate = "";
+    bool newProfileCreated = false;
     switch (initResult) {
     case RS_INIT_OK:
         {
@@ -544,6 +547,7 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
                     return 1;
 
                 sDefaultGXSIdToCreate = gd.getGXSNickname();
+                newProfileCreated = true;
             }
 
             //splashScreen.show();
@@ -755,6 +759,11 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
     } else {
         w->show();
     }
+
+    /* A new profile has no friend yet: once the main window is up, offer to
+     * join a welcome chat room. */
+    if (newProfileCreated)
+        QTimer::singleShot(2000, w, []() { WelcomeChatServer::offerAtFirstStart(); });
 
     /* Startup a Timer to keep the gui's updated */
     //QTimer *timer = new QTimer(w);
