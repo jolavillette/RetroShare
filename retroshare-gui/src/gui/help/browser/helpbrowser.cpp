@@ -27,6 +27,8 @@
 
 #include <QDomDocument>
 #include <QDir>
+#include <QFile>
+#include <QRegularExpression>
 #include <QTreeWidgetItemIterator>
 #include <rshare.h>
 #include "gui/settings/rsharesettings.h"
@@ -108,9 +110,11 @@ HelpBrowser::HelpBrowser(QWidget *parent)
   /* Keep the contents tree on the page reached by a link */
   connect(ui.txtBrowser, SIGNAL(sourceChanged(QUrl)), this, SLOT(sourceChanged(QUrl)));
 
-  /* Show the first help topic in the tree */
-  ui.treeContents->setCurrentItem(ui.treeContents->topLevelItem(0));
-  ui.treeContents->topLevelItem(0)->setExpanded(true);
+  /* The first page is chosen by showWindow(): loading the home page here
+   * first cost a whole page load each time the manual opened on a topic. */
+  if (ui.treeContents->topLevelItem(0)) {
+    ui.treeContents->topLevelItem(0)->setExpanded(true);
+  }
 }
 
 HelpBrowser::~HelpBrowser()
@@ -244,12 +248,43 @@ HelpBrowser::searchItemChanged(QTreeWidgetItem *current, QTreeWidgetItem *prev)
   /* Change to selected page */
   currentItemChanged(current, prev);
 
-  /* Highlight search phrase */
-  QTextCursor found;
-  QTextDocument::FindFlags flags = QTextDocument::FindWholeWords;
-  found = ui.txtBrowser->document()->find(_lastSearch, 0, flags);
-  if (!found.isNull()) {
-    ui.txtBrowser->setTextCursor(found);
+  highlightSearch();
+}
+
+/** Marks every place of the page where the searched phrase is, and shows the
+ * first one. A selection alone hardly shows while the focus is elsewhere. */
+void
+HelpBrowser::highlightSearch()
+{
+  QList<QTextEdit::ExtraSelection> marks;
+  QTextCursor first;
+
+  if (!_lastSearch.isEmpty()) {
+    QTextCharFormat format;
+    format.setBackground(QColor(255, 230, 0));
+    format.setForeground(QColor(Qt::black));
+
+    QTextDocument *document = ui.txtBrowser->document();
+    QTextCursor cursor(document);
+    for (;;) {
+      cursor = document->find(_lastSearch, cursor, QTextDocument::FindWholeWords);
+      if (cursor.isNull()) {
+        break;
+      }
+      if (first.isNull()) {
+        first = cursor;
+      }
+      QTextEdit::ExtraSelection mark;
+      mark.cursor = cursor;
+      mark.format = format;
+      marks << mark;
+    }
+  }
+
+  ui.txtBrowser->setExtraSelections(marks);
+  if (!first.isNull()) {
+    ui.txtBrowser->setTextCursor(first);
+    ui.txtBrowser->ensureCursorVisible();
   }
 }
 
@@ -319,6 +354,9 @@ HelpBrowser::showTopic(QString topic)
 void
 HelpBrowser::sourceChanged(const QUrl &url)
 {
+  /* The marks of a search belong to the page they were put on. */
+  ui.txtBrowser->setExtraSelections(QList<QTextEdit::ExtraSelection>());
+
   QString file = url.path();
 
   QTreeWidgetItem *current = ui.treeContents->currentItem();
@@ -435,22 +473,24 @@ HelpBrowser::search()
     return;
   }
     
-  HelpTextBrowser browser;
-  QTextCursor found;
-  QTextDocument::FindFlags flags = QTextDocument::FindWholeWords;
-
   _lastSearch = ui.lineSearch->text();
 
-  /* Search through all the pages looking for the phrase */
-  for (int i=0; i < _elementList.size(); ++i) {
-    /* Load page data into browser */
-    browser.setSource(QUrl(getResourcePath(_elementList[i])));
-      
-    /* Search current document */
-    found = browser.document()->find(ui.lineSearch->text(), 0, flags);
+  /* The phrase as a whole word, whatever the case. A side of the phrase that
+   * is not a letter or a digit needs no word boundary. */
+  QString pattern = QRegularExpression::escape(_lastSearch);
+  if (_lastSearch.at(0).isLetterOrNumber()) {
+    pattern.prepend("\\b");
+  }
+  if (_lastSearch.at(_lastSearch.size() - 1).isLetterOrNumber()) {
+    pattern.append("\\b");
+  }
+  QRegularExpression phrase(pattern, QRegularExpression::CaseInsensitiveOption |
+                                     QRegularExpression::UseUnicodePropertiesOption);
 
-    /* If found, add page to tree */
-    if (!found.isNull()) {
+  /* Search the text of the pages. Laying out every page in a browser for each
+   * search froze the window for seconds. */
+  for (int i=0; i < _elementList.size(); ++i) {
+    if (pageText(_elementList[i]).contains(phrase)) {
       ui.treeSearch->addTopLevelItem(createTopicTreeItem(_elementList[i], 0));
     }
   }
@@ -458,6 +498,29 @@ HelpBrowser::search()
   /* Set the status bar text */
   this->statusBar()->showMessage(tr("Found %1 results")
                                 .arg(ui.treeSearch->topLevelItemCount()));
+}
+
+/** Returns the text of the page of a topic, without its Markdown marks. Each
+ * page is read once. */
+QString
+HelpBrowser::pageText(const QDomElement &topicElement)
+{
+  QString fileName = topicElement.attribute(ATTRIBUTE_TOPIC_HTML);
+  QHash<QString, QString>::const_iterator it = _pageTexts.constFind(fileName);
+  if (it != _pageTexts.constEnd()) {
+    return it.value();
+  }
+
+  QString text;
+  QFile file(HelpTextBrowser::resourcePath(fileName));
+  if (file.open(QIODevice::ReadOnly)) {
+    text = QString::fromUtf8(file.readAll());
+    /* A link counts by its label, emphasis and code marks go. */
+    text.replace(QRegularExpression("\\[([^\\]]*)\\]\\([^)]*\\)"), "\\1");
+    text.remove(QRegularExpression("[*`#]"));
+  }
+  _pageTexts.insert(fileName, text);
+  return text;
 }
 
 /* Name of the widget property that holds the help topic of a page */
@@ -482,17 +545,23 @@ HelpBrowser::widgetTopic(const QWidget *widget)
 void
 HelpBrowser::showWindow(const QString &topic)
 {
-  /* Bring the window to the top */
   if (helpBrowser == NULL) {
     /*helpBrowser = */new HelpBrowser();
   }
-  helpBrowser->show();
-  helpBrowser->raise();
-  helpBrowser->activateWindow();
 
-  /* If a topic was specified, then go ahead and display it. */
+  /* The page first, then the window: the window shows a page once. A topic
+   * that is not found, or none, opens a new window on the home page. */
   if (!topic.isEmpty()) {
     helpBrowser->showTopic(topic);
   }
+  QTreeWidgetItem *home = helpBrowser->ui.treeContents->topLevelItem(0);
+  if (home && !helpBrowser->ui.treeContents->currentItem()) {
+    helpBrowser->ui.treeContents->setCurrentItem(home);
+  }
+
+  /* Bring the window to the top */
+  helpBrowser->show();
+  helpBrowser->raise();
+  helpBrowser->activateWindow();
 }
 

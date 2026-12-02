@@ -33,6 +33,7 @@
 #include <QDomDocument>
 #include <QDomElement>
 #include <QDomNodeList>
+#include <QHash>
 #include <QTreeWidgetItem>
 #include <QTextBrowser>
 #include <QTextCursor>
@@ -97,6 +98,10 @@ private:
   QTreeWidgetItem* findTopicItem(QTreeWidgetItem *startItem, QString topic);
   /** Displays the page of a topic and selects it in the contents tree. */
   void showTopic(QString topic);
+  /** Returns the text of the page of a topic, read once. */
+  QString pageText(const QDomElement &topicElement);
+  /** Marks the searched phrase on the page shown. */
+  void highlightSearch();
 
   /** List of DOM elements representing topics. */
   QList<QDomElement> _elementList;
@@ -104,6 +109,8 @@ private:
   QString _lastFind;
   /** Last phrase searched on */
   QString _lastSearch;
+  /** The text of each page searched, by file name */
+  QHash<QString, QString> _pageTexts;
   /** Indicates if phrase was previously found on current page */
   bool _foundBefore;
 
