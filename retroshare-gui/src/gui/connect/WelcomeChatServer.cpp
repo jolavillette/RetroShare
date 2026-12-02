@@ -39,6 +39,7 @@
 
 #include "gui/chat/ChatDialog.h"
 #include "gui/settings/rsharesettings.h"
+#include "util/rsdebug.h"
 #include "util/rsurl.h"
 
 #include "retroshare/rschats.h"
@@ -170,6 +171,8 @@ QString WelcomeChatServer::status() const
 
 void WelcomeChatServer::setStatus(const QString& text)
 {
+	RsInfo() << "Welcome chat server: " << text.toStdString();
+
 	mStatus = text;
 	emit statusChanged(text);
 }
