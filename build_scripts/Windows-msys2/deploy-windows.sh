@@ -44,8 +44,8 @@ echo ">>> Extracting versioning info from Git and environment..."
 # Date in YYYYMMDD format
 DATE_STR=$(date +%Y%m%d)
 
-# Get the Git describe (e.g. v0.6.7.2-892-g5341b777d-dirty)
-GIT_DESC=$(git describe --tags --always --dirty 2>/dev/null || echo "0.6.7-unknown")
+# Get the Git describe (e.g. v0.6.7.2-892-g5341b777d)
+GIT_DESC=$(git describe --tags --always 2>/dev/null || echo "0.6.7-unknown")
 CLEAN_DESC=${GIT_DESC#v} # Strip the leading 'v'
 
 # Default values
@@ -54,7 +54,7 @@ GIT_SUFFIX=""
 REVISION_VAL="0"
 
 if [[ "$CLEAN_DESC" == *-* ]]; then
-    # Format: tag-commits-hash[-dirty] (e.g. 0.6.7.2-892-g5341b777d-dirty)
+    # Format: tag-commits-hash (e.g. 0.6.7.2-892-g5341b777d)
     VERSION=$(echo "$CLEAN_DESC" | cut -d'-' -f1)
     COMMIT_INFO=$(echo "$CLEAN_DESC" | cut -d'-' -f2-)
     GIT_SUFFIX="-${DATE_STR}-${COMMIT_INFO}"
@@ -67,7 +67,7 @@ fi
 # libretroshare is a separate repository with its own history: name its commit
 # too, or two builds of the same root commit against different libretroshare
 # commits get the same name (e.g. ...-1225-g60bada54a-lib-749-g3e6b4d0c7-...).
-LIB_DESC=$(git -C libretroshare describe --tags --always --dirty 2>/dev/null || echo "unknown")
+LIB_DESC=$(git -C libretroshare describe --tags --always 2>/dev/null || echo "unknown")
 [[ "$LIB_DESC" == *-*-g* ]] && LIB_DESC="${LIB_DESC#*-}"   # strip the tag
 GIT_SUFFIX="${GIT_SUFFIX}-lib-${LIB_DESC}"
 REVISION_VAL="${REVISION_VAL}-lib-${LIB_DESC}"
