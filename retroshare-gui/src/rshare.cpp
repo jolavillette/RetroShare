@@ -325,6 +325,106 @@ QString RsApplication::customDateFormat()
     return options.dateformat;
 }
 
+#include <QElapsedTimer>
+#include <QHash>
+#include <QMetaEnum>
+
+#include <algorithm>
+#include <string>
+
+/* Timings of a style sheet switch (bugs.md #59), logged as "STYLE-SWITCH" lines. A switch is a rare user
+ * action: two lines each time, no variable needed. loadStyleSheet() logs its own steps, then starts this
+ * probe. For WINDOW_MS, an application event filter notes when each event starts, and the time until the
+ * next event starts is charged to it, by receiver class and event type: the time of nested events goes to
+ * them, and what an event does after its last nested one goes to that one. A timer of the probe beats every
+ * BEAT_MS: the time charged to the beats is time the event loop was free, and the first beat followed by
+ * one on time marks the end of the work queued by the switch. */
+class StyleSwitchProbe : public QObject
+{
+public:
+	static void start() { new StyleSwitchProbe; }	// deletes itself
+
+protected:
+	bool eventFilter(QObject *obj, QEvent *event) override
+	{
+		const qint64 now = mClock.nsecsElapsed() / 1000;
+
+		mCosts[mLastKey].us += now - mLastStart;
+
+		mLastKey = (obj == this) ? Key(nullptr, BEAT) : Key(obj->metaObject(), event->type());
+		mLastStart = now;
+		++mCosts[mLastKey].count;
+		++mEvents;
+
+		return false;
+	}
+
+	void timerEvent(QTimerEvent *) override
+	{
+		const qint64 now = mClock.nsecsElapsed() / 1000;
+
+		if (mLoopFreeAt < 0 && now - mLastBeat <= BEAT_MS * 1500)
+			mLoopFreeAt = mLastBeat;
+		mLastBeat = now;
+
+		if (now >= WINDOW_MS * 1000 && !mDone)
+			finish();
+	}
+
+private:
+	typedef QPair<const QMetaObject*, int> Key;
+	struct Cost { qint64 us = 0; int count = 0; };
+
+	static const int BEAT_MS = 20;
+	static const int WINDOW_MS = 5000;
+	static const int BEAT = -1;		// event type of the probe's own beats
+	static const int HANDLER = -2;		// before the first event: the end of the handler that switched
+
+	StyleSwitchProbe() : mLastKey(nullptr, HANDLER)
+	{
+		mClock.start();
+		qApp->installEventFilter(this);
+		startTimer(BEAT_MS);
+	}
+
+	static std::string name(const Key& key)
+	{
+		if (key.second == BEAT) return "free (probe beats)";
+		if (key.second == HANDLER) return "end of the switch handler";
+
+		const char *type = QMetaEnum::fromType<QEvent::Type>().valueToKey(key.second);
+		return std::string(key.first->className()) + "/" + (type ? std::string(type) : std::to_string(key.second));
+	}
+
+	void finish()
+	{
+		mDone = true;
+		qApp->removeEventFilter(this);
+
+		QList<QPair<qint64, Key> > costs;
+		for (auto it = mCosts.constBegin(); it != mCosts.constEnd(); ++it)
+			costs.append(qMakePair(it.value().us, it.key()));
+		std::sort(costs.begin(), costs.end(), [](const QPair<qint64, Key>& a, const QPair<qint64, Key>& b) { return a.first > b.first; });
+
+		std::string largest;
+		for (int i = 0; i < costs.size() && i < 10; ++i)
+			largest += (i ? ", " : "") + name(costs[i].second) + " " + std::to_string(costs[i].first / 1000) + " ms (" + std::to_string(mCosts[costs[i].second].count) + ")";
+
+		RsInfo() << "STYLE-SWITCH after: event loop busy for " << (mLoopFreeAt < 0 ? std::string("the whole window") : std::to_string(mLoopFreeAt / 1000) + " ms")
+		         << ", " << mEvents << " events in " << WINDOW_MS << " ms; time by receiver/event: " << largest;
+		deleteLater();
+	}
+
+	QElapsedTimer mClock;
+	QHash<Key, Cost> mCosts;
+	Key mLastKey;
+	qint64 mLastStart = 0;
+	qint64 mLastBeat = 0;
+	qint64 mLoopFreeAt = -1;
+	int mEvents = 0;
+	bool mDone = false;
+};
+
 /** Sets the GUI style RetroShare will use. If one was specified on the
  * command-line, we will use that. Otherwise, we'll check to see if one was
  * saved previously. If not, we'll default to one appropriate for the
@@ -400,6 +500,9 @@ void RsApplication::resetLanguageAndStyle()
 
 void RsApplication::loadStyleSheet(const QString &sheetName)
 {
+    QElapsedTimer switchClock;	// STYLE-SWITCH timings (bugs.md #59)
+    switchClock.start();
+
     QString locale = QLocale().name();
     QString styleSheet;
 
@@ -470,12 +573,18 @@ void RsApplication::loadStyleSheet(const QString &sheetName)
     if (styleSheet == qApp->styleSheet())
         return;
 
+    const qint64 builtMs = switchClock.elapsed();
+    const bool switching = !qApp->styleSheet().isEmpty();
+
     // A sheet that replaces another in place (QStyleSheetStyle::repolish) is applied to every widget once per
     // ancestor, since each widget it polishes has all its children polished again: 7 to 15 s with the widgets
     // of a running node. Removing the sheet first, then setting the new one, polishes each widget once per
     // step, for the same result.
     if (!qApp->styleSheet().isEmpty())
         qApp->setStyleSheet(QString());
+
+    const qint64 removedMs = switchClock.elapsed();
+    qint64 windowsMs = -1;
 
 #ifdef Q_OS_WIN
     QSettings settings("HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",QSettings::NativeFormat);
@@ -503,11 +612,19 @@ void RsApplication::loadStyleSheet(const QString &sheetName)
         darkPalette.setColor(QPalette::Disabled, QPalette::HighlightedText, disabledColor);
 
         qApp->setPalette(darkPalette);
+        windowsMs = switchClock.elapsed() - removedMs;
 
         // No style sheet here: the one set below would replace it in place.
     } 
 #endif
     qApp->setStyleSheet(styleSheet);
+
+    RsInfo() << "STYLE-SWITCH to \"" << sheetName.toStdString() << "\": sheet built in " << builtMs << " ms, old sheet removed in "
+             << removedMs - builtMs << " ms, " << (windowsMs >= 0 ? "Windows dark style and palette in " + std::to_string(windowsMs) + " ms, " : std::string())
+             << "new sheet set in " << switchClock.elapsed() - removedMs - std::max<qint64>(windowsMs, 0) << " ms, total "
+             << switchClock.elapsed() << " ms, " << QApplication::allWidgets().size() << " widgets";
+    if (switching)
+        StyleSwitchProbe::start();
 }
 
 /** get list of available stylesheets **/
