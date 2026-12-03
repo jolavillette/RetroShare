@@ -313,7 +313,8 @@ void ChatLobbyUserNotify::chatLobbyNewMessage(ChatLobbyId lobby_id, QDateTime ti
 		}
 
 	if ((bGetNickName || bFoundTextToNotify || _bCountUnRead)){
-		QString strAnchor = DateTime::formatDate(time.date()) + " " + time.time().toString("HH:mm:ss");
+		/* Shown in the menu, and the same text as the anchor of the message in ChatWidget::addChatMsg() */
+		QString strAnchor = DateTime::formatDate(time.date()) + " " + DateTime::formatTimeWithSeconds(time.time());
 		MsgData msgData;
 		msgData.text=RsHtml::plainText(senderName) + ": " + msg;
 		msgData.unread=!(bGetNickName || bFoundTextToNotify);
