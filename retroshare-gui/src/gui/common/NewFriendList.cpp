@@ -779,6 +779,10 @@ void NewFriendList::peerTreeWidgetCustomPopupMenu()
 				if(!rsPeers->isHiddenNode(rsPeers->getOwnId()) || rsPeers->isHiddenNode( details.id ))
 					contextMenu.addAction(FilesDefs::getIconFromQtResourcePath(IMAGE_CONNECT), tr("Attempt to connect"), this, SLOT(connectNode()));
 
+				// For a node that refuses us; the list is in Preferences -> Notify.
+				contextMenu.addAction(rsPeers->isInNoDialList(details.id) ? tr("Call this node again") : tr("Stop calling this node"),
+				                      this, SLOT(toggleNoDialNode()));
+
 				contextMenu.addAction(FilesDefs::getIconFromQtResourcePath(IMAGE_COPYLINK), tr("Copy certificate link"), this, SLOT(copyFullCertificate()));
 
 				//this is a SSL key
@@ -1064,6 +1068,18 @@ void NewFriendList::connectNode()
 
 	rsPeers->connectAttempt(det.id);
 	ConnectProgressDialog::showProgress(det.id);
+}
+
+void NewFriendList::toggleNoDialNode()
+{
+	RsFriendListModel::RsNodeDetails det;
+	if(!getCurrentNode(det) || !rsPeers)
+		return;
+
+	if(rsPeers->isInNoDialList(det.id))
+		rsPeers->removeFromNoDialList(det.id);
+	else
+		rsPeers->addToNoDialList(det.id);
 }
 
 /* GUI stuff -> don't do anything directly with Control */
