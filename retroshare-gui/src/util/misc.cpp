@@ -441,3 +441,71 @@ QSizeF misc::getFontSizeFactor(const QString &group, const qreal defaultFactor /
 	return QSizeF(appFontWidth*factor,appFontHeight*factor);
 }
 
+#include <QEvent>
+#include <QFileIconProvider>
+#include <QFileInfo>
+#include <QIcon>
+#include <QMimeDatabase>
+#include <QMimeType>
+
+/* Type and icon of a file in a file dialog, from its name only. Qt's own provider reads the start of each file to match
+ * its content (QMimeDatabase::MatchDefault); a non-native dialog does that on the GUI thread for each file its directory
+ * watcher reports changed, one disk read per file: a second at a time in a directory where downloads are written. */
+namespace {
+
+class FileTypeByNameProvider : public QFileIconProvider
+{
+public:
+	QIcon icon(const QFileInfo& info) const override
+	{
+#if !defined(Q_OS_WIN) && !defined(Q_OS_MACOS)
+		// Windows and macOS give the system's icon for the name; here Qt would match the content
+		if(info.isFile())
+		{
+			const QMimeType mime = mMimeDb.mimeTypeForFile(info.fileName(), QMimeDatabase::MatchExtension);
+			QIcon icon = QIcon::fromTheme(mime.iconName());
+			if(icon.isNull())
+				icon = QIcon::fromTheme(mime.genericIconName());
+			return icon.isNull() ? QFileIconProvider::icon(QFileIconProvider::File) : icon;
+		}
+#endif
+		return QFileIconProvider::icon(info);
+	}
+
+	QString type(const QFileInfo& info) const override
+	{
+		if(!info.isFile())
+			return QFileIconProvider::type(info);
+
+		const QMimeType mime = mMimeDb.mimeTypeForFile(info.fileName(), QMimeDatabase::MatchExtension);
+		return mime.comment().isEmpty() ? mime.name() : mime.comment();
+	}
+
+private:
+	QMimeDatabase mMimeDb;
+};
+
+// Gives the provider above to each file dialog when it is polished, before it is shown
+class FileDialogIconHook : public QObject
+{
+public:
+	explicit FileDialogIconHook(QObject* parent) : QObject(parent) {}
+
+	bool eventFilter(QObject* watched, QEvent* event) override
+	{
+		if(event->type() == QEvent::Polish)
+			if(QFileDialog* dialog = qobject_cast<QFileDialog*>(watched))
+			{
+				static FileTypeByNameProvider provider;
+				dialog->setIconProvider(&provider);
+			}
+		return false;
+	}
+};
+
+} // namespace
+
+void misc::useFileTypesFromNames(QCoreApplication* app)
+{
+	app->installEventFilter(new FileDialogIconHook(app));
+}
