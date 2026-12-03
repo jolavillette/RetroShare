@@ -367,15 +367,6 @@ void SearchDialog::searchResultWidgetCustomPopupMenu( QPoint /*point*/ )
 	QMenu contextMnu(this) ;
 
 	contextMnu.addAction(QIcon(IMAGE_START), tr("Download"), this, SLOT(download())) ;
-	contextMnu.addSeparator();//--------------------------------------
-
-	contextMnu.addAction(QIcon(IMAGE_COPYLINK), tr("Copy RetroShare Link"), this, SLOT(copyResultLink())) ;
-	contextMnu.addAction(QIcon(IMAGE_COPYLINK), tr("Send RetroShare Link"), this, SLOT(sendLinkTo())) ;
-	contextMnu.addSeparator();//--------------------------------------
-
-    contextMnu.addAction(QIcon(IMAGE_BANFILE), tr("Mark as bad"), this, SLOT(ban())) ;
-    contextMnu.addAction(tr("Banned files..."), this, SLOT(openBannedFiles())) ;
-    contextMnu.addSeparator();//--------------------------------------
 
 	QMenu collectionMenu(tr("Collection"), this);
 	collectionMenu.setIcon(QIcon(IMAGE_LIBRARY));
@@ -383,6 +374,7 @@ void SearchDialog::searchResultWidgetCustomPopupMenu( QPoint /*point*/ )
 	collectionMenu.addAction(collModifAct);
 	collectionMenu.addAction(collViewAct);
 	collectionMenu.addAction(collOpenAct);
+	contextMnu.addMenu(&collectionMenu) ;
 
 	//contextMnu.addAction(tr("Broadcast on Channel"), this, SLOT(broadcastonchannel()));
 	//contextMnu.addAction(tr("Recommend to Friends"), this, SLOT(recommendtofriends()));
@@ -401,7 +393,14 @@ void SearchDialog::searchResultWidgetCustomPopupMenu( QPoint /*point*/ )
 	collModifAct->setEnabled(add_CollActions) ;
 	collViewAct->setEnabled(add_CollActions) ;
 	collOpenAct->setEnabled(true) ;
-	contextMnu.addMenu(&collectionMenu) ;
+	contextMnu.addSeparator();//--------------------------------------
+
+	contextMnu.addAction(QIcon(IMAGE_COPYLINK), tr("Copy RetroShare Link"), this, SLOT(copyResultLink())) ;
+	contextMnu.addAction(QIcon(IMAGE_COPYLINK), tr("Send RetroShare Link"), this, SLOT(sendLinkTo())) ;
+	contextMnu.addSeparator();//--------------------------------------
+
+    contextMnu.addAction(QIcon(IMAGE_BANFILE), tr("Mark as bad"), this, SLOT(ban())) ;
+    contextMnu.addAction(tr("Banned files..."), this, SLOT(openBannedFiles())) ;
 
 	contextMnu.exec(QCursor::pos()) ;
 }
