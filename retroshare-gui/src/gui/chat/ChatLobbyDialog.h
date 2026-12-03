@@ -103,6 +103,12 @@ private:
     void unMuteParticipant(const RsGxsId& id);
     bool isNicknameInLobby(const RsGxsId& id);
 
+    // Our nickname in this room, set once our identity is in the identity cache:
+    // tried every OWN_NAME_RETRY_MS, at most OWN_NAME_ATTEMPTS times.
+    static constexpr int OWN_NAME_ATTEMPTS = 20;
+    static constexpr int OWN_NAME_RETRY_MS = 300;
+    void setOwnName(int attemptsLeft);
+
 	ChatLobbyId lobbyId;
 	QString _lobby_name ;
 	time_t lastUpdateListTime;
