@@ -77,6 +77,22 @@ QString DateTime::formatDate(const QDate &dateValue)
 	return QLocale::system().toString(dateValue, QLocale::ShortFormat);
 }
 
+QString DateTime::dateEditFormat()
+{
+	int dateFormat = getDateFormat();
+
+	if (dateFormat == RshareSettings::DateFormat_ISO)
+		return "yyyy-MM-dd";
+
+	QString format = QLocale::system().dateFormat(dateFormat == RshareSettings::DateFormat_Text ? QLocale::LongFormat : QLocale::ShortFormat);
+
+	/* A two-digit year would make the field ambiguous across centuries */
+	if (!format.contains("yyyy"))
+		format.replace("yy", "yyyy");
+
+	return format;
+}
+
 // --- Long Date Functions ---
 
 QString DateTime::formatLongDate(time_t dateValue)
