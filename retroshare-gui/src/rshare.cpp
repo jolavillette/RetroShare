@@ -470,6 +470,13 @@ void RsApplication::loadStyleSheet(const QString &sheetName)
     if (styleSheet == qApp->styleSheet())
         return;
 
+    // A sheet that replaces another in place (QStyleSheetStyle::repolish) is applied to every widget once per
+    // ancestor, since each widget it polishes has all its children polished again: 7 to 15 s with the widgets
+    // of a running node. Removing the sheet first, then setting the new one, polishes each widget once per
+    // step, for the same result.
+    if (!qApp->styleSheet().isEmpty())
+        qApp->setStyleSheet(QString());
+
 #ifdef Q_OS_WIN
     QSettings settings("HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",QSettings::NativeFormat);
     if(/*sheetName == ":default" && */settings.value("AppsUseLightTheme")==0){
@@ -497,7 +504,7 @@ void RsApplication::loadStyleSheet(const QString &sheetName)
 
         qApp->setPalette(darkPalette);
 
-        qApp->setStyleSheet("QToolTip { color: #ffffff; background-color: #2a82da; border: 1px solid white; }");
+        // No style sheet here: the one set below would replace it in place.
     } 
 #endif
     qApp->setStyleSheet(styleSheet);
