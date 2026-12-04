@@ -62,7 +62,7 @@ protected:
 	void loadIdentities(const std::map<RsGxsGroupId, RsGxsIdGroup> &ids_set);
 
 	void updateIdentity();
-	void loadIdentity(RsGxsIdGroup id_data);
+	void loadIdentity(RsGxsIdGroup id_data, const QString& usage_txt);
 
 	void loadCircles(const std::list<RsGroupMetaData>& circle_metas);
     void updateIdListRequest();
@@ -128,6 +128,7 @@ private slots:
 
 private:
 	void processSettings(bool load);
+	QString createUsageText(const RsGxsIdGroup& data) const;	// off the GUI thread: asks the GXS services
 	QString createUsageString(const RsIdentityUsage& u) const;
 
     void saveExpandedPathsAndSelection_idTreeView(std::set<QStringList> &expanded, std::set<QStringList> &selected);

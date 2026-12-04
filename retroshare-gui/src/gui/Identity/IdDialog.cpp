@@ -1651,19 +1651,26 @@ void IdDialog::updateIdentity()
         }
         RsGxsIdGroup group(ids_data[0]);
 
-        RsQThreadUtils::postToObject( [group,this]()
+        /* The usage text names the group or the message of each usage record, one blocking GXS request each:
+         * built here, off the GUI thread. */
+        QString usage_txt = createUsageText(group);
+
+        RsQThreadUtils::postToObject( [group,usage_txt,this]()
 		{
 			/* Here it goes any code you want to be executed on the Qt Gui
 			 * thread, for example to update the data model with new information
 			 * after a blocking call to RetroShare API complete */
 
-            loadIdentity(group);
+            if(group.mMeta.mGroupId != mId)
+                return;	// another identity was selected meanwhile: its own request shows it
+
+            loadIdentity(group, usage_txt);
 
         }, this );
 	});
 }
 
-void IdDialog::loadIdentity(RsGxsIdGroup data)
+void IdDialog::loadIdentity(RsGxsIdGroup data, const QString& usage_txt)
 {
     mStateHelper->setLoading(IDDIALOG_IDDETAILS, false);
 
@@ -1857,7 +1864,14 @@ void IdDialog::loadIdentity(RsGxsIdGroup data)
 		break;
 	}
 
-    // now fill in usage cases
+    // now fill in usage cases, built off the GUI thread by createUsageText()
+
+    ui->usageStatistics_TB->setText(usage_txt) ;
+}
+
+QString IdDialog::createUsageText(const RsGxsIdGroup& data) const
+{
+	time_t now = time(NULL) ;
 
 	RsIdentityDetails det ;
 	rsIdentity->getIdDetails(RsGxsId(data.mMeta.mGroupId),det) ;
@@ -1873,7 +1887,7 @@ void IdDialog::loadIdentity(RsGxsIdGroup data)
     if(usage_txt.isNull())
         usage_txt = tr("<b>[No record in current session]</b>") ;
 
-    ui->usageStatistics_TB->setText(usage_txt) ;
+    return usage_txt ;
 }
 
 QString IdDialog::createUsageString(const RsIdentityUsage& u) const
