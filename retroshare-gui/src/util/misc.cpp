@@ -450,14 +450,21 @@ QSizeF misc::getFontSizeFactor(const QString &group, const qreal defaultFactor /
 
 /* Type and icon of a file in a file dialog, from its name only. Qt's own provider reads the start of each file to match
  * its content (QMimeDatabase::MatchDefault); a non-native dialog does that on the GUI thread for each file its directory
- * watcher reports changed, one disk read per file: a second at a time in a directory where downloads are written. */
+ * watcher reports changed, one disk read per file: a second at a time in a directory where downloads are written.
+ * A directory picker does not show its files, so it does not look up their icons either: the first lookup of each icon
+ * name in the theme costs thousands of file checks, about 2 s on the GUI thread when the dialog opens. */
 namespace {
 
 class FileTypeByNameProvider : public QFileIconProvider
 {
 public:
+	explicit FileTypeByNameProvider(bool fileIcons) : mFileIcons(fileIcons) {}
+
 	QIcon icon(const QFileInfo& info) const override
 	{
+		if(!mFileIcons && info.isFile())
+			return QFileIconProvider::icon(QFileIconProvider::File);
+
 #if !defined(Q_OS_WIN) && !defined(Q_OS_MACOS)
 		// Windows and macOS give the system's icon for the name; here Qt would match the content
 		if(info.isFile())
@@ -482,10 +489,12 @@ public:
 	}
 
 private:
+	const bool mFileIcons;	// false in a directory picker
 	QMimeDatabase mMimeDb;
 };
 
-// Gives the provider above to each file dialog when it is polished, before it is shown
+// Gives a provider above to each file dialog when it is polished, before it is shown, and again when it is shown in case
+// its options were set after the polish
 class FileDialogIconHook : public QObject
 {
 public:
@@ -493,11 +502,15 @@ public:
 
 	bool eventFilter(QObject* watched, QEvent* event) override
 	{
-		if(event->type() == QEvent::Polish)
+		if(event->type() == QEvent::Polish || event->type() == QEvent::Show)
 			if(QFileDialog* dialog = qobject_cast<QFileDialog*>(watched))
 			{
-				static FileTypeByNameProvider provider;
-				dialog->setIconProvider(&provider);
+				static FileTypeByNameProvider withFileIcons(true);
+				static FileTypeByNameProvider directoryPicker(false);
+
+				QFileIconProvider* provider = dialog->testOption(QFileDialog::ShowDirsOnly) ? &directoryPicker : &withFileIcons;
+				if(dialog->iconProvider() != provider)
+					dialog->setIconProvider(provider);
 			}
 		return false;
 	}
