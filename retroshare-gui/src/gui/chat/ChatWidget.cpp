@@ -19,6 +19,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.       *
  *                                                                             *
  *******************************************************************************/
+#include "gui/chat/ChatTiming.h"
 #include "ChatWidget.h"
 #include "ui_ChatWidget.h"
 
@@ -1043,6 +1044,7 @@ void ChatWidget::addChatMsg(bool incoming, const QString &name, const RsGxsId gx
 #ifdef CHAT_DEBUG
 	std::cout << "ChatWidget::addChatMsg message : " << message.toStdString() << std::endl;
 #endif
+	ChatTiming chatTiming("chat widget", message.size());
 
 	unsigned int formatTextFlag = RSHTML_FORMATTEXT_EMBED_LINKS | RSHTML_FORMATTEXT_OPTIMIZE;
 	unsigned int formatFlag = 0;
@@ -1105,11 +1107,13 @@ void ChatWidget::addChatMsg(bool incoming, const QString &name, const RsGxsId gx
 		formatFlag |= CHAT_FORMATMSG_SYSTEM;
 	}
 
+	chatTiming.lap("settings");
 	QString formattedMessage = RsHtml().formatText(ui->textBrowser->document(), message, formatTextFlag, backgroundColor, desiredContrast, desiredMinimumFontSize);
 	QDateTime dtTimestamp=incoming ? sendTime : recvTime;
 	QString formatMsg = chatStyle.formatMessage(type, name, dtTimestamp, formattedMessage, formatFlag, backgroundColor);
 	QString timeStamp = DateTime::formatDateTime(dtTimestamp);
 
+	chatTiming.lap("format");
 	//replace Date and Time anchors
 	formatMsg.replace(QString("<a name=\"date\">"),QString("<a name=\"%1\">").arg(timeStamp));
 	formatMsg.replace(QString("<a name=\"time\">"),QString("<a name=\"%1\">").arg(timeStamp));
@@ -1138,18 +1142,22 @@ void ChatWidget::addChatMsg(bool incoming, const QString &name, const RsGxsId gx
 		formatMsg.replace(QString("<a name=\"name\">"),"");
 	}
 
+	chatTiming.lap("name");
 	QTextCursor textCursor = QTextCursor(ui->textBrowser->textCursor());
 	textCursor.movePosition(QTextCursor::End);
 	textCursor.setBlockFormat(QTextBlockFormat ());
 	ui->textBrowser->append(formatMsg);
 
+	chatTiming.lap("append");
 	if (ui->leSearch->isVisible()) {
 		QString qsTextToFind=ui->leSearch->text();
 		findText(qsTextToFind);
 	}
 
+	chatTiming.lap("search");
 	resetStatusBar();
 
+	chatTiming.lap("status bar");
 	if (incoming && chatType == MSGTYPE_NORMAL) {
 		emit newMessage(this);
 
