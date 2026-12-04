@@ -156,6 +156,7 @@ private slots:
 signals:
 	void infoChanged(ChatWidget*);
 	void newMessage(ChatWidget*);
+	void aboutToSendMessage(ChatWidget*);	// emitted just before a message or a sticker goes to the core
     void statusChanged(RsStatusValue);
 	void textBrowserAskContextMenu(QMenu* contextMnu, QString anchorForPosition, const QPoint point);
 

@@ -1328,6 +1328,7 @@ void ChatWidget::sendChat()
 #ifdef CHAT_DEBUG
 	std::cout << "ChatWidget:sendChat " << std::endl;
 #endif
+	emit aboutToSendMessage(this);
     rsChats->sendChat(chatId, msg);
 
 	chatWidget->clear();
@@ -1679,6 +1680,7 @@ void ChatWidget::sendSticker()
 	if (RsHtml::makeEmbeddedImage(sticker, encodedImage, 640*480, maxMessageSize() - 200, "sticker")) {		//-200 for the html stuff
 		RsHtml::optimizeHtml(encodedImage, 0);
 		std::string msg = encodedImage.toUtf8().constData();
+		emit aboutToSendMessage(this);
         rsChats->sendChat(chatId, msg);
 	}
 }
