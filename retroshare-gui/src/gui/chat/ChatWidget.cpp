@@ -61,11 +61,14 @@
 #include <QTextDocumentFragment>
 #include <QTextStream>
 #include <QTimer>
+#include <QTextBlock>
+#include <QTextFragment>
 #include <QToolTip>
 #include <QInputDialog>
 #include <QRegExp>
 
 #include <time.h>
+#include <algorithm>
 
 #define FMM 2.5//fontMetricsMultiplicator
 #define FMM_SMALLER 1.8
@@ -789,6 +792,7 @@ bool ChatWidget::eventFilter(QObject *obj, QEvent *event)
 				if (isVisible() && (window() == NULL || window()->isActiveWindow())) {
 					newMessages = false;
 					emit infoChanged(this);
+					flushReadReceipts();
 				}
 			}
 	}
@@ -1031,14 +1035,14 @@ void ChatWidget::setWelcomeMessage(QString &text)
 	ui->textBrowser->setText(text);
 }
 
-void ChatWidget::addChatMsg(bool incoming, const QString &name, const QDateTime &sendTime, const QDateTime &recvTime, const QString &message, MsgType chatType)
+void ChatWidget::addChatMsg(bool incoming, const QString &name, const QDateTime &sendTime, const QDateTime &recvTime, const QString &message, MsgType chatType, const RsChatMsgRef &msgRef)
 {
-	addChatMsg(incoming, name, RsGxsId(), sendTime, recvTime, message, chatType);
+	addChatMsg(incoming, name, RsGxsId(), sendTime, recvTime, message, chatType, msgRef);
 }
 
 void ChatWidget::addChatMsg(bool incoming, const QString &name, const RsGxsId gxsId
                             , const QDateTime &sendTime, const QDateTime &recvTime
-                            , const QString &message, MsgType chatType)
+                            , const QString &message, MsgType chatType, const RsChatMsgRef &msgRef)
 {
 #ifdef CHAT_DEBUG
 	std::cout << "ChatWidget::addChatMsg message : " << message.toStdString() << std::endl;
@@ -1106,6 +1110,9 @@ void ChatWidget::addChatMsg(bool incoming, const QString &name, const RsGxsId gx
 	}
 
 	QString formattedMessage = RsHtml().formatText(ui->textBrowser->document(), message, formatTextFlag, backgroundColor, desiredContrast, desiredMinimumFontSize);
+
+	if (!incoming && chatType == MSGTYPE_NORMAL && msgRef.id != 0)
+		formattedMessage += receiptMarkHtml(msgRef.id);
 	QDateTime dtTimestamp=incoming ? sendTime : recvTime;
 	QString formatMsg = chatStyle.formatMessage(type, name, dtTimestamp, formattedMessage, formatFlag, backgroundColor);
 	QString timeStamp = DateTime::formatDateTime(dtTimestamp);
@@ -1158,6 +1165,11 @@ void ChatWidget::addChatMsg(bool incoming, const QString &name, const RsGxsId gx
 		}
 
 		emit infoChanged(this);
+
+		if (msgRef.id != 0) {
+			mUnreportedReads.push_back(msgRef);
+			flushReadReceipts();
+		}
 	}
 }
 
@@ -2079,4 +2091,98 @@ void ChatWidget::shrinkChatTextEdit(bool shrink_me)
 			}
 		}
 	}
+}
+
+/* Receipts (distant chat) */
+
+static const int RECEIPT_MARK_SEARCH_BLOCKS = 2000;	// marks are near the end: give up past that many blocks
+
+static QString receiptAnchorName(uint64_t msgId)
+{
+	return QString("rsreceipt-%1").arg((qulonglong)msgId, 16, 16, QChar('0'));
+}
+
+static QString receiptMarkText(bool known, RsChatReceiptKind kind)
+{
+	if (!known)
+		return QString::fromUtf8("\xe2\x80\xa6");	// sent, waiting for the tunnel: "..."
+	if (kind == RsChatReceiptKind::READ)
+		return QString::fromUtf8("\xe2\x9c\x93\xe2\x9c\x93");	// two check marks
+	return QString::fromUtf8("\xe2\x9c\x93");	// delivered: one check mark
+}
+
+static QColor receiptMarkColor(bool known, RsChatReceiptKind kind)
+{
+	if (known && kind == RsChatReceiptKind::READ)
+		return QColor("#3d9be9");
+	return QColor("#8a8a8a");
+}
+
+QString ChatWidget::receiptMarkHtml(uint64_t msgId) const
+{
+	auto it = mReceiptKinds.find(msgId);	// a receipt may come before the message is shown
+	bool known = (it != mReceiptKinds.end());
+	RsChatReceiptKind kind = known ? it->second : RsChatReceiptKind::DELIVERED;
+
+	return QString("&nbsp;<span style=\"color:%1\"><a name=\"%2\">%3</a></span>")
+	        .arg(receiptMarkColor(known, kind).name(), receiptAnchorName(msgId), receiptMarkText(known, kind));
+}
+
+void ChatWidget::setMessageReceipt(const RsChatMsgRef &msgRef, RsChatReceiptKind kind)
+{
+	if (msgRef.id == 0 || (kind != RsChatReceiptKind::DELIVERED && kind != RsChatReceiptKind::READ))
+		return;
+
+	auto it = mReceiptKinds.find(msgRef.id);
+	if (it != mReceiptKinds.end() && it->second == RsChatReceiptKind::READ)
+		return;	// read stays read, whatever comes late
+
+	if (mReceiptKinds.size() > 10000)
+		mReceiptKinds.clear();
+	mReceiptKinds[msgRef.id] = kind;
+
+	// Find the mark: the fragments carrying its anchor (two identical messages sent in the same second share it)
+
+	QTextDocument *doc = ui->textBrowser->document();
+	QString anchor = receiptAnchorName(msgRef.id);
+	QList<QPair<int,int> > marks;
+	QList<QTextCharFormat> formats;
+	int blocks = 0;
+
+	for (QTextBlock block = doc->lastBlock(); block.isValid() && blocks < RECEIPT_MARK_SEARCH_BLOCKS; block = block.previous(), ++blocks) {
+		for (QTextBlock::iterator fit = block.begin(); !fit.atEnd(); ++fit) {
+			QTextFragment fragment = fit.fragment();
+			if (fragment.isValid() && fragment.charFormat().anchorNames().contains(anchor)) {
+				marks.append(qMakePair(fragment.position(), fragment.length()));
+				formats.append(fragment.charFormat());
+			}
+		}
+	}
+
+	// From the end of the document backwards, so that a rewrite does not move the marks still to do.
+	// The blocks were walked backwards, the fragments of a block forwards: sort the positions first.
+
+	QList<int> order;
+	for (int i = 0; i < marks.size(); ++i)
+		order.append(i);
+	std::sort(order.begin(), order.end(), [&marks](int a, int b) { return marks[a].first > marks[b].first; });
+
+	for (int i : order) {
+		QTextCursor cursor(doc);
+		cursor.setPosition(marks[i].first);
+		cursor.setPosition(marks[i].first + marks[i].second, QTextCursor::KeepAnchor);
+
+		QTextCharFormat format = formats[i];
+		format.setForeground(receiptMarkColor(true, kind));
+		cursor.insertText(receiptMarkText(true, kind), format);
+	}
+}
+
+void ChatWidget::flushReadReceipts()
+{
+	if (mUnreportedReads.empty() || !isActive())
+		return;
+
+	rsChats->markChatMessagesRead(chatId, mUnreportedReads);
+	mUnreportedReads.clear();
 }

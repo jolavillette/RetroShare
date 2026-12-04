@@ -233,6 +233,7 @@ ChatPage::ChatPage(QWidget * parent, Qt::WindowFlags flags)
     connect(ui.chatLobbies_TextCaseSensitive,  SIGNAL(toggled(bool)),this, SLOT(updateChatLobbyUserNotify())) ;
 
     connect(ui.distantChatComboBox,        SIGNAL(currentIndexChanged(int)), this, SLOT(distantChatComboBoxChanged(int)));
+    connect(ui.distantChatReadReceipts, &QCheckBox::toggled, this, [](bool checked) { rsChats->setChatReadReceipts(checked); });
 
 	connect(ui.checkBox_emoteprivchat,        SIGNAL(toggled(bool)),            this, SLOT(updateFontsAndEmotes()));
 	connect(ui.checkBox_emotegroupchat,       SIGNAL(toggled(bool)),            this, SLOT(updateFontsAndEmotes()));
@@ -417,6 +418,8 @@ ChatPage::load()
             whileBlocking(ui.distantChatComboBox)->setCurrentIndex(2);
             break ;
     }
+
+    whileBlocking(ui.distantChatReadReceipts)->setChecked(rsChats->getChatReadReceipts());
 
     fontTempChat.fromString(Settings->getChatScreenFont());
 
