@@ -46,6 +46,9 @@ class LocalSharedFilesDialog;
 class RemoteSharedFilesDialog;
 class RsDownloadListModel;
 
+struct TransfersSnapshot;
+struct TransfersUpload;
+
 class TransfersDialog : public RsAutoUpdatePage
 {
 Q_OBJECT
@@ -281,7 +284,9 @@ public slots:
     // these four functions add entries to the transfers dialog, and return the row id of the entry modified/added
 //    int addDLItem(int row, const FileInfo &fileInfo);
 //    int addPeerToDLItem(QStandardItem* dlItem, const RsPeerId &peer_ID, const QString &coreID, double dlspeed, uint32_t status, const FileProgressInfo &peerInfo);
-    int addULItem(int row, const FileInfo &fileInfo);
+    int addULItem(int row, const TransfersUpload &upload);
+    void showTransfers(const TransfersSnapshot& snapshot);
+    bool mTransfersFetchPending = false;
     int addPeerToULItem(QStandardItem* ulItem, const RsPeerId &peer_ID, const QString &coreID, qlonglong completed, double ulspeed, const FileProgressInfo &peerInfo);
 
     void showFileDetails() ;

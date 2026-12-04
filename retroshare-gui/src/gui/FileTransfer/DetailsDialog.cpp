@@ -104,10 +104,12 @@ void DetailsDialog::setFileHash(const RsFileHash & hash)
 	if (ftiWidget) {
 		ftiWidget->setFileHash(hash) ;
 	}
+}
 
-	FileInfo nfo ;
-	if(!rsFiles->FileDetails(hash, RS_FILE_HINTS_DOWNLOAD, nfo)) 
-		return ;
+// The details come from the caller, read off the GUI thread: the core can hold its transfer locks for seconds
+void DetailsDialog::setFileInfo(const FileInfo & nfo)
+{
+	setFileHash(nfo.hash) ;
 
 	RetroShareLink link = RetroShareLink::createFile(QString::fromUtf8(nfo.fname.c_str()),nfo.size,QString::fromStdString(nfo.hash.toStdString()));
 	ui.Linktext->setText(link.toString()) ;
