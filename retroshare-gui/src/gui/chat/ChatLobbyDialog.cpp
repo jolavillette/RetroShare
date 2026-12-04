@@ -568,6 +568,7 @@ void ChatLobbyDialog::addChatMsg(const ChatMessage& msg)
             QTextEdit editor;
             editor.setHtml(message);
             QString notifyMsg = name + ": " + editor.toPlainText();
+            chatTiming.lap("systray text");
 
             if(notifyMsg.length() > 30)
                 MainWindow::displayLobbySystrayMsg(tr("Room chat") + ": " + _lobby_name, notifyMsg.left(30) + QString("..."));
@@ -576,7 +577,7 @@ void ChatLobbyDialog::addChatMsg(const ChatMessage& msg)
         }
     }
 
-    chatTiming.lap("systray");
+    chatTiming.lap("systray balloon");
 	// also update peer list.
 
 	time_t now = time(NULL);

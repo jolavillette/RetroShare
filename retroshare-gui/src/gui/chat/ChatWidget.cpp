@@ -1124,6 +1124,7 @@ void ChatWidget::addChatMsg(bool incoming, const QString &name, const RsGxsId gx
 
 		QString strGxsId = QString::fromStdString(gxsId.toStdString());
 		rsIdentity->getIdDetails(gxsId, details);
+		chatTiming.lap("name identity");
 		bool isUnsigned = !(details.mFlags & RS_IDENTITY_FLAGS_PGP_LINKED);
 		if(isUnsigned && ui->textBrowser->getShowImages()) {
             QIcon icon = FilesDefs::getIconFromQtResourcePath(":/icons/anonymous_blue_128.png");
@@ -1135,6 +1136,7 @@ void ChatWidget::addChatMsg(bool incoming, const QString &name, const RsGxsId gx
 			QString iconBase64 = QString::fromLatin1(byteArray.toBase64().data());
 			strPreName = QString("<img src=\"data:image/png;base64,%1\" alt=\"[unsigned]\" />").arg(iconBase64);
 		}
+		chatTiming.lap("name icon");
 
 		formatMsg.replace(QString("<a name=\"name\">")
 		                  ,QString(strPreName).append("<a name=\"").append(PERSONID).append("%1 %2\">").arg(strGxsId, isUnsigned ? tr(" Unsigned"):""));
@@ -1142,7 +1144,7 @@ void ChatWidget::addChatMsg(bool incoming, const QString &name, const RsGxsId gx
 		formatMsg.replace(QString("<a name=\"name\">"),"");
 	}
 
-	chatTiming.lap("name");
+	chatTiming.lap("name anchor");
 	QTextCursor textCursor = QTextCursor(ui->textBrowser->textCursor());
 	textCursor.movePosition(QTextCursor::End);
 	textCursor.setBlockFormat(QTextBlockFormat ());

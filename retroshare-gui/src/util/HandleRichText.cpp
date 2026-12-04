@@ -18,6 +18,7 @@
  *                                                                             *
  *******************************************************************************/
 
+#include "gui/chat/ChatTiming.h"
 #include <QApplication>
 #include <QTextBrowser>
 #include <QtXml>
@@ -612,12 +613,15 @@ QString RsHtml::formatText(QTextDocument *textDocument, const QString &text, ulo
 		return text;
 	}
 
+	ChatTiming timing("formatText", text.size());
+	timing.note((flag & RSHTML_FORMATTEXT_USE_CMARK) ? "CMark" : "no CMark");
 	QString formattedText=text;
 	//remove all prepend char that make doc.setContent() fail
 	formattedText.remove(0,text.indexOf("<"));
 	// Save Space and Tab because doc loose it.
 	formattedText=saveSpace(formattedText);
 
+	timing.lap("prepare");
 #ifdef USE_CMARK
 	if (flag & RSHTML_FORMATTEXT_USE_CMARK) {
 		// Transform html to plain text
@@ -641,6 +645,7 @@ QString RsHtml::formatText(QTextDocument *textDocument, const QString &text, ulo
 		formattedText=textBrowser.toHtml();
 	}
 #endif
+	timing.lap("cmark");
 
 	QString errorMsg; int errorLine; int errorColumn;
 
@@ -661,21 +666,27 @@ QString RsHtml::formatText(QTextDocument *textDocument, const QString &text, ulo
 
 	}
 
+	timing.lap("parse");
 	QDomElement body = doc.documentElement();
 	filterEmbeddedImages(doc, body);	// This should be first, becuse it should not overwrite embedded custom smileys
+	timing.lap("images");
 	if (flag & RSHTML_FORMATTEXT_EMBED_SMILEYS) {
 		embedHtml(textDocument, doc, body, defEmbedImg, flag);
 	}
+	timing.lap("smileys");
 	if (flag & RSHTML_FORMATTEXT_EMBED_LINKS) {
 		EmbedInHtmlAhref defEmbedAhref;
 		embedHtml(textDocument, doc, body, defEmbedAhref, flag);
 	}
 
+	timing.lap("links");
 	formattedText = doc.toString(-1);  // -1 removes any annoying carriage return misinterpreted by QTextEdit
 
+	timing.lap("serialize");
 	if (flag & RSHTML_OPTIMIZEHTML_MASK) {
 		optimizeHtml(formattedText, flag, backgroundColor, desiredContrast, desiredMinimumFontSize);
 	}
+	timing.lap("optimize");
 
 	return formattedText;
 }
