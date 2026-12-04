@@ -481,6 +481,131 @@
        </item>
       </layout>
      </widget>
+     <widget class="QWidget" name="tabIgnored">
+      <attribute name="title">
+       <string>Ignored Users</string>
+      </attribute>
+      <layout class="QVBoxLayout" name="tabIgnoredVLayout">
+       <item>
+        <widget class="QTreeWidget" name="ignoredTreeWidget">
+         <property name="rootIsDecorated">
+          <bool>false</bool>
+         </property>
+         <column>
+          <property name="text">
+           <string>Name</string>
+          </property>
+         </column>
+         <column>
+          <property name="text">
+           <string>PGP Id</string>
+          </property>
+         </column>
+        </widget>
+       </item>
+       <item>
+        <layout class="QHBoxLayout" name="ignoredButtonsLayout">
+         <item>
+          <widget class="QPushButton" name="addIgnoredButton">
+           <property name="text">
+            <string>Add</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QPushButton" name="removeIgnoredButton">
+           <property name="text">
+            <string>Remove</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <spacer name="horizontalSpacerIgnored">
+           <property name="orientation">
+            <enum>Qt::Horizontal</enum>
+           </property>
+           <property name="sizeHint" stdset="0">
+            <size>
+             <width>40</width>
+             <height>20</height>
+            </size>
+           </property>
+          </spacer>
+         </item>
+        </layout>
+       </item>
+      </layout>
+     </widget>
+     <widget class="QWidget" name="tabNoDial">
+      <attribute name="title">
+       <string>Nodes not called</string>
+      </attribute>
+      <layout class="QVBoxLayout" name="tabNoDialVLayout">
+       <item>
+        <widget class="QLabel" name="noDialLabel">
+         <property name="text">
+          <string>RetroShare does not try to connect to these friend nodes, usually nodes that refuse you. They stay in your friend list, so discovery does not bring them back. Their own connections are accepted, and the first one takes the node out of this list.</string>
+         </property>
+         <property name="wordWrap">
+          <bool>true</bool>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QTreeWidget" name="noDialTreeWidget">
+         <property name="rootIsDecorated">
+          <bool>false</bool>
+         </property>
+         <column>
+          <property name="text">
+           <string>Name</string>
+          </property>
+         </column>
+         <column>
+          <property name="text">
+           <string>Location</string>
+          </property>
+         </column>
+         <column>
+          <property name="text">
+           <string>Node Id</string>
+          </property>
+         </column>
+        </widget>
+       </item>
+       <item>
+        <layout class="QHBoxLayout" name="noDialButtonsLayout">
+         <item>
+          <widget class="QPushButton" name="addNoDialButton">
+           <property name="text">
+            <string>Add</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QPushButton" name="removeNoDialButton">
+           <property name="text">
+            <string>Call again</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <spacer name="horizontalSpacerNoDial">
+           <property name="orientation">
+            <enum>Qt::Horizontal</enum>
+           </property>
+           <property name="sizeHint" stdset="0">
+            <size>
+             <width>40</width>
+             <height>20</height>
+            </size>
+           </property>
+          </spacer>
+         </item>
+        </layout>
+       </item>
+      </layout>
+     </widget>
     </widget>
    </item>
   </layout>

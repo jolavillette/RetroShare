@@ -179,6 +179,8 @@ void ChatPage::updateHistoryParams()
     rsHistory->setSaveCount(RS_HISTORY_TYPE_LOBBY  , ui.lobbyChatSaveCount->value());
 	rsHistory->setSaveCount(RS_HISTORY_TYPE_DISTANT, ui.distantChatSaveCount->value());
 
+	if(rsChats->isHistorySharingAllowed() != ui.allowHistorySharing->isChecked())
+		rsChats->allowHistorySharing(ui.allowHistorySharing->isChecked()) ;
 }
 
 void ChatPage::updatePublicStyle()
@@ -233,6 +235,7 @@ ChatPage::ChatPage(QWidget * parent, Qt::WindowFlags flags)
     connect(ui.chatLobbies_TextCaseSensitive,  SIGNAL(toggled(bool)),this, SLOT(updateChatLobbyUserNotify())) ;
 
     connect(ui.distantChatComboBox,        SIGNAL(currentIndexChanged(int)), this, SLOT(distantChatComboBoxChanged(int)));
+    connect(ui.distantChatReadReceipts, &QCheckBox::toggled, this, [](bool checked) { rsChats->setChatReadReceipts(checked); });
 
 	connect(ui.checkBox_emoteprivchat,        SIGNAL(toggled(bool)),            this, SLOT(updateFontsAndEmotes()));
 	connect(ui.checkBox_emotegroupchat,       SIGNAL(toggled(bool)),            this, SLOT(updateFontsAndEmotes()));
@@ -274,6 +277,7 @@ ChatPage::ChatPage(QWidget * parent, Qt::WindowFlags flags)
 	connect(ui.privateChatSaveCount,       SIGNAL(valueChanged(int)),        this, SLOT(updateHistoryParams()));
 	connect(ui.lobbyChatSaveCount,         SIGNAL(valueChanged(int)),        this, SLOT(updateHistoryParams()));
 	connect(ui.distantChatSaveCount,       SIGNAL(valueChanged(int)),        this, SLOT(updateHistoryParams()));
+	connect(ui.allowHistorySharing,        SIGNAL(toggled(bool)),            this, SLOT(updateHistoryParams())) ;
 
 
     connect(ui.publicStyle,                SIGNAL(currentIndexChanged(int)),   this, SLOT(updatePublicStyle())) ;
@@ -418,6 +422,8 @@ ChatPage::load()
             break ;
     }
 
+    whileBlocking(ui.distantChatReadReceipts)->setChecked(rsChats->getChatReadReceipts());
+
     fontTempChat.fromString(Settings->getChatScreenFont());
 
     whileBlocking(ui.sendMessageWithCtrlReturn)->setChecked(Settings->getChatSendMessageWithCtrlReturn());
@@ -465,6 +471,8 @@ ChatPage::load()
     whileBlocking(ui.labelChatFontPreview)->setText(fontname[0]);
     whileBlocking(ui.labelChatFontPreview)->setFont(fontTempChat);
 
+	whileBlocking(ui.allowHistorySharing)->setChecked(rsChats->isHistorySharingAllowed()) ;
+
 	whileBlocking(ui.max_storage_period)->setValue(rsHistory->getMaxStorageDuration()/86400) ;//24H
 
     /* Load styles */
@@ -503,7 +511,7 @@ ChatPage::load()
 		 QString tt ;
 		 tt +=        tr("Name :")+" " + QString::fromUtf8(detail.name.c_str()) ;
 		 tt += "\n" + tr("PGP id :")+" " + QString::fromStdString(invites[i].destination_pgp_id.toStdString()) ;
-		 tt += "\n" + tr("Valid until :")+" " + DateTime::DateTimeFromTime_t(invites[i].time_of_validity).toString() ;
+		 tt += "\n" + tr("Valid until :")+" " + DateTime::formatDateTime(invites[i].time_of_validity) ;
 
 		 item->setData(Qt::UserRole,QString::fromStdString(invites[i].pid.toStdString())) ;
 		 item->setToolTip(tt) ;

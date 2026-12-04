@@ -22,6 +22,7 @@
 #include <QDir>
 #include <QTimer>
 #include <QShortcut>
+#include <QSet>
 
 #include "rshare.h"
 #include "SearchDialog.h"
@@ -39,6 +40,9 @@
 #include "util/RsQtVersion.h"
 #include "util/qtthreadsutils.h"
 #include "util/misc.h"
+#include "util/rsthreads.h"
+
+#include <QPointer>
 
 #include <retroshare/rsfiles.h>
 #include <retroshare/rsturtle.h>
@@ -133,7 +137,8 @@ SearchDialog::SearchDialog(QWidget *parent)
     connect( ui.searchResultWidget, SIGNAL( customContextMenuRequested( QPoint ) ), this, SLOT( searchResultWidgetCustomPopupMenu( QPoint ) ) );
 
     connect( ui.searchSummaryWidget, SIGNAL( customContextMenuRequested( QPoint ) ), this, SLOT( searchSummaryWidgetCustomPopupMenu( QPoint ) ) );
-    connect( ui.showBannedFiles_TB, SIGNAL( clicked() ), this, SLOT( openBannedFiles() ) );
+    connect( ui.bannedFilesButton, SIGNAL( clicked() ), this, SLOT( openBannedFiles() ) );
+    updateBannedFilesButton();
 
     connect( ui.lineEdit, SIGNAL( returnPressed () ), this, SLOT( searchKeywords() ) );
     connect( ui.lineEdit, SIGNAL( textChanged ( const QString& ) ), this, SLOT( checkText( const QString& ) ) );
@@ -366,14 +371,6 @@ void SearchDialog::searchResultWidgetCustomPopupMenu( QPoint /*point*/ )
 	QMenu contextMnu(this) ;
 
 	contextMnu.addAction(QIcon(IMAGE_START), tr("Download"), this, SLOT(download())) ;
-	contextMnu.addSeparator();//--------------------------------------
-
-	contextMnu.addAction(QIcon(IMAGE_COPYLINK), tr("Copy RetroShare Link"), this, SLOT(copyResultLink())) ;
-	contextMnu.addAction(QIcon(IMAGE_COPYLINK), tr("Send RetroShare Link"), this, SLOT(sendLinkTo())) ;
-	contextMnu.addSeparator();//--------------------------------------
-
-    contextMnu.addAction(QIcon(IMAGE_BANFILE), tr("Mark as bad"), this, SLOT(ban())) ;
-    contextMnu.addSeparator();//--------------------------------------
 
 	QMenu collectionMenu(tr("Collection"), this);
 	collectionMenu.setIcon(QIcon(IMAGE_LIBRARY));
@@ -381,6 +378,7 @@ void SearchDialog::searchResultWidgetCustomPopupMenu( QPoint /*point*/ )
 	collectionMenu.addAction(collModifAct);
 	collectionMenu.addAction(collViewAct);
 	collectionMenu.addAction(collOpenAct);
+	contextMnu.addMenu(&collectionMenu) ;
 
 	//contextMnu.addAction(tr("Broadcast on Channel"), this, SLOT(broadcastonchannel()));
 	//contextMnu.addAction(tr("Recommend to Friends"), this, SLOT(recommendtofriends()));
@@ -399,7 +397,14 @@ void SearchDialog::searchResultWidgetCustomPopupMenu( QPoint /*point*/ )
 	collModifAct->setEnabled(add_CollActions) ;
 	collViewAct->setEnabled(add_CollActions) ;
 	collOpenAct->setEnabled(true) ;
-	contextMnu.addMenu(&collectionMenu) ;
+	contextMnu.addSeparator();//--------------------------------------
+
+	contextMnu.addAction(QIcon(IMAGE_COPYLINK), tr("Copy RetroShare Link"), this, SLOT(copyResultLink())) ;
+	contextMnu.addAction(QIcon(IMAGE_COPYLINK), tr("Send RetroShare Link"), this, SLOT(sendLinkTo())) ;
+	contextMnu.addSeparator();//--------------------------------------
+
+    contextMnu.addAction(QIcon(IMAGE_BANFILE), tr("Mark as bad"), this, SLOT(ban())) ;
+    contextMnu.addAction(tr("Banned files..."), this, SLOT(openBannedFiles())) ;
 
 	contextMnu.exec(QCursor::pos()) ;
 }
@@ -423,76 +428,132 @@ void SearchDialog::download()
 {
 	/* should also be able to handle multi-selection  */
 	QList<QTreeWidgetItem*> itemsForDownload = ui.searchResultWidget->selectedItems() ;
-	int numdls = itemsForDownload.size() ;
-	bool attemptDownloadLocal = false ;
+	std::vector<FileToDownload> files ;
 
-	for (int i = 0; i < numdls; ++i) {
-		QTreeWidgetItem *item = itemsForDownload.at(i) ;
-		 //  call the download
-		// *
-		if (item->text(SR_HASH_COL).isEmpty()) { // we have a folder
-			downloadDirectory(item, tr("")) ;
-		} else {
-			std::cerr << "SearchDialog::download() Calling File Request" << std::endl ;
-			std::list<RsPeerId> srcIds ;
-
-			RsFileHash hash( item->text(SR_HASH_COL).toStdString()) ;
-			getSourceFriendsForHash( hash, srcIds) ;
-
-			if(!rsFiles -> FileRequest( (item->text(SR_NAME_COL)).toUtf8().constData()
-			                            , hash, (item->text(SR_SIZE_COL)).toULongLong()
-			                            , "", RS_FILE_REQ_ANONYMOUS_ROUTING, srcIds)) {
-				attemptDownloadLocal = true;
-			 } else {
-				std::cout << "isuing file request from search dialog: -"
-				          << (item->text(SR_NAME_COL)).toStdString()
-				          << "-" << hash << "-" << (item->text(SR_SIZE_COL)).toULongLong() << "-ids=" ;
-				for(std::list<RsPeerId>::const_iterator it(srcIds.begin()); it!=srcIds.end(); ++it)
-					std::cout << *it << "-" << std::endl;
-
-				QColor foreground = textColorDownloading();
-				for (int j = 0; j < item->columnCount(); ++j)
-					item->setData(j, Qt::ForegroundRole, foreground );
-			}
-		}
+	for (QTreeWidgetItem *item: itemsForDownload)
+	{
+		if (item->text(SR_HASH_COL).isEmpty()) // we have a folder
+			collectDirectoryFiles(item, tr(""), files) ;
+		else
+			files.push_back(FileToDownload{ item->text(SR_NAME_COL).toUtf8().constData(),
+			                                RsFileHash(item->text(SR_HASH_COL).toStdString()),
+			                                item->text(SR_SIZE_COL).toULongLong(), "", true }) ;
 	}
-	if (attemptDownloadLocal)
-		QMessageBox::information(this, tr("Download Notice"), tr("Skipping Local Files")) ;
+
+	requestFiles(files) ;
+}
+
+// Looking for the sources of a file and asking for it both look its hash up in every friend's file list:
+// seconds when the lists are large or swapped out. So the requests run off the GUI thread, and only the
+// answer comes back to it. It goes to qApp, which outlives the requests: this dialog may be gone by then.
+
+void SearchDialog::requestFiles(const std::vector<FileToDownload>& files)
+{
+	if(files.empty())
+		return ;
+
+	QPointer<SearchDialog> self(this);
+
+	RsThread::async([self,files]()
+	{
+		std::vector<RsFileHash> requested ;
+		bool skippedLocalFiles = false ;
+
+		for(const FileToDownload& file: files)
+		{
+			std::list<RsPeerId> srcIds ;
+			getSourceFriendsForHash(file.hash, srcIds) ;
+
+			bool ok = rsFiles->FileRequest(file.name, file.hash, file.size, file.destination, RS_FILE_REQ_ANONYMOUS_ROUTING, srcIds) ;
+
+			std::cout << "issuing file request from search dialog: -" << file.name << "-" << file.hash << "-" << file.size << "-ids=" ;
+			for(const RsPeerId& id: srcIds)
+				std::cout << id << "-" ;
+			std::cout << std::endl ;
+
+			if(!file.selected)
+				continue ;
+
+			if(ok)
+				requested.push_back(file.hash) ;
+			else
+				skippedLocalFiles = true ;
+		}
+
+		RsQThreadUtils::postToObject([self,requested,skippedLocalFiles]()
+		{
+			if(!self) return ;
+
+			QColor foreground = self->textColorDownloading() ;
+
+			for(const RsFileHash& hash: requested)
+				for(QTreeWidgetItem *item: self->ui.searchResultWidget->findItems(QString::fromStdString(hash.toStdString()), Qt::MatchExactly | Qt::MatchRecursive, SR_HASH_COL))
+					for (int j = 0; j < item->columnCount(); ++j)
+						item->setData(j, Qt::ForegroundRole, foreground );
+
+			if (skippedLocalFiles)
+				QMessageBox::information(self, tr("Download Notice"), tr("Skipping Local Files")) ;
+		}, qApp) ;
+	});
 }
 
 void SearchDialog::ban()
 {
-	/* should also be able to handle multi-selection  */
+	/* Copy what is needed from the selected results: results can come and go while the question
+	 * is shown. */
+	struct FileToBan { QString name; qulonglong size; };
+	QMap<QString, FileToBan> files;
 
-	QList<QTreeWidgetItem*> itemsForDownload = ui.searchResultWidget->selectedItems() ;
-	int numdls = itemsForDownload.size() ;
-	QTreeWidgetItem * item ;
+	for(QTreeWidgetItem *item : ui.searchResultWidget->selectedItems())
+	{
+		const QString hash = item->text(SR_HASH_COL);
 
-	for (int i = 0; i < numdls; ++i)
-    {
-		item = itemsForDownload.at(i) ;
-		 //  call the download
-		// *
-		if(!item->text(SR_HASH_COL).isEmpty())
-		{
-			std::cerr << "SearchDialog::download() Calling File Ban" << std::endl ;
+		if(hash.isEmpty() || RsFileHash(hash.toStdString()).isNull() || files.contains(hash))
+			continue;
 
-			RsFileHash hash( item->text(SR_HASH_COL).toStdString()) ;
-
-			rsFiles -> banFile( hash, (item->text(SR_NAME_COL)).toUtf8().constData() , (item->text(SR_SIZE_COL)).toULongLong());
-
-            while(item->parent() != NULL)
-                item = item->parent();
-
-            ui.searchResultWidget->takeTopLevelItem(ui.searchResultWidget->indexOfTopLevelItem(item)) ;
-		}
+		files.insert(hash, FileToBan{ item->text(SR_NAME_COL), item->text(SR_SIZE_COL).toULongLong() });
 	}
+
+	if(files.isEmpty())
+		return;
+
+	const QString question = (files.size() == 1)
+	        ? tr("Do you really want to mark this file as bad?")
+	        : tr("Do you really want to mark these %1 files as bad?").arg(files.size());
+
+	if(QMessageBox::question(this, tr("Mark as bad"), question, QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+		return;
+
+	for(auto it = files.constBegin(); it != files.constEnd(); ++it)
+		rsFiles->banFile(RsFileHash(it.key().toStdString()), it->name.toUtf8().constData(), it->size);
+
+	updateBannedFilesButton();
+
+	QList<QTreeWidgetItem*> bannedItems;
+
+	for(QTreeWidgetItemIterator it(ui.searchResultWidget); *it; ++it)
+		if(files.contains((*it)->text(SR_HASH_COL)))
+			bannedItems.push_back(*it);
+
+	/* The iterator gives a parent before its children: delete in reverse order. */
+	while(!bannedItems.isEmpty())
+		delete bannedItems.takeLast();
 }
 
 void SearchDialog::openBannedFiles()
 {
     BannedFilesDialog d ;
     d.exec();
+
+    updateBannedFilesButton();
+}
+
+void SearchDialog::updateBannedFilesButton()
+{
+	std::map<RsFileHash,BannedFileEntry> bannedFiles;
+	rsFiles->getPrimaryBannedFilesList(bannedFiles);
+
+	ui.bannedFilesButton->setText(tr("Banned files (%1)").arg((qulonglong) bannedFiles.size()));
 }
 
 void SearchDialog::collCreate()
@@ -624,34 +685,18 @@ void SearchDialog::collOpen()
         QMessageBox::information(nullptr,tr("Error open RsCollection file"),RsCollection::errorString(err));
 }
 
-void SearchDialog::downloadDirectory(const QTreeWidgetItem *item, const QString &base)
+void SearchDialog::collectDirectoryFiles(const QTreeWidgetItem *item, const QString &base, std::vector<FileToDownload>& files)
 {
 	if (!item->childCount()) 
 	{
-        std::list<RsPeerId> srcIds;
-
 		QString path = QString::fromStdString(rsFiles->getDownloadDirectory())
                                                 + "/" + base + "/";
 		QString cleanPath = QDir::cleanPath(path);
 
-        RsFileHash hash ( item->text(SR_HASH_COL).toStdString());
-
-		getSourceFriendsForHash(hash,srcIds) ;
-
-		rsFiles->FileRequest(item->text(SR_NAME_COL).toUtf8().constData(),
-				hash,
-				item->text(SR_SIZE_COL).toULongLong(),
-				cleanPath.toUtf8().constData(),RS_FILE_REQ_ANONYMOUS_ROUTING, srcIds);
-
-		std::cout << "SearchDialog::downloadDirectory(): "\
-				"issuing file request from search dialog: -"
-			<< (item->text(SR_NAME_COL)).toStdString()
-			<< "-" << hash
-			<< "-" << (item->text(SR_SIZE_COL)).toULongLong()
-			<< "-ids=" ;
-        for(std::list<RsPeerId>::const_iterator it(srcIds.begin());
-				it!=srcIds.end();++it)
-			std::cout << *it << "-" << std::endl ;
+		files.push_back(FileToDownload{ item->text(SR_NAME_COL).toUtf8().constData(),
+		                                RsFileHash(item->text(SR_HASH_COL).toStdString()),
+		                                item->text(SR_SIZE_COL).toULongLong(),
+		                                cleanPath.toUtf8().constData(), false }) ;
 	} else {
 		QDir dwlDir(QString::fromStdString(rsFiles->getDownloadDirectory()));
 		QString path;
@@ -663,7 +708,7 @@ void SearchDialog::downloadDirectory(const QTreeWidgetItem *item, const QString 
 
 		// create this folder in download path
 		if (!dwlDir.mkpath(cleanPath)) {
-			std::cerr << "SearchDialog::downloadDirectory() - can't create "
+			std::cerr << "SearchDialog::collectDirectoryFiles() - can't create "
 				<< cleanPath.toStdString() << " directory" << std::endl;
 			return;
 		}
@@ -671,7 +716,7 @@ void SearchDialog::downloadDirectory(const QTreeWidgetItem *item, const QString 
 		// recursive call for every child - file or folder
 		for (int i = 0, cnt = item->childCount(); i < cnt; ++i) {
 			QTreeWidgetItem *child = item->child(i);
-			downloadDirectory(child, path);
+			collectDirectoryFiles(child, path, files);
 		}
 	}
 }
@@ -718,42 +763,56 @@ void SearchDialog::searchSummaryWidgetCustomPopupMenu( QPoint /*point*/ )
 void SearchDialog::searchRemove()
 {
 	/* get the current search id from the summary window */
-        QTreeWidgetItem *ci = ui.searchSummaryWidget->currentItem();
+	QTreeWidgetItem *ci = ui.searchSummaryWidget->currentItem();
 	if (!ci)
 		return;
 
-        /* get the searchId text */
-        QString searchId = ci->text(SS_SEARCH_ID_COL);
+	/* get the searchId text */
+	QString searchId = ci->text(SS_SEARCH_ID_COL);
 
-        std::cerr << "SearchDialog::searchRemove(): searchId: " << searchId.toStdString();
-        std::cerr << std::endl;
+	/* Take all the results out of the tree in one go, drop those of this search and put the
+	 * others back in one go. Taking the results out one by one makes the view update itself
+	 * (and every hidden row it keeps track of) once per result: seconds of cpu for a search
+	 * with thousands of results. */
+	ui.searchResultWidget->setUpdatesEnabled(false);
 
-        /* show only matching searchIds in main window */
-        int items = ui.searchResultWidget->topLevelItemCount();
-        for(int i = 0; i < items;)
-        {
-                /* get item */
-                QTreeWidgetItem *ti = ui.searchResultWidget->topLevelItem(i);
-                if (ti->text(SR_SEARCH_ID_COL) == searchId)
-                {
-			/* remove */
-                        delete (ui.searchResultWidget->takeTopLevelItem(i));
-			items--;
-                }
-                else
-                {
-			/* step to the next */
-			++i;
-                }
-        }
+	QTreeWidgetItem *root = ui.searchResultWidget->invisibleRootItem();
+	QSet<QTreeWidgetItem*> expanded;
+	int items = root->childCount();
+	for(int i = 0; i < items; ++i)
+		if (root->child(i)->isExpanded())
+			expanded.insert(root->child(i));
+
+	QList<QTreeWidgetItem*> all = root->takeChildren();
+	QList<QTreeWidgetItem*> kept;
+	QList<QTreeWidgetItem*> removed;
+	for(QTreeWidgetItem *ti : all)
+		if (ti->text(SR_SEARCH_ID_COL) == searchId)
+			removed.push_back(ti);
+		else
+			kept.push_back(ti);
+
+	if (!kept.empty())
+	{
+		ui.searchResultWidget->setSortingEnabled(false);
+		root->addChildren(kept);
+		ui.searchResultWidget->setSortingEnabled(true);
+
+		for(QTreeWidgetItem *ti : kept)
+			if (expanded.contains(ti))
+				ti->setExpanded(true);
+	}
+	qDeleteAll(removed);
+
+	/* Removing the current search selects another one, which hides or shows the results that
+	 * are left (selectSearchResults). */
 	int sii = ui.searchSummaryWidget->indexOfTopLevelItem(ci);
 	if (sii != -1)
-	{
-        	delete (ui.searchSummaryWidget->takeTopLevelItem(sii));
-	}
+		delete (ui.searchSummaryWidget->takeTopLevelItem(sii));
 
-        ui.searchResultWidget->update();
-        ui.searchSummaryWidget->update();
+	ui.searchResultWidget->setUpdatesEnabled(true);
+	ui.searchResultWidget->update();
+	ui.searchSummaryWidget->update();
 }
 
 /** remove all search results **/
@@ -864,16 +923,29 @@ void SearchDialog::advancedSearch(RsRegularExpression::Expression* expression)
 
     initSearchResult(QString::fromStdString(e.GetStrings()),req_id, ui.FileTypeComboBox->currentIndex(), true) ;
 
-    std::list<DirDetails> results;
-
     FileSearchFlags flags(0);
     if(ui._ownFiles_CB->isChecked())         flags |= RS_FILE_HINTS_LOCAL;
     if(ui._friendListsearch_SB->isChecked()) flags |= RS_FILE_HINTS_REMOTE;
 
-    rsFiles -> SearchBoolExp(expression, results, flags);
+    QString txt = advSearchDialog->getSearchAsString();
 
-	/* abstraction to allow reusee of tree rendering code */
-    resultsToTree(advSearchDialog->getSearchAsString(),req_id, results);
+    // Scanning the file lists can take seconds (large lists, swapped-out memory): keep it off the GUI thread.
+    // The expression was allocated by AdvancedSearchDialog::getRsExpr() for us, so it is freed here.
+    // The results go to qApp, which outlives the search: this dialog may be gone by then (exit).
+    QPointer<SearchDialog> self(this);
+    RsThread::async([self,expression,flags,txt,req_id]()
+    {
+        std::list<DirDetails> results;
+        rsFiles -> SearchBoolExp(expression, results, flags);
+        delete expression;
+
+        RsQThreadUtils::postToObject([self,txt,req_id,results]()
+        {
+            if(!self) return;
+            /* abstraction to allow reusee of tree rendering code */
+            self->resultsToTree(txt,req_id, results);
+        }, qApp);
+    });
 }
 
 void SearchDialog::searchKeywords()
@@ -936,46 +1008,34 @@ void SearchDialog::searchKeywords(const QString& keywords)
 
 	if(ui._friendListsearch_SB->isChecked() || ui._ownFiles_CB->isChecked())
 	{
-		/* extract keywords from lineEdit */
-		// make a compound expression with an AND
-		//
+		bool search_remote = ui._friendListsearch_SB->isChecked();
+		bool search_local = ui._ownFiles_CB->isChecked();
 
-		std::list<DirDetails> finalResults ;
-
-		if(ui._friendListsearch_SB->isChecked())
+		// Scanning the file lists can take seconds (large lists, swapped-out memory): keep it off the GUI thread.
+		// The results go to qApp, which outlives the search: this dialog may be gone by then (exit).
+		QPointer<SearchDialog> self(this);
+		RsThread::async([self,words,search_remote,search_local,keywords,req_id]()
 		{
-			std::list<DirDetails> initialResults;
+			RsRegularExpression::NameExpression exprs(RsRegularExpression::ContainsAllStrings,words,true) ;
+			std::list<DirDetails> finalResults ;
 
-			rsFiles->SearchBoolExp(&exprs, initialResults, RS_FILE_HINTS_REMOTE) ;
+			if(search_remote)
+				rsFiles->SearchBoolExp(&exprs, finalResults, RS_FILE_HINTS_REMOTE) ;
 
-			/* which extensions do we use? */
-			DirDetails dd;
-
-			for(std::list<DirDetails>::iterator resultsIter = initialResults.begin(); resultsIter != initialResults.end(); ++resultsIter)
+			if(search_local)
 			{
-				dd = *resultsIter;
-				finalResults.push_back(dd);
+				std::list<DirDetails> initialResults;
+				rsFiles->SearchBoolExp(&exprs, initialResults, RS_FILE_HINTS_LOCAL);// | DIR_FLAGS_NETWORK_WIDE | DIR_FLAGS_BROWSABLE) ;
+				finalResults.splice(finalResults.end(), initialResults);
 			}
-		}
 
-		if(ui._ownFiles_CB->isChecked())
-		{
-			std::list<DirDetails> initialResults;
-
-			rsFiles->SearchBoolExp(&exprs, initialResults, RS_FILE_HINTS_LOCAL);// | DIR_FLAGS_NETWORK_WIDE | DIR_FLAGS_BROWSABLE) ;
-
-			/* which extensions do we use? */
-			DirDetails dd;
-
-			for(std::list<DirDetails>::iterator resultsIter = initialResults.begin(); resultsIter != initialResults.end(); ++resultsIter)
+			RsQThreadUtils::postToObject([self,keywords,req_id,finalResults]()
 			{
-				dd = *resultsIter;
-				finalResults.push_back(dd);
-			}
-		}
-
-		/* abstraction to allow reusee of tree rendering code */
-		resultsToTree(keywords,req_id, finalResults);
+				if(!self) return;
+				/* abstraction to allow reusee of tree rendering code */
+				self->resultsToTree(keywords,req_id, finalResults);
+			}, qApp);
+		});
 	}
 }
 

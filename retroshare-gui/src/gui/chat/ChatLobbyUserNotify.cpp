@@ -20,6 +20,7 @@
  *                                                                             *
  *******************************************************************************/
 
+#include "gui/chat/ChatTiming.h"
 #include <QTime>
 #include <QMenu>
 
@@ -28,6 +29,16 @@
 
 #include "gui/ChatLobbyWidget.h"
 #include "gui/MainWindow.h"
+#include "util/rsdebug.h"
+
+// Set to 1 to trace chat unread-count bookkeeping to stderr (development diagnostics).
+#define DEBUG_CHAT_UNREAD_COUNT 0
+#if DEBUG_CHAT_UNREAD_COUNT
+#  define CHATCOUNT_DBG RsDbg()
+#else
+#  define CHATCOUNT_DBG while(false) RsDbg()
+#endif
+
 #include "gui/SoundManager.h"
 #include "gui/settings/rsharesettings.h"
 #include "util/DateTime.h"
@@ -140,7 +151,7 @@ QString ChatLobbyUserNotify::getTrayMessage(bool plural)
 
 QString ChatLobbyUserNotify::getNotifyMessage(bool plural)
 {
-	return plural ? tr("%1 mentions") : tr("%1 mention");
+	return plural ? tr("%1 messages") : tr("%1 message");
 }
 
 void ChatLobbyUserNotify::iconClicked()
@@ -285,6 +296,7 @@ void ChatLobbyUserNotify::iconHovered()
 
 void ChatLobbyUserNotify::chatLobbyNewMessage(ChatLobbyId lobby_id, QDateTime time, QString senderName, QString msg)
 {
+	ChatTiming chatTiming("room notify", msg.size());
 
 	bool bGetNickName = false;
 	if (_bCheckForNickName) {
@@ -294,6 +306,7 @@ void ChatLobbyUserNotify::chatLobbyNewMessage(ChatLobbyId lobby_id, QDateTime ti
 		rsIdentity->getIdDetails(gxs_id,details) ;
 		bGetNickName = checkWord(msg, QString::fromUtf8(details.mNickname.c_str()));
 	}
+	chatTiming.lap("nickname");
 
 	bool bFoundTextToNotify = false;
 
@@ -301,17 +314,23 @@ void ChatLobbyUserNotify::chatLobbyNewMessage(ChatLobbyId lobby_id, QDateTime ti
 		for (QStringList::Iterator it = _textToNotify.begin(); it != _textToNotify.end(); ++it) {
 			bFoundTextToNotify |= checkWord(msg, (*it));
 		}
+	chatTiming.lap("words");
 
 	if ((bGetNickName || bFoundTextToNotify || _bCountUnRead)){
-		QString strAnchor = DateTime::formatDateTime(time);
+		/* Shown in the menu, and the same text as the anchor of the message in ChatWidget::addChatMsg() */
+		QString strAnchor = DateTime::formatDate(time.date()) + " " + DateTime::formatTimeWithSeconds(time.time());
 		MsgData msgData;
 		msgData.text=RsHtml::plainText(senderName) + ": " + msg;
 		msgData.unread=!(bGetNickName || bFoundTextToNotify);
 
 		_listMsg[lobby_id][strAnchor]=msgData;
+		CHATCOUNT_DBG << "CHATCOUNT: Incrementing count for lobby=" << lobby_id << " author='" << senderName.toStdString() << "' anchor='" << strAnchor.toStdString() << "' count=" << _listMsg[lobby_id].size() << std::endl;
 		emit countChanged(lobby_id, _listMsg[lobby_id].size());
+		chatTiming.lap("countChanged");
 		updateIcon();
+		chatTiming.lap("updateIcon");
 		SoundManager::play(SOUND_NEW_LOBBY_MESSAGE);
+		chatTiming.lap("sound");
 	}
 }
 
@@ -339,12 +358,22 @@ void ChatLobbyUserNotify::chatLobbyCleared(ChatLobbyId lobby_id, QString anchor,
 	lobby_map::iterator itCL=_listMsg.find(lobby_id);
 	if (itCL!=_listMsg.end()) {
 		if (!anchor.isEmpty()) {
+			CHATCOUNT_DBG << "CHATCOUNT: Received clear request for anchor='" << anchor.toStdString() << "' from lobby=" << lobby_id << std::endl;
 			msg_map::iterator itMsg=itCL->second.find(anchor);
 			if (itMsg!=itCL->second.end()) {
 				MsgData msgData = itMsg->second;
 				if(!onlyUnread || msgData.unread) {
 					itCL->second.erase(itMsg);
+					CHATCOUNT_DBG << "CHATCOUNT: Successfully erased anchor from map. New count=" << itCL->second.size() << std::endl;
 					changed=true;
+				}
+			} else {
+				// Help debug non-cleared messages by revealing that the search key did not match stored keys.
+				// We skip printing for non-date anchors like "PERSONID:" to avoid spam.
+				if (!anchor.startsWith("PERSONID:")) {
+					CHATCOUNT_DBG << "CHATCOUNT: Failed to find anchor='" << anchor.toStdString() << "' in list. List keys: ";
+					for(auto const& item : itCL->second) CHATCOUNT_DBG << "'" << item.first.toStdString() << "', ";
+					CHATCOUNT_DBG << std::endl;
 				}
 			}
 			count = itCL->second.size();

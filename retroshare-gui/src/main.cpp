@@ -28,11 +28,18 @@ CrashStackTrace gCrashStackTrace;
 
 #include <QObject>
 #include <QMessageBox>
+#include <QProgressDialog>
 #include <QSplashScreen>
+
+#include <atomic>
+#include <chrono>
+#include <mutex>
+#include <thread>
 #include <QMessageBox>
 #include <QBuffer>
 #include <QSharedMemory>
 #include <QLocalSocket>
+#include <QThread>
 
 #include <rshare.h>
 #include "gui/common/FilesDefs.h"
@@ -53,13 +60,16 @@ CrashStackTrace gCrashStackTrace;
 #include "gui/FileTransfer/TransfersDialog.h"
 #include "gui/settings/RsharePeerSettings.h"
 #include "gui/settings/rsharesettings.h"
+#include "gui/settings/UrlSchemeHandler.h"
 #include "idle/idle.h"
 #include "lang/languagesupport.h"
 #include "util/RsGxsUpdateBroadcast.h"
 #include "util/rsdir.h"
 #include "util/rstime.h"
+#include "util/rsdebug.h"
 #include "retroshare/rsinit.h"
 #include "util/RsQtVersion.h"
+#include "util/qtthreadsutils.h"
 
 #ifdef MESSENGER_WINDOW
 #include "gui/MessengerWindow.h"
@@ -77,6 +87,17 @@ CrashStackTrace gCrashStackTrace;
 
 #include "retroshare/rsidentity.h"
 #include "retroshare/rspeers.h"
+#include "retroshare/rsevents.h"
+
+#include <QElapsedTimer>
+#include <QFileOpenEvent>
+#include <QList>
+#include <QPainter>
+#include <QThread>
+#include <QTimer>
+#include <QUrl>
+#include <QWindow>
+#include <memory>
 
 #ifdef SIGFPE_DEBUG
 #include <fenv.h>
@@ -87,6 +108,11 @@ CrashStackTrace gCrashStackTrace;
 #include <QFileDialog>
 #endif
 #endif
+
+#include <QDir>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QPushButton>
 
 #ifdef Q_OS_WIN
 #if QT_VERSION >= QT_VERSION_CHECK (5, 7, 0)
@@ -110,6 +136,33 @@ __declspec(dllexport) __cdecl BOOL _OPENSSL_isservice(void)
 #include <retroshare/rsiface.h>
 #include "gui/RsGUIEventManager.h"
 #include <unistd.h>
+
+/* Shutdown diagnostics (debug/shutdown-step-timings, not for upstream): the
+ * duration of a GUI shutdown step and, on Windows, its page faults and working
+ * set (see util/rsshutdownprobe.h in libretroshare). */
+#include <chrono>
+#include <cstdlib>
+#include "util/rsshutdownprobe.h"
+
+namespace
+{
+struct GuiShutdownStep
+{
+	std::chrono::steady_clock::time_point t0 = std::chrono::steady_clock::now();
+	RsShutdownMem mem = RsShutdownMem::now();
+
+	/// "N ms" since this step began, then its memory figures
+	std::string elapsed() const
+	{
+		return std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(
+		                          std::chrono::steady_clock::now() - t0).count())
+		     + " ms" + RsShutdownMem::now().since(mem);
+	}
+};
+
+/// Set when main() returns, read by the exit handler
+GuiShutdownStep sGuiReturnStep;
+}
 
 static void showHelp(const argstream& as)
 {
@@ -157,7 +210,6 @@ static bool notifyRunningInstance()
 #ifdef DEBUG
         std::cerr << "RsApplication::RsApplication Connection etablished. Waiting for disconnection." << std::endl;
 #endif
-        localSocket.waitForDisconnected(1000);
         return true;
     }
     else
@@ -169,9 +221,46 @@ static bool notifyRunningInstance()
     }
 }
 
+/* The links and collection files of the command line, in the form that
+ * MainWindow::receiveNewArgs() takes. Files get an absolute path: the RetroShare
+ * that opens them may run in another directory. */
+static QStringList externalArgs(const std::string& link, const std::string& file, const std::list<std::string>& links_and_files)
+{
+    auto absolute = [](const QString& s) { return QFileInfo(s).isFile() ? QFileInfo(s).absoluteFilePath() : s; };
+    QStringList args;
+
+    if(!link.empty()) args << "-r" << QString::fromUtf8(link.c_str());
+    if(!file.empty()) args << "-f" << absolute(QString::fromUtf8(file.c_str()));
+
+    for(auto s:links_and_files)
+        args << absolute(QString::fromUtf8(s.c_str()));
+
+    return args;
+}
+
 static void sendArgsToRunningInstance(const QStringList& args)
 {
     QString serverName = QString(TARGET);
+
+    switch(RsApplication::sendArgs(args, 60000))
+    {
+    case RsApplication::SEND_DONE:
+        std::cerr << "RsApplication::RsApplication Arguments was sended." << std::endl
+              << " To disable it, in Options - General - Misc," << std::endl
+              << " uncheck \"Use Local Server to get new Arguments\"." << std::endl;
+        ::exit(EXIT_SUCCESS); // Terminate the program using STDLib's exit function
+
+    case RsApplication::SEND_NO_ANSWER:
+        std::cerr << "(EE) The running RetroShare did not take the arguments in time." << std::endl;
+        ::exit(EXIT_FAILURE);
+
+    case RsApplication::SEND_NOBODY:
+        std::cerr << "RsApplication::RsApplication failed to connect to other instance." << std::endl;
+        return;
+
+    case RsApplication::SEND_NOT_UNDERSTOOD:
+        break; // an earlier version: it takes them from shared memory
+    }
 
     // load into shared memory
     QBuffer buffer;
@@ -184,7 +273,16 @@ static void sendArgsToRunningInstance(const QStringList& args)
     newArgs.setKey(serverName + "_newArgs");
     if (newArgs.isAttached()) newArgs.detach();
 
-    if (!newArgs.create(size)) {
+    // Another process may be handing over its own arguments.
+    bool created = newArgs.create(size);
+
+    for(int i=0;i<50 && !created && newArgs.error() == QSharedMemory::AlreadyExists;++i)
+    {
+        QThread::msleep(100);
+        created = newArgs.create(size);
+    }
+
+    if (!created) {
         std::cerr << "(EE) RsApplication::RsApplication Unable to create shared memory segment of size:"
               << size << " error:" << newArgs.errorString().toStdString() << "." << std::endl;
 #ifdef Q_OS_UNIX
@@ -201,8 +299,12 @@ static void sendArgsToRunningInstance(const QStringList& args)
     newArgs.unlock();
 
     std::cerr << "RsApplication::RsApplication waitForConnected to other instance." << std::endl;
-    if(notifyRunningInstance())
+    QLocalSocket localSocket;
+    localSocket.connectToServer(serverName);
+
+    if(localSocket.waitForConnected(100))
     {
+        localSocket.waitForDisconnected(1000);
         newArgs.detach();
         std::cerr << "RsApplication::RsApplication Arguments was sended." << std::endl
               << " To disable it, in Options - General - Misc," << std::endl
@@ -239,6 +341,90 @@ static bool setLanguage(const std::string& language)
 }
 
 
+// Compaction of the GXS databases asked for in the settings (General page).
+// It has to run before RsControl::StartupRetroShare() opens the databases,
+// takes minutes for large ones, and cannot be split, so it runs on a thread
+// while a dialog shows which database is being compacted. Stopping takes
+// effect between two databases; an interrupted database stays as it was.
+static void compactGxsDatabasesWithProgress()
+{
+	const uint64_t total = RsInit::gxsDatabasesSize();
+
+	auto db_label = [](const std::string& name) -> QString
+	{
+		if(name == "gxsid_db")       return QObject::tr("identities");
+		if(name == "gxscircles_db")  return QObject::tr("circles");
+		if(name == "gxsforums_db")   return QObject::tr("forums");
+		if(name == "gxschannels_db") return QObject::tr("channels");
+		if(name == "posted_db")      return QObject::tr("boards");
+		if(name == "gxstrans_db")    return QObject::tr("distant mail");
+		return QString::fromStdString(name);
+	};
+
+	QProgressDialog dialog(QObject::tr("Compacting the databases..."), QObject::tr("Stop"), 0, 1000);
+	dialog.setWindowTitle(QObject::tr("RetroShare"));
+	dialog.setWindowModality(Qt::ApplicationModal);
+	dialog.setMinimumDuration(0);
+	dialog.setAutoClose(false);
+	dialog.setAutoReset(false);
+	dialog.setValue(0);
+	dialog.show();
+
+	std::mutex mtx;
+	std::string current;
+	uint64_t done = 0;
+	std::atomic<bool> stop(false);
+	std::atomic<bool> finished(false);
+	bool ok = false;
+
+	std::thread worker([&]()
+	{
+		ok = RsInit::compactGxsDatabases([&](const std::string& name, uint64_t done_bytes, uint64_t)
+		{
+			std::lock_guard<std::mutex> lock(mtx);
+			current = name;
+			done = done_bytes;
+			return !stop;
+		});
+		finished = true;
+	});
+
+	while(!finished)
+	{
+		QCoreApplication::processEvents(QEventLoop::AllEvents, 100);
+
+		if(dialog.wasCanceled() && !stop)
+			stop = true;
+
+		std::string name;
+		uint64_t done_bytes;
+		{
+			std::lock_guard<std::mutex> lock(mtx);
+			name = current;
+			done_bytes = done;
+		}
+
+		if(stop)
+			dialog.setLabelText(QObject::tr("Stopping after the current database..."));
+		else if(!name.empty())
+			dialog.setLabelText(QObject::tr("Compacting the %1 database (%2 of %3 MB done).\nThis can take several minutes.")
+			                    .arg(db_label(name)).arg(done_bytes / (1024 * 1024)).arg(total / (1024 * 1024)));
+
+		if(total > 0)
+			dialog.setValue((int)(done_bytes * 1000 / total));
+
+		std::this_thread::sleep_for(std::chrono::milliseconds(50));
+	}
+
+	worker.join();
+	dialog.close();
+
+	if(!ok && !stop)
+		QMessageBox::warning(nullptr, QObject::tr("RetroShare"),
+		                     QObject::tr("Some databases could not be compacted, they were left as they were. "
+		                                 "The log tells which ones and why (often: not enough free disk space)."));
+}
+
 static void displayWarningAboutDSAKeys()
 {
     std::map<std::string,std::vector<std::string> > unsupported_keys;
@@ -273,6 +459,236 @@ static void displayWarningAboutDSAKeys()
     msgBox.exec();
 }
 
+static QString startupStepText(RsStartupStep step)
+{
+    switch(step)
+    {
+    case RsStartupStep::LOADING_KEYRING:         return QCoreApplication::translate("SplashScreen", "Loading the PGP keyring");
+    case RsStartupStep::READING_ACCOUNTS:        return QCoreApplication::translate("SplashScreen", "Reading the profiles");
+    case RsStartupStep::CHECKING_SAVED_PASSWORD: return QCoreApplication::translate("SplashScreen", "Looking for a saved password");
+    case RsStartupStep::LOADING_CERTIFICATES:    return QCoreApplication::translate("SplashScreen", "Loading the certificates");
+    case RsStartupStep::SETTING_UP_NETWORK:      return QCoreApplication::translate("SplashScreen", "Setting up the network");
+    case RsStartupStep::LOADING_PLUGINS:         return QCoreApplication::translate("SplashScreen", "Loading the plugins");
+    case RsStartupStep::OPENING_IDENTITIES:      return QCoreApplication::translate("SplashScreen", "Opening identities and circles");
+    case RsStartupStep::OPENING_BOARDS:          return QCoreApplication::translate("SplashScreen", "Opening boards");
+    case RsStartupStep::OPENING_FORUMS:          return QCoreApplication::translate("SplashScreen", "Opening forums");
+    case RsStartupStep::OPENING_CHANNELS:        return QCoreApplication::translate("SplashScreen", "Opening channels");
+    case RsStartupStep::OPENING_MAIL:            return QCoreApplication::translate("SplashScreen", "Opening mail and chat");
+    case RsStartupStep::OPENING_FILES:           return QCoreApplication::translate("SplashScreen", "Opening shared files");
+    case RsStartupStep::LOADING_CONFIGURATION:   return QCoreApplication::translate("SplashScreen", "Loading the configuration");
+    case RsStartupStep::STARTING_SERVICES:       return QCoreApplication::translate("SplashScreen", "Starting the services");
+    case RsStartupStep::NONE:                    break;
+    }
+    return QString();
+}
+
+/* Shows a text on a splash screen. The picture is transparent around the logo,
+ * so a text under it, where QSplashScreen::showMessage() can put it, lies on
+ * whatever is behind the window: the text is painted on the white plate of the
+ * logo, under the tagline. */
+static void showSplashText(QSplashScreen& splash, const QString& text)
+{
+    QPixmap pixmap(":/images/logo/logo_splash.png");	// not from the FilesDefs cache: see LoginSplash
+    {
+        // Free part of the plate, measured on the 600x248 picture.
+        const QRect area(pixmap.width() * 169 / 600, pixmap.height() * 152 / 248, pixmap.width() * 283 / 600, pixmap.height() * 19 / 248);
+
+        QPainter painter(&pixmap);
+        QFont font = painter.font();
+        font.setPixelSize(qMax(8, area.height() * 12 / 19));
+        painter.setFont(font);
+        painter.setPen(QColor(70, 70, 70));
+        painter.setRenderHint(QPainter::TextAntialiasing);
+        painter.drawText(area, Qt::AlignLeft | Qt::AlignVCenter, painter.fontMetrics().elidedText(text, Qt::ElideRight, area.width()));
+    }
+    splash.setPixmap(pixmap);
+    QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
+}
+
+/* A window is on screen only once the window system has exposed it and shown
+ * its first picture, which takes some rounds of the event queue after show().
+ * Needed before work that blocks the GUI thread: the splash screen would stay
+ * invisible until the end of it. Runs the event queue until the window is
+ * exposed, for 150 ms at least, one second at most. */
+static void waitForSplashOnScreen(QSplashScreen& splash)
+{
+    QElapsedTimer timer;
+    timer.start();
+
+    splash.raise();
+
+    bool exposed = false;
+    qint64 exposedAfter = 0;
+
+    while(timer.elapsed() < 1000)
+    {
+        QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
+
+        if(!exposed && splash.windowHandle() && splash.windowHandle()->isExposed())
+        {
+            exposed = true;
+            exposedAfter = timer.elapsed();
+            splash.repaint();
+        }
+        if(exposed && timer.elapsed() >= 150)
+            break;
+
+        QThread::msleep(10);
+    }
+
+    if(exposed)
+        RsInfo() << "Splash screen exposed after " << exposedAfter << " ms" ;
+    else
+        RsWarn() << "Splash screen not exposed after " << timer.elapsed() << " ms" ;
+}
+
+/* Splash screen for the times when no other window is on screen between the
+ * splash screen of RsInit::InitRetroShare() and the one of the start of the
+ * library: while the login dialog is made, then, after the login, while the
+ * certificate is loaded (here with the automatic login, in the login dialog
+ * otherwise) and the settings and the style of the node are read. Several
+ * seconds on a slow machine. Makes the splash screen if needed. */
+static void showProfileSplash(std::unique_ptr<QSplashScreen>& splash, const QString& text)
+{
+    if(!splash)
+    {
+        splash.reset(new QSplashScreen(FilesDefs::getPixmapFromQtResourcePath(":/images/logo/logo_splash.png")));
+        splash->show();
+        waitForSplashOnScreen(*splash);
+    }
+    showSplashText(*splash, text);
+}
+
+/* Closes a splash screen once a window has painted itself for the first time.
+ * A big window is on screen, empty, well before that: the splash screen stays
+ * over it meanwhile. Closes it after 20 s in any case, for a window that never
+ * paints (shown minimised). Deletes itself. */
+class SplashCloser: public QObject
+{
+public:
+    SplashCloser(QSplashScreen& splash, QWidget *window): QObject(window), mSplash(&splash)
+    {
+        window->installEventFilter(this);
+        mSplash->raise();
+
+        QSplashScreen *s = mSplash;
+        QTimer::singleShot(20000, s, [s]() { s->close(); });
+    }
+
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        if(event->type() == QEvent::Paint)
+        {
+            watched->removeEventFilter(this);
+
+            // After the paint in progress, which draws the whole window.
+            QSplashScreen *s = mSplash;
+            QTimer::singleShot(0, s, [s]() { s->close(); });
+            deleteLater();
+        }
+        return false;
+    }
+
+private:
+    QSplashScreen *mSplash;
+};
+
+/* Shows on a splash screen, for as long as it lives, the steps of the startup
+ * that the library announces. The library announces them on the thread that
+ * starts it, here the GUI thread, which is busy until the start is over: the
+ * splash screen is repainted from the event handler, which runs the event
+ * queue of the GUI thread. The events of the library for the GUI must not be
+ * handled from there, in the middle of the start: RsGUIEventManager holds
+ * them meanwhile. */
+class StartupProgress
+{
+public:
+    explicit StartupProgress(QSplashScreen& splash): mSplash(splash), mHandlerId(0)
+    {
+        RsGUIEventManager::getInstance()->holdEvents();
+        waitForSplashOnScreen(mSplash);
+
+        rsEvents->registerEventsHandler([this](std::shared_ptr<const RsEvent> event)
+        {
+            const RsSystemEvent *ev = dynamic_cast<const RsSystemEvent*>(event.get());
+
+            if(ev && ev->mEventCode == RsSystemEventCode::STARTUP_PROGRESS && QThread::currentThread() == mSplash.thread())
+                show(startupStepText(ev->mStartupStep));
+        }, mHandlerId, RsEventType::SYSTEM);
+    }
+    ~StartupProgress()
+    {
+        rsEvents->unregisterEventsHandler(mHandlerId);
+        RsGUIEventManager::getInstance()->releaseEvents();
+    }
+
+    void show(const QString& text)
+    {
+        if(!text.isEmpty())
+            showSplashText(mSplash, text);
+    }
+
+private:
+    QSplashScreen& mSplash;
+    RsEventsHandlerId_t mHandlerId;
+};
+
+/* Application object of LoginSplash. Keeps what the system asks to open while
+ * it lives: on macOS, the link or the file that started RetroShare. */
+class SplashApplication: public QApplication
+{
+public:
+    SplashApplication(int& argc, char **argv): QApplication(argc, argv) {}
+
+    const QList<QUrl>& opened() const { return mOpened; }
+
+protected:
+    bool event(QEvent *event) override
+    {
+        if(event->type() == QEvent::FileOpen)
+        {
+            mOpened.append(static_cast<QFileOpenEvent*>(event)->url());
+            return true;
+        }
+        return QApplication::event(event);
+    }
+
+private:
+    QList<QUrl> mOpened;
+};
+
+/* Splash screen for RsInit::InitRetroShare(), which loads the PGP keyring and
+ * reads the profiles: that takes long with many keys, and nothing else is on
+ * screen yet. RsApplication needs the base directory that very call finds, so
+ * this splash screen has an application object of its own, and must be
+ * destroyed before another one is made. */
+class LoginSplash
+{
+public:
+    LoginSplash(char *executable, const std::string& language)
+        : mArgc(1), mArgv{ executable, nullptr }, mApp(mArgc, mArgv)
+    {
+        setLanguage(language);
+
+        // Not from the FilesDefs cache, which would keep the pixmap after mApp.
+        mSplash.setPixmap(QPixmap(":/images/logo/logo_splash.png"));
+        mSplash.show();
+
+        mProgress.reset(new StartupProgress(mSplash));
+        mProgress->show(QCoreApplication::translate("SplashScreen", "Starting RetroShare"));
+    }
+
+    /* Links and files the system asked to open meanwhile. */
+    QList<QUrl> opened() const { return mApp.opened(); }
+
+private:
+    int mArgc;
+    char *mArgv[2];
+    SplashApplication mApp;
+    QSplashScreen mSplash;
+    std::unique_ptr<StartupProgress> mProgress;
+};
+
 #ifdef WINDOWS_SYS
 #if QT_VERSION >= QT_VERSION_CHECK (5, 0, 0) && QT_VERSION < QT_VERSION_CHECK (5, 3, 0)
 QStringList filedialog_open_filenames_hook(QWidget * parent, const QString &caption, const QString &dir, const QString &filter, QString *selectedFilter, QFileDialog::Options options)
@@ -296,6 +712,40 @@ QString filedialog_existing_directory_hook(QWidget *parent, const QString &capti
 }
 #endif
 #endif
+
+/* Explains a Tor problem and offers to pick another tor executable, which is
+ * saved for the next start (it then takes precedence over the tor bundled next
+ * to RetroShare, which may be too old). Returns true if one was chosen. */
+static bool askForTorExecutable(QMessageBox::Icon icon, const QString& title, const QString& text)
+{
+	QMessageBox box(icon, title, text);
+	QPushButton *choose = box.addButton(QObject::tr("Choose a Tor executable..."), QMessageBox::ActionRole);
+	// Without an explicit escape button, a box whose other button is Ok (accept
+	// role) has none at all: Esc does nothing and the window's close button is
+	// ignored, so the only ways out were Ok or choosing a file.
+	QAbstractButton *dismiss = box.addButton(icon == QMessageBox::Critical ? QMessageBox::Close : QMessageBox::Ok);
+	box.setEscapeButton(dismiss);
+	box.exec();
+
+	if(box.clickedButton() != choose)
+		return false;
+
+	QString current = QString::fromStdString(RsTor::torExecutablePath());
+	QString path = QFileDialog::getOpenFileName(nullptr, QObject::tr("Select the Tor executable"),
+	                                            current.isEmpty() ? QString() : QFileInfo(current).absolutePath()
+#ifdef WINDOWS_SYS
+	                                            , QObject::tr("Tor executable (tor.exe)")
+#endif
+	                                            );
+	if(path.isEmpty())
+		return false;
+
+	Settings->setTorExecutablePath(path);
+	Settings->sync();
+
+	QMessageBox::information(nullptr, title, QObject::tr("RetroShare will use %1 from its next start. Please restart RetroShare.").arg(QDir::toNativeSeparators(path)));
+	return true;
+}
 
 int main(int argc, char *argv[])
 {
@@ -351,6 +801,9 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
     RsControl::earlyInitNotificationSystem() ;
 
     RsGUIEventManager::Create();
+
+    /* Nothing can handle the events before the settings exist: held until then. */
+    RsGUIEventManager::getInstance()->holdEvents();
     //rsNotify->registerNotifyClient(notify);
 
     /* RetroShare Core Objects */
@@ -389,7 +842,7 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
 #endif // ifdef LOCALNET_TESTING
 
 #ifdef RS_AUTOLOGIN
-    as      >> option('a',"auto-login"       ,conf.autoLogin      ,"AutoLogin (Windows Only) + StartMinimised");
+    as      >> option('a',"auto-login"       ,conf.autoLogin      ,"AutoLogin + StartMinimised");
 #endif // ifdef RS_AUTOLOGIN
     as      >> values<std::string>(std::back_inserter(links_and_files),"links and rscollection files")
             >> help('h',"help",QObject::tr("Display this help").toStdString().c_str());
@@ -414,14 +867,8 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
 
     if((!rslink.empty() || !rsfile.empty() || !links_and_files.empty() || !conf.opModeStr.empty()) && notifyRunningInstance())
     {
-        QStringList args;
+        QStringList args = externalArgs(rslink, rsfile, links_and_files);
         RsErr() << "Sending rscollection files, retroshare links and opmode parameters to the runnning retroshare server." ;
-
-        if(!rslink.empty()) { args.push_back("-l"); args.push_back(QString::fromUtf8(rslink.c_str())); }
-        if(!rsfile.empty()) { args.push_back("-f"); args.push_back(QString::fromUtf8(rsfile.c_str())); }
-
-        for(auto s:links_and_files)
-            args.push_back(QString::fromUtf8(s.c_str()));
 
         if(!conf.opModeStr.empty()) { args.push_back("-o"); args.push_back(QString::fromStdString(conf.opModeStr)); }
 
@@ -429,11 +876,21 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
         return 0;
     }
 
+    std::unique_ptr<LoginSplash> loginSplash(new LoginSplash(argv[0], language));
+
     // Now start RS login system
 
     conf.main_executable_path = applicationFilePath.toStdString();
 
+    /* Hand QApplication our argv[0], and only that: RetroShare parses its own options above.
+       With argc == 0 Qt has no application name and sets no WM_CLASS on X11 windows, so the
+       window list of XFCE (libwnck) shows RetroShare as "Untitled application". */
+    conf.argc = 1;
+    conf.argv[0] = argv[0];
+
     int initResult = RsInit::InitRetroShare(conf);
+    const QList<QUrl> openedDuringSplash = loginSplash->opened();
+    loginSplash.reset();
 
     if(initResult == RS_INIT_NO_KEYRING)	// happens when we already have accounts, but no pgp key. This is when switching to the openpgp-sdk version.
     {
@@ -501,6 +958,7 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
        path maybe wrong, when no profile exist
        in this case it can be use only for default values */
     RshareSettings::Create ();
+    RsGUIEventManager::getInstance()->releaseEvents();
 
     if(LanguageSupport::isValidLanguageCode(QString::fromStdString(language)))
         conf.language = QString::fromStdString(language);
@@ -508,12 +966,22 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
     /* Setup The GUI Stuff */
     //Rshare rshare(args, argc, argv,  QString::fromUtf8(RsAccounts::ConfigDirectory().c_str()));
     RsApplication rshare(conf);
+    rshare.deliverArgs(externalArgs(rslink, rsfile, links_and_files));
 
-    if(!setLanguage(language))
+    /* RsApplication has set the language: the one of -L when it is valid, else the one
+       saved by the last used node, else the one of the system. Only an unknown -L is
+       left to report. */
+    if(!language.empty() && !setLanguage(language))
         return 1;
 
     /* Start RetroShare */
     QString sDefaultGXSIdToCreate = "";
+
+    for(const QUrl& url : openedDuringSplash)	// handled as if the system had asked now
+        QCoreApplication::postEvent(&rshare, new QFileOpenEvent(url));
+
+    std::unique_ptr<QSplashScreen> profileSplash;
+    showProfileSplash(profileSplash, QCoreApplication::translate("SplashScreen", "Starting RetroShare"));
     switch (initResult) {
     case RS_INIT_OK:
         {
@@ -524,6 +992,7 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
             if (RsAccounts::GetAccountIds(accountIds) && (accountIds.size() > 0))
             {
                 StartDialog sd;
+                QTimer::singleShot(0, &sd, [&profileSplash]() { profileSplash.reset(); });	// once the dialog is on screen
                 if (sd.exec() == QDialog::Rejected) {
                     return 1;
                 }
@@ -539,6 +1008,7 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
             if (genCert)
             {
                 GenCertDialog gd(false);
+                QTimer::singleShot(0, &gd, [&profileSplash]() { profileSplash.reset(); });	// once the dialog is on screen
 
                 if (gd.exec () == QDialog::Rejected)
                     return 1;
@@ -551,8 +1021,7 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
         break;
     case RS_INIT_HAVE_ACCOUNT:
         {
-            //splashScreen.show();
-            //splashScreen.showMessage(rshare.translate("SplashScreen", "Load profile"), Qt::AlignHCenter | Qt::AlignBottom);
+            showProfileSplash(profileSplash, QCoreApplication::translate("SplashScreen", "Loading the profile"));
 
             RsPeerId preferredId;
             RsAccounts::GetPreferredAccountId(preferredId);
@@ -572,6 +1041,8 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
         return 1;
     }
 
+    showProfileSplash(profileSplash, QCoreApplication::translate("SplashScreen", "Loading the profile"));
+
     /* recreate global settings object, now with correct path, specific to the selected node */
     RshareSettings::Create(true);
     RsApplication::resetLanguageAndStyle();
@@ -586,8 +1057,19 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
 
     if(is_auto_tor)
     {
+        // Precedence: -t on the command line, then the path saved in the
+        // settings, then RetroShare's own lookup (bundled tor first).
+        QString saved_tor = Settings->getTorExecutablePath();
+
         if(!conf.userSuppliedTorExecutable.empty())
             RsTor::setTorExecutablePath(conf.userSuppliedTorExecutable);
+        else if(!saved_tor.isEmpty())
+        {
+            if(QFileInfo(saved_tor).isFile())
+                RsTor::setTorExecutablePath(saved_tor.toStdString());
+            else
+                RsWarn() << "Saved Tor executable " << saved_tor.toStdString() << " not found. Looking for another one." ;
+        }
 
         // Now that we know the Tor service running, and we know the SSL id, we can make sure it provides a viable hidden service
 
@@ -603,7 +1085,7 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
 
         if(! RsTor::start() || RsTor::hasError())
         {
-            QMessageBox::critical(NULL,QObject::tr("Cannot start Tor Manager!"),QObject::tr("Tor cannot be started on your system: \n\n")+QString::fromStdString(RsTor::errorMessage())) ;
+            askForTorExecutable(QMessageBox::Critical,QObject::tr("Cannot start Tor Manager!"),QObject::tr("Tor cannot be started on your system: \n\n")+QString::fromStdString(RsTor::errorMessage())) ;
             return 1 ;
         }
 
@@ -619,12 +1101,18 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
 
                 if(!error_msg.isNull())
                 {
-                    QMessageBox::critical(NULL,QObject::tr("Cannot start Tor"),QObject::tr("Sorry but Tor cannot be started on your system!\n\nThe error reported is:\"")+error_msg+"\"") ;
+                    tcd.hide();
+                    askForTorExecutable(QMessageBox::Critical,QObject::tr("Cannot start Tor"),QObject::tr("Sorry but Tor cannot be started on your system!\n\nThe error reported is:\"")+error_msg+"\"") ;
                     return 1;
                 }
             }
 
             tcd.hide();
+
+            // Tor works for now, but the Tor network may already condemn it.
+            std::string version_warning = RsTor::torVersionWarning();
+            if(!version_warning.empty())
+                askForTorExecutable(QMessageBox::Warning,QObject::tr("Your Tor is outdated"),QString::fromStdString(version_warning)) ;
 
             if(tcd.checkForHiddenService() != TorControlDialog::HIDDEN_SERVICE_STATUS_OK)
             {
@@ -634,10 +1122,17 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
         }
     }
 
+    // Before StartupRetroShare(), which opens the GXS databases.
+    if(RsInit::isGxsDatabaseCompactionRequested())
+        compactGxsDatabasesWithProgress();
+
     QSplashScreen splashScreen(FilesDefs::getPixmapFromQtResourcePath(":/images/logo/logo_splash.png")/* , Qt::WindowStaysOnTopHint*/);
 
     splashScreen.show();
-    splashScreen.showMessage(rshare.translate("SplashScreen", "Load configuration"), Qt::AlignHCenter | Qt::AlignBottom);
+    showSplashText(splashScreen, rshare.translate("SplashScreen", "Loading the configuration"));
+
+    std::unique_ptr<StartupProgress> startupProgress(new StartupProgress(splashScreen));
+    profileSplash.reset();
 
     QCoreApplication::processEvents();
 
@@ -647,6 +1142,7 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
         std::cerr << "libretroshare failed to startup!" << std::endl;
         return 1;
     }
+    startupProgress.reset();
 
     if(is_auto_tor)
     {
@@ -679,7 +1175,7 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
 
     RsApplication::initPlugins();
 
-    splashScreen.showMessage(rshare.translate("SplashScreen", "Create interface"), Qt::AlignHCenter | Qt::AlignBottom);
+    showSplashText(splashScreen, rshare.translate("SplashScreen", "Creating the interface"));
     QCoreApplication::processEvents();	// forces splashscreen to show up
 
     RsharePeerSettings::Create();
@@ -688,8 +1184,6 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
     AvatarDialog::load();
 
     if (Settings->value(QString::fromUtf8("FirstRun"), true).toBool()) {
-        splashScreen.hide();
-
         Settings->setValue(QString::fromUtf8("FirstRun"), false);
 
         SoundManager::initDefault();
@@ -706,6 +1200,8 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
 // This is now disabled - as it doesn't add very much.
 // Need to make sure that defaults are sensible!
 #ifdef ENABLE_QUICKSTART_WIZARD
+        splashScreen.hide();
+
         QuickStartWizard qstartWizard;
         qstartWizard.exec();
 #endif
@@ -713,7 +1209,6 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
     }
 
     MainWindow *w = MainWindow::Create ();
-    splashScreen.finish(w);
 
     if (!sDefaultGXSIdToCreate.isEmpty()) {
         RsIdentityParameters params;
@@ -748,13 +1243,22 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
 
     w->installGroupChatNotifier();
 
+    /* Links and collection files: those this process was started with, when no
+     * RetroShare was running, and those received since (login dialog, start). */
+    rshare.startArgsDelivery();
+
     /* only show window, if not startMinimized */
     if (RsInit::getStartMinimised() || Settings->getStartMinimized())
     {
         splashScreen.close();
     } else {
         w->show();
+        new SplashCloser(splashScreen, w);	// the splash screen stays until the main window is drawn
     }
+
+    /* Keep the retroshare:// links clicked outside RetroShare if the user wants them
+     * here. Asynchronous: does not delay the start. */
+    UrlSchemeHandler::renewAtStartup();
 
     /* Startup a Timer to keep the gui's updated */
     //QTimer *timer = new QTimer(w);
@@ -766,18 +1270,39 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
     // jsonapi is started before node ID selection in retroshare-service.
 
 #ifdef RS_JSONAPI
+    /* A JSON API client asking RetroShare to quit (/rsControl/rsGlobalShutDown)
+     * leaves the event loop, so the shutdown below runs once, on this thread.
+     * exit() and not quit(): with Qt 6 quit() asks every window to close first
+     * and gives up when one refuses, which the main window does. */
+    RsControl::instance()->setShutdownRequestHandler([]()
+    {
+        RsQThreadUtils::postToObject([]() { qApp->exit(0); });
+    });
+
 #ifdef RS_WEBUI
     conf.enableWebUI = Settings->getWebinterfaceEnabled();
 
     if(!Settings->getWebinterfaceFilesDirectory().isNull())
         rsWebUi->setHtmlFilesDirectory(Settings->getWebinterfaceFilesDirectory().toStdString());
 #endif
-    RsInit::startupWebServices(conf,false);
+    /* Without -J on the command line, the JSON API page decides whether the
+     * JSON API starts, and on which port and address. */
+    bool startJsonApi = true;
+    if(conf.jsonApiPort < 1024)
+    {
+        startJsonApi = Settings->getJsonApiEnabled();
+        conf.jsonApiPort = Settings->getJsonApiPort();
+        conf.jsonApiBindAddress = Settings->getJsonApiListenAddress().toStdString();
+    }
+    RsInit::startupWebServices(conf, startJsonApi);
 #endif
 
     /* dive into the endless loop */
     int ti = rshare.exec();
+    RsInfo() << "shutdown: GUI event loop left, destroying the main window";
+    GuiShutdownStep windowStep;
     delete w ;
+    RsInfo() << "shutdown: main window destroyed in " << windowStep.elapsed();
 
 #ifdef RS_JSONAPI
     JsonApiPage::checkShutdownJsonApi();
@@ -794,12 +1319,37 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
     }
 
     RsControl::instance()->rsGlobalShutDown();
+    RsInfo() << "shutdown: library stopped, leaving main()";
 
-    delete(soundManager);
-    soundManager = NULL;
+    {
+        GuiShutdownStep s;
+        delete(soundManager);
+        soundManager = NULL;
+        RsInfo() << "shutdown: sound manager deleted in " << s.elapsed();
+    }
 
-    Settings->sync();
-    delete(Settings);
+    {
+        GuiShutdownStep s;
+        Settings->sync();
+        RsInfo() << "shutdown: GUI settings written in " << s.elapsed();
+    }
+    {
+        GuiShutdownStep s;
+        delete(Settings);
+        RsInfo() << "shutdown: GUI settings object deleted in " << s.elapsed();
+    }
+
+    /* What follows the return: the local objects of main(), the RsApplication
+     * (QApplication) above all, are destroyed, then exit() runs the handlers
+     * registered with atexit() last first. This one is registered last, so it
+     * runs first, right after those local objects. The static objects and the
+     * unloading of the DLLs come after it and are not timed. */
+    sGuiReturnStep = GuiShutdownStep();
+    std::atexit([]()
+    {
+        RsInfo() << "shutdown: main() returned, its local objects (RsApplication) destroyed in "
+                 << sGuiReturnStep.elapsed() << "; process exit continues";
+    });
 
     return ti ;
 }

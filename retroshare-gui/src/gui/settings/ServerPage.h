@@ -95,6 +95,11 @@ private slots:
     void toggleTunnelConnection(bool) ;
     void clearKnownAddressList() ;
     void handleNetworkReply(QNetworkReply *reply);
+
+    // welcome chat server
+    void saveWelcomeServer();
+    void joinWelcomeServer();
+    void updateWelcomeServerStatus();
     void updateInProxyIndicator();
 
 	// i2p SAMv3
@@ -148,7 +153,16 @@ private:
     void updateOutProxyIndicator();
     void loadFilteredIps() ;
 
+    // Auto-Tor nodes: which tor executable to run, and its version state.
+    void setUpTorExecutableElements();
+    void updateTorVersionLabel();
+    QLineEdit *mTorExecutable_LE = nullptr;
+    QLabel *mTorVersion_LB = nullptr;
+
     Ui::ServerPage ui;
+
+    /** "Serve the phones of my friends", when libretroshare has MobileLink */
+    QCheckBox *mServePhonesCB = nullptr;
 
     QNetworkAccessManager *manager ;
 	int mOngoingConnectivityCheck;
