@@ -1881,8 +1881,8 @@ QString IdDialog::createUsageText(const RsGxsIdGroup& data) const
 	for(auto it(det.mUseCases.begin()); it!=det.mUseCases.end(); ++it)
 		rmap.insert(std::make_pair(it->second,it->first));
 
-	for(auto it(rmap.begin()); it!=rmap.end(); ++it)
-        usage_txt += QString("<b>")+ getHumanReadableDuration(now - data.mLastUsageTS) + "</b> \t: " + createUsageString(it->second) + "<br/>" ;
+	for(auto it(rmap.begin()); it!=rmap.end(); ++it)	// it->first: when that usage happened
+        usage_txt += QString("<b>")+ getHumanReadableDuration(now - it->first) + "</b> \t: " + createUsageString(it->second) + "<br/>" ;
 
     if(usage_txt.isNull())
         usage_txt = tr("<b>[No record in current session]</b>") ;
