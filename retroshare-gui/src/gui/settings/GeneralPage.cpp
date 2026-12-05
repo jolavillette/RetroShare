@@ -120,8 +120,10 @@ void GeneralPage::updateCloseToTray()      { Settings->setCloseToTray(ui.checkCl
 // is not kept when RetroShare closes.
 void GeneralPage::forgetPassword()
 {
+#ifdef RS_AUTOLOGIN
 	RsInit::setAutoLogin(false);
 	RsInit::RsClearAutoLogin();
+#endif // RS_AUTOLOGIN
 
 	updateForgetPassword();
 }
