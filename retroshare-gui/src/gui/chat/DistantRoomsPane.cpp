@@ -40,14 +40,14 @@ namespace
 const int COLUMN_NAME  = 0;
 const int ROLE_SORT    = Qt::UserRole;		// the sort role of the chat lobby tree
 const int ROLE_ROOM_ID = Qt::UserRole + 20;	// clear of the lobby roles
-const qint64 HIDDEN_REFRESH_MS = 30000;
+const qint64 SHOWN_REFRESH_MS = 60000;	// nicknames found later in the identity cache
 }
 
 DistantRoomsPane::DistantRoomsPane(
         QTreeWidget* tree, QStackedWidget* pages,
         RSTreeWidgetItemCompareRole* compareRole, QWidget* parent )
     : QObject(parent), mTree(tree), mPages(pages), mCompareRole(compareRole),
-      mFolder(nullptr), mFolderPage(nullptr), mTimer(nullptr), mRefreshing(false)
+      mFolder(nullptr), mFolderPage(nullptr), mTimer(nullptr), mRefreshing(false), mRevision(0)
 {
 	if(!rsDistantRooms) return;
 
@@ -114,7 +114,13 @@ bool DistantRoomsPane::isShown(const Entry& e) const
 void DistantRoomsPane::tick()
 {
 	if(mRefreshing) return;
-	if(mTree->isVisible() || !mSinceRefresh.isValid() || mSinceRefresh.elapsed() > HIDDEN_REFRESH_MS)
+
+	// The rooms revision is a counter read without waiting: the rooms are read
+	// again only when it moved.
+	uint64_t revision = 0;
+	rsDistantRooms->getRoomsRevision(revision);
+	if( revision != mRevision || !mSinceRefresh.isValid()
+	        || (mTree->isVisible() && mSinceRefresh.elapsed() > SHOWN_REFRESH_MS) )
 		refresh();
 }
 
@@ -123,6 +129,7 @@ void DistantRoomsPane::refresh()
 	if(!mFolder || mRefreshing) return;
 	mRefreshing = true;
 	mSinceRefresh.start();
+	rsDistantRooms->getRoomsRevision(mRevision);	// before the read: a change during it is seen next tick
 
 	distantRoomsAsync(this, []()
 	{

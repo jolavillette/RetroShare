@@ -38,9 +38,9 @@ class DistantRoomWidget;
 
 /**
  * The distant rooms in the Chats page: a folder of the room tree, one page per
- * room in the page stack, and the create, join and invite actions. The rooms
- * are read from rsDistantRooms off the GUI thread, every 2 s while the tree is
- * shown and every 30 s otherwise (unread counts).
+ * room in the page stack, and the create, join and invite actions. Every 2 s
+ * the rooms revision is checked without waiting; the rooms are read again off
+ * the GUI thread when it moved, and every minute while the tree is shown.
  */
 class DistantRoomsPane : public QObject
 {
@@ -95,6 +95,7 @@ private:
 	QTimer* mTimer;
 	QElapsedTimer mSinceRefresh;
 	bool mRefreshing;
+	uint64_t mRevision;	/// rooms revision read before the last refresh
 	std::map<RsDistantRoomId, Entry> mRooms;
 	RsDistantRoomId mSelectWhenListed;
 };

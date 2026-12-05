@@ -58,7 +58,8 @@ QString shortId(const RsGxsId& id)
 }
 
 DistantRoomWidget::DistantRoomWidget(const RsDistantRoomId& roomId, QWidget* parent)
-    : QWidget(parent), mRoomId(roomId), mHaveInfo(false), mLastRecvMs(0), mFetching(false)
+    : QWidget(parent), mRoomId(roomId), mHaveInfo(false), mLastRecvMs(0), mFetching(false),
+      mFetchedOnce(false), mFetchedRevision(0)
 {
 	mTitle = new QLabel(this);
 	mTitle->setTextFormat(Qt::PlainText);
@@ -283,6 +284,13 @@ void DistantRoomWidget::renderMessages()
 void DistantRoomWidget::fetchMessages()
 {
 	if(mFetching || !isVisible()) return;
+
+	// The rooms revision moves with every message stored: nothing new while it stays.
+	uint64_t revision = 0;
+	rsDistantRooms->getRoomsRevision(revision);
+	if(mFetchedOnce && revision == mFetchedRevision) return;
+	mFetchedOnce = true;
+	mFetchedRevision = revision;
 	mFetching = true;
 
 	// Several messages can be stored in the same millisecond (a catch-up):
