@@ -1,0 +1,165 @@
+/*******************************************************************************
+ * retroshare-gui/src/gui/chat/DistantRoomDialogs.h                            *
+ *                                                                             *
+ * Copyright (C) 2026, Retroshare Team <retroshare.project@gmail.com>          *
+ *                                                                             *
+ * This program is free software: you can redistribute it and/or modify        *
+ * it under the terms of the GNU Affero General Public License as              *
+ * published by the Free Software Foundation, either version 3 of the          *
+ * License, or (at your option) any later version.                             *
+ *                                                                             *
+ * This program is distributed in the hope that it will be useful,             *
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of              *
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the                *
+ * GNU Affero General Public License for more details.                         *
+ *                                                                             *
+ * You should have received a copy of the GNU Affero General Public License    *
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.       *
+ *                                                                             *
+ *******************************************************************************/
+#pragma once
+
+#include <QDialog>
+#include <QPointer>
+
+#include "retroshare/rsdistantrooms.h"
+#include "util/qtthreadsutils.h"
+#include "util/rsthreads.h"
+
+class QCheckBox;
+class QComboBox;
+class QDialogButtonBox;
+class QLabel;
+class QLineEdit;
+class QPlainTextEdit;
+class QPushButton;
+class QSpinBox;
+class FriendSelectionWidget;
+class GxsIdChooser;
+
+/**
+ * Runs work() off the GUI thread, then done(obj, result) on the GUI thread if
+ * obj still exists. The distant rooms calls may wait on identities and keys.
+ */
+template<class Obj, class Work, class Done>
+void distantRoomsAsync(Obj* obj, Work work, Done done)
+{
+	QPointer<Obj> guard(obj);
+	RsThread::async([guard, work, done]()
+	{
+		auto result = work();
+		RsQThreadUtils::postToObject([guard, done, result]()
+		{
+			if(guard) done(guard.data(), result);
+		});
+	});
+}
+
+QString distantRoomRoleName(RsDistantRoomRole role);
+
+/** Room rules, as the create and settings dialogs show them. */
+class DistantRoomPolicyBox : public QWidget
+{
+	Q_OBJECT
+
+public:
+	explicit DistantRoomPolicyBox(QWidget* parent = nullptr);
+
+	void setPolicy(const RsDistantRoomPolicy& policy);
+	RsDistantRoomPolicy policy() const;
+
+private:
+	QCheckBox* mOneWay;
+	QComboBox* mJoinRole;
+	QComboBox* mListVisibility;
+	QSpinBox* mRetentionDays;
+	QSpinBox* mHistoryDays;
+};
+
+/** Creates a room conducted by this node. */
+class CreateDistantRoomDialog : public QDialog
+{
+	Q_OBJECT
+
+public:
+	explicit CreateDistantRoomDialog(QWidget* parent = nullptr);
+	const RsDistantRoomId& roomId() const { return mRoomId; }
+
+public slots:
+	void accept() override;
+
+private:
+	QLineEdit* mName;
+	GxsIdChooser* mOwner;
+	DistantRoomPolicyBox* mPolicy;
+	QLabel* mState;
+	QDialogButtonBox* mButtons;
+	RsDistantRoomId mRoomId;
+};
+
+/** Joins a room with the invitation text made for one of our identities. */
+class JoinDistantRoomDialog : public QDialog
+{
+	Q_OBJECT
+
+public:
+	explicit JoinDistantRoomDialog(QWidget* parent = nullptr);
+	const RsDistantRoomId& roomId() const { return mRoomId; }
+
+public slots:
+	void accept() override;
+
+private:
+	QPlainTextEdit* mText;
+	QLabel* mState;
+	QDialogButtonBox* mButtons;
+	RsDistantRoomId mRoomId;
+};
+
+/**
+ * Invites an identity: makes the invitation text, which the invitee needs to
+ * join, and hands it over by copy or by mail.
+ */
+class InviteDistantRoomDialog : public QDialog
+{
+	Q_OBJECT
+
+public:
+	InviteDistantRoomDialog( const RsDistantRoomId& roomId, const QString& roomName,
+	                         QWidget* parent = nullptr );
+
+private slots:
+	void makeInvitation();
+	void copyInvitation();
+	void mailInvitation();
+
+private:
+	RsDistantRoomId mRoomId;
+	QString mRoomName;
+	FriendSelectionWidget* mIds;
+	QLineEdit* mIdEdit;
+	QPushButton* mMake;
+	QLabel* mState;
+	QPlainTextEdit* mText;
+	QPushButton* mCopy;
+	QPushButton* mMail;
+	RsGxsId mInvitee;
+};
+
+/** Changes the rules of a room (owner and admins). */
+class DistantRoomSettingsDialog : public QDialog
+{
+	Q_OBJECT
+
+public:
+	DistantRoomSettingsDialog( const RsDistantRoomId& roomId,
+	                           const RsDistantRoomPolicy& policy, QWidget* parent = nullptr );
+
+public slots:
+	void accept() override;
+
+private:
+	RsDistantRoomId mRoomId;
+	DistantRoomPolicyBox* mPolicy;
+	QDialogButtonBox* mButtons;
+};
