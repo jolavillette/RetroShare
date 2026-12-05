@@ -263,8 +263,7 @@ bool DistantRoomsPane::fillContextMenu(QTreeWidgetItem* item, QMenu& menu)
 	if(!mFolder || !item) return false;
 	if(item->type() != TYPE_ROOM_FOLDER && item->type() != TYPE_ROOM) return false;
 
-	menu.addAction(tr("Create a distant room..."), this, SLOT(createRoom()));
-	menu.addAction(tr("Join a distant room..."), this, SLOT(joinRoom()));
+	addCreateActions(menu);
 
 	if(item->type() == TYPE_ROOM)
 	{
@@ -279,6 +278,12 @@ bool DistantRoomsPane::fillContextMenu(QTreeWidgetItem* item, QMenu& menu)
 		}
 	}
 	return true;
+}
+
+void DistantRoomsPane::addCreateActions(QMenu& menu)
+{
+	menu.addAction(tr("Create a distant room..."), this, SLOT(createRoom()));
+	menu.addAction(tr("Join a distant room..."), this, SLOT(joinRoom()));
 }
 
 void DistantRoomsPane::selectWhenListed(const RsDistantRoomId& id)
