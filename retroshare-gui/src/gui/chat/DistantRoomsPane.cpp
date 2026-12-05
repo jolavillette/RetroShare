@@ -215,6 +215,7 @@ void DistantRoomsPane::updateTexts()
 
 		QString tip = distantRoomRoleName(e.info.mOwnRole);
 		if(e.info.mIsConductor) tip += " - " + tr("hosted here");
+		else if(e.info.mRemoved) tip = tr("Expelled");
 		else if(!e.info.mConductorReachable) tip += " - " + tr("host not connected");
 		e.item->setToolTip(COLUMN_NAME, tip);
 	}

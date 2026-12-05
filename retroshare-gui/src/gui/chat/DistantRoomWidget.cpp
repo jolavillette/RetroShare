@@ -162,19 +162,29 @@ void DistantRoomWidget::setInfo(const RsDistantRoomInfo& info)
 		ownName = QString::fromUtf8(details.mNickname.c_str());
 	if(ownName.isEmpty()) ownName = shortId(info.mOwnId);
 
+	const bool joining = !info.mIsConductor && !info.mRemoved && info.mOwnRole == RsDistantRoomRole::NONE;
+
 	QString who = tr("You take part as %1 (%2).").arg(ownName, distantRoomRoleName(info.mOwnRole));
-	if(info.mOwnRole == RsDistantRoomRole::NONE)
-		who = tr("You are no longer a member of this room.");
+	if(info.mRemoved)
+		who = tr("You were expelled from this room: you keep its history until you leave it.");
+	else if(joining)
+		who = tr("You join as %1: the node that hosts the room has not confirmed it yet.").arg(ownName);
 
 	QString link;
 	if(info.mIsConductor)
 		link = tr("This node hosts the room.");
+	else if(info.mRemoved)
+		link.clear();
 	else if(info.mConductorReachable)
 		link = tr("Connected to the node that hosts the room.");
 	else
 		link = tr("Not connected to the node that hosts the room: your messages wait and go when it is back.");
 
-	mStatus->setText(who + " " + link + " " + tr("%n member(s).", "", int(info.mMemberCount)));
+	QStringList status;
+	status << who;
+	if(!link.isEmpty()) status << link;
+	if(!info.mRemoved) status << tr("%n member(s).", "", int(info.mMemberCount));
+	mStatus->setText(status.join(" "));
 
 	const bool admin = info.mOwnRole >= RsDistantRoomRole::ADMIN;
 	mInviteButton->setVisible(admin);
@@ -185,8 +195,10 @@ void DistantRoomWidget::setInfo(const RsDistantRoomInfo& info)
 	mSend->setEnabled(canPost);
 	if(canPost)
 		mInput->setPlaceholderText(tr("Write a message"));
-	else if(info.mOwnRole == RsDistantRoomRole::NONE)
-		mInput->setPlaceholderText(tr("You are no longer a member of this room."));
+	else if(info.mRemoved)
+		mInput->setPlaceholderText(tr("You were expelled from this room."));
+	else if(joining)
+		mInput->setPlaceholderText(tr("You can post once the host has confirmed your joining."));
 	else
 		mInput->setPlaceholderText(tr("Only the owner and the admins post in this room."));
 
