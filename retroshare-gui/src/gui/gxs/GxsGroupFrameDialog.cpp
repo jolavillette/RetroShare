@@ -1252,17 +1252,40 @@ void GxsGroupFrameDialog::updateGroupStatistics(const RsGxsGroupId &groupId)
 
 void GxsGroupFrameDialog::updateGroupStatisticsReal(const RsGxsGroupId &groupId)
 {
-    RsThread::async([this,groupId]()
-    {
-        GxsGroupStatistic stats;
+    /* The events that ask for this come one per new post or read status
+     * change, thousands of them while groups sync. The groups they name are
+     * gathered and one job at a time computes their statistics, in one thread;
+     * the next job takes the groups named while the previous one ran. */
+    mStatsJobPending.insert(groupId);
 
-        if(! getGroupStatistics(groupId, stats))
+    if(!mStatsJobRunning)
+        startGroupStatisticsJob();
+}
+
+void GxsGroupFrameDialog::startGroupStatisticsJob()
+{
+    std::set<RsGxsGroupId> groupIds;
+    groupIds.swap(mStatsJobPending);
+    mStatsJobRunning = true;
+
+    RsThread::async([this,groupIds]()
+    {
+        std::vector<std::pair<RsGxsGroupId,GxsGroupStatistic> > allStats;
+
+        for(const RsGxsGroupId& groupId: groupIds)
         {
-            std::cerr << __PRETTY_FUNCTION__ << " failed to collect group statistics for group " << groupId << std::endl;
-            return;
+            GxsGroupStatistic stats;
+
+            if(! getGroupStatistics(groupId, stats))
+            {
+                std::cerr << __PRETTY_FUNCTION__ << " failed to collect group statistics for group " << groupId << std::endl;
+                continue;
+            }
+
+            allStats.push_back(std::make_pair(groupId, stats));
         }
 
-        RsQThreadUtils::postToObject( [this,stats, groupId]()
+        RsQThreadUtils::postToObject( [this,allStats]()
         {
             /* Here it goes any code you want to be executed on the Qt Gui
              * thread, for example to update the data model with new information
@@ -1270,15 +1293,24 @@ void GxsGroupFrameDialog::updateGroupStatisticsReal(const RsGxsGroupId &groupId)
              * Qt::QueuedConnection is important!
              */
 
-            QTreeWidgetItem *item = ui->groupTreeWidget->getItemFromId(QString::fromStdString(stats.mGrpId.toStdString()));
+            for(const auto& groupStats: allStats)
+            {
+                const GxsGroupStatistic& stats = groupStats.second;
+                QTreeWidgetItem *item = ui->groupTreeWidget->getItemFromId(QString::fromStdString(stats.mGrpId.toStdString()));
 
-            if (item)
-                // ui->groupTreeWidget->setUnreadCount(item, mCountChildMsgs ? (stats.mNumThreadMsgsUnread + stats.mNumChildMsgsUnread) : stats.mNumThreadMsgsUnread);
-				ui->groupTreeWidget->setCounts(item, mCountChildMsgs ? (stats.mNumThreadMsgsUnread + stats.mNumChildMsgsUnread) : stats.mNumThreadMsgsUnread, stats.mNumMsgs);
+                if (item)
+                    ui->groupTreeWidget->setCounts(item, mCountChildMsgs ? (stats.mNumThreadMsgsUnread + stats.mNumChildMsgsUnread) : stats.mNumThreadMsgsUnread, stats.mNumMsgs);
 
-            mCachedGroupStats[groupId] = stats;
+                mCachedGroupStats[groupStats.first] = stats;
+            }
 
-            getUserNotify()->updateIcon();
+            if(!allStats.empty())
+                getUserNotify()->updateIcon();
+
+            mStatsJobRunning = false;
+
+            if(!mStatsJobPending.empty())
+                startGroupStatisticsJob();
 
         }, this );
     });
