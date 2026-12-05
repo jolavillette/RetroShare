@@ -338,7 +338,7 @@ void DistantRoomWidget::sendMessage()
 		if(!ok)
 		{
 			if(w->mInput->text().isEmpty()) w->mInput->setText(text);
-			QMessageBox::warning(w, tr("Distant room"), tr("The message could not be sent: you may not post in this room."));
+			QMessageBox::warning(w, tr("Distant chat room"), tr("The message could not be sent: you may not post in this room."));
 			return;
 		}
 		w->fetchMessages();
@@ -439,7 +439,7 @@ void DistantRoomWidget::setMemberRole(const RsGxsId& id, RsDistantRoomRole role)
 	distantRoomsAsync(this, [roomId, id, role]() { return rsDistantRooms->setMemberRole(roomId, id, role); },
 	[](DistantRoomWidget* w, bool ok)
 	{
-		if(!ok) QMessageBox::warning(w, tr("Distant room"), tr("The role could not be changed."));
+		if(!ok) QMessageBox::warning(w, tr("Distant chat room"), tr("The role could not be changed."));
 		emit w->roomChanged();
 	});
 }

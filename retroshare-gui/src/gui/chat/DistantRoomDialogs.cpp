@@ -126,7 +126,7 @@ RsDistantRoomPolicy DistantRoomPolicyBox::policy() const
 
 CreateDistantRoomDialog::CreateDistantRoomDialog(QWidget* parent) : QDialog(parent)
 {
-	setWindowTitle(tr("Create a distant room"));
+	setWindowTitle(tr("Create Distant Chat Room"));
 
 	QLabel* intro = new QLabel(tr(
 	        "This node hosts the room: it must stay online for the members to talk. "
@@ -201,7 +201,7 @@ void CreateDistantRoomDialog::accept()
 
 JoinDistantRoomDialog::JoinDistantRoomDialog(QWidget* parent) : QDialog(parent)
 {
-	setWindowTitle(tr("Join a distant room"));
+	setWindowTitle(tr("Join Distant Chat Room"));
 
 	QLabel* intro = new QLabel(tr(
 	        "Paste the invitation you received. It is made for one of your identities, "
@@ -388,10 +388,10 @@ void InviteDistantRoomDialog::mailInvitation()
 	if(!composer) return;
 
 	composer->addRecipient(MessageComposer::TO, mInvitee);
-	composer->setTitleText(tr("Invitation to the distant room %1").arg(mRoomName));
+	composer->setTitleText(tr("Invitation to the distant chat room %1").arg(mRoomName));
 	composer->setMsgText(
-	            "<p>" + tr("You are invited to the distant room %1.").arg(mRoomName.toHtmlEscaped()) + "</p>"
-	            "<p>" + tr("To join it: in Chats, right-click \"Distant rooms\", choose \"Join a distant room\" "
+	            "<p>" + tr("You are invited to the distant chat room %1.").arg(mRoomName.toHtmlEscaped()) + "</p>"
+	            "<p>" + tr("To join it: in Chats, click the + button beside the room filter, choose \"Join distant chat room\" "
 	                       "and paste this invitation:").toHtmlEscaped() + "</p>"
 	            "<p><tt>" + mText->toPlainText().toHtmlEscaped() + "</tt></p>", true);
 	composer->show();

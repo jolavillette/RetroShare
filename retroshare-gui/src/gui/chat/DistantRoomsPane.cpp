@@ -52,7 +52,7 @@ DistantRoomsPane::DistantRoomsPane(
 	if(!rsDistantRooms) return;
 
 	mFolder = new RSTreeWidgetItem(mCompareRole, TYPE_ROOM_FOLDER);
-	mFolder->setText(COLUMN_NAME, tr("Distant rooms"));
+	mFolder->setText(COLUMN_NAME, tr("Distant chat rooms"));
 	mFolder->setData(COLUMN_NAME, ROLE_SORT, "5");	// after the four lobby folders
 	mFolder->setToolTip(COLUMN_NAME, tr("Group conversations that only their members read"));
 	mTree->addTopLevelItem(mFolder);
@@ -74,7 +74,7 @@ QWidget* DistantRoomsPane::folderPage()
 
 	mFolderPage = new QWidget;
 	QLabel* text = new QLabel(tr(
-	        "<h3>Distant rooms</h3>"
+	        "<h3>Distant chat rooms</h3>"
 	        "<p>Group conversations that only their members read. The node that creates a room hosts it "
 	        "and must stay online; members reach it through encrypted tunnels, so their friends who are not "
 	        "members only relay what they cannot read. The host keeps the messages for the members who are away.</p>"
@@ -83,8 +83,8 @@ QWidget* DistantRoomsPane::folderPage()
 	        "by mail for instance, and they join the room with it.</p>"), mFolderPage);
 	text->setWordWrap(true);
 
-	QPushButton* create = new QPushButton(tr("Create a distant room..."), mFolderPage);
-	QPushButton* join = new QPushButton(tr("Join a distant room..."), mFolderPage);
+	QPushButton* create = new QPushButton(tr("Create distant chat room"), mFolderPage);
+	QPushButton* join = new QPushButton(tr("Join distant chat room"), mFolderPage);
 	connect(create, SIGNAL(clicked()), this, SLOT(createRoom()));
 	connect(join, SIGNAL(clicked()), this, SLOT(joinRoom()));
 
@@ -220,7 +220,7 @@ void DistantRoomsPane::updateTexts()
 		e.item->setToolTip(COLUMN_NAME, tip);
 	}
 
-	mFolder->setText(COLUMN_NAME, total ? QString("%1 [%2]").arg(tr("Distant rooms")).arg(total) : tr("Distant rooms"));
+	mFolder->setText(COLUMN_NAME, total ? QString("%1 [%2]").arg(tr("Distant chat rooms")).arg(total) : tr("Distant chat rooms"));
 	QFont font = mFolder->font(COLUMN_NAME);
 	font.setBold(total > 0);
 	mFolder->setFont(COLUMN_NAME, font);
@@ -284,7 +284,7 @@ bool DistantRoomsPane::fillContextMenu(QTreeWidgetItem* item, QMenu& menu)
 			menu.addSeparator();
 			if(mRooms[id].info.mOwnRole >= RsDistantRoomRole::ADMIN)
 				menu.addAction(tr("Invite..."), page, SLOT(invite()));
-			menu.addAction(tr("Leave the room"), page, SLOT(leave()));
+			menu.addAction(tr("Leave this room"), page, SLOT(leave()));
 		}
 	}
 	return true;
@@ -292,8 +292,8 @@ bool DistantRoomsPane::fillContextMenu(QTreeWidgetItem* item, QMenu& menu)
 
 void DistantRoomsPane::addCreateActions(QMenu& menu)
 {
-	menu.addAction(tr("Create a distant room..."), this, SLOT(createRoom()));
-	menu.addAction(tr("Join a distant room..."), this, SLOT(joinRoom()));
+	menu.addAction(tr("Create distant chat room"), this, SLOT(createRoom()));
+	menu.addAction(tr("Join distant chat room"), this, SLOT(joinRoom()));
 }
 
 void DistantRoomsPane::selectWhenListed(const RsDistantRoomId& id)

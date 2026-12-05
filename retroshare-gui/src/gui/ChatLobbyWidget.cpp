@@ -247,7 +247,7 @@ ChatLobbyWidget::ChatLobbyWidget(QWidget *parent, Qt::WindowFlags flags)
 		QObject::disconnect(ui.createLobbyToolButton, SIGNAL(clicked()), this, SLOT(createChatLobby()));
 		ui.createLobbyToolButton->setMenu(createMenu);
 		ui.createLobbyToolButton->setPopupMode(QToolButton::InstantPopup);
-		ui.createLobbyToolButton->setToolTip(tr("Create a chat room or a distant room"));
+		ui.createLobbyToolButton->setToolTip(tr("Create a chat room or a distant chat room"));
 	}
 
 	/* add filter actions */
