@@ -28,6 +28,7 @@
 #include <QComboBox>
 #include <QCoreApplication>
 #include <QDialogButtonBox>
+#include <QElapsedTimer>
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -42,6 +43,7 @@
 #include "gui/common/FriendSelectionWidget.h"
 #include "gui/gxs/GxsIdChooser.h"
 #include "gui/msgs/MessageComposer.h"
+#include "util/rsdebug.h"
 
 namespace
 {
@@ -61,10 +63,16 @@ QObject* distantRoomsWorker()
 		worker = new QObject;
 		worker->moveToThread(thread);
 		QObject::connect(thread, &QThread::finished, worker, &QObject::deleteLater);
+		// Before the core stops: no call may reach a stopped service. The wait
+		// has no limit for that reason; the log shows where a stuck call holds.
 		QObject::connect(qApp, &QCoreApplication::aboutToQuit, []()
 		{
+			RsInfo() << "shutdown: stopping the distant rooms worker";
+			QElapsedTimer t;
+			t.start();
 			thread->quit();
 			thread->wait();
+			RsInfo() << "shutdown: distant rooms worker stopped in " << t.elapsed() << " ms";
 		});
 		thread->start();
 	}
