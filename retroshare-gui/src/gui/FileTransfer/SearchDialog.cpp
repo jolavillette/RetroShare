@@ -1180,7 +1180,7 @@ void SearchDialog::insertDirectory(const QString &txt, qulonglong searchId, cons
 // TODO: check for duplicate directories
 }
 
-void SearchDialog::insertFile(qulonglong searchId, const FileDetail& file, int searchType)
+void SearchDialog::insertFile(qulonglong searchId, const FileDetail& file, int searchType, ResultBatch *batch)
 {
 	// algo:
 	//
@@ -1235,7 +1235,9 @@ void SearchDialog::insertFile(qulonglong searchId, const FileDetail& file, int s
 	bool altname = false ;
 	QString modifiedResult;
 
-	QList<QTreeWidgetItem*> itms = ui.searchResultWidget->findItems(QString::fromStdString(file.hash.toStdString()),Qt::MatchExactly,SR_HASH_COL) ;
+	const QString hashText = QString::fromStdString(file.hash.toStdString());
+	QList<QTreeWidgetItem*> itms = batch ? batch->itemsByHash.values(hashText)
+	                                     : ui.searchResultWidget->findItems(hashText,Qt::MatchExactly,SR_HASH_COL) ;
 
 	for(auto &it : itms)
 		if(it->text(SR_SEARCH_ID_COL) == sid_hexa)
@@ -1397,15 +1399,28 @@ void SearchDialog::insertFile(qulonglong searchId, const FileDetail& file, int s
 		hideOrShowSearchResult(item);
 
 		// only increment result when it's a new item.
-		int s = ui.searchSummaryWidget->topLevelItem(summaryItemIndex)->text(SS_RESULTS_COL).toInt() ;
-		ui.searchSummaryWidget->topLevelItem(summaryItemIndex)->setText(SS_RESULTS_COL, QString::number(s+1));
-		ui.searchSummaryWidget->topLevelItem(summaryItemIndex)->setData(SS_RESULTS_COL, ROLE_SORT, s+1);
+		if (batch) {
+			batch->itemsByHash.insert(hashText, item);
+			++batch->newResults;
+		} else {
+			int s = ui.searchSummaryWidget->topLevelItem(summaryItemIndex)->text(SS_RESULTS_COL).toInt() ;
+			ui.searchSummaryWidget->topLevelItem(summaryItemIndex)->setText(SS_RESULTS_COL, QString::number(s+1));
+			ui.searchSummaryWidget->topLevelItem(summaryItemIndex)->setData(SS_RESULTS_COL, ROLE_SORT, s+1);
+		}
 	}
 }
 
 void SearchDialog::resultsToTree(const QString& txt,qulonglong searchId, const std::list<DirDetails>& results)
 {
 	ui.searchResultWidget->setSortingEnabled(false);
+
+	// The results shown are indexed by hash once, and the search's count in the summary is updated once: a search
+	// through the whole result list, and a new size of the summary row, for each result cost the square of their number
+	ResultBatch batch;
+	for (int i = 0; i < ui.searchResultWidget->topLevelItemCount(); ++i) {
+		QTreeWidgetItem *item = ui.searchResultWidget->topLevelItem(i);
+		batch.itemsByHash.insert(item->text(SR_HASH_COL), item);
+	}
 
 	/* translate search results */
 
@@ -1422,10 +1437,23 @@ void SearchDialog::resultsToTree(const QString& txt,qulonglong searchId, const s
             fd.mtime= it->mtime;
 			fd.rank = 0;
 
-			insertFile(searchId,fd, FRIEND_SEARCH);
+			insertFile(searchId,fd, FRIEND_SEARCH, &batch);
         }
         else if (it->type == DIR_TYPE_DIR)
 			insertDirectory(txt, searchId, *it);
+
+	if (batch.newResults > 0) {
+		const QString sid_hexa = QString::number(searchId,16);
+		for (int i = 0; i < ui.searchSummaryWidget->topLevelItemCount(); ++i) {
+			QTreeWidgetItem *summaryItem = ui.searchSummaryWidget->topLevelItem(i);
+			if (summaryItem->text(SS_SEARCH_ID_COL) == sid_hexa) {
+				int s = summaryItem->text(SS_RESULTS_COL).toInt() + batch.newResults;
+				summaryItem->setText(SS_RESULTS_COL, QString::number(s));
+				summaryItem->setData(SS_RESULTS_COL, ROLE_SORT, s);
+				break;
+			}
+		}
+	}
 
 	ui.searchResultWidget->setSortingEnabled(true);
 }
