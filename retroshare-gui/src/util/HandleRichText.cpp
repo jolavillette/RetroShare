@@ -361,6 +361,61 @@ void RsHtml::filterEmbeddedImages(QDomDocument &doc, QDomElement &currentElement
 	}
 }
 
+namespace {
+
+/* What the link pass of formatText spends its time on, added to its
+ * CHAT-TIMING line: embedHtml fills it while formatText points to it. */
+struct LinkPassTiming
+{
+	int textNodes = 0;
+	qint64 textNs = 0;       ///< text nodes: searches, links found, new nodes
+	int found = 0;           ///< links found in the text
+	int anchors = 0;         ///< links the message already had as <a>
+	qint64 linkNs = 0;       ///< RetroShareLink, its title and QUrl, all links
+	qint64 slowestNs = 0;
+	int slowestType = -2;    ///< RetroShareLink type; -1 web link; -2 not known
+	bool slowestAnchor = false;
+
+	void link(qint64 ns, int type, bool anchor)
+	{
+		if(anchor) ++anchors; else ++found;
+		linkNs += ns;
+		if(ns <= slowestNs) return;
+		slowestNs = ns;
+		slowestType = type;
+		slowestAnchor = anchor;
+	}
+
+	std::string text() const
+	{
+		std::ostringstream out;
+		out.setf(std::ios::fixed);
+		out.precision(2);
+		out << "link pass: " << textNodes << " text nodes " << textNs / 1e6 << " ms, "
+		    << found << " links found, " << anchors << " anchors, links " << linkNs / 1e6 << " ms";
+		if(found + anchors > 0)
+			out << ", slowest " << slowestNs / 1e6 << " ms (" << (slowestAnchor ? "anchor" : "found")
+			    << ", type " << slowestType << ")";
+		return out.str();
+	}
+};
+
+thread_local LinkPassTiming* linkPassTiming = nullptr;
+
+/// Times a part of the link pass, only while formatText asks for it
+class LinkPassClock
+{
+public:
+	explicit LinkPassClock(bool on) : mOn(on && linkPassTiming) { if(mOn) mClock.start(); }
+	bool on() const { return mOn; }
+	qint64 ns() const { return mOn ? mClock.nsecsElapsed() : 0; }
+private:
+	bool mOn;
+	QElapsedTimer mClock;
+};
+
+} // namespace
+
 int RsHtml::indexInWithValidation(const QRegExp &rx, const QString &text, EmbedInHtml &embedInfos, int pos)
 {
 	int index = rx.indexIn(text, pos);
@@ -409,6 +464,8 @@ void RsHtml::embedHtml(QTextDocument *textDocument, QDomDocument& doc, QDomEleme
 			} else if (element.tagName().toLower() == "a") {
 				// skip it
 				if (embedInfos.myType == Ahref) {
+					LinkPassClock anchorClock(true);
+
 					// but add title if not available
 					if (element.attribute("title").isEmpty()) {
 						RetroShareLink link(element.attribute("href"));
@@ -443,12 +500,25 @@ void RsHtml::embedHtml(QTextDocument *textDocument, QDomDocument& doc, QDomEleme
 							}
 						}
 					}
+
+					if (anchorClock.on()) {
+						// the type only of a slow one: parsing it again costs
+						const qint64 ns = anchorClock.ns();
+						int type = -2;
+						if (ns > 5000000) {
+							RetroShareLink probed(element.attribute("href"));
+							type = probed.valid() ? static_cast<int>(probed.type()) : -1;
+						}
+						linkPassTiming->link(ns, type, true);
+					}
 				}
 			} else {
 				embedHtml(textDocument, doc, element, embedInfos, flag);
 			}
 		}
 		else if(node.isText()) {
+          LinkPassClock textClock(embedInfos.myType == Ahref);
+
           // child is a text, we parse it
           QString tempText = node.toText().data();
           for (int patNdx = 0; patNdx < embedInfos.myREs.size(); ++patNdx) {
@@ -479,6 +549,7 @@ void RsHtml::embedHtml(QTextDocument *textDocument, QDomDocument& doc, QDomEleme
 								insertedTag.setAttribute("href", myRE.cap(0));
 								insertedTag.appendChild(doc.createTextNode(myRE.cap(0)));
 
+								LinkPassClock linkClock(true);
 								RetroShareLink link(myRE.cap(0));
 								if (link.valid()) {
 									QString title = link.title();
@@ -504,6 +575,9 @@ void RsHtml::embedHtml(QTextDocument *textDocument, QDomDocument& doc, QDomEleme
 										}
 									}
 								}
+
+								if (linkClock.on())
+									linkPassTiming->link(linkClock.ns(), link.valid() ? static_cast<int>(link.type()) : -1, false);
 							}
 							break;
 					case Img:
@@ -552,6 +626,11 @@ void RsHtml::embedHtml(QTextDocument *textDocument, QDomDocument& doc, QDomEleme
             // we've already made.  They might, so
             // skip 'em to be safe.
 		  };
+
+          if (textClock.on()) {
+              ++linkPassTiming->textNodes;
+              linkPassTiming->textNs += textClock.ns();
+          }
 		}
 	}
 }
@@ -674,12 +753,18 @@ QString RsHtml::formatText(QTextDocument *textDocument, const QString &text, ulo
 		embedHtml(textDocument, doc, body, defEmbedImg, flag);
 	}
 	timing.lap("smileys");
+	LinkPassTiming linkPass;
+	linkPassTiming = &linkPass;
 	if (flag & RSHTML_FORMATTEXT_EMBED_LINKS) {
 		EmbedInHtmlAhref defEmbedAhref;
 		embedHtml(textDocument, doc, body, defEmbedAhref, flag);
 	}
 
 	timing.lap("links");
+	linkPassTiming = nullptr;
+	if (flag & RSHTML_FORMATTEXT_EMBED_LINKS)
+		timing.note(linkPass.text());
+
 	formattedText = doc.toString(-1);  // -1 removes any annoying carriage return misinterpreted by QTextEdit
 
 	timing.lap("serialize");
@@ -1296,3 +1381,70 @@ void RsHtml::findBestColor(QString &val, const QColor &backgroundColor /*= Qt::w
 	::findBestColor(val, ::getRelativeLuminance(backgroundColor), desiredContrast);
 }
 
+
+/* Thread CPU time and page faults for the CHAT-TIMING lines (gui/chat/ChatTiming.h).
+ * Last in the file: <windows.h> brings macros that no code below can meet. */
+#ifdef _WIN32
+#	ifndef NOMINMAX
+#		define NOMINMAX
+#	endif
+#	ifndef WIN32_LEAN_AND_MEAN
+#		define WIN32_LEAN_AND_MEAN
+#	endif
+#	include <windows.h>
+#	include <psapi.h>     // PROCESS_MEMORY_COUNTERS only: the call is looked up
+#else
+#	include <sys/resource.h>
+#	include <time.h>
+#endif
+
+qint64 ChatTiming::threadCpuNs()
+{
+#ifdef _WIN32
+	FILETIME created, exited, kernel, user;
+	if(!GetThreadTimes(GetCurrentThread(), &created, &exited, &kernel, &user)) return 0;
+	const auto hundredNs = [](const FILETIME& t) {
+		return (static_cast<qint64>(t.dwHighDateTime) << 32) | t.dwLowDateTime;
+	};
+	return (hundredNs(kernel) + hundredNs(user)) * 100;
+#else
+	timespec now;
+	if(clock_gettime(CLOCK_THREAD_CPUTIME_ID, &now) != 0) return 0;
+	return static_cast<qint64>(now.tv_sec) * 1000000000 + now.tv_nsec;
+#endif
+}
+
+qint64 ChatTiming::pageFaults()
+{
+#ifdef _WIN32
+	using GetMemoryInfoFn = BOOL (WINAPI*)(HANDLE, PPROCESS_MEMORY_COUNTERS, DWORD);
+	// kernel32 export since Windows 7: no psapi.dll to link
+	static const GetMemoryInfoFn getMemoryInfo = reinterpret_cast<GetMemoryInfoFn>(
+	        reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"kernel32.dll"),
+	                                               "K32GetProcessMemoryInfo")));
+	PROCESS_MEMORY_COUNTERS counters;
+	ZeroMemory(&counters, sizeof(counters));
+	counters.cb = sizeof(counters);
+	if(!getMemoryInfo || !getMemoryInfo(GetCurrentProcess(), &counters, sizeof(counters))) return 0;
+	return counters.PageFaultCount;
+#else
+	rusage usage;
+#	ifdef RUSAGE_THREAD
+	if(getrusage(RUSAGE_THREAD, &usage) != 0) return 0;
+#	else
+	if(getrusage(RUSAGE_SELF, &usage) != 0) return 0;
+#	endif
+	return usage.ru_majflt;
+#endif
+}
+
+const char* ChatTiming::pageFaultsLabel()
+{
+#ifdef _WIN32
+	return "page faults of the process";
+#elif defined(RUSAGE_THREAD)
+	return "hard faults of the thread";
+#else
+	return "hard faults of the process";
+#endif
+}
