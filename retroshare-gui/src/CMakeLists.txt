@@ -192,6 +192,7 @@ list(
 	src/gui/settings/RSPermissionMatrixWidget.cpp 
 	src/gui/settings/rsharesettings.cpp 
 	src/gui/settings/RsharePeerSettings.cpp 
+	src/gui/settings/UrlSchemeHandler.cpp 
 	src/gui/settings/rsettings.cpp 
 	src/gui/settings/rsettingswin.cpp 
 	src/gui/settings/GeneralPage.cpp 
@@ -567,6 +568,7 @@ list(
 	src/gui/settings/RSPermissionMatrixWidget.h 
 	src/gui/settings/rsharesettings.h 
 	src/gui/settings/RsharePeerSettings.h 
+	src/gui/settings/UrlSchemeHandler.h 
 	src/gui/settings/rsettings.h 
 	src/gui/settings/rsettingswin.h 
 	src/gui/settings/GeneralPage.h 
