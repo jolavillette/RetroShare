@@ -308,8 +308,13 @@ void RsHtml::replaceAnchorWithImg(QDomDocument &doc, QDomElement &element, QText
 		return;
 	}
 
+	// The text of a certificate button needs the certificate parsed again
+	ChatTiming timing("link button", link.radix().size());
+	timing.note("link type " + std::to_string(link.type()));
+
 	QString imgText;
 	anchorTextForImg(doc, element, link, imgText);
+	timing.lap("nice name");
 
 	QString styleSheet;
 	anchorStylesheetForImg(doc, element, link, styleSheet);
@@ -327,7 +332,10 @@ void RsHtml::replaceAnchorWithImg(QDomDocument &doc, QDomElement &element, QText
 
 		/* add the image to the resource cache of the text document */
 		textDocument->addResource(QTextDocument::ImageResource, QUrl(resourceName), QVariant(pixmap));
+		timing.lap("button drawn");
 	}
+	else
+		timing.lap("button cached");
 
 	element.removeChild(childNode);
 
@@ -470,7 +478,11 @@ void RsHtml::embedHtml(QTextDocument *textDocument, QDomDocument& doc, QDomEleme
 					if (element.attribute("title").isEmpty()) {
 						RetroShareLink link(element.attribute("href"));
 						if (link.valid()) {
-							QString title = link.title();
+							QString title;
+							{
+								ChatTiming titleTiming("link title", link.radix().size());	// a certificate is parsed for it
+								title = link.title();
+							}
 							if (!title.isEmpty()) {
 								element.setAttribute("title", title);
 							}
@@ -552,7 +564,11 @@ void RsHtml::embedHtml(QTextDocument *textDocument, QDomDocument& doc, QDomEleme
 								LinkPassClock linkClock(true);
 								RetroShareLink link(myRE.cap(0));
 								if (link.valid()) {
-									QString title = link.title();
+									QString title;
+									{
+										ChatTiming titleTiming("link title", link.radix().size());	// a certificate is parsed for it
+										title = link.title();
+									}
 									if (!title.isEmpty()) {
 										insertedTag.setAttribute("title", title);
 									}
