@@ -414,6 +414,15 @@ void misc::openFileNames(QWidget *parent, RshareSettings::enumLastDir type
     openFileDialog(parent, type, caption, filter, QFileDialog::ExistingFiles, options, done);
 }
 
+void misc::openFileName(QWidget *parent, RshareSettings::enumLastDir type
+                        , const QString &caption, const QString &filter
+                        , const std::function<void(const QString&)>& done
+                        , QFileDialog::Options options)
+{
+    openFileDialog(parent, type, caption, filter, QFileDialog::ExistingFile, options
+                   , [done](const QStringList& files) { done(files.front()); });
+}
+
 void misc::openThumbnailedPicture(QWidget *parent, const QString &caption, int width, int height
                                   , const std::function<void(const QPixmap&)>& done)
 {

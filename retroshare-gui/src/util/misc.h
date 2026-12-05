@@ -172,7 +172,7 @@ class misc : public QObject
                                  , const QString &caption, const QString &filter
                                  , QStringList &files, QFileDialog::Options options = QFileDialog::Options());
 
-    // Same as getOpenFileNames() and getOpenThumbnailedPicture(), without waiting for the dialog.
+    // Same as getOpenFileNames(), getOpenFileName() and getOpenThumbnailedPicture(), without waiting for the dialog.
     // The dialog is window modal to `parent`, which owns it. `done` runs on the GUI thread once
     // files are picked, never when the dialog is cancelled or `parent` is gone. The functions above
     // run the native Windows dialog on the GUI thread, which waits for the shell; these ones let Qt
@@ -181,6 +181,10 @@ class misc : public QObject
                               , const QString &caption, const QString &filter
                               , const std::function<void(const QStringList&)>& done
                               , QFileDialog::Options options = QFileDialog::Options());
+    static void openFileName(QWidget *parent, RshareSettings::enumLastDir type
+                             , const QString &caption, const QString &filter
+                             , const std::function<void(const QString&)>& done
+                             , QFileDialog::Options options = QFileDialog::Options());
     static void openThumbnailedPicture(QWidget *parent, const QString &caption, int width, int height
                                        , const std::function<void(const QPixmap&)>& done);
 
