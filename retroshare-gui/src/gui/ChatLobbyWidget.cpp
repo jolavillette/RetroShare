@@ -238,6 +238,17 @@ ChatLobbyWidget::ChatLobbyWidget(QWidget *parent, Qt::WindowFlags flags)
 	showBlankPage(0) ;
 
 	mDistantRooms = new DistantRoomsPane(ui.lobbyTreeWidget, ui.stackedWidget, compareRole, this);
+	if (mDistantRooms->isActive()) {
+		/* the create button offers both kinds of room */
+		QMenu *createMenu = new QMenu(this);
+		createMenu->addAction(tr("Create chat room"), this, SLOT(createChatLobby()));
+		createMenu->addSeparator();
+		mDistantRooms->addCreateActions(*createMenu);
+		QObject::disconnect(ui.createLobbyToolButton, SIGNAL(clicked()), this, SLOT(createChatLobby()));
+		ui.createLobbyToolButton->setMenu(createMenu);
+		ui.createLobbyToolButton->setPopupMode(QToolButton::InstantPopup);
+		ui.createLobbyToolButton->setToolTip(tr("Create a chat room or a distant room"));
+	}
 
 	/* add filter actions */
 	ui.filterLineEdit->addFilter(QIcon(), tr("Name"), COLUMN_NAME, tr("Search Name"));

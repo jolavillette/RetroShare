@@ -57,6 +57,10 @@ public:
 	bool showItem(QTreeWidgetItem* item);
 	/// Fills menu for item; false if item is not one of ours.
 	bool fillContextMenu(QTreeWidgetItem* item, QMenu& menu);
+	/// Adds the create and join actions to menu.
+	void addCreateActions(QMenu& menu);
+	/// False when the core has no distant rooms service: the pane shows nothing.
+	bool isActive() const { return mFolder != nullptr; }
 
 public slots:
 	void createRoom();
