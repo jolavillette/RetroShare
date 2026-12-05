@@ -964,18 +964,21 @@ void MainWindow::updateStatus()
         discstatus->update();
     }
 
+    // Each new tray tooltip goes to the tray host, and on Windows the GUI thread waits until
+    // explorer.exe has taken it, half a second or more when explorer is busy. The data rates
+    // change every second: the tooltip takes them every TRAY_TOOLTIP_RATES_TICKS runs only,
+    // and an unchanged tooltip is not sent again.
+    if (mTrayRatesTicks == 0) {
+        mTrayDownKb = downKb;
+        mTrayUpKb = upKb;
+    }
+    mTrayRatesTicks = (mTrayRatesTicks + 1) % TRAY_TOOLTIP_RATES_TICKS;
+    downKb = mTrayDownKb;
+    upKb = mTrayUpKb;
+
     if(!Settings->valueFromGroup("StatusBar", "DisableSysTrayToolTip", QVariant(false)).toBool()) {
 
-    // Each new tooltip goes to the tray host, and on Windows the GUI thread waits until
-    // explorer.exe has taken it, half a second or more when explorer is busy. The data rates
-    // change every second: they are refreshed every TRAY_TOOLTIP_RATES_TICKS runs only, and
-    // an unchanged tooltip is not sent again.
-    if (mTrayRatesLine.isEmpty() || ++mTrayRatesTicks >= TRAY_TOOLTIP_RATES_TICKS) {
-        mTrayRatesTicks = 0;
-        mTrayRatesLine = tr("Down: %1 (kB/s)").arg(downKb, 0, 'f', 2) + " | " + tr("Up: %1 (kB/s)").arg(upKb, 0, 'f', 2);
-    }
-
-    QString tray = "RetroShare\n" + mTrayRatesLine + "\n";
+    QString tray = "RetroShare\n" + tr("Down: %1 (kB/s)").arg(downKb, 0, 'f', 2) + " | " + tr("Up: %1 (kB/s)").arg(upKb, 0, 'f', 2) + "\n";
 
     if (onlineCount == 1) {
         tray += tr("%1 friend connected").arg(onlineCount);
