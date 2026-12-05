@@ -85,6 +85,13 @@ public:
 	 virtual QString pageName() const { return tr("Notify") ; }
 	 virtual QString helpText() const ;
 
+protected:
+	void showEvent(QShowEvent *event) override;
+
+private:
+	void loadIgnoredUsers();
+	void loadNoDialNodes();
+
 private slots:
 	void notifyToggled();
 	void testToaster();
@@ -102,6 +109,12 @@ private slots:
 	void updateToasterMargin();
 
 	void updateToasterPosition();
+
+	void addIgnoredUser();
+	void removeIgnoredUser();
+
+	void addNoDialNode();
+	void removeNoDialNode();
 
 private:
     RsFeedTypeFlags getNewsFlags();

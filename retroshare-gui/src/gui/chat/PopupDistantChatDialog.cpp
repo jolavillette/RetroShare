@@ -55,6 +55,14 @@ PopupDistantChatDialog::PopupDistantChatDialog(const DistantChatPeerId& tunnel_i
 	_status_label->setAutoRaise(true);
 	_status_label->setIconSize(QSize(24,24));
 
+	_remotely_closed = false ;
+
+	_restart_button = new QToolButton ;
+	_restart_button->setText(tr("Restart")) ;
+	_restart_button->setToolTip(tr("Start the conversation again, with the same identities")) ;
+	_restart_button->setVisible(false) ;
+	connect(_restart_button, SIGNAL(clicked()), this, SLOT(restartConversation())) ;
+
     mEventHandlerId = 0;
     rsEvents->registerEventsHandler( [this](std::shared_ptr<const RsEvent> event)
     {
@@ -62,6 +70,10 @@ PopupDistantChatDialog::PopupDistantChatDialog(const DistantChatPeerId& tunnel_i
     }, mEventHandlerId, RsEventType::CHAT_SERVICE );
 
     getChatWidget()->addTopBarWidget(_status_label) ;
+    getChatWidget()->addTopBarWidget(_restart_button) ;
+
+    // Direct connection: the tunnel must be asked for before the message reaches the core.
+    connect(getChatWidget(), SIGNAL(aboutToSendMessage(ChatWidget*)), this, SLOT(restartIfClosed())) ;
 }
 
 void PopupDistantChatDialog::init(const ChatId &chat_id, const QString &/*title*/)
@@ -74,7 +86,10 @@ void PopupDistantChatDialog::init(const ChatId &chat_id, const QString &/*title*
     
     if(!rsChats->getDistantChatStatus(_tunnel_id,tinfo))
         return ;
-    
+
+    _to_id = tinfo.to_id ;
+    _own_id = tinfo.own_id ;
+
     RsIdentityDetails iddetails ;
     
     if(rsIdentity->getIdDetails(tinfo.to_id,iddetails))
@@ -104,6 +119,9 @@ void PopupDistantChatDialog::init(const ChatId &chat_id, const QString &/*title*
         break;
 
     case RS_DISTANT_CHAT_STATUS_REMOTELY_CLOSED:
+        showRemotelyClosed(false);
+        break;
+
     case RS_DISTANT_CHAT_STATUS_TUNNEL_DN:
         _status_label->setIcon(FilesDefs::getIconFromQtResourcePath(IMAGE_YEL_LED));
         {
@@ -134,6 +152,17 @@ void PopupDistantChatDialog::init(const ChatId &chat_id, const QString &/*title*
 
 void PopupDistantChatDialog::handleEvent_main_thread(std::shared_ptr<const RsEvent> e)
 {
+    // Receipts for the messages sent from this window: delivered (tunnel acknowledgement) or read (the peer allows it)
+    auto rev = dynamic_cast<const RsChatReceiptEvent*>(e.get());
+
+    if(rev)
+    {
+        if(rev->mChatId.isDistantChatId() && rev->mChatId.toDistantChatId() == _tunnel_id)
+            for(const RsChatMsgRef& ref: rev->mMsgs)
+                getChatWidget()->setMessageReceipt(ref, rev->mKind);
+        return;
+    }
+
     auto ev = dynamic_cast<const RsDistantChatEvent*>(e.get());
 
     if(!ev)
@@ -176,19 +205,12 @@ void PopupDistantChatDialog::handleEvent_main_thread(std::shared_ptr<const RsEve
 		break ;
     case RsDistantChatEventCode::TUNNEL_STATUS_REMOTELY_CLOSED:
 		std::cerr << "Chat remotely closed. " << std::endl;
-        _status_label->setIcon(FilesDefs::getIconFromQtResourcePath(IMAGE_RED_LED));
-		_status_label->setToolTip( QObject::tr("Distant peer has closed the chat") );
-
-		getChatWidget()->updateStatusString("%1", tr( "Your partner closed the conversation." ), true );
-		getChatWidget()->blockSending(tr( "Your partner closed the conversation."));
-
-		getChatWidget()->addChatMsg(true, tr("Chat status"), QDateTime::currentDateTime(), QDateTime::currentDateTime()
-			, tr("Your partner closed the conversation."), ChatWidget::MSGTYPE_SYSTEM);
-        setPeerStatus(RsStatusValue::RS_STATUS_OFFLINE) ;
+		showRemotelyClosed(true);
 		break ;
 
     case RsDistantChatEventCode::TUNNEL_STATUS_TUNNEL_DN:
 
+        leaveRemotelyClosed();
         _status_label->setIcon(FilesDefs::getIconFromQtResourcePath(IMAGE_YEL_LED));
 		msg = QObject::tr( "Tunnel is pending");
 
@@ -208,6 +230,7 @@ void PopupDistantChatDialog::handleEvent_main_thread(std::shared_ptr<const RsEve
 
     case RsDistantChatEventCode::TUNNEL_STATUS_CAN_TALK:
 
+        leaveRemotelyClosed();
         _status_label->setIcon(FilesDefs::getIconFromQtResourcePath(IMAGE_GRN_LED));
 		msg = QObject::tr( "End-to-end encrypted conversation established");
         getChatWidget()->updateStatusString("%1", msg, true);
@@ -240,6 +263,11 @@ void PopupDistantChatDialog::closeEvent(QCloseEvent *e)
     // that did not exist, and closeDistantChatConnexion() ran on nothing.
     bool tunnel_known = rsChats->getDistantChatStatus(_tunnel_id,tinfo) ;
 
+	// The partner closed it: nothing to ask, but a core that keeps the conversation so that a message can restart
+	// it must forget it now that its window is gone.
+	if(tunnel_known && tinfo.status == RS_DISTANT_CHAT_STATUS_REMOTELY_CLOSED)
+		rsChats->closeDistantChatConnexion(_tunnel_id) ;
+
 	if(tunnel_known && tinfo.status != RS_DISTANT_CHAT_STATUS_REMOTELY_CLOSED)
 	{
 		QString msg = tr("Closing this window will end the conversation. Unsent messages will be dropped.") ;
@@ -256,6 +284,67 @@ void PopupDistantChatDialog::closeEvent(QCloseEvent *e)
 	e->accept() ;
 
 	PopupChatDialog::closeEvent(e) ;
+}
+
+void PopupDistantChatDialog::showRemotelyClosed(bool add_chat_line)
+{
+    _remotely_closed = true ;
+
+    _status_label->setIcon(FilesDefs::getIconFromQtResourcePath(IMAGE_RED_LED));
+    _status_label->setToolTip( QObject::tr("Distant peer has closed the chat") );
+    _restart_button->setVisible(!_to_id.isNull() && !_own_id.isNull()) ;
+
+    // Sending stays possible: a message restarts the conversation (restartIfClosed()).
+    getChatWidget()->updateStatusString("%1", tr( "Your partner closed the conversation. Send a message or press Restart to start it again." ), true );
+    getChatWidget()->blockSending(tr( "Sending a message restarts the conversation."));
+
+    if(add_chat_line)
+        getChatWidget()->addChatMsg(true, tr("Chat status"), QDateTime::currentDateTime(), QDateTime::currentDateTime()
+                                    , tr("Your partner closed the conversation. Send a message or press Restart to start it again."), ChatWidget::MSGTYPE_SYSTEM);
+
+    setPeerStatus(RsStatusValue::RS_STATUS_OFFLINE) ;
+}
+
+void PopupDistantChatDialog::leaveRemotelyClosed()
+{
+    _remotely_closed = false ;
+    _restart_button->setVisible(false) ;
+}
+
+void PopupDistantChatDialog::restartIfClosed()
+{
+    if(_remotely_closed)
+        restartConversation() ;
+}
+
+void PopupDistantChatDialog::restartConversation()
+{
+    if(!_remotely_closed || _to_id.isNull() || _own_id.isNull())
+        return ;
+
+    DistantChatPeerId tunnel_id ;
+    uint32_t error_code = 0 ;
+
+    // notify = false: this window is already there, no "[Starting distant chat...]" line to raise it.
+    if(!rsChats->initiateDistantChatConnexion(_to_id, _own_id, tunnel_id, error_code, false))
+    {
+        getChatWidget()->addChatMsg(true, tr("Chat status"), QDateTime::currentDateTime(), QDateTime::currentDateTime()
+                                    , tr("The conversation cannot be restarted (error %1).").arg(error_code), ChatWidget::MSGTYPE_SYSTEM);
+        return ;
+    }
+
+    if(tunnel_id != _tunnel_id)	// cannot happen: the tunnel id is made of the identity pair
+        std::cerr << "(EE) PopupDistantChatDialog: restarting conversation " << _tunnel_id << " gave tunnel " << tunnel_id << std::endl;
+
+    leaveRemotelyClosed() ;
+
+    QString msg = tr("Restarting the conversation. Messages wait for the tunnel.") ;
+    _status_label->setIcon(FilesDefs::getIconFromQtResourcePath(IMAGE_YEL_LED));
+    _status_label->setToolTip(msg);
+    getChatWidget()->updateStatusString("%1", msg, true);
+    getChatWidget()->blockSending(msg);
+    getChatWidget()->addChatMsg(true, tr("Chat status"), QDateTime::currentDateTime(), QDateTime::currentDateTime()
+                                , msg, ChatWidget::MSGTYPE_SYSTEM);
 }
 
 QString PopupDistantChatDialog::getPeerName(const ChatId& /*id*/, QString& additional_info) const

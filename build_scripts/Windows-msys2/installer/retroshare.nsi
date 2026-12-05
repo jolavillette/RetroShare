@@ -1,4 +1,4 @@
-﻿; Script generated with the Venis Install Wizard & modified by defnax
+; Script generated with the Venis Install Wizard & modified by defnax
 ; Reworked by Thunder
 ; Adapted to msys2 and 64 bit by anmo
 
@@ -14,6 +14,9 @@
 # Optional defines
 ;!define OUTDIR ""
 ;!define INSTALLERADD ""
+!ifndef EXE_NAME
+!define EXE_NAME "retroshare-gui.exe"
+!endif
 
 # Check needed defines
 !ifndef DEPLOYDIR
@@ -42,9 +45,11 @@
 !define SOURCEDIR "..\..\.."
 
 # Get version from executable
-!GetDllVersion "${DEPLOYDIR}\retroshare.exe" VERSION_
+!ifndef VERSION
+!GetDllVersion "${DEPLOYDIR}\${EXE_NAME}" VERSION_
 !define VERSION ${VERSION_1}.${VERSION_2}.${VERSION_3}
 ;!define REVISION ${VERSION_4}
+!endif
 
 # Check version
 !ifndef REVISION
@@ -55,7 +60,7 @@
 !define /date Date "%Y%m%d"
 
 # Detect tor
-${!defineifexist} TOR_EXISTS "${DEPLOYDIR}\tor.exe"
+${!defineifexist} TOR_EXISTS "${DEPLOYDIR}\tor\tor.exe"
 !ifdef TOR_EXISTS
 !define RSTYPE "-tor"
 !else
@@ -76,7 +81,7 @@ ${!defineifexist} TOR_EXISTS "${DEPLOYDIR}\tor.exe"
 # Main Install settings
 Name "${APPNAMEANDVERSION}"
 InstallDirRegKey HKLM "Software\${APPNAME}" ""
-OutFile "${OUTDIR_}RetroShare-${VERSION}-${Date}-${REVISION}-Qt-${QTVERSION}-${TOOLCHAIN}-msys2${RSTYPE}${INSTALLERADD}-setup.exe"
+OutFile "${OUTDIR_}RetroShare-v${VERSION}-${Date}-${REVISION}-Qt-${QTVERSION}-${TOOLCHAIN}-msys2-x86_64${RSTYPE}${INSTALLERADD}-setup.exe"
 BrandingText "${APPNAMEANDVERSION}"
 RequestExecutionlevel highest
 # Use compression
@@ -107,7 +112,7 @@ Var StyleSheetDir
 !define MUI_COMPONENTSPAGE_SMALLDESC
 !define MUI_FINISHPAGE_LINK "Visit the RetroShare forum for the latest news and support"
 !define MUI_FINISHPAGE_LINK_LOCATION "http://retroshare.sourceforge.net/forum/"
-!define MUI_FINISHPAGE_RUN "$INSTDIR\retroshare.exe"
+!define MUI_FINISHPAGE_RUN "$INSTDIR\${EXE_NAME}"
 !define MUI_FINISHPAGE_SHOWREADME $INSTDIR\changelog.txt
 !define MUI_FINISHPAGE_SHOWREADME_TEXT changelog.txt
 !define MUI_FINISHPAGE_SHOWREADME_NOTCHECKED
@@ -225,6 +230,22 @@ Section $(Section_Data) Section_Data
   File /nonfatal /r "${DEPLOYDIR}\qss\*.*"
 SectionEnd
 
+# Windows firewall
+!ifndef EXE_NAME
+!define EXE_NAME "retroshare.exe"
+!endif
+
+Section $(Section_Firewall) Section_Firewall
+  ; Replace the rules this program already has: a Block rule, which Windows
+  ; creates when the first start prompt is cancelled, wins over any Allow.
+  nsExec::ExecToLog 'netsh advfirewall firewall delete rule name=all program="$INSTDIR\${EXE_NAME}"'
+  Pop $0
+  ; Inbound connections from friends and local network discovery, on private
+  ; and domain networks only.
+  nsExec::ExecToLog 'netsh advfirewall firewall add rule name="${APPNAME}" dir=in action=allow program="$INSTDIR\${EXE_NAME}" enable=yes profile=private,domain'
+  Pop $0
+SectionEnd
+
 ;Section $(Section_Link) Section_Link
   ; Delete any existing keys
 
@@ -233,7 +254,7 @@ SectionEnd
 ;  WriteRegStr HKCR retroshare "" "PQI File"
 ;  WriteRegBin HKCR retroshare EditFlags 00000100
 ;  WriteRegStr HKCR "retroshare\shell" "" open
-;  WriteRegStr HKCR "retroshare\shell\open\command" "" `"$INSTDIR\retroshare.exe" "%1"`
+;  WriteRegStr HKCR "retroshare\shell\open\command" "" `"$INSTDIR\${EXE_NAME}" "%1"`
 ;SectionEnd
 
 # Shortcuts
@@ -242,24 +263,24 @@ Section $(Section_StartMenu) Section_StartMenu
   SetOutPath "$INSTDIR"
   CreateDirectory "$SMPROGRAMS\${APPNAME}"
   CreateShortCut "$SMPROGRAMS\${APPNAME}\$(Link_Uninstall).lnk" "$INSTDIR\uninstall.exe" "" "$INSTDIR\uninstall.exe" 0
-  CreateShortCut "$SMPROGRAMS\${APPNAME}\${APPNAME}.lnk" "$INSTDIR\retroshare.exe" "" "$INSTDIR\retroshare.exe" 0
+  CreateShortCut "$SMPROGRAMS\${APPNAME}\${APPNAME}.lnk" "$INSTDIR\${EXE_NAME}" "" "$INSTDIR\${EXE_NAME}" 0
 SectionEnd
 
 Section $(Section_Desktop) Section_Desktop
-  CreateShortCut "$DESKTOP\${APPNAME}.lnk" "$INSTDIR\retroshare.exe" "" "$INSTDIR\retroshare.exe" 0
+  CreateShortCut "$DESKTOP\${APPNAME}.lnk" "$INSTDIR\${EXE_NAME}" "" "$INSTDIR\${EXE_NAME}" 0
 SectionEnd
 
 Section $(Section_QuickLaunch) Section_QuickLaunch
-  CreateShortCut "$QUICKLAUNCH\${APPNAME}.lnk" "$INSTDIR\retroshare.exe" "" "$INSTDIR\retroshare.exe" 0
+  CreateShortCut "$QUICKLAUNCH\${APPNAME}.lnk" "$INSTDIR\${EXE_NAME}" "" "$INSTDIR\${EXE_NAME}" 0
 SectionEnd
 SectionGroupEnd
 
 Section $(Section_AutoStart) Section_AutoStart
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "RetroShare"   "$INSTDIR\retroshare.exe -m"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "RetroShare"   "$INSTDIR\${EXE_NAME} -m"
 SectionEnd
 
 ;Section $(Section_AutoStart) Section_AutoStart
-;  CreateShortCut "$SMSTARTUP\${APPNAME}.lnk" "$INSTDIR\retroshare.exe" "" "$INSTDIR\retroshare.exe -m" 0
+;  CreateShortCut "$SMSTARTUP\${APPNAME}.lnk" "$INSTDIR\${EXE_NAME}" "" "$INSTDIR\${EXE_NAME} -m" 0
 ;SectionEnd
 
 Section -FinishSection
@@ -268,7 +289,7 @@ Section -FinishSection
     WriteRegStr HKLM "Software\${APPNAME}" "Version" "${VERSION}"
     WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APPNAME}" "DisplayName" "${APPNAME}"
     WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APPNAME}" "DisplayVersion" "${VERSION}"
-    WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APPNAME}" "DisplayIcon" "$INSTDIR\retroshare.exe"
+    WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APPNAME}" "DisplayIcon" "$INSTDIR\${EXE_NAME}"
     WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APPNAME}" "Publisher" "${PUBLISHER}"
     WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APPNAME}" "NoModify" "1"
     WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APPNAME}" "NoRepair" "1"
@@ -289,11 +310,18 @@ SectionEnd
   !insertmacro MUI_DESCRIPTION_TEXT ${Section_StartMenu} $(Section_StartMenu_Desc)
   !insertmacro MUI_DESCRIPTION_TEXT ${Section_Desktop} $(Section_Desktop_Desc)
   !insertmacro MUI_DESCRIPTION_TEXT ${Section_QuickLaunch} $(Section_QuickLaunch_Desc)
+!ifdef PLUGIN_EXISTS
   !insertmacro MUI_DESCRIPTION_TEXT ${Section_Plugins} $(Section_Plugins_Desc)
+!endif
+!ifdef PLUGIN_FEEDREADER_EXISTS
   !insertmacro MUI_DESCRIPTION_TEXT ${Section_Plugin_FeedReader} $(Section_Plugin_FeedReader_Desc)
+!endif
+!ifdef PLUGIN_VOIP_EXISTS
   !insertmacro MUI_DESCRIPTION_TEXT ${Section_Plugin_VOIP} $(Section_Plugin_VOIP_Desc)
+!endif
 ;  !insertmacro MUI_DESCRIPTION_TEXT ${Section_Link} $(Section_Link_Desc)
   !insertmacro MUI_DESCRIPTION_TEXT ${Section_AutoStart} $(Section_AutoStart_Desc)
+  !insertmacro MUI_DESCRIPTION_TEXT ${Section_Firewall} $(Section_Firewall_Desc)
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
 
 # Uninstall
@@ -319,6 +347,10 @@ Section "Uninstall"
 
   ; Remove Autstart
   Delete "$SMSTARTUP\${APPNAME}.lnk"
+
+  ; Remove the firewall rules of the program
+  nsExec::ExecToLog 'netsh advfirewall firewall delete rule name=all program="$INSTDIR\${EXE_NAME}"'
+  Pop $0
 
   ; Remove directories used
   RMDir "$SMPROGRAMS\${APPNAME}"
@@ -416,6 +448,8 @@ Function PortableModePageLeave
     SectionSetText ${Section_Desktop} $(Section_Desktop)
     SectionSetText ${Section_QuickLaunch} $(Section_QuickLaunch)
     SectionSetText ${Section_AutoStart} $(Section_AutoStart)
+    SectionSetText ${Section_Firewall} $(Section_Firewall)
+    !insertmacro SelectSection ${Section_Firewall}
     !insertmacro SelectSection ${Section_Shortcuts}
     !insertmacro SelectSection ${Section_AutoStart}
     !insertmacro SelectSection ${Section_StartMenu}
@@ -424,7 +458,9 @@ Function PortableModePageLeave
   ${Else}
     StrCpy $PortableMode 1
     StrCpy $INSTDIR $InstDirPortable
-    ; Disable sections
+    ; Disable sections (the firewall rule needs administrator rights and the
+    ; uninstaller to remove it)
+    !insertmacro UnselectSection ${Section_Firewall}
     !insertmacro UnselectSection ${Section_Shortcuts}
     !insertmacro UnselectSection ${Section_AutoStart}
     !insertmacro UnselectSection ${Section_StartMenu}
@@ -435,6 +471,7 @@ Function PortableModePageLeave
     SectionSetText ${Section_Desktop} ""
     SectionSetText ${Section_QuickLaunch} ""
     SectionSetText ${Section_AutoStart} ""
+    SectionSetText ${Section_Firewall} ""
   ${EndIf}
 FunctionEnd
 

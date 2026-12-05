@@ -30,6 +30,10 @@
 #include "gui/RetroShareLink.h"
 #include "gui/common/FilesDefs.h"
 #include "gui/settings/rsharesettings.h"
+#include "util/qtthreadsutils.h"
+#include "util/rsthreads.h"
+
+#include <QPointer>
 
 // Variables to decide of display behaviour. All variables are expressed as a factor of font height
 //
@@ -64,21 +68,47 @@ void FileTransferInfoWidget::resizeEvent(QResizeEvent */*event*/)
     QRect TaskGraphRect = geometry();
     maxWidth = TaskGraphRect.width();
 
-    updateDisplay();
+    redraw();
 }
 void FileTransferInfoWidget::updateDisplay()
 {
-        //std::cout << "In TaskGraphPainterWidget::updateDisplay()" << std::endl ;
+	/* The core is read off the GUI thread: it can hold its transfer locks for seconds while a busy disk takes
+	 * the data of a download. One read at a time; the next tick reads again. */
+	if(mFetchPending)
+		return;
+	mFetchPending = true;
 
-	bool ok=true ;
-	FileInfo nfo ;
-	if(!rsFiles->FileDetails(_file_hash, RS_FILE_HINTS_DOWNLOAD, nfo)) 
-		ok = false ;
-	FileChunksInfo info ;
-	if(!rsFiles->FileDownloadChunksDetails(_file_hash, info)) 
-		ok = false ;
+	const RsFileHash hash(_file_hash);
+	QPointer<FileTransferInfoWidget> self(this);
 
-        //std::cout << "got details for file " << nfo.fname << std::endl ;
+	RsThread::async([self, hash]()
+	{
+		auto nfo = std::make_shared<FileInfo>();
+		auto info = std::make_shared<FileChunksInfo>();
+		const bool ok = rsFiles->FileDetails(hash, RS_FILE_HINTS_DOWNLOAD, *nfo)
+		             && rsFiles->FileDownloadChunksDetails(hash, *info);
+
+		RsQThreadUtils::postToObject([self, hash, nfo, info, ok]()
+		{
+			if(!self)
+				return;
+
+			self->mFetchPending = false;
+			if(hash != self->_file_hash)
+				return;	// another file was chosen meanwhile: the next tick reads it
+
+			self->mDetailsOk = ok;
+			self->mInfo = nfo;
+			self->mChunks = info;
+			self->redraw();
+			self->update();
+		});
+	});
+}
+
+void FileTransferInfoWidget::redraw()
+{
+	const bool ok = mDetailsOk && mInfo && mChunks;
 
 	pixmap = QPixmap(maxWidth, maxHeight);
 	pixmap.fill(Qt::transparent);
@@ -92,13 +122,14 @@ void FileTransferInfoWidget::updateDisplay()
 
 	if(ok)
 	{
+		const FileChunksInfo& info(*mChunks);
 		int blocks = info.chunks.size() ;
 		int columns = maxWidth/chunk_square_size;
 		y = blocks/columns*chunk_square_size;
 		x = blocks%columns*chunk_square_size;
         maxHeight = y+15*S+info.active_chunks.size()*(block_sep_factor*S+text_height_factor*S);	// warning: this should be computed from the different size parameter and the number of objects drawn, otherwise the last objects to be displayed will be truncated.
 
-		draw(nfo,info,&painter) ;
+		draw(*mInfo,info,&painter) ;
 	}
 	pixmap2 = pixmap;
 }
@@ -288,8 +319,9 @@ void FileTransferInfoWidget::draw(const FileInfo& nfo,const FileChunksInfo& info
 	 {
 		 case FileChunksInfo::CHUNK_STRATEGY_RANDOM:      painter->drawText(tab_size,y,"Random") ; break ;
 		 case FileChunksInfo::CHUNK_STRATEGY_PROGRESSIVE: painter->drawText(tab_size,y,"Progressive") ; break ;
-		 default:
 		 case FileChunksInfo::CHUNK_STRATEGY_STREAMING:   painter->drawText(tab_size,y,"Streaming") ; break ;
+		 default:
+		 case FileChunksInfo::CHUNK_STRATEGY_SEQUENTIAL:  painter->drawText(tab_size,y,"Sequential") ; break ;
 	 }
 	 y += block_sep ;
      y += text_height ; painter->drawText(2*S,y,tr("Transfer type") + ":") ;

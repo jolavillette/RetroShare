@@ -195,13 +195,6 @@ public:
 	/** Set whether to run RetroShare on system boot. */
 	void setRunRetroshareOnBoot(bool run, bool minimized);
 
-	/** Returns true if the user can set retroshare as protocol */
-	bool canSetRetroShareProtocol();
-	/** Returns true if retroshare:// is registered as protocol */
-	bool getRetroShareProtocol();
-	/** Register retroshare:// as protocol */
-	bool setRetroShareProtocol(bool value, QString &error);
-
 	/** Returns true if this instance have to run Local Server*/
 	bool getUseLocalServer();
 	/** Sets whether to run Local Server */
@@ -381,6 +374,11 @@ public:
 	QString getWebinterfaceFilesDirectory();
 	void setWebinterfaceFilesDirectory(const QString& dirname);
 
+	// Tor executable chosen by the user for auto-Tor nodes. Empty: let
+	// RetroShare look for one. The -t command line option takes precedence.
+	QString getTorExecutablePath();
+	void setTorExecutablePath(const QString& path);
+
     // proxy function that computes the best icon size among sizes passed as array, to match the recommended size on screen.
     int computeBestIconSize(int n_sizes, int *sizes, int recommended_size);
 
@@ -403,8 +401,8 @@ public:
 	QString getJsonApiListenAddress();
 	void setJsonApiListenAddress(const QString& listenAddress);
 
-	QStringList getJsonApiAuthTokens();
-	void setJsonApiAuthTokens(const QStringList& authTokens);
+	// Authorized tokens are *not* stored here: they belong to the core config
+	// (jsonapi.cfg), and are managed through rsJsonApi.
 #endif // ifdef RS_JSONAPI
 
 protected:

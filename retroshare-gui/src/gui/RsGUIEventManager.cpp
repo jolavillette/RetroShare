@@ -91,7 +91,7 @@ void RsGUIEventManager::SetDisableAll(bool bValue)
 	}
 }
 
-RsGUIEventManager::RsGUIEventManager() : cDialog(NULL)
+RsGUIEventManager::RsGUIEventManager() : cDialog(NULL), mHoldEvents(0)
 {
 	runningToasterTimer = new QTimer(this);
 	connect(runningToasterTimer, SIGNAL(timeout()), this, SLOT(runningTick()));
@@ -114,9 +114,42 @@ RsGUIEventManager::RsGUIEventManager() : cDialog(NULL)
                     ||dynamic_cast<const RsSystemEvent*>(event.get())->mEventCode == RsSystemEventCode::NEW_PLUGIN_FOUND))
 
             sync_handleIncomingEvent(event);
+        else if(event->mType == RsEventType::SYSTEM
+                && dynamic_cast<const RsSystemEvent*>(event.get())->mEventCode == RsSystemEventCode::STARTUP_PROGRESS)
+            return;	// for the splash screen only, see main.cpp
         else
-            RsQThreadUtils::postToObject([=](){ async_handleIncomingEvent(event); }, this );
+            postOrHoldEvent(event);
     }, mEventHandlerId);	// No event type means we expect to catch all possible events
+}
+
+void RsGUIEventManager::postOrHoldEvent(std::shared_ptr<const RsEvent> event)
+{
+    // Posted under the mutex, so that the events keep their order around a release.
+    QMutexLocker m(&mHeldEventsMutex);
+
+    if(mHoldEvents > 0)
+        mHeldEvents.push_back(event);
+    else
+        RsQThreadUtils::postToObject([=](){ async_handleIncomingEvent(event); }, this );
+}
+
+void RsGUIEventManager::holdEvents()
+{
+    QMutexLocker m(&mHeldEventsMutex);
+    ++mHoldEvents;
+}
+
+void RsGUIEventManager::releaseEvents()
+{
+    QMutexLocker m(&mHeldEventsMutex);
+
+    if(mHoldEvents == 0 || --mHoldEvents > 0)
+        return;
+
+    for(const std::shared_ptr<const RsEvent>& event: mHeldEvents)
+        RsQThreadUtils::postToObject([=](){ async_handleIncomingEvent(event); }, this );
+
+    mHeldEvents.clear();
 }
 
 bool RsGUIEventManager::GUI_askForPassword(const std::string& title, const std::string& key_details, bool prev_is_bad)
@@ -229,6 +262,27 @@ void RsGUIEventManager::enable()
 	_enabled = true ;
 }
 
+void RsGUIEventManager::notifyDistantChatMessage(ChatDialog *dialog, const ChatMessage &msg, bool newConversation)
+{
+    if(_disableAllToaster || !dialog || !msg.incoming || !msg.chat_id.isDistantChatId())
+        return;
+
+    ChatWidget *chatWidget = dialog->getChatWidget();
+
+    if(chatWidget && chatWidget->isActive())  // do not show when active
+        return;
+
+    // A new distant conversation is always announced: its window opens minimized
+    // and Windows/macOS refuse to bring it to the foreground, so the contact
+    // would otherwise go unnoticed. Later messages follow the private chat setting.
+    if(!newConversation && !(((RsNotifyPopupFlags)Settings->getNotifyFlags()) & RsNotifyPopupFlags::RS_POPUP_CHAT))
+        return;
+
+    ToasterItem *toaster = new ToasterItem(new ChatToaster(msg.chat_id, dialog->getTitle(), QString::fromUtf8(msg.msg.c_str())));
+    toaster->widget->setWindowFlags(Qt::ToolTip | Qt::WindowStaysOnTopHint);
+    waitingToasterList.push_back(toaster);
+}
+
 void RsGUIEventManager::sync_handleIncomingEvent(std::shared_ptr<const RsEvent> event)
 {
     auto ev6 = dynamic_cast<const RsSystemEvent*>(event.get());
@@ -330,7 +384,7 @@ void RsGUIEventManager::async_handleIncomingEvent(std::shared_ptr<const RsEvent>
         {
             if (ev5->mCid.isPeerId() && (!!(popupflags & RsNotifyPopupFlags::RS_POPUP_CHAT)) && !_disableAllToaster)
             {
-                // TODO: fix for distant chat, look up if dstant chat uses RS_POPUP_CHAT
+                // Distant chat toasters are handled in notifyDistantChatMessage()
                 ChatDialog *chatDialog = ChatDialog::getChat(ev5->mCid);
                 ChatWidget *chatWidget;
 

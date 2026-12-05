@@ -21,7 +21,6 @@
 
 #include "misc.h"
 
-#include "gui/common/FilesDefs.h"
 #include "util/rsdebug.h"
 
 #include <QApplication>
@@ -30,6 +29,8 @@
 #include <QDir>
 #include <QFileDialog>
 #include <QFontDialog>
+#include <QMessageBox>
+#include <QStorageInfo>
 #include <QString>
 
 #include <time.h>
@@ -65,6 +66,24 @@ QString misc::fingerPrintStyleSplit(const QString& in)
 		res += rest.mid(i,4)+' ' ;
 
 	return res.left(res.length()-1) ;
+}
+
+bool misc::confirmFarWriteChunkStrategy(QWidget *parent, const QString& partialsDirectory)
+{
+#ifdef WINDOWS_SYS
+    // libretroshare marks every partial file as sparse, which NTFS and ReFS honour. The FAT family
+    // (FAT, FAT32, exFAT) has no sparse files. Nothing is asked when the filesystem is unknown.
+    const QString fileSystem = QString::fromLatin1(QStorageInfo(partialsDirectory).fileSystemType()).toUpper();
+
+    if(!fileSystem.contains("FAT"))
+        return true;
+
+    return QMessageBox::Yes == QMessageBox::warning(parent, tr("Warning"), tr("The partials directory is on a filesystem without sparse file support (FAT32 or exFAT). Writing near the end of a large empty file (Random or Streaming) may hang the software for several seconds while the whole file is allocated. Do you want to use this option anyway (otherwise use \"Sequential\" or \"Progressive\")?"), QMessageBox::Yes, QMessageBox::No);
+#else
+    Q_UNUSED(parent);
+    Q_UNUSED(partialsDirectory);
+    return true;
+#endif
 }
 
 bool misc::isPreviewable(QString extension)
@@ -309,10 +328,13 @@ QPixmap misc::getOpenThumbnailedPicture(QWidget *parent, const QString &caption,
 	if (!getOpenFileName(parent, RshareSettings::LASTDIR_IMAGES, caption, tr("Pictures (*.png *.jpeg *.xpm *.jpg *.tiff *.gif *.webp)"), fileName))
 		return QPixmap();
 
+    // Read from disk, not through the FilesDefs pixmap cache: the file may have been edited since it was last picked.
+    QPixmap picture(fileName);
+
     if(width > 0 && height > 0)
-        return FilesDefs::getPixmapFromQtResourcePath(fileName).scaledToHeight(height, Qt::SmoothTransformation).copy( 0, 0, width, height);
+        return picture.scaledToHeight(height, Qt::SmoothTransformation).copy( 0, 0, width, height);
     else
-        return FilesDefs::getPixmapFromQtResourcePath(fileName);
+        return picture;
 }
 
 bool misc::getOpenFileName(QWidget *parent, RshareSettings::enumLastDir type
@@ -366,6 +388,70 @@ bool misc::getOpenFileNames(QWidget *parent, RshareSettings::enumLastDir type
 #endif
 
     return true;
+}
+
+// QDialog::exec() runs the native Windows dialog on the calling thread, open() in a thread of its own.
+static void openFileDialog(QWidget *parent, RshareSettings::enumLastDir type
+                           , const QString &caption, const QString &filter
+                           , QFileDialog::FileMode mode, QFileDialog::Options options
+                           , const std::function<void(const QStringList&)>& done)
+{
+    QFileDialog *dialog = new QFileDialog(parent, caption, Settings->getLastDir(type), filter);
+
+    dialog->setFileMode(mode);
+#ifdef RS_NATIVEDIALOGS
+    dialog->setOptions(QFileDialog::DontResolveSymlinks |                                    options);
+#else
+    dialog->setOptions(QFileDialog::DontResolveSymlinks | QFileDialog::DontUseNativeDialog | options);
+#endif
+
+    QObject::connect(dialog, &QDialog::finished, dialog, [dialog,type,done](int result)
+    {
+        dialog->deleteLater();
+
+        QStringList files = dialog->selectedFiles();
+
+        if (result != QDialog::Accepted || files.isEmpty())
+            return;
+
+        Settings->setLastDir(type, QFileInfo(files.front()).absoluteDir().absolutePath());
+
+#ifdef WINDOWS_SYS
+        // fix bug in Qt for Windows Vista and higher, convert path from native separators
+        for (QString& file: files)
+            file = QDir::fromNativeSeparators(file);
+#endif
+
+        done(files);
+    });
+
+    dialog->open();
+}
+
+void misc::openFileNames(QWidget *parent, RshareSettings::enumLastDir type
+                         , const QString &caption, const QString &filter
+                         , const std::function<void(const QStringList&)>& done
+                         , QFileDialog::Options options)
+{
+    openFileDialog(parent, type, caption, filter, QFileDialog::ExistingFiles, options, done);
+}
+
+void misc::openThumbnailedPicture(QWidget *parent, const QString &caption, int width, int height
+                                  , const std::function<void(const QPixmap&)>& done)
+{
+    openFileDialog(parent, RshareSettings::LASTDIR_IMAGES, caption, tr("Pictures (*.png *.jpeg *.xpm *.jpg *.tiff *.gif *.webp)")
+                   , QFileDialog::ExistingFile, QFileDialog::Options()
+                   , [width,height,done](const QStringList& files)
+    {
+        // Read from disk, not through the FilesDefs pixmap cache: the file may have been edited since it was last picked.
+        QPixmap picture(files.front());
+
+        if (width > 0 && height > 0)
+            picture = picture.scaledToHeight(height, Qt::SmoothTransformation).copy( 0, 0, width, height);
+
+        if (!picture.isNull())
+            done(picture);
+    });
 }
 
 bool misc::getSaveFileName(QWidget *parent, RshareSettings::enumLastDir type
@@ -441,3 +527,84 @@ QSizeF misc::getFontSizeFactor(const QString &group, const qreal defaultFactor /
 	return QSizeF(appFontWidth*factor,appFontHeight*factor);
 }
 
+#include <QEvent>
+#include <QFileIconProvider>
+#include <QFileInfo>
+#include <QIcon>
+#include <QMimeDatabase>
+#include <QMimeType>
+
+/* Type and icon of a file in a file dialog, from its name only. Qt's own provider reads the start of each file to match
+ * its content (QMimeDatabase::MatchDefault); a non-native dialog does that on the GUI thread for each file its directory
+ * watcher reports changed, one disk read per file: a second at a time in a directory where downloads are written.
+ * A directory picker does not show its files, so it does not look up their icons either: the first lookup of each icon
+ * name in the theme costs thousands of file checks, about 2 s on the GUI thread when the dialog opens. */
+namespace {
+
+class FileTypeByNameProvider : public QFileIconProvider
+{
+public:
+	explicit FileTypeByNameProvider(bool fileIcons) : mFileIcons(fileIcons) {}
+
+	QIcon icon(const QFileInfo& info) const override
+	{
+		if(!mFileIcons && info.isFile())
+			return QFileIconProvider::icon(QFileIconProvider::File);
+
+#if !defined(Q_OS_WIN) && !defined(Q_OS_MACOS)
+		// Windows and macOS give the system's icon for the name; here Qt would match the content
+		if(info.isFile())
+		{
+			const QMimeType mime = mMimeDb.mimeTypeForFile(info.fileName(), QMimeDatabase::MatchExtension);
+			QIcon icon = QIcon::fromTheme(mime.iconName());
+			if(icon.isNull())
+				icon = QIcon::fromTheme(mime.genericIconName());
+			return icon.isNull() ? QFileIconProvider::icon(QFileIconProvider::File) : icon;
+		}
+#endif
+		return QFileIconProvider::icon(info);
+	}
+
+	QString type(const QFileInfo& info) const override
+	{
+		if(!info.isFile())
+			return QFileIconProvider::type(info);
+
+		const QMimeType mime = mMimeDb.mimeTypeForFile(info.fileName(), QMimeDatabase::MatchExtension);
+		return mime.comment().isEmpty() ? mime.name() : mime.comment();
+	}
+
+private:
+	const bool mFileIcons;	// false in a directory picker
+	QMimeDatabase mMimeDb;
+};
+
+// Gives a provider above to each file dialog when it is polished, before it is shown, and again when it is shown in case
+// its options were set after the polish
+class FileDialogIconHook : public QObject
+{
+public:
+	explicit FileDialogIconHook(QObject* parent) : QObject(parent) {}
+
+	bool eventFilter(QObject* watched, QEvent* event) override
+	{
+		if(event->type() == QEvent::Polish || event->type() == QEvent::Show)
+			if(QFileDialog* dialog = qobject_cast<QFileDialog*>(watched))
+			{
+				static FileTypeByNameProvider withFileIcons(true);
+				static FileTypeByNameProvider directoryPicker(false);
+
+				QFileIconProvider* provider = dialog->testOption(QFileDialog::ShowDirsOnly) ? &directoryPicker : &withFileIcons;
+				if(dialog->iconProvider() != provider)
+					dialog->setIconProvider(provider);
+			}
+		return false;
+	}
+};
+
+} // namespace
+
+void misc::useFileTypesFromNames(QCoreApplication* app)
+{
+	app->installEventFilter(new FileDialogIconHook(app));
+}

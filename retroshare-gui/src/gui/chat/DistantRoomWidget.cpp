@@ -1,0 +1,461 @@
+/*******************************************************************************
+ * retroshare-gui/src/gui/chat/DistantRoomWidget.cpp                           *
+ *                                                                             *
+ * Copyright (C) 2026, Retroshare Team <retroshare.project@gmail.com>          *
+ *                                                                             *
+ * This program is free software: you can redistribute it and/or modify        *
+ * it under the terms of the GNU Affero General Public License as              *
+ * published by the Free Software Foundation, either version 3 of the          *
+ * License, or (at your option) any later version.                             *
+ *                                                                             *
+ * This program is distributed in the hope that it will be useful,             *
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of              *
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the                *
+ * GNU Affero General Public License for more details.                         *
+ *                                                                             *
+ * You should have received a copy of the GNU Affero General Public License    *
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.       *
+ *                                                                             *
+ *******************************************************************************/
+
+#include "gui/chat/DistantRoomWidget.h"
+
+#include <algorithm>
+
+#include <QApplication>
+#include <QClipboard>
+#include <QDateTime>
+#include <QHBoxLayout>
+#include <QHeaderView>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMenu>
+#include <QMessageBox>
+#include <QPushButton>
+#include <QScrollBar>
+#include <QSplitter>
+#include <QTextBrowser>
+#include <QTimer>
+#include <QTreeWidget>
+#include <QVBoxLayout>
+
+#include "gui/chat/DistantRoomDialogs.h"
+#include "gui/common/RSTreeWidgetItem.h"
+#include "retroshare/rsidentity.h"
+
+namespace
+{
+const int COLUMN_MEMBER = 0;
+const int COLUMN_ROLE   = 1;
+const int COLUMN_LINK   = 2;
+const int ROLE_MEMBER_ID = Qt::UserRole + 1;
+const int ROLE_SORT      = Qt::UserRole + 2;
+
+QString shortId(const RsGxsId& id)
+{
+	return QString::fromStdString(id.toStdString()).left(8);
+}
+}
+
+DistantRoomWidget::DistantRoomWidget(const RsDistantRoomId& roomId, QWidget* parent)
+    : QWidget(parent), mRoomId(roomId), mHaveInfo(false), mLastRecvMs(0), mFetching(false)
+{
+	mTitle = new QLabel(this);
+	mTitle->setTextFormat(Qt::PlainText);
+	QFont titleFont = mTitle->font();
+	titleFont.setBold(true);
+	if(titleFont.pointSizeF() > 0) titleFont.setPointSizeF(titleFont.pointSizeF() * 1.3);
+	mTitle->setFont(titleFont);
+
+	mStatus = new QLabel(this);
+	mStatus->setTextFormat(Qt::PlainText);
+	mStatus->setWordWrap(true);
+
+	mInviteButton = new QPushButton(tr("Invite..."), this);
+	mSettingsButton = new QPushButton(tr("Settings..."), this);
+	mEraseButton = new QPushButton(tr("Erase history"), this);
+	mLeaveButton = new QPushButton(tr("Leave"), this);
+	connect(mInviteButton, SIGNAL(clicked()), this, SLOT(invite()));
+	connect(mSettingsButton, SIGNAL(clicked()), this, SLOT(editSettings()));
+	connect(mEraseButton, SIGNAL(clicked()), this, SLOT(eraseHistory()));
+	connect(mLeaveButton, SIGNAL(clicked()), this, SLOT(leave()));
+
+	mHistory = new QTextBrowser(this);
+	mHistory->setOpenLinks(false);
+
+	mCompareRole = new RSTreeWidgetItemCompareRole;
+	mCompareRole->setRole(COLUMN_MEMBER, ROLE_SORT);
+
+	mMembers = new QTreeWidget(this);
+	mMembers->setColumnCount(3);
+	mMembers->setHeaderLabels(QStringList() << tr("Member") << tr("Role") << tr("Link"));
+	mMembers->setRootIsDecorated(false);
+	mMembers->setSortingEnabled(true);
+	mMembers->sortItems(COLUMN_MEMBER, Qt::AscendingOrder);
+	mMembers->setContextMenuPolicy(Qt::CustomContextMenu);
+	mMembers->header()->setStretchLastSection(false);
+	connect(mMembers, SIGNAL(customContextMenuRequested(QPoint)), this, SLOT(memberContextMenu(QPoint)));
+
+	QSplitter* splitter = new QSplitter(Qt::Horizontal, this);
+	splitter->addWidget(mHistory);
+	splitter->addWidget(mMembers);
+	splitter->setStretchFactor(0, 3);
+	splitter->setStretchFactor(1, 1);
+
+	mInput = new QLineEdit(this);
+	mSend = new QPushButton(tr("Send"), this);
+	connect(mInput, SIGNAL(returnPressed()), this, SLOT(sendMessage()));
+	connect(mSend, SIGNAL(clicked()), this, SLOT(sendMessage()));
+
+	QHBoxLayout* top = new QHBoxLayout;
+	top->addWidget(mTitle, 1);
+	top->addWidget(mInviteButton);
+	top->addWidget(mSettingsButton);
+	top->addWidget(mEraseButton);
+	top->addWidget(mLeaveButton);
+
+	QHBoxLayout* bottom = new QHBoxLayout;
+	bottom->addWidget(mInput, 1);
+	bottom->addWidget(mSend);
+
+	QVBoxLayout* layout = new QVBoxLayout(this);
+	layout->addLayout(top);
+	layout->addWidget(mStatus);
+	layout->addWidget(splitter, 1);
+	layout->addLayout(bottom);
+
+	mTimer = new QTimer(this);
+	mTimer->setInterval(1000);
+	connect(mTimer, SIGNAL(timeout()), this, SLOT(fetchMessages()));
+	mTimer->start();
+}
+
+DistantRoomWidget::~DistantRoomWidget()
+{
+	delete mCompareRole;
+}
+
+void DistantRoomWidget::showEvent(QShowEvent* event)
+{
+	QWidget::showEvent(event);
+	fetchMessages();
+}
+
+bool DistantRoomWidget::mayPost() const
+{
+	return mHaveInfo && mInfo.mOwnRole != RsDistantRoomRole::NONE
+	        && mInfo.mOwnRole >= mInfo.mPolicy.mPostRole;
+}
+
+void DistantRoomWidget::setInfo(const RsDistantRoomInfo& info)
+{
+	mInfo = info;
+	mHaveInfo = true;
+
+	mTitle->setText(QString::fromUtf8(info.mName.c_str()));
+
+	QString ownName;
+	for(const RsDistantRoomMember& m : info.mMembers)
+		if(m.mId == info.mOwnId) ownName = QString::fromUtf8(m.mName.c_str());
+	RsIdentityDetails details;
+	if(ownName.isEmpty() && rsIdentity->getIdDetails(info.mOwnId, details))
+		ownName = QString::fromUtf8(details.mNickname.c_str());
+	if(ownName.isEmpty()) ownName = shortId(info.mOwnId);
+
+	const bool joining = !info.mIsConductor && !info.mRemoved && info.mOwnRole == RsDistantRoomRole::NONE;
+
+	QString who = tr("You take part as %1 (%2).").arg(ownName, distantRoomRoleName(info.mOwnRole));
+	if(info.mRemoved)
+		who = tr("You were expelled from this room: you keep its history until you leave it.");
+	else if(joining)
+		who = tr("You join as %1: the node that hosts the room has not confirmed it yet.").arg(ownName);
+
+	QString link;
+	if(info.mIsConductor)
+		link = tr("This node hosts the room.");
+	else if(info.mRemoved)
+		link.clear();
+	else if(info.mConductorReachable)
+		link = tr("Connected to the node that hosts the room.");
+	else
+		link = tr("Not connected to the node that hosts the room: your messages wait and go when it is back.");
+
+	QStringList status;
+	status << who;
+	if(!link.isEmpty()) status << link;
+	if(!info.mRemoved) status << tr("%n member(s).", "", int(info.mMemberCount));
+	mStatus->setText(status.join(" "));
+
+	const bool admin = info.mOwnRole >= RsDistantRoomRole::ADMIN;
+	mInviteButton->setVisible(admin);
+	mSettingsButton->setVisible(admin);
+
+	const bool canPost = mayPost();
+	mInput->setEnabled(canPost);
+	mSend->setEnabled(canPost);
+	if(canPost)
+		mInput->setPlaceholderText(tr("Write a message"));
+	else if(info.mRemoved)
+		mInput->setPlaceholderText(tr("You were expelled from this room."));
+	else if(joining)
+		mInput->setPlaceholderText(tr("You can post once the host has confirmed your joining."));
+	else
+		mInput->setPlaceholderText(tr("Only the owner and the admins post in this room."));
+
+	mMembers->setColumnHidden(COLUMN_LINK, !info.mIsConductor);
+	updateMembers();
+}
+
+void DistantRoomWidget::updateMembers()
+{
+	// Rebuild the list only when members, names or roles change.
+	QString key;
+	for(const RsDistantRoomMember& m : mInfo.mMembers)
+		key += QString::fromStdString(m.mId.toStdString()) + QString::number(int(m.mRole))
+		        + QString::fromUtf8(m.mName.c_str()) + (m.mReachable ? "1" : "0") + ";";
+	if(mInfo.mMembers.empty()) key = QString::number(mInfo.mMemberCount);
+	if(key == mMemberKey) return;
+	mMemberKey = key;
+
+	mMembers->clear();
+	if(mInfo.mMembers.empty() && mInfo.mMemberCount > 0)
+	{
+		QTreeWidgetItem* item = new QTreeWidgetItem(mMembers);
+		item->setText(COLUMN_MEMBER, tr("%n member(s), list hidden", "", int(mInfo.mMemberCount)));
+		item->setFlags(Qt::ItemIsEnabled);
+	}
+
+	for(const RsDistantRoomMember& m : mInfo.mMembers)
+	{
+		RSTreeWidgetItem* item = new RSTreeWidgetItem(mCompareRole);
+		QString name = QString::fromUtf8(m.mName.c_str());
+		if(name.isEmpty()) name = shortId(m.mId);
+		if(m.mId == mInfo.mOwnId) name = tr("%1 (you)").arg(name);
+
+		item->setText(COLUMN_MEMBER, name);
+		item->setToolTip(COLUMN_MEMBER, QString::fromStdString(m.mId.toStdString()));
+		item->setData(COLUMN_MEMBER, ROLE_MEMBER_ID, QString::fromStdString(m.mId.toStdString()));
+		// owner first, then admins, writers, readers; by name inside a role
+		item->setData(COLUMN_MEMBER, ROLE_SORT, QString::number(9 - int(m.mRole)) + name.toLower());
+		item->setText(COLUMN_ROLE, distantRoomRoleName(m.mRole));
+		item->setText(COLUMN_LINK, m.mReachable ? tr("connected") : tr("away"));
+		mMembers->addTopLevelItem(item);
+	}
+	mMembers->resizeColumnToContents(COLUMN_ROLE);
+
+	// The names of the authors may have changed with the list.
+	renderMessages();
+}
+
+QString DistantRoomWidget::authorName(const RsDistantRoomMessage& msg) const
+{
+	if(!msg.mAuthorName.empty()) return QString::fromUtf8(msg.mAuthorName.c_str());
+	for(const RsDistantRoomMember& m : mInfo.mMembers)
+		if(m.mId == msg.mAuthor && !m.mName.empty()) return QString::fromUtf8(m.mName.c_str());
+	return shortId(msg.mAuthor);
+}
+
+void DistantRoomWidget::renderMessages()
+{
+	QScrollBar* bar = mHistory->verticalScrollBar();
+	const bool atBottom = bar->value() >= bar->maximum() - 4;
+	const int position = bar->value();
+
+	const QDate today = QDate::currentDate();
+	QString html;
+	for(const RsDistantRoomMessage& m : mMessages)
+	{
+		const QDateTime when = QDateTime::fromSecsSinceEpoch(qint64(m.mSendTime));
+		const QString time = when.date() == today ? when.toString("hh:mm") : when.toString("yyyy-MM-dd hh:mm");
+		QString text = QString::fromUtf8(m.mText.c_str()).toHtmlEscaped();
+		text.replace("\n", "<br/>");
+		html += QString("<p style=\"margin:2px 0\"><span style=\"color:#808080\">%1</span> <b>%2</b>%3 %4</p>")
+		        .arg(time, authorName(m).toHtmlEscaped(),
+		             m.mAuthor == mInfo.mOwnId ? QString(" <span style=\"color:#808080\">(%1)</span>").arg(tr("you")) : QString(),
+		             text);
+	}
+	mHistory->setHtml(html);
+
+	if(atBottom) bar->setValue(bar->maximum());
+	else bar->setValue(position);
+}
+
+void DistantRoomWidget::fetchMessages()
+{
+	if(mFetching || !isVisible()) return;
+	mFetching = true;
+
+	// Several messages can be stored in the same millisecond (a catch-up):
+	// read that millisecond again, mHave drops what we hold.
+	const RsDistantRoomId roomId = mRoomId;
+	const rstime_t since = mLastRecvMs > 0 ? mLastRecvMs - 1 : 0;
+	distantRoomsAsync(this, [roomId, since]()
+	{
+		std::vector<RsDistantRoomMessage> msgs;
+		bool ok = rsDistantRooms->getRoomMessages(roomId, since, msgs);
+		return std::make_pair(ok, msgs);
+	},
+	[](DistantRoomWidget* w, const std::pair<bool, std::vector<RsDistantRoomMessage> >& r)
+	{
+		w->mFetching = false;
+		if(!r.first) return;
+
+		bool added = false;
+		for(const RsDistantRoomMessage& m : r.second)
+		{
+			w->mLastRecvMs = std::max(w->mLastRecvMs, m.mRecvTime);
+			if(!w->mHave.insert(std::make_pair(m.mAuthor, m.mCounter)).second) continue;
+			w->mMessages.push_back(m);
+			added = true;
+		}
+		if(!added) return;
+
+		std::stable_sort(w->mMessages.begin(), w->mMessages.end(),
+		                 [](const RsDistantRoomMessage& a, const RsDistantRoomMessage& b)
+		{ return a.mSendTime < b.mSendTime; });
+		w->renderMessages();
+	});
+}
+
+void DistantRoomWidget::sendMessage()
+{
+	const QString text = mInput->text().trimmed();
+	if(text.isEmpty() || !mayPost()) return;
+
+	mInput->clear();
+	mSend->setEnabled(false);
+
+	const RsDistantRoomId roomId = mRoomId;
+	const std::string utf8 = text.toUtf8().constData();
+	distantRoomsAsync(this, [roomId, utf8]()
+	{
+		uint64_t counter = 0;
+		return rsDistantRooms->sendRoomMessage(roomId, utf8, counter);
+	},
+	[text](DistantRoomWidget* w, bool ok)
+	{
+		w->mSend->setEnabled(w->mayPost());
+		if(!ok)
+		{
+			if(w->mInput->text().isEmpty()) w->mInput->setText(text);
+			QMessageBox::warning(w, tr("Distant room"), tr("The message could not be sent: you may not post in this room."));
+			return;
+		}
+		w->fetchMessages();
+	});
+}
+
+void DistantRoomWidget::invite()
+{
+	InviteDistantRoomDialog dialog(mRoomId, QString::fromUtf8(mInfo.mName.c_str()), this);
+	dialog.exec();
+	emit roomChanged();
+}
+
+void DistantRoomWidget::editSettings()
+{
+	DistantRoomSettingsDialog dialog(mRoomId, mInfo.mPolicy, this);
+	if(dialog.exec() == QDialog::Accepted) emit roomChanged();
+}
+
+void DistantRoomWidget::eraseHistory()
+{
+	if(QMessageBox::question(this, tr("Erase history"),
+	                         tr("Erase the messages of this room kept on this node?"),
+	                         QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+		return;
+
+	const RsDistantRoomId roomId = mRoomId;
+	distantRoomsAsync(this, [roomId]() { return rsDistantRooms->eraseRoomHistory(roomId); },
+	[](DistantRoomWidget* w, bool ok)
+	{
+		if(!ok) return;
+		w->mMessages.clear();
+		w->mHave.clear();
+		w->mLastRecvMs = 0;
+		w->renderMessages();
+		emit w->roomChanged();
+	});
+}
+
+void DistantRoomWidget::leave()
+{
+	const QString question = mInfo.mIsConductor
+	        ? tr("This node hosts the room: leaving closes it for every member, and its identity is deleted. Leave?")
+	        : tr("You will leave the room and stop receiving its messages. Leave?");
+	if(QMessageBox::question(this, tr("Leave the room"), question,
+	                         QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+		return;
+
+	const RsDistantRoomId roomId = mRoomId;
+	distantRoomsAsync(this, [roomId]() { return rsDistantRooms->leaveRoom(roomId); },
+	[](DistantRoomWidget* w, bool ok)
+	{
+		if(!ok) QMessageBox::warning(w, tr("Leave the room"), tr("The room could not be left."));
+		emit w->roomChanged();
+	});
+}
+
+void DistantRoomWidget::memberContextMenu(const QPoint& pos)
+{
+	QTreeWidgetItem* item = mMembers->itemAt(pos);
+	if(!item) return;
+	const QString idText = item->data(COLUMN_MEMBER, ROLE_MEMBER_ID).toString();
+	if(idText.isEmpty()) return;
+	const RsGxsId id(idText.toStdString());
+
+	RsDistantRoomRole role = RsDistantRoomRole::NONE;
+	for(const RsDistantRoomMember& m : mInfo.mMembers)
+		if(m.mId == id) role = m.mRole;
+
+	QMenu menu(this);
+	menu.addAction(tr("Copy identity id"), [idText]() { QApplication::clipboard()->setText(idText); });
+
+	// Owner: anyone but itself. Admins: readers and writers.
+	const bool mayManage = id != mInfo.mOwnId && role != RsDistantRoomRole::OWNER
+	        && ( mInfo.mOwnRole == RsDistantRoomRole::OWNER
+	             || (mInfo.mOwnRole == RsDistantRoomRole::ADMIN && role < RsDistantRoomRole::ADMIN) );
+	if(mayManage)
+	{
+		menu.addSeparator();
+		QList<RsDistantRoomRole> roles;
+		roles << RsDistantRoomRole::READER << RsDistantRoomRole::WRITER;
+		if(mInfo.mOwnRole == RsDistantRoomRole::OWNER) roles << RsDistantRoomRole::ADMIN;
+		for(RsDistantRoomRole r : roles)
+		{
+			QAction* a = menu.addAction(tr("Make %1").arg(distantRoomRoleName(r).toLower()),
+			                            [this, id, r]() { setMemberRole(id, r); });
+			a->setEnabled(r != role);
+		}
+		menu.addSeparator();
+		menu.addAction(tr("Expel"), [this, id]() { expelMember(id); });
+	}
+	menu.exec(mMembers->viewport()->mapToGlobal(pos));
+}
+
+void DistantRoomWidget::setMemberRole(const RsGxsId& id, RsDistantRoomRole role)
+{
+	const RsDistantRoomId roomId = mRoomId;
+	distantRoomsAsync(this, [roomId, id, role]() { return rsDistantRooms->setMemberRole(roomId, id, role); },
+	[](DistantRoomWidget* w, bool ok)
+	{
+		if(!ok) QMessageBox::warning(w, tr("Distant room"), tr("The role could not be changed."));
+		emit w->roomChanged();
+	});
+}
+
+void DistantRoomWidget::expelMember(const RsGxsId& id)
+{
+	if(QMessageBox::question(this, tr("Expel"),
+	                         tr("Expel this member? It will no longer receive the messages of the room."),
+	                         QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+		return;
+
+	const RsDistantRoomId roomId = mRoomId;
+	distantRoomsAsync(this, [roomId, id]() { return rsDistantRooms->expelMember(roomId, id); },
+	[](DistantRoomWidget* w, bool ok)
+	{
+		if(!ok) QMessageBox::warning(w, tr("Expel"), tr("The member could not be expelled."));
+		emit w->roomChanged();
+	});
+}

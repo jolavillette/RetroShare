@@ -24,6 +24,8 @@
 #include "interface/rsFeedReader.h"
 #include <util/misc.h>
 
+#include <limits>
+
 /** Constructor */
 FeedReaderConfig::FeedReaderConfig(QWidget *parent, Qt::WindowFlags flags)
 	: ConfigPage(parent, flags), ui(new Ui::FeedReaderConfig)
@@ -32,6 +34,10 @@ FeedReaderConfig::FeedReaderConfig(QWidget *parent, Qt::WindowFlags flags)
 	ui->setupUi(this);
 
 	ui->proxyWidget->setEnabled(false);
+
+	/* The values are converted to seconds as int: cap them so the product fits */
+	ui->updateIntervalSpinBox->setRange(0, std::numeric_limits<int>::max() / 60);
+	ui->storageTimeSpinBox->setRange(0, std::numeric_limits<int>::max() / (60 * 60 * 24));
 
 	/* Connect signals */
 	connect(ui->updateIntervalSpinBox, (void(QSpinBox::*)(int))&QSpinBox::valueChanged, this, [this]() {
