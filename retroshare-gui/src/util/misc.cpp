@@ -451,8 +451,9 @@ QSizeF misc::getFontSizeFactor(const QString &group, const qreal defaultFactor /
 /* Type and icon of a file in a file dialog, from its name only. Qt's own provider reads the start of each file to match
  * its content (QMimeDatabase::MatchDefault); a non-native dialog does that on the GUI thread for each file its directory
  * watcher reports changed, one disk read per file: a second at a time in a directory where downloads are written.
- * A directory picker does not show its files, so it does not look up their icons either: the first lookup of each icon
- * name in the theme costs thousands of file checks, about 2 s on the GUI thread when the dialog opens. */
+ * A directory picker does not show its files, so it does not look up their icons or types either: the first lookup of
+ * each icon name in the theme costs thousands of file checks, about 2 s on the GUI thread when the dialog opens, and the
+ * description of each file type is read from its own file of the system's MIME database. */
 namespace {
 
 class FileTypeByNameProvider : public QFileIconProvider
@@ -483,6 +484,9 @@ public:
 	{
 		if(!info.isFile())
 			return QFileIconProvider::type(info);
+
+		if(!mFileIcons)
+			return QString();	// not shown
 
 		const QMimeType mime = mMimeDb.mimeTypeForFile(info.fileName(), QMimeDatabase::MatchExtension);
 		return mime.comment().isEmpty() ? mime.name() : mime.comment();
