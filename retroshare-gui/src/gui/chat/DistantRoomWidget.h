@@ -37,8 +37,9 @@ class RSTreeWidgetItemCompareRole;
 
 /**
  * One distant room in the Chats page: its messages, the member list and the
- * room actions. Messages are read from rsDistantRooms once a second while the
- * page is shown; the room details come from the pane (setInfo()).
+ * room actions. While the page is shown, the rooms revision is checked once a
+ * second and the messages are read when it moved; the room details come from
+ * the pane (setInfo()).
  */
 class DistantRoomWidget : public QWidget
 {
@@ -86,6 +87,8 @@ private:
 	std::set<std::pair<RsGxsId, uint64_t> > mHave;	/// (author, counter) of mMessages
 	rstime_t mLastRecvMs;
 	bool mFetching;
+	bool mFetchedOnce;
+	uint64_t mFetchedRevision;	/// rooms revision read before the last fetch
 
 	QLabel* mTitle;
 	QLabel* mStatus;

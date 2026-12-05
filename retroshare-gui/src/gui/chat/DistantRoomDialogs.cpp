@@ -36,6 +36,7 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSpinBox>
+#include <QThread>
 #include <QVBoxLayout>
 
 #include "gui/common/FriendSelectionWidget.h"
@@ -47,6 +48,27 @@ namespace
 const uint32_t DAY_SECS = 86400;
 
 uint32_t toDays(uint32_t secs) { return (secs + DAY_SECS/2) / DAY_SECS; }
+}
+
+QObject* distantRoomsWorker()
+{
+	static QThread* thread = nullptr;
+	static QObject* worker = nullptr;
+	if(!worker)
+	{
+		thread = new QThread;
+		thread->setObjectName("distant rooms");
+		worker = new QObject;
+		worker->moveToThread(thread);
+		QObject::connect(thread, &QThread::finished, worker, &QObject::deleteLater);
+		QObject::connect(qApp, &QCoreApplication::aboutToQuit, []()
+		{
+			thread->quit();
+			thread->wait();
+		});
+		thread->start();
+	}
+	return worker;
 }
 
 QString distantRoomRoleName(RsDistantRoomRole role)

@@ -24,7 +24,6 @@
 
 #include "retroshare/rsdistantrooms.h"
 #include "util/qtthreadsutils.h"
-#include "util/rsthreads.h"
 
 class QCheckBox;
 class QComboBox;
@@ -38,21 +37,30 @@ class FriendSelectionWidget;
 class GxsIdChooser;
 
 /**
+ * The object the distant rooms calls run on: one thread for all of them,
+ * started at the first call and stopped when the application quits. Call it
+ * from the GUI thread.
+ */
+QObject* distantRoomsWorker();
+
+/**
  * Runs work() off the GUI thread, then done(obj, result) on the GUI thread if
  * obj still exists. The distant rooms calls may wait on identities and keys.
+ * They run one at a time, in order, on distantRoomsWorker(): no thread is
+ * created per call.
  */
 template<class Obj, class Work, class Done>
 void distantRoomsAsync(Obj* obj, Work work, Done done)
 {
 	QPointer<Obj> guard(obj);
-	RsThread::async([guard, work, done]()
+	QMetaObject::invokeMethod(distantRoomsWorker(), [guard, work, done]()
 	{
 		auto result = work();
 		RsQThreadUtils::postToObject([guard, done, result]()
 		{
 			if(guard) done(guard.data(), result);
 		});
-	});
+	}, Qt::QueuedConnection);
 }
 
 QString distantRoomRoleName(RsDistantRoomRole role);
