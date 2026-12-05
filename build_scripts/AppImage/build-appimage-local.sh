@@ -279,7 +279,7 @@ if [ -n "$produced" ]; then
     date="$(date +%Y%m%d)"
     qtver="$("$QMAKE" -query QT_VERSION 2>/dev/null || echo "${BIN_QT_MAJOR:-0}.0.0")"
     glibc="$(find "$APPDIR" -type f \( -name '*.so*' -o -path '*/bin/*' -o -path '*/plugins/*' \) 2>/dev/null \
-             | while read -r f; do objdump -T "$f" 2>/dev/null | grep -oE 'GLIBC_2\.[0-9]+(\.[0-9]+)?'; done \
+             | while read -r f; do objdump -T "$f" 2>/dev/null | grep -oE 'GLIBC_2\.[0-9]+(\.[0-9]+)?' || true; done \
              | sort -uV | tail -1 | sed 's/^GLIBC_//')"
     [ -n "$glibc" ] || glibc="unknown"
     name="RetroShare-v${ver}-${date}${suffix:+-${suffix}}-lib-${libdesc}-Qt-${qtver}-glibc-${glibc}-x86_64.AppImage"
