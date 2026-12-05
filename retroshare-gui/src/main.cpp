@@ -512,12 +512,12 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
     //Rshare rshare(args, argc, argv,  QString::fromUtf8(RsAccounts::ConfigDirectory().c_str()));
     RsApplication rshare(conf);
 
+    if(!setLanguage(language))
+        return 1;
+
 #ifdef __APPLE__
     macDisableAppNap();
 #endif
-
-    if(!setLanguage(language))
-        return 1;
 
     /* Start RetroShare */
     QString sDefaultGXSIdToCreate = "";

@@ -188,9 +188,11 @@ file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/include/qmake_info.h"
 if(WIN32)
     list(APPEND RS_GUI_SOURCES src/gui/images/retroshare_win.rc)
 elseif(APPLE)
-    list(APPEND RS_GUI_SOURCES src/gui/common/MacDockIconHandler.mm src/util/MacAppNap.mm src/rsMacIcon.icns)
-    set_source_files_properties(src/gui/common/MacDockIconHandler.mm src/util/MacAppNap.mm PROPERTIES COMPILE_FLAGS "-x objective-c++")
+    list(APPEND RS_GUI_SOURCES src/gui/common/MacDockIconHandler.mm src/rsMacIcon.icns)
+    set_source_files_properties(src/gui/common/MacDockIconHandler.mm PROPERTIES COMPILE_FLAGS "-x objective-c++")
     set_source_files_properties(src/rsMacIcon.icns PROPERTIES MACOSX_PACKAGE_LOCATION "Resources")
+    list(APPEND RS_GUI_SOURCES src/util/MacAppNap.mm)
+    set_source_files_properties(src/util/MacAppNap.mm PROPERTIES COMPILE_FLAGS "-x objective-c++")
 endif()
 
 set(GUI_TYPE "")
