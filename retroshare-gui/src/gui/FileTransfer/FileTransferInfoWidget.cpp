@@ -31,7 +31,7 @@
 #include "gui/common/FilesDefs.h"
 #include "gui/settings/rsharesettings.h"
 #include "util/qtthreadsutils.h"
-#include "util/rsthreads.h"
+#include "TransfersWorker.h"
 
 #include <QPointer>
 
@@ -72,8 +72,8 @@ void FileTransferInfoWidget::resizeEvent(QResizeEvent */*event*/)
 }
 void FileTransferInfoWidget::updateDisplay()
 {
-	/* The core is read off the GUI thread: it can hold its transfer locks for seconds while a busy disk takes
-	 * the data of a download. One read at a time; the next tick reads again. */
+	/* The core is read off the GUI thread, on the transfers page worker: it can hold its transfer locks for
+	 * seconds while a busy disk takes the data of a download. One read at a time; the next tick reads again. */
 	if(mFetchPending)
 		return;
 	mFetchPending = true;
@@ -81,7 +81,7 @@ void FileTransferInfoWidget::updateDisplay()
 	const RsFileHash hash(_file_hash);
 	QPointer<FileTransferInfoWidget> self(this);
 
-	RsThread::async([self, hash]()
+	runOnTransfersWorker([self, hash]()
 	{
 		auto nfo = std::make_shared<FileInfo>();
 		auto info = std::make_shared<FileChunksInfo>();

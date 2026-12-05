@@ -41,6 +41,7 @@
 #include "util/qtthreadsutils.h"
 #include "util/DateTime.h"
 #include "util/rsthreads.h"
+#include "TransfersWorker.h"
 
 #include "retroshare/rsdisc.h"
 #include "retroshare/rsfiles.h"
@@ -1800,14 +1801,15 @@ void TransfersDialog::updateDisplay()
 
 void TransfersDialog::insertTransfers() 
 {
-	/* The core is read off the GUI thread: it can hold its transfer locks for seconds while a busy disk takes
-	 * the data of a download. One read at a time; a refresh asked meanwhile is dropped, the next tick brings it. */
+	/* The core is read off the GUI thread, on the transfers page worker: it can hold its transfer locks for
+	 * seconds while a busy disk takes the data of a download. One read at a time; a refresh asked meanwhile is
+	 * dropped, the next tick brings it. */
 	if(mTransfersFetchPending)
 		return;
 	mTransfersFetchPending = true;
 
 	QPointer<TransfersDialog> self(this);
-	RsThread::async([self]()
+	runOnTransfersWorker([self]()
 	{
 		auto snapshot = std::make_shared<TransfersSnapshot>();
 		snapshot->downloads = RsDownloadListModel::fetch_transfers(snapshot->downloadDir);
