@@ -1058,7 +1058,11 @@ void ChatLobbyDialog::setWindowed(bool windowed)
 	// the case for auto-subscribed lobbies at startup: they are created before
 	// the lobby page exists, so they briefly appeared as windows (and taskbar
 	// buttons on Windows) until ChatLobbyWidget::addChatPage() reparented them.
-	if (parentWidget())
+	// A docked lobby is a page of a stack (the chat rooms page, or the tabs of a
+	// popup window), which shows its current page only, and showDialog() below
+	// makes it current when asked: show() would lay out a page that nobody sees,
+	// its whole history included (the lobbies created in the background at startup).
+	if (parentWidget() && !parentWidget()->inherits("QStackedWidget"))
 		show();
 	if (chatLobbyPage)// If not defined, we are on autosubscribe loop of lobby widget constructor. So don't recall it.
         showDialog(RsChatFlags::RS_CHAT_FOCUS);
