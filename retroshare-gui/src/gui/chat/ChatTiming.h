@@ -32,7 +32,11 @@
  * only when the whole call took MIN_MS or more: the time of each step since
  * the previous one, and the CPU time the thread used in it. A step that took
  * much longer than its CPU time waited: for a lock, or for memory read back
- * from the disk (the page fault count of the whole call tells). */
+ * from the disk (the page fault count of the whole call tells).
+ * A timing made inside another one on the same thread (the chat widget inside
+ * the room message, formatText inside the chat widget) is logged on its own
+ * when it took MIN_MS or more; else it is logged after the line of the
+ * enclosing timing, marked "inside <that timing>", if that one is logged. */
 class ChatTiming
 {
 public:
@@ -40,10 +44,14 @@ public:
 
 	ChatTiming(const char* where, int length) :
 	    mWhere(where), mLength(length), mCpuStart(threadCpuNs()),
-	    mCpuLast(mCpuStart), mFaultsStart(pageFaults())
+	    mCpuLast(mCpuStart), mFaultsStart(pageFaults()), mOuter(current())
 	{
+		current() = this;
 		mClock.start();
 	}
+
+	ChatTiming(const ChatTiming&) = delete;
+	ChatTiming& operator=(const ChatTiming&) = delete;
 
 	/// Ends the current step, timed from the previous lap
 	void lap(const char* step)
@@ -64,20 +72,34 @@ public:
 
 	~ChatTiming()
 	{
+		current() = mOuter;
 		const qint64 total = mClock.nsecsElapsed();
-		if(total < MIN_MS * 1000000) return;
+		const bool logged = total >= MIN_MS * 1000000;
+		if(!logged && !mOuter) return;
 		lap("rest");
 
 		std::ostringstream line;
 		line.setf(std::ios::fixed);
 		line.precision(2);
-		line << "CHAT-TIMING " << mWhere << ": " << total / 1e6 << " ms, cpu "
+		line << "CHAT-TIMING " << mWhere;
+		if(!logged) line << " (inside " << mOuter->mWhere << ")";
+		line << ": " << total / 1e6 << " ms, cpu "
 		     << (mCpuLast - mCpuStart) / 1e6 << " ms, " << pageFaultsLabel() << " "
 		     << pageFaults() - mFaultsStart << ", message of " << mLength << " characters";
 		if(!mNote.empty()) line << ", " << mNote;
 		for(const Step& step: mSteps)
 			line << "; " << step.name << " " << step.ns / 1e6 << " ms (cpu " << step.cpuNs / 1e6 << ")";
-		RsWarn() << line.str();
+
+		if(logged)
+		{
+			RsWarn() << line.str();
+			for(const std::string& inner: mInner) RsWarn() << inner;
+		}
+		else
+		{
+			mOuter->mInner.push_back(line.str());
+			mOuter->mInner.insert(mOuter->mInner.end(), mInner.begin(), mInner.end());
+		}
 	}
 
 	/** CPU time used by the calling thread, in ns. Windows counts it by clock
@@ -90,6 +112,13 @@ public:
 	static const char* pageFaultsLabel();
 
 private:
+	/// The innermost timing alive on the calling thread
+	static ChatTiming*& current()
+	{
+		thread_local ChatTiming* timing = nullptr;
+		return timing;
+	}
+
 	struct Step
 	{
 		const char* name;
@@ -106,4 +135,6 @@ private:
 	qint64 mFaultsStart;
 	std::vector<Step> mSteps;
 	std::string mNote;
+	ChatTiming* mOuter;              ///< the timing this one was made in, if any
+	std::vector<std::string> mInner; ///< lines of inner timings too short to be logged alone
 };
