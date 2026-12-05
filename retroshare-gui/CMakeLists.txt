@@ -219,6 +219,8 @@ elseif(APPLE)
     list(APPEND RS_GUI_SOURCES src/gui/settings/UrlSchemeHandler_mac.mm)
     set_source_files_properties(src/gui/settings/UrlSchemeHandler_mac.mm PROPERTIES COMPILE_FLAGS "-x objective-c++")
     set_source_files_properties(src/rsMacIcon.icns PROPERTIES MACOSX_PACKAGE_LOCATION "Resources")
+    list(APPEND RS_GUI_SOURCES src/util/MacAppNap.mm)
+    set_source_files_properties(src/util/MacAppNap.mm PROPERTIES COMPILE_FLAGS "-x objective-c++")
 endif()
 
 set(GUI_TYPE "")
