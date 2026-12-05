@@ -1,0 +1,300 @@
+/*******************************************************************************
+ * retroshare-gui/src/gui/chat/DistantRoomsPane.cpp                            *
+ *                                                                             *
+ * Copyright (C) 2026, Retroshare Team <retroshare.project@gmail.com>          *
+ *                                                                             *
+ * This program is free software: you can redistribute it and/or modify        *
+ * it under the terms of the GNU Affero General Public License as              *
+ * published by the Free Software Foundation, either version 3 of the          *
+ * License, or (at your option) any later version.                             *
+ *                                                                             *
+ * This program is distributed in the hope that it will be useful,             *
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of              *
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the                *
+ * GNU Affero General Public License for more details.                         *
+ *                                                                             *
+ * You should have received a copy of the GNU Affero General Public License    *
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.       *
+ *                                                                             *
+ *******************************************************************************/
+
+#include "gui/chat/DistantRoomsPane.h"
+
+#include <set>
+
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QMenu>
+#include <QPushButton>
+#include <QStackedWidget>
+#include <QTimer>
+#include <QTreeWidget>
+#include <QVBoxLayout>
+
+#include "gui/chat/DistantRoomDialogs.h"
+#include "gui/chat/DistantRoomWidget.h"
+#include "gui/common/RSTreeWidgetItem.h"
+
+namespace
+{
+const int COLUMN_NAME  = 0;
+const int ROLE_SORT    = Qt::UserRole;		// the sort role of the chat lobby tree
+const int ROLE_ROOM_ID = Qt::UserRole + 20;	// clear of the lobby roles
+const qint64 HIDDEN_REFRESH_MS = 30000;
+}
+
+DistantRoomsPane::DistantRoomsPane(
+        QTreeWidget* tree, QStackedWidget* pages,
+        RSTreeWidgetItemCompareRole* compareRole, QWidget* parent )
+    : QObject(parent), mTree(tree), mPages(pages), mCompareRole(compareRole),
+      mFolder(nullptr), mFolderPage(nullptr), mTimer(nullptr), mRefreshing(false)
+{
+	if(!rsDistantRooms) return;
+
+	mFolder = new RSTreeWidgetItem(mCompareRole, TYPE_ROOM_FOLDER);
+	mFolder->setText(COLUMN_NAME, tr("Distant rooms"));
+	mFolder->setData(COLUMN_NAME, ROLE_SORT, "5");	// after the four lobby folders
+	mFolder->setToolTip(COLUMN_NAME, tr("Group conversations that only their members read"));
+	mTree->addTopLevelItem(mFolder);
+	mTree->expandItem(mFolder);
+
+	mFolderPage = new QWidget;
+	QLabel* text = new QLabel(tr(
+	        "<h3>Distant rooms</h3>"
+	        "<p>Group conversations that only their members read. The node that creates a room hosts it "
+	        "and must stay online; members reach it through encrypted tunnels, so their friends who are not "
+	        "members only relay what they cannot read. The host keeps the messages for the members who are away.</p>"
+	        "<p>Every message is signed by its author: the host can delay one, it cannot forge or change it.</p>"
+	        "<p>To bring someone in, invite one of their identities: the invitation is a text you send them, "
+	        "by mail for instance, and they join the room with it.</p>"), mFolderPage);
+	text->setWordWrap(true);
+
+	QPushButton* create = new QPushButton(tr("Create a distant room..."), mFolderPage);
+	QPushButton* join = new QPushButton(tr("Join a distant room..."), mFolderPage);
+	connect(create, SIGNAL(clicked()), this, SLOT(createRoom()));
+	connect(join, SIGNAL(clicked()), this, SLOT(joinRoom()));
+
+	QHBoxLayout* buttons = new QHBoxLayout;
+	buttons->addWidget(create);
+	buttons->addWidget(join);
+	buttons->addStretch();
+
+	QVBoxLayout* layout = new QVBoxLayout(mFolderPage);
+	layout->addWidget(text);
+	layout->addLayout(buttons);
+	layout->addStretch();
+	mPages->addWidget(mFolderPage);
+
+	mTimer = new QTimer(this);
+	mTimer->setInterval(2000);
+	connect(mTimer, SIGNAL(timeout()), this, SLOT(tick()));
+	mTimer->start();
+	refresh();
+}
+
+RsDistantRoomId DistantRoomsPane::idOf(QTreeWidgetItem* item)
+{
+	return RsDistantRoomId(item->data(COLUMN_NAME, ROLE_ROOM_ID).toString().toStdString());
+}
+
+bool DistantRoomsPane::isShown(const Entry& e) const
+{
+	return e.page && mPages->currentWidget() == e.page && e.page->isVisible();
+}
+
+void DistantRoomsPane::tick()
+{
+	if(mRefreshing) return;
+	if(mTree->isVisible() || !mSinceRefresh.isValid() || mSinceRefresh.elapsed() > HIDDEN_REFRESH_MS)
+		refresh();
+}
+
+void DistantRoomsPane::refresh()
+{
+	if(!mFolder || mRefreshing) return;
+	mRefreshing = true;
+	mSinceRefresh.start();
+
+	distantRoomsAsync(this, []()
+	{
+		std::vector<RsDistantRoomInfo> rooms;
+		std::vector<RsDistantRoomId> ids;
+		rsDistantRooms->getRooms(ids);
+		for(const RsDistantRoomId& id : ids)
+		{
+			RsDistantRoomInfo info;
+			if(rsDistantRooms->getRoomInfo(id, info)) rooms.push_back(info);
+		}
+		return rooms;
+	},
+	[](DistantRoomsPane* p, const std::vector<RsDistantRoomInfo>& rooms)
+	{
+		p->mRefreshing = false;
+		p->applyRooms(rooms);
+	});
+}
+
+void DistantRoomsPane::applyRooms(const std::vector<RsDistantRoomInfo>& rooms)
+{
+	std::set<RsDistantRoomId> listed;
+	for(const RsDistantRoomInfo& info : rooms)
+	{
+		listed.insert(info.mRoomId);
+		Entry& e = mRooms[info.mRoomId];
+		if(!e.item)
+		{
+			e.item = new RSTreeWidgetItem(mCompareRole, TYPE_ROOM);
+			e.item->setData(COLUMN_NAME, ROLE_ROOM_ID, QString::fromStdString(info.mRoomId.toStdString()));
+			mFolder->addChild(e.item);
+			e.seenMessages = info.mMessageCount;	// history held before is not news
+		}
+		e.info = info;
+		if(e.page) e.page->setInfo(info);
+		if(isShown(e) || e.seenMessages > info.mMessageCount) e.seenMessages = info.mMessageCount;
+	}
+
+	// Rooms left or closed: take them out of the map first, as deleting a
+	// selected item makes the tree select another one at once.
+	std::vector<Entry> gone;
+	for(auto it = mRooms.begin(); it != mRooms.end(); )
+		if(listed.count(it->first)) ++it;
+		else
+		{
+			gone.push_back(it->second);
+			it = mRooms.erase(it);
+		}
+	for(Entry& e : gone)
+	{
+		if(e.page)
+		{
+			if(mPages->currentWidget() == e.page) mPages->setCurrentWidget(mFolderPage);
+			mPages->removeWidget(e.page);
+			e.page->deleteLater();
+		}
+		delete e.item;
+	}
+
+	updateTexts();
+
+	if(!mSelectWhenListed.isNull())
+	{
+		auto it = mRooms.find(mSelectWhenListed);
+		if(it != mRooms.end())
+		{
+			mSelectWhenListed.clear();
+			mTree->expandItem(mFolder);
+			mTree->setCurrentItem(it->second.item);
+		}
+	}
+}
+
+void DistantRoomsPane::updateTexts()
+{
+	uint32_t total = 0;
+	for(auto& r : mRooms)
+	{
+		Entry& e = r.second;
+		const uint32_t unread = e.info.mMessageCount > e.seenMessages ? e.info.mMessageCount - e.seenMessages : 0;
+		total += unread;
+
+		const QString name = QString::fromUtf8(e.info.mName.c_str());
+		e.item->setText(COLUMN_NAME, unread ? QString("%1 [%2]").arg(name).arg(unread) : name);
+		e.item->setData(COLUMN_NAME, ROLE_SORT, name.toLower());
+		QFont font = e.item->font(COLUMN_NAME);
+		font.setBold(unread > 0);
+		e.item->setFont(COLUMN_NAME, font);
+
+		QString tip = distantRoomRoleName(e.info.mOwnRole);
+		if(e.info.mIsConductor) tip += " - " + tr("hosted here");
+		else if(!e.info.mConductorReachable) tip += " - " + tr("host not connected");
+		e.item->setToolTip(COLUMN_NAME, tip);
+	}
+
+	mFolder->setText(COLUMN_NAME, total ? QString("%1 [%2]").arg(tr("Distant rooms")).arg(total) : tr("Distant rooms"));
+	QFont font = mFolder->font(COLUMN_NAME);
+	font.setBold(total > 0);
+	mFolder->setFont(COLUMN_NAME, font);
+}
+
+DistantRoomWidget* DistantRoomsPane::pageOf(const RsDistantRoomId& id)
+{
+	auto it = mRooms.find(id);
+	if(it == mRooms.end()) return nullptr;
+
+	Entry& e = it->second;
+	if(!e.page)
+	{
+		e.page = new DistantRoomWidget(id);
+		mPages->addWidget(e.page);
+		connect(e.page, SIGNAL(roomChanged()), this, SLOT(refresh()));
+		e.page->setInfo(e.info);
+	}
+	return e.page;
+}
+
+bool DistantRoomsPane::showItem(QTreeWidgetItem* item)
+{
+	if(!mFolder || !item) return false;
+
+	if(item->type() == TYPE_ROOM_FOLDER)
+	{
+		mPages->setCurrentWidget(mFolderPage);
+		return true;
+	}
+	if(item->type() != TYPE_ROOM) return false;
+
+	const RsDistantRoomId id = idOf(item);
+	DistantRoomWidget* page = pageOf(id);
+	if(!page)
+	{
+		mPages->setCurrentWidget(mFolderPage);
+		return true;
+	}
+	mPages->setCurrentWidget(page);
+
+	Entry& e = mRooms[id];
+	e.seenMessages = e.info.mMessageCount;
+	updateTexts();
+	return true;
+}
+
+bool DistantRoomsPane::fillContextMenu(QTreeWidgetItem* item, QMenu& menu)
+{
+	if(!mFolder || !item) return false;
+	if(item->type() != TYPE_ROOM_FOLDER && item->type() != TYPE_ROOM) return false;
+
+	menu.addAction(tr("Create a distant room..."), this, SLOT(createRoom()));
+	menu.addAction(tr("Join a distant room..."), this, SLOT(joinRoom()));
+
+	if(item->type() == TYPE_ROOM)
+	{
+		const RsDistantRoomId id = idOf(item);
+		DistantRoomWidget* page = pageOf(id);
+		if(page)
+		{
+			menu.addSeparator();
+			if(mRooms[id].info.mOwnRole >= RsDistantRoomRole::ADMIN)
+				menu.addAction(tr("Invite..."), page, SLOT(invite()));
+			menu.addAction(tr("Leave the room"), page, SLOT(leave()));
+		}
+	}
+	return true;
+}
+
+void DistantRoomsPane::selectWhenListed(const RsDistantRoomId& id)
+{
+	mSelectWhenListed = id;
+	refresh();
+}
+
+void DistantRoomsPane::createRoom()
+{
+	CreateDistantRoomDialog dialog(qobject_cast<QWidget*>(parent()));
+	if(dialog.exec() == QDialog::Accepted) selectWhenListed(dialog.roomId());
+}
+
+void DistantRoomsPane::joinRoom()
+{
+	JoinDistantRoomDialog dialog(qobject_cast<QWidget*>(parent()));
+	if(dialog.exec() == QDialog::Accepted) selectWhenListed(dialog.roomId());
+}
