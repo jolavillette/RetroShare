@@ -82,6 +82,7 @@ private:
 	void applyRooms(const std::vector<RsDistantRoomInfo>& rooms);
 	void updateTexts();
 	DistantRoomWidget* pageOf(const RsDistantRoomId& id);
+	QWidget* folderPage();
 	bool isShown(const Entry& e) const;
 	void selectWhenListed(const RsDistantRoomId& id);
 	static RsDistantRoomId idOf(QTreeWidgetItem* item);

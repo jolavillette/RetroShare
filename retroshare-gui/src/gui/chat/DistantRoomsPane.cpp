@@ -58,6 +58,20 @@ DistantRoomsPane::DistantRoomsPane(
 	mTree->addTopLevelItem(mFolder);
 	mTree->expandItem(mFolder);
 
+	mTimer = new QTimer(this);
+	mTimer->setInterval(2000);
+	connect(mTimer, SIGNAL(timeout()), this, SLOT(tick()));
+	mTimer->start();
+	refresh();
+}
+
+QWidget* DistantRoomsPane::folderPage()
+{
+	/* Built when first shown: the page stack asks the size of every page,
+	 * shown or not, at each layout of the Chats page, and the rich text
+	 * label of this one is laid out again each time. */
+	if(mFolderPage) return mFolderPage;
+
 	mFolderPage = new QWidget;
 	QLabel* text = new QLabel(tr(
 	        "<h3>Distant rooms</h3>"
@@ -84,12 +98,7 @@ DistantRoomsPane::DistantRoomsPane(
 	layout->addLayout(buttons);
 	layout->addStretch();
 	mPages->addWidget(mFolderPage);
-
-	mTimer = new QTimer(this);
-	mTimer->setInterval(2000);
-	connect(mTimer, SIGNAL(timeout()), this, SLOT(tick()));
-	mTimer->start();
-	refresh();
+	return mFolderPage;
 }
 
 RsDistantRoomId DistantRoomsPane::idOf(QTreeWidgetItem* item)
@@ -167,7 +176,7 @@ void DistantRoomsPane::applyRooms(const std::vector<RsDistantRoomInfo>& rooms)
 	{
 		if(e.page)
 		{
-			if(mPages->currentWidget() == e.page) mPages->setCurrentWidget(mFolderPage);
+			if(mPages->currentWidget() == e.page) mPages->setCurrentWidget(folderPage());
 			mPages->removeWidget(e.page);
 			e.page->deleteLater();
 		}
@@ -238,7 +247,7 @@ bool DistantRoomsPane::showItem(QTreeWidgetItem* item)
 
 	if(item->type() == TYPE_ROOM_FOLDER)
 	{
-		mPages->setCurrentWidget(mFolderPage);
+		mPages->setCurrentWidget(folderPage());
 		return true;
 	}
 	if(item->type() != TYPE_ROOM) return false;
@@ -247,7 +256,7 @@ bool DistantRoomsPane::showItem(QTreeWidgetItem* item)
 	DistantRoomWidget* page = pageOf(id);
 	if(!page)
 	{
-		mPages->setCurrentWidget(mFolderPage);
+		mPages->setCurrentWidget(folderPage());
 		return true;
 	}
 	mPages->setCurrentWidget(page);
