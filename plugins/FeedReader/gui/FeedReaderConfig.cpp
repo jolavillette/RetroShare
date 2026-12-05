@@ -20,6 +20,7 @@
 
 #include "FeedReaderConfig.h"
 #include "ui_FeedReaderConfig.h"
+#include "FeedReaderInterval.h"
 #include "gui/settings/rsharesettings.h"
 #include "interface/rsFeedReader.h"
 #include <util/misc.h>
@@ -35,14 +36,16 @@ FeedReaderConfig::FeedReaderConfig(QWidget *parent, Qt::WindowFlags flags)
 
 	ui->proxyWidget->setEnabled(false);
 
-	/* The values are converted to seconds as int: cap them so the product fits */
-	ui->updateIntervalSpinBox->setRange(0, std::numeric_limits<int>::max() / 60);
+	FeedReaderInterval::setup(ui->updateIntervalSpinBox, ui->updateIntervalUnitComboBox);
+	/* The storage time is converted to seconds as int: cap it so the product fits */
 	ui->storageTimeSpinBox->setRange(0, std::numeric_limits<int>::max() / (60 * 60 * 24));
 
 	/* Connect signals */
-	connect(ui->updateIntervalSpinBox, (void(QSpinBox::*)(int))&QSpinBox::valueChanged, this, [this]() {
-		rsFeedReader->setStandardUpdateInterval(ui->updateIntervalSpinBox->value() * 60);
-	});
+	auto saveUpdateInterval = [this]() {
+		rsFeedReader->setStandardUpdateInterval(FeedReaderInterval::seconds(ui->updateIntervalSpinBox, ui->updateIntervalUnitComboBox));
+	};
+	connect(ui->updateIntervalSpinBox, (void(QSpinBox::*)(int))&QSpinBox::valueChanged, this, saveUpdateInterval);
+	connect(ui->updateIntervalUnitComboBox, (void(QComboBox::*)(int))&QComboBox::currentIndexChanged, this, saveUpdateInterval);
 	connect(ui->storageTimeSpinBox, (void(QSpinBox::*)(int))&QSpinBox::valueChanged, this, [this]() {
 		rsFeedReader->setStandardStorageTime(ui->storageTimeSpinBox->value() * 60 *60 * 24);
 	});
@@ -70,7 +73,11 @@ FeedReaderConfig::~FeedReaderConfig()
 /** Loads the settings for this page */
 void FeedReaderConfig::load()
 {
-	whileBlocking(ui->updateIntervalSpinBox)->setValue(rsFeedReader->getStandardUpdateInterval() / 60);
+	{
+		QSignalBlocker blockInterval(ui->updateIntervalSpinBox);
+		QSignalBlocker blockUnit(ui->updateIntervalUnitComboBox);
+		FeedReaderInterval::setSeconds(ui->updateIntervalSpinBox, ui->updateIntervalUnitComboBox, rsFeedReader->getStandardUpdateInterval());
+	}
 	whileBlocking(ui->storageTimeSpinBox)->setValue(rsFeedReader->getStandardStorageTime() / (60 * 60 *24));
 	whileBlocking(ui->saveInBackgroundCheckBox)->setChecked(rsFeedReader->getSaveInBackground());
 	whileBlocking(ui->setMsgToReadOnActivate)->setChecked(FeedReaderSetting_SetMsgToReadOnActivate());

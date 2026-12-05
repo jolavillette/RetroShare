@@ -23,12 +23,22 @@
       <item>
        <widget class="QLabel" name="updateIntervalLabel">
         <property name="text">
-         <string>Interval in minutes (0 = manual)</string>
+         <string>Interval (0 = manual)</string>
         </property>
        </widget>
       </item>
       <item>
        <widget class="QSpinBox" name="updateIntervalSpinBox">
+        <property name="sizePolicy">
+         <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
+          <horstretch>0</horstretch>
+          <verstretch>0</verstretch>
+         </sizepolicy>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QComboBox" name="updateIntervalUnitComboBox">
         <property name="sizePolicy">
          <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
           <horstretch>0</horstretch>
