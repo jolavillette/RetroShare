@@ -64,7 +64,7 @@ DistantRoomWidget::DistantRoomWidget(const RsDistantRoomId& roomId, QWidget* par
 	mTitle->setTextFormat(Qt::PlainText);
 	QFont titleFont = mTitle->font();
 	titleFont.setBold(true);
-	titleFont.setPointSizeF(titleFont.pointSizeF() * 1.3);
+	if(titleFont.pointSizeF() > 0) titleFont.setPointSizeF(titleFont.pointSizeF() * 1.3);
 	mTitle->setFont(titleFont);
 
 	mStatus = new QLabel(this);
@@ -273,8 +273,10 @@ void DistantRoomWidget::fetchMessages()
 	if(mFetching || !isVisible()) return;
 	mFetching = true;
 
+	// Several messages can be stored in the same millisecond (a catch-up):
+	// read that millisecond again, mHave drops what we hold.
 	const RsDistantRoomId roomId = mRoomId;
-	const rstime_t since = mLastRecvMs;
+	const rstime_t since = mLastRecvMs > 0 ? mLastRecvMs - 1 : 0;
 	distantRoomsAsync(this, [roomId, since]()
 	{
 		std::vector<RsDistantRoomMessage> msgs;
