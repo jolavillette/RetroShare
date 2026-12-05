@@ -34,6 +34,8 @@
 #include <QMenu>
 #include <QToolButton>
 #include <QScreen>
+#include <QHash>
+#include <QSet>
 
 #include <stdint.h>
 
@@ -389,23 +391,20 @@ void GroupTreeWidget::fillGroupItems(QTreeWidgetItem *categoryItem, const QList<
 	bool sortingEnabled = ui->treeWidget->isSortingEnabled();
 	ui->treeWidget->setSortingEnabled(false);
 
+	// The category's items by group id, read once: searching the category for each group, and the list for each item
+	// to remove, costs the square of the number of groups.
+	QHash<QString, QTreeWidgetItem*> itemsById;
+	for (int child = categoryItem->childCount() - 1; child >= 0; --child) {
+		QTreeWidgetItem *childItem = categoryItem->child(child);
+		itemsById.insert(childItem->data(GTW_COLUMN_DATA, ROLE_ID).toString(), childItem);	// the first one wins
+	}
+
 	/* Iterate all items */
 	QList<GroupItemInfo>::const_iterator it;
 	for (it = itemList.begin(); it != itemList.end(); ++it) {
 		const GroupItemInfo &itemInfo = *it;
 
-		QTreeWidgetItem *item = NULL;
-
-		/* Search exisiting item */
-		int childCount = categoryItem->childCount();
-		for (int child = 0; child < childCount; ++child) {
-			QTreeWidgetItem *childItem = categoryItem->child(child);
-			if (childItem->data(GTW_COLUMN_DATA, ROLE_ID).toString() == itemInfo.id) {
-				/* Found child */
-				item = childItem;
-				break;
-			}
-		}
+		QTreeWidgetItem *item = itemsById.value(itemInfo.id, nullptr);
 
 		if (item == NULL) {
 			item = new RSTreeWidgetItem(compareRole);
@@ -413,6 +412,7 @@ void GroupTreeWidget::fillGroupItems(QTreeWidgetItem *categoryItem, const QList<
 			item->setFont(GTW_COLUMN_NAME, ui->treeWidget->font());
 			//static_cast<RSTreeWidgetItem*>(item)->setNoDataAsLast(true); //Uncomment this to sort data with QVariant() always at end.
 			categoryItem->addChild(item);
+			itemsById.insert(itemInfo.id, item);
 		}
 
 		item->setText(GTW_COLUMN_NAME, itemInfo.name);
@@ -514,18 +514,16 @@ void GroupTreeWidget::fillGroupItems(QTreeWidgetItem *categoryItem, const QList<
 	}
 
 	/* Remove all items not in list */
+	QSet<QString> listedIds;
+	for (const GroupItemInfo &itemInfo : itemList)
+		listedIds.insert(itemInfo.id);
+
 	int child = 0;
 	int childCount = categoryItem->childCount();
 	while (child < childCount) {
 		QString id = categoryItem->child(child)->data(GTW_COLUMN_DATA, ROLE_ID).toString();
 
-		for (it = itemList.begin(); it != itemList.end(); ++it) {
-			if (it->id == id) {
-				break;
-			}
-		}
-
-		if (it == itemList.end()) {
+		if (!listedIds.contains(id)) {
 			delete(categoryItem->takeChild(child));
 			childCount = categoryItem->childCount();
 		} else {
