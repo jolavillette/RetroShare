@@ -196,10 +196,25 @@ void RSPermissionMatrixWidget::mouseMoveEvent(QMouseEvent *e)
     }
     }
     else
-    {
-        service_id = ~0 ;
-        peer_id.clear() ;
-    }
+        clearHoveredCell() ;
+}
+
+void RSPermissionMatrixWidget::leaveEvent(QEvent *e)
+{
+    clearHoveredCell() ;
+    QFrame::leaveEvent(e) ;
+}
+
+// No cell under the mouse: the info box drawn for the hovered cell goes away.
+void RSPermissionMatrixWidget::clearHoveredCell()
+{
+    if(_current_service_id == 0 && _current_peer_id.isNull())
+        return ;
+
+    _current_service_id = 0 ;
+    _current_peer_id.clear() ;
+
+    update() ;
 }
 
 /** Default destructor */

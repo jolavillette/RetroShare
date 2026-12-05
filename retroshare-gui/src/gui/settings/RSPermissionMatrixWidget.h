@@ -78,6 +78,9 @@ protected slots:
 protected:
     /** Overloaded QWidget::paintEvent() */
     void paintEvent(QPaintEvent *event);
+    void leaveEvent(QEvent *e) override;
+
+    void clearHoveredCell() ;
 
 private:
     bool computeServiceAndPeer(int x,int y,uint32_t& service_id,RsPeerId& peer_id) const ;
