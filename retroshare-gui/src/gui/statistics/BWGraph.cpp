@@ -24,11 +24,14 @@
 #include <math.h>
 #include <tuple>
 #include <memory>
+#include <QCoreApplication>
+#include <QElapsedTimer>
 #include <QPointer>
+#include <QThread>
 #include "retroshare/rsservicecontrol.h"
 #include "retroshare/rspeers.h"
-#include "util/rsthreads.h"
 #include "util/qtthreadsutils.h"
+#include "util/rsdebug.h"
 
 //#define BWGRAPH_DEBUG 1
 
@@ -71,7 +74,7 @@ void BWGraphSource::update()
 
     QPointer<BWGraphSource> self(this) ;	// only dereferenced on the GUI thread
 
-    RsThread::async([self]()
+    QMetaObject::invokeMethod(trafficWorker(), [self]()
     {
         auto thc = std::make_shared<TrafficHistoryChunk>() ;
         rsConfig->getTrafficInfo(thc->out_rstcl,thc->in_rstcl);
@@ -84,7 +87,33 @@ void BWGraphSource::update()
             self->mTrafficRequestPending = false ;
             self->addTrafficChunk(*thc) ;
         }, qApp) ;
-    });
+    }, Qt::QueuedConnection);
+}
+
+// The thread the traffic requests run on, one for all of them: they come every second as long as the
+// graph exists, and creating a thread for each, from the GUI thread, costs a thread creation per second
+// (on Windows it ends by yielding the processor, which a busy machine may not give back for seconds).
+// Started at the first request; stopped when the application quits, before the core is.
+QObject* BWGraphSource::trafficWorker()
+{
+    static QObject* worker = nullptr;
+    if(!worker)
+    {
+        QThread* thread = new QThread;
+        thread->setObjectName("bandwidth graph");
+        worker = new QObject;
+        worker->moveToThread(thread);
+        QObject::connect(qApp, &QCoreApplication::aboutToQuit, [thread]()
+        {
+            RsInfo() << "shutdown: stopping the bandwidth graph worker";
+            QElapsedTimer clock; clock.start();
+            thread->quit();
+            thread->wait();
+            RsInfo() << "shutdown: bandwidth graph worker stopped in " << clock.elapsed() << " ms";
+        });
+        thread->start();
+    }
+    return worker;
 }
 
 void BWGraphSource::addTrafficChunk(TrafficHistoryChunk& thc)

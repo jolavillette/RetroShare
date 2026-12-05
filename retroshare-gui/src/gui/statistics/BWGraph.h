@@ -78,6 +78,7 @@ protected:
 	std::string makeSubItemName(uint16_t service_id,uint8_t sub_item_type) const;
     void recomputeCurrentCurves() ;
     void addTrafficChunk(TrafficHistoryChunk& thc) ;
+    static QObject* trafficWorker() ;	// call it from the GUI thread
     std::string visibleFriendName(const RsPeerId &pid) const ;
 
 private:
