@@ -944,6 +944,7 @@ void ChatWidget::showEvent(QShowEvent */*event*/)
 {
 	newMessages = false;
 	emit infoChanged(this);
+	flushReadReceipts();	// shown in an active window, e.g. its tab was picked: what it shows is read
 	// if user waded through the jungle of history just let him on
 	// own decide whether to continue the journey or start typing
 	QScrollBar *scrollbar = ui->textBrowser->verticalScrollBar();
