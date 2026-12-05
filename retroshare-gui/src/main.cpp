@@ -106,6 +106,9 @@ __declspec(dllexport) __cdecl BOOL _OPENSSL_isservice(void)
 #endif
 
 #include <util/stringutil.h>
+#ifdef __APPLE__
+#include "util/MacAppNap.h"
+#endif
 #include <retroshare/rsinit.h>
 #include <retroshare/rsiface.h>
 #include "gui/RsGUIEventManager.h"
@@ -508,6 +511,10 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
     /* Setup The GUI Stuff */
     //Rshare rshare(args, argc, argv,  QString::fromUtf8(RsAccounts::ConfigDirectory().c_str()));
     RsApplication rshare(conf);
+
+#ifdef __APPLE__
+    macDisableAppNap();
+#endif
 
     if(!setLanguage(language))
         return 1;
