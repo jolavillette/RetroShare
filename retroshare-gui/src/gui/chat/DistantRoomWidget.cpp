@@ -164,10 +164,13 @@ void DistantRoomWidget::setInfo(const RsDistantRoomInfo& info)
 	if(ownName.isEmpty()) ownName = shortId(info.mOwnId);
 
 	const bool joining = !info.mIsConductor && !info.mRemoved && info.mOwnRole == RsDistantRoomRole::NONE;
+	const bool mesh = info.mPolicy.mRouting == RsDistantRoomRouting::MESH;
 
 	QString who = tr("You take part as %1 (%2).").arg(ownName, distantRoomRoleName(info.mOwnRole));
 	if(info.mRemoved)
 		who = tr("You were expelled from this room: you keep its history until you leave it.");
+	else if(joining && mesh)
+		who = tr("You join as %1: no member has brought you the room yet.").arg(ownName);
 	else if(joining)
 		who = tr("You join as %1: the node that hosts the room has not confirmed it yet.").arg(ownName);
 
@@ -176,6 +179,10 @@ void DistantRoomWidget::setInfo(const RsDistantRoomInfo& info)
 		link = tr("This node hosts the room.");
 	else if(info.mRemoved)
 		link.clear();
+	else if(mesh && info.mLinks)
+		link = tr("Linked to %n member(s), who pass the messages on.", "", int(info.mLinks));
+	else if(mesh)
+		link = tr("Not linked to any member: your messages wait and go when one is back.");
 	else if(info.mConductorReachable)
 		link = tr("Connected to the node that hosts the room.");
 	else
@@ -184,7 +191,11 @@ void DistantRoomWidget::setInfo(const RsDistantRoomInfo& info)
 	QStringList status;
 	status << who;
 	if(!link.isEmpty()) status << link;
-	if(!info.mRemoved) status << tr("%n member(s).", "", int(info.mMemberCount));
+	// Members online: heard of lately; 0 when this node has heard of nobody yet.
+	if(!info.mRemoved && mesh && info.mPresent)
+		status << tr("%1 of %n member(s) online.", "", int(info.mMemberCount)).arg(info.mPresent);
+	else if(!info.mRemoved)
+		status << tr("%n member(s).", "", int(info.mMemberCount));
 	mStatus->setText(status.join(" "));
 
 	const bool admin = info.mOwnRole >= RsDistantRoomRole::ADMIN;
@@ -198,12 +209,15 @@ void DistantRoomWidget::setInfo(const RsDistantRoomInfo& info)
 		mInput->setPlaceholderText(tr("Write a message"));
 	else if(info.mRemoved)
 		mInput->setPlaceholderText(tr("You were expelled from this room."));
+	else if(joining && mesh)
+		mInput->setPlaceholderText(tr("You can post once a member has brought you the room."));
 	else if(joining)
 		mInput->setPlaceholderText(tr("You can post once the host has confirmed your joining."));
 	else
 		mInput->setPlaceholderText(tr("Only the owner and the admins post in this room."));
 
-	mMembers->setColumnHidden(COLUMN_LINK, !info.mIsConductor);
+	mMembers->setColumnHidden(COLUMN_LINK, !info.mIsConductor && !mesh);
+	mMembers->headerItem()->setText(COLUMN_LINK, mesh ? tr("Presence") : tr("Link"));
 	updateMembers();
 }
 
@@ -213,7 +227,7 @@ void DistantRoomWidget::updateMembers()
 	QString key;
 	for(const RsDistantRoomMember& m : mInfo.mMembers)
 		key += QString::fromStdString(m.mId.toStdString()) + QString::number(int(m.mRole))
-		        + QString::fromUtf8(m.mName.c_str()) + (m.mReachable ? "1" : "0") + ";";
+		        + QString::fromUtf8(m.mName.c_str()) + (m.mReachable ? "1" : "0") + (m.mOnline ? "1" : "0") + ";";
 	if(mInfo.mMembers.empty()) key = QString::number(mInfo.mMemberCount);
 	if(key == mMemberKey) return;
 	mMemberKey = key;
@@ -239,7 +253,12 @@ void DistantRoomWidget::updateMembers()
 		// owner first, then admins, writers, readers; by name inside a role
 		item->setData(COLUMN_MEMBER, ROLE_SORT, QString::number(9 - int(m.mRole)) + name.toLower());
 		item->setText(COLUMN_ROLE, distantRoomRoleName(m.mRole));
-		item->setText(COLUMN_LINK, m.mReachable ? tr("connected") : tr("away"));
+		// Mesh: online as the presence announces say, linked when a tunnel to it is up.
+		if(mInfo.mPolicy.mRouting == RsDistantRoomRouting::MESH)
+			item->setText(COLUMN_LINK, m.mId == mInfo.mOwnId ? tr("online")
+			                         : m.mReachable ? tr("online, linked") : m.mOnline ? tr("online") : tr("away"));
+		else
+			item->setText(COLUMN_LINK, m.mReachable ? tr("connected") : tr("away"));
 		mMembers->addTopLevelItem(item);
 	}
 	mMembers->resizeColumnToContents(COLUMN_ROLE);

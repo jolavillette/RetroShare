@@ -75,10 +75,13 @@ QWidget* DistantRoomsPane::folderPage()
 	mFolderPage = new QWidget;
 	QLabel* text = new QLabel(tr(
 	        "<h3>Distant chat rooms</h3>"
-	        "<p>Group conversations that only their members read. The node that creates a room hosts it "
-	        "and must stay online; members reach it through encrypted tunnels, so their friends who are not "
-	        "members only relay what they cannot read. The host keeps the messages for the members who are away.</p>"
-	        "<p>Every message is signed by its author: the host can delay one, it cannot forge or change it.</p>"
+	        "<p>Group conversations that only their members read. The messages travel through encrypted "
+	        "tunnels, so the friends who are not members only relay what they cannot read. Every message is "
+	        "signed by its author: nobody can forge or change it.</p>"
+	        "<p>A room <b>without a host</b> lives among its members: each one links to a few others, they pass "
+	        "the messages on and bring them to those who were away. It lives as long as one member is online.</p>"
+	        "<p>A <b>hosted</b> room depends on the node that created it: that node must stay online, and it "
+	        "keeps the messages for the members who are away. It can delay a message, not forge one.</p>"
 	        "<p>To bring someone in, invite one of their identities: the invitation is a text you send them, "
 	        "by mail for instance, and they join the room with it.</p>"), mFolderPage);
 	text->setWordWrap(true);
@@ -221,8 +224,11 @@ void DistantRoomsPane::updateTexts()
 		e.item->setFont(COLUMN_NAME, font);
 
 		QString tip = distantRoomRoleName(e.info.mOwnRole);
+		const bool mesh = e.info.mPolicy.mRouting == RsDistantRoomRouting::MESH;
 		if(e.info.mIsConductor) tip += " - " + tr("hosted here");
 		else if(e.info.mRemoved) tip = tr("Expelled");
+		else if(mesh && !e.info.mConductorReachable) tip += " - " + tr("no member connected");
+		else if(mesh && e.info.mPresent) tip += " - " + tr("%1 of %2 members online").arg(e.info.mPresent).arg(e.info.mMemberCount);
 		else if(!e.info.mConductorReachable) tip += " - " + tr("host not connected");
 		e.item->setToolTip(COLUMN_NAME, tip);
 	}

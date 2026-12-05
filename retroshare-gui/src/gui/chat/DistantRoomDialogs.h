@@ -28,6 +28,7 @@
 class QCheckBox;
 class QComboBox;
 class QDialogButtonBox;
+class QFormLayout;
 class QLabel;
 class QLineEdit;
 class QPlainTextEdit;
@@ -73,18 +74,25 @@ class DistantRoomPolicyBox : public QWidget
 public:
 	explicit DistantRoomPolicyBox(QWidget* parent = nullptr);
 
+	/// also says whether the room has a host: the rules shown follow
 	void setPolicy(const RsDistantRoomPolicy& policy);
 	RsDistantRoomPolicy policy() const;
+	/// A room without a host: no retention by a host, and every member holds
+	/// the member list, so it cannot be hidden.
+	void setMesh(bool mesh);
 
 private:
+	QFormLayout* mForm;
 	QCheckBox* mOneWay;
 	QComboBox* mJoinRole;
 	QComboBox* mListVisibility;
 	QSpinBox* mRetentionDays;
 	QSpinBox* mHistoryDays;
+	RsDistantRoomRouting mRouting;
+	uint8_t mChords;
 };
 
-/** Creates a room conducted by this node. */
+/** Creates a room: without a host, or hosted by this node. */
 class CreateDistantRoomDialog : public QDialog
 {
 	Q_OBJECT
@@ -96,7 +104,14 @@ public:
 public slots:
 	void accept() override;
 
+private slots:
+	void kindChanged();
+
 private:
+	bool mesh() const;
+
+	QLabel* mIntro;
+	QComboBox* mKind;
 	QLineEdit* mName;
 	GxsIdChooser* mOwner;
 	DistantRoomPolicyBox* mPolicy;
