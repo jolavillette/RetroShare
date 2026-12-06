@@ -92,6 +92,7 @@ private slots:
     void saveRates();
     void toggleUPnP();
     void toggleIpDetermination(bool) ;
+    void toggleRelayForOthers(bool) ;
     void toggleTunnelConnection(bool) ;
     void clearKnownAddressList() ;
     void handleNetworkReply(QNetworkReply *reply);

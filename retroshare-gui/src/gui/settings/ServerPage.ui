@@ -764,6 +764,28 @@ behind a firewall or a VPN.</string>
         </widget>
        </item>
        <item row="5" column="0">
+        <widget class="QGroupBox" name="tunnelRelayGBox">
+         <property name="title">
+          <string>Anonymous tunnels of other nodes</string>
+         </property>
+         <layout class="QVBoxLayout" name="tunnelRelayVLayout">
+          <item>
+           <widget class="QCheckBox" name="relayForOthersCB">
+            <property name="toolTip">
+             <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;When unchecked, your node no longer passes on the tunnel requests and the searches of other nodes, and so carries no tunnel traffic for them.&lt;/p&gt;&lt;p&gt;Your own tunnels keep working: you still upload your shared files, download, search, and use distant chat, distant rooms and distant calls.&lt;/p&gt;&lt;p&gt;The anonymous network only works through nodes that relay. And a node that relays nothing is the end of every tunnel it carries, which your friends can notice.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+            </property>
+            <property name="text">
+             <string>Relay tunnels and searches for other nodes</string>
+            </property>
+            <property name="checked">
+             <bool>true</bool>
+            </property>
+           </widget>
+          </item>
+         </layout>
+        </widget>
+       </item>
+       <item row="6" column="0">
         <spacer name="tabNetConfVSpacer">
          <property name="orientation">
           <enum>Qt::Vertical</enum>

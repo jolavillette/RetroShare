@@ -207,6 +207,7 @@ ServerPage::ServerPage(QWidget * parent, Qt::WindowFlags flags)
 
     connect( ui.netModeComboBox, SIGNAL( activated(int) ), this, SLOT( toggleUPnP() ) );
     connect( ui.allowIpDeterminationCB, SIGNAL( toggled(bool) ), this, SLOT( toggleIpDetermination(bool) ) );
+    connect( ui.relayForOthersCB, SIGNAL( toggled(bool) ), this, SLOT( toggleRelayForOthers(bool) ) );
     connect( ui.cleanKnownIPs_PB, SIGNAL( clicked() ), this, SLOT( clearKnownAddressList() ) );
     connect( ui.testIncoming_PB, SIGNAL( clicked() ), this, SLOT( saveAndTestInProxy() ) );
 
@@ -367,6 +368,12 @@ void ServerPage::toggleIpDetermination(bool b)
     ui.IPServersLV->setEnabled(b) ;
 }
 
+void ServerPage::toggleRelayForOthers(bool b)
+{
+    rsTurtle->setTunnelRequestForwarding(b) ;
+    rsTurtle->setSearchRequestForwarding(b) ;
+}
+
 void ServerPage::toggleTunnelConnection(bool b)
 {
         std::cerr << "ServerPage::toggleTunnelConnection() set tunnel to : " << b << std::endl;
@@ -393,6 +400,9 @@ void ServerPage::load()
 
     loadCommon();
     updateStatus();
+
+    // One switch for both: checked only when the node relays tunnel requests and searches.
+    whileBlocking(ui.relayForOthersCB)->setChecked(rsTurtle->tunnelRequestForwarding() && rsTurtle->searchRequestForwarding());
 
     if (mIsHiddenNode)
     {

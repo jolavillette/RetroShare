@@ -55,7 +55,6 @@ TransferPage::TransferPage(QWidget * parent, Qt::WindowFlags flags)
     //QObject::connect(ui._e2e_encryption_CB,SIGNAL(activated(int)),this,SLOT(updateEncryptionPolicy(int))) ;
     QObject::connect(ui._diskSpaceLimit_SB,SIGNAL(valueChanged(int)),this,SLOT(updateDiskSizeLimit(int))) ;
     QObject::connect(ui._max_tr_up_per_sec_SB, SIGNAL( valueChanged( int ) ), this, SLOT( updateMaxTRUpRate(int) ) );
-    QObject::connect(ui._relay_for_others_CB,  SIGNAL( toggled( bool ) ),     this, SLOT( toggleRelayForOthers(bool) ) );
 	QObject::connect(ui._filePermDirectDL_CB,SIGNAL(activated(int)),this,SLOT(updateFilePermDirectDL(int)));
     QObject::connect(ui._trustFriendNodesWithBannedFiles_CB,SIGNAL(toggled(bool)),this,SLOT(toggleTrustFriendNodesWithBannedFiles(bool))) ;
 
@@ -108,14 +107,6 @@ void TransferPage::toggleTrustFriendNodesWithBannedFiles(bool b)
 void TransferPage::updateMaxTRUpRate(int b)
 {
     rsTurtle->setMaxTRForwardRate(b) ;
-}
-void TransferPage::toggleRelayForOthers(bool b)
-{
-    rsTurtle->setTunnelRequestForwarding(b) ;
-    rsTurtle->setSearchRequestForwarding(b) ;
-
-    // The forward rate only matters to a node that relays.
-    ui._max_tr_up_per_sec_SB->setEnabled(b) ;
 }
 
 void TransferPage::updateMaxUploadSlots(int b)
@@ -184,10 +175,8 @@ void TransferPage::load()
     whileBlocking(ui._diskSpaceLimit_SB)->setValue(rsFiles->freeDiskSpaceLimit()) ;
     whileBlocking(ui._max_tr_up_per_sec_SB)->setValue(rsTurtle->getMaxTRForwardRate()) ;
 
-    // One switch for both: checked only when the node relays tunnel requests and searches.
-    const bool relays = rsTurtle->tunnelRequestForwarding() && rsTurtle->searchRequestForwarding() ;
-    whileBlocking(ui._relay_for_others_CB)->setChecked(relays) ;
-    ui._max_tr_up_per_sec_SB->setEnabled(relays) ;
+    // The forward rate only matters to a node that relays: the switch is in the network settings.
+    ui._max_tr_up_per_sec_SB->setEnabled(rsTurtle->tunnelRequestForwarding()) ;
     whileBlocking(ui._max_up_SB)->setValue(rsFiles->getMaxUploadSlotsPerFriend()) ;
 
 		switch (rsFiles->filePermDirectDL())
