@@ -157,10 +157,11 @@ RsApplication::RsApplication(const RsGUIConfigOptions& conf)
         Settings->reset();
     }
 
-    /* Handle the -loglevel and -logfile options. */
-    if (options.logLevel != "Off")
+    /* Handle the -loglevel and -logfile options. The level is given in lower
+     * case ("off" by default); with no -l the file name is empty, not null. */
+    if (Log::stringToLogLevel(options.logLevel) != Log::Off)
     {
-        if (!options.logFileName.isNull())
+        if (!options.logFileName.isEmpty())
             log_output.open(options.logFileName);
         else
             log_output.open(stdout);
