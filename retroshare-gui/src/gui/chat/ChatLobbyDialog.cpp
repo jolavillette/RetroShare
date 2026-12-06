@@ -1355,12 +1355,7 @@ void ChatLobbyDialog::displayNextHistoryBatch()
 	{
 		const HistoryMsg& msg = mHistoryDisplayQueue.front();
 
-		QString authorName;
-		if (!msg.peerName.empty()) {
-			authorName = QString::fromUtf8(msg.peerName.c_str());
-		} else {
-			authorName = QString::fromStdString(msg.peerId.toStdString());
-		}
+		QString authorName = ChatWidget::gxsHistoryAuthorName(msg);
 
 		RsGxsId authorId(msg.peerId.toStdString());
 		QString messageText = QString::fromUtf8(msg.message.c_str());

@@ -64,6 +64,7 @@
 #include <QToolTip>
 #include <QInputDialog>
 #include <QRegExp>
+#include <QRegularExpression>
 
 #include <time.h>
 
@@ -340,6 +341,31 @@ RSButtonOnText* ChatWidget::getNewButtonOnTextBrowser(QString text)
 }
 
 
+// A history line keeps the name its author had when it was stored, or the author's id when the name was
+// not known yet. Lines relayed from a friend's room history have no author id and carry only that text,
+// followed by " (relayed)". The current name is shown whenever the identity is known.
+QString ChatWidget::gxsHistoryAuthorName(const HistoryMsg &msg)
+{
+	RsIdentityDetails details;
+
+	if (!msg.peerId.isNull() && rsIdentity->getIdDetails(RsGxsId(msg.peerId), details))
+		return QString::fromUtf8(details.mNickname.c_str());
+
+	QString name = QString::fromUtf8(msg.peerName.c_str());
+
+	if (name.isEmpty())
+		return QString::fromStdString(msg.peerId.toStdString());
+
+	// Checked before building the id: RsGxsId logs an error for any other text
+	static const QRegularExpression storedId("^([0-9a-fA-F]{32})( .*)?$");
+	QRegularExpressionMatch match = storedId.match(name);
+
+	if (match.hasMatch() && rsIdentity->getIdDetails(RsGxsId(match.captured(1).toStdString()), details))
+		return QString::fromUtf8(details.mNickname.c_str()) + match.captured(2);
+
+	return name;
+}
+
 void ChatWidget::init(const ChatId &chat_id, const QString &title)
 {
     this->chatId = chat_id;
@@ -429,7 +455,9 @@ void ChatWidget::init(const ChatId &chat_id, const QString &title)
 					continue;
 
 				QString name;
-				if (!chatId.isNotSet())
+				if (chatId.isLobbyId() || chatId.isDistantChatId())
+					name = gxsHistoryAuthorName(*historyIt);
+				else if (!chatId.isNotSet())
 				{
 					RsIdentityDetails details;
 
