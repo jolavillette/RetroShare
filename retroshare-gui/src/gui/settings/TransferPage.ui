@@ -473,6 +473,13 @@ p, li { white-space: pre-wrap; }
                </widget>
               </item>
               <item>
+               <widget class="QLabel" name="_relay_for_others_Label">
+                <property name="text">
+                 <string>Relay tunnels and searches for other nodes:</string>
+                </property>
+               </widget>
+              </item>
+              <item>
                <widget class="QLabel" name="_filePermDirectDL_Label">
                 <property name="text">
                  <string>Allow direct download:</string>
@@ -565,6 +572,16 @@ p, li { white-space: pre-wrap; }
                 </property>
                 <property name="value">
                  <number>20</number>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QCheckBox" name="_relay_for_others_CB">
+                <property name="toolTip">
+                 <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;When unchecked, your node no longer passes on the tunnel requests and the searches of other nodes, and so carries no tunnel traffic for them.&lt;/p&gt;&lt;p&gt;Your own tunnels keep working: you still upload your shared files, download, search and use distant chat.&lt;/p&gt;&lt;p&gt;The anonymous network only works through nodes that relay. And a node that relays nothing is the end of every tunnel it carries, which your friends can notice.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+                </property>
+                <property name="text">
+                 <string/>
                 </property>
                </widget>
               </item>
