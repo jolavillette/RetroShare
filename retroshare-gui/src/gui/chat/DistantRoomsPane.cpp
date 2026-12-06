@@ -227,6 +227,7 @@ void DistantRoomsPane::updateTexts()
 		const bool mesh = e.info.mPolicy.mRouting == RsDistantRoomRouting::MESH;
 		if(e.info.mIsConductor) tip += " - " + tr("hosted here");
 		else if(e.info.mRemoved) tip = tr("Expelled");
+		else if(e.info.mClosed) tip = tr("Closed by its owner");
 		else if(mesh && !e.info.mConductorReachable) tip += " - " + tr("no member connected");
 		else if(mesh && e.info.mPresent) tip += " - " + tr("%1 of %2 members online").arg(e.info.mPresent).arg(e.info.mMemberCount);
 		else if(!e.info.mConductorReachable) tip += " - " + tr("host not connected");
