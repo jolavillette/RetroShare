@@ -394,10 +394,13 @@ MainWindow::MainWindow(QWidget* parent, Qt::WindowFlags flags)
 /** Destructor. */
 MainWindow::~MainWindow()
 {
-    /* Shutdown diagnostics: one timed line for this body, then one per page.
+    /* Shutdown diagnostics: one timed line for this body, then two per page.
      * The pages are children of the page stack and are destroyed after this
-     * body, by the QWidget part of the destruction; each emits destroyed() at
-     * the end of its own destruction, which dates it. Nothing is reordered. */
+     * body, by the QWidget part of the destruction, the page shown last at the
+     * end. A page emits destroyed() when its own destructors are done and
+     * before it deletes its children: "page X destroyed". An object added here
+     * as its last child dates the end of its children: "page X children
+     * destroyed". Nothing is reordered. */
     struct ShutdownMarks
     {
         std::chrono::steady_clock::time_point last = std::chrono::steady_clock::now();
@@ -423,6 +426,9 @@ MainWindow::~MainWindow()
                                           : std::string(page->metaObject()->className());
         QObject::connect(page, &QObject::destroyed, [shutdownMarks, name]()
         { shutdownMarks->line("main window page " + name + " destroyed"); });
+        QObject* lastChild = new QObject(page);
+        QObject::connect(lastChild, &QObject::destroyed, [shutdownMarks, name]()
+        { shutdownMarks->line("main window page " + name + " children destroyed"); });
     }
 
     Settings->setLastPageInMainWindow(ui->stackPages->currentIndex());
