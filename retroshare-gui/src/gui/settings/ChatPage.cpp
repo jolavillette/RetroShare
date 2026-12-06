@@ -88,9 +88,9 @@ QString ChatPage::loadStyleInfo(ChatStyle::enumStyleType type, QComboBox *style_
 
     switch(type)
     {
-    case ChatStyle::TYPE_PUBLIC: on_publicList_currentRowChanged(activeItem);	break ;
-    case ChatStyle::TYPE_PRIVATE: on_privateList_currentRowChanged(activeItem);	break ;
-    case ChatStyle::TYPE_HISTORY: on_historyList_currentRowChanged(activeItem);	break ;
+    case ChatStyle::TYPE_PUBLIC: publicStyleChanged(activeItem);	break ;
+    case ChatStyle::TYPE_PRIVATE: privateStyleChanged(activeItem);	break ;
+    case ChatStyle::TYPE_HISTORY: historyStyleChanged(activeItem);	break ;
     default:
         break ;
     }
@@ -295,9 +295,9 @@ ChatPage::ChatPage(QWidget * parent, Qt::WindowFlags flags)
 	connect(ui.chatLobby_Blink,            SIGNAL(toggled(bool)),            this, SLOT(updateChatLobbyFlags()));
 	connect(ui.chatLobby_HideJoinLeave,    SIGNAL(toggled(bool)),            this, SLOT(updateChatLobbyFlags()));
 
-	connect(ui.publicStyle,                SIGNAL(currentIndexChanged(int)), this,SLOT(on_publicList_currentRowChanged(int)));
-	connect(ui.privateStyle,               SIGNAL(currentIndexChanged(int)), this,SLOT(on_privateList_currentRowChanged(int)));
-	connect(ui.historyStyle,               SIGNAL(currentIndexChanged(int)), this,SLOT(on_historyList_currentRowChanged(int)));
+	connect(ui.publicStyle,  QOverload<int>::of(&QComboBox::currentIndexChanged), this, &ChatPage::publicStyleChanged);
+	connect(ui.privateStyle, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &ChatPage::privateStyleChanged);
+	connect(ui.historyStyle, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &ChatPage::historyStyleChanged);
 
 	//Resize system size square
 	qreal logicalPPCX = ui.systemSize_Frame->logicalDpiX()/2.54;
@@ -566,7 +566,7 @@ void ChatPage::fillPreview(QComboBox *listWidget, QComboBox *comboBox, QTextBrow
 	setPreviewMessages(info.stylePath, comboBox->currentText(), textBrowser);
 }
 
-void ChatPage::on_publicList_currentRowChanged(int currentRow)
+void ChatPage::publicStyleChanged(int currentRow)
 {
     if (currentRow != -1) {
         ChatStyleInfo info = ui.publicStyle->itemData(currentRow,Qt::UserRole).value<ChatStyleInfo>();
@@ -601,7 +601,7 @@ void ChatPage::on_publicList_currentRowChanged(int currentRow)
     fillPreview(ui.publicStyle, ui.publicComboBoxVariant, ui.publicPreview);
 }
 
-void ChatPage::on_privateList_currentRowChanged(int currentRow)
+void ChatPage::privateStyleChanged(int currentRow)
 {
     if (currentRow != -1) {
         ChatStyleInfo info = ui.privateStyle->itemData(currentRow,Qt::UserRole).value<ChatStyleInfo>();
@@ -636,7 +636,7 @@ void ChatPage::on_privateList_currentRowChanged(int currentRow)
     fillPreview(ui.privateStyle, ui.privateComboBoxVariant, ui.privatePreview);
 }
 
-void ChatPage::on_historyList_currentRowChanged(int currentRow)
+void ChatPage::historyStyleChanged(int currentRow)
 {
     if (currentRow != -1) {
         ChatStyleInfo info = ui.historyStyle->itemData(currentRow,Qt::UserRole).value<ChatStyleInfo>();
