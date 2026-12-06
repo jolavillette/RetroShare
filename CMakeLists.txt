@@ -61,6 +61,13 @@ endif()
 # that need them (see the per-target block after the add_subdirectory() calls
 # below), so they no longer leak into every target in the tree.
 
+# The VOIP plugin is the desktop front end of the VOIP service of libretroshare:
+# building the plugins turns that service on (FORCE, so that an existing build
+# tree configured without it follows).
+if(RS_GUI AND RS_PLUGINS)
+	set(RS_VOIP ON CACHE BOOL "Build the VOIP service of libretroshare" FORCE)
+endif()
+
 # 1. First add the core library (libretroshare)
 add_subdirectory(libretroshare)
 
