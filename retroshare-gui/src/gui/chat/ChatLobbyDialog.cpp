@@ -73,7 +73,7 @@ static const int      HISTORY_DATA_IDLE_TIMEOUT_MS =  10000 ; // give up when no
 static const int      HISTORY_DATA_MAX_TIME_MS     = 120000 ; // the library accepts the answers to a request for 2 minutes
 static const uint32_t HISTORY_MAX_REQUESTED_MSGS   =   5000 ; // lines asked to each friend
 static const int      HISTORY_MAX_DISPLAYED_MSGS   =    500 ; // lines shown in the chat, the most recent ones
-static const int      HISTORY_DISPLAY_BATCH_SIZE   =    100 ; // lines shown before going back to the event loop
+static const qint64   HISTORY_DISPLAY_BATCH_MS     =     50 ; // time spent showing lines before going back to the event loop
 #include <unistd.h>
 
 #define COLUMN_NAME      0
@@ -1346,7 +1346,12 @@ void ChatLobbyDialog::finishHistoryFetch()
 
 void ChatLobbyDialog::displayNextHistoryBatch()
 {
-	for (int i = 0; i < HISTORY_DISPLAY_BATCH_SIZE && !mHistoryDisplayQueue.empty(); ++i)
+	// Lines until the batch took HISTORY_DISPLAY_BATCH_MS, one at least: a line costs from under a ms to tens of ms
+	// (links, long messages), so a fixed count of lines could keep the window frozen for a second.
+	QElapsedTimer batchClock;
+	batchClock.start();
+
+	while (!mHistoryDisplayQueue.empty())
 	{
 		const HistoryMsg& msg = mHistoryDisplayQueue.front();
 
@@ -1365,6 +1370,9 @@ void ChatLobbyDialog::displayNextHistoryBatch()
 		ui.chatWidget->addChatMsg(msg.incoming, authorName, authorId, sendTs, recvTs, messageText, ChatWidget::MSGTYPE_HISTORY);
 
 		mHistoryDisplayQueue.pop_front();
+
+		if (batchClock.elapsed() >= HISTORY_DISPLAY_BATCH_MS)
+			break;
 	}
 
 	if (mHistoryDisplayQueue.empty())
