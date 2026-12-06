@@ -103,6 +103,13 @@ The page has two tabs: **Directories** and **Transfer options**.
   default. With a large bandwidth you may raise it to 30 or 40 so that longer
   tunnels can pass, but these many small packets can slow your own transfers
   down. If you are not sure, keep the default.
+- **Relay tunnels and searches for other nodes:** checked by default. Uncheck
+  it and your node no longer passes on the tunnel requests and the searches
+  of other nodes, and so carries no tunnel traffic for them. Your own tunnels
+  keep working: you still upload your shared files, download, search and use
+  distant chat. Two things to know: the anonymous network only works through
+  the nodes that relay, and a node that relays nothing is the end of every
+  tunnel it carries, which your friends can notice.
 - **Allow direct download:** whether a file may be downloaded directly from a
   friend that has it, instead of through anonymous tunnels only.
   - **Yes**: from any friend.
