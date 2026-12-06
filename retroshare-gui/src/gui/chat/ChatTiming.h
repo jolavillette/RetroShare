@@ -46,10 +46,11 @@ class ChatTiming
 public:
 	static constexpr qint64 MIN_MS = 100;
 
-	/// minMs: the line is logged alone from that time on (MIN_MS by default)
+	/// length: of the message in characters, -1 for a timing that has no
+	/// message; minMs: the line is logged alone from that time on (MIN_MS by default)
 	ChatTiming(const char* where, int length, qint64 minMs = MIN_MS) :
 	    mWhere(where), mLength(length), mMinMs(minMs), mStart(sample()),
-	    mPrev(mStart), mFaultsStart(pageFaults()), mOuter(current())
+	    mPrev(mStart), mFaultsStart(pageFaults()), mFaultsPrev(mFaultsStart), mOuter(current())
 	{
 		current() = this;
 		mClock.start();
@@ -63,9 +64,11 @@ public:
 	{
 		const qint64 now = mClock.nsecsElapsed();
 		const Sample s = sample();
-		mSteps.push_back(Step{step, now - mLast, cpuNs(mPrev, s, now - mLast), idlePercent(mPrev, s)});
+		const qint64 faults = pageFaults();
+		mSteps.push_back(Step{step, now - mLast, cpuNs(mPrev, s, now - mLast), idlePercent(mPrev, s), faults - mFaultsPrev});
 		mLast = now;
 		mPrev = s;
+		mFaultsPrev = faults;
 	}
 
 	/// Free text added to the line (counts, sizes)
@@ -93,13 +96,14 @@ public:
 		line << ": " << total / 1e6 << " ms, cpu " << cpu / 1e6 << " ms, ";
 		const int idle = idlePercent(mStart, mPrev);
 		if(idle >= 0) line << "idle " << idle << "%, ";
-		line << pageFaultsLabel() << " " << pageFaults() - mFaultsStart
-		     << ", message of " << mLength << " characters";
+		line << pageFaultsLabel() << " " << pageFaults() - mFaultsStart;
+		if(mLength >= 0) line << ", message of " << mLength << " characters";
 		if(!mNote.empty()) line << ", " << mNote;
 		for(const Step& step: mSteps)
 		{
 			line << "; " << step.name << " " << step.ns / 1e6 << " ms (cpu " << step.cpuNs / 1e6;
 			if(step.idle >= 0) line << ", idle " << step.idle << "%";
+			if(step.faults > 0) line << ", faults " << step.faults;
 			line << ")";
 		}
 
@@ -168,6 +172,7 @@ private:
 		qint64 ns;
 		qint64 cpuNs;
 		int idle; ///< idle share of the processors, -1 if unknown
+		qint64 faults; ///< page faults counted as in pageFaults()
 	};
 
 	const char* mWhere;
@@ -178,6 +183,7 @@ private:
 	Sample mStart;
 	Sample mPrev;
 	qint64 mFaultsStart;
+	qint64 mFaultsPrev;
 	std::vector<Step> mSteps;
 	std::string mNote;
 	ChatTiming* mOuter;              ///< the timing this one was made in, if any
