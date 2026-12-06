@@ -46,8 +46,9 @@ class ChatTiming
 public:
 	static constexpr qint64 MIN_MS = 100;
 
-	ChatTiming(const char* where, int length) :
-	    mWhere(where), mLength(length), mStart(sample()),
+	/// minMs: the line is logged alone from that time on (MIN_MS by default)
+	ChatTiming(const char* where, int length, qint64 minMs = MIN_MS) :
+	    mWhere(where), mLength(length), mMinMs(minMs), mStart(sample()),
 	    mPrev(mStart), mFaultsStart(pageFaults()), mOuter(current())
 	{
 		current() = this;
@@ -78,7 +79,7 @@ public:
 	{
 		current() = mOuter;
 		const qint64 total = mClock.nsecsElapsed();
-		const bool logged = total >= MIN_MS * 1000000;
+		const bool logged = total >= mMinMs * 1000000;
 		if(!logged && !mOuter) return;
 		lap("rest");
 
@@ -171,6 +172,7 @@ private:
 
 	const char* mWhere;
 	int mLength;
+	qint64 mMinMs;
 	QElapsedTimer mClock;
 	qint64 mLast = 0;
 	Sample mStart;

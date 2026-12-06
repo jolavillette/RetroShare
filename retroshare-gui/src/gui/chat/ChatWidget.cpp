@@ -1126,17 +1126,26 @@ void ChatWidget::addChatMsg(bool incoming, const QString &name, const RsGxsId gx
 		rsIdentity->getIdDetails(gxsId, details);
 		chatTiming.lap("name identity");
 		bool isUnsigned = !(details.mFlags & RS_IDENTITY_FLAGS_PGP_LINKED);
-		if(isUnsigned && ui->textBrowser->getShowImages()) {
+		const bool unsignedIcon = isUnsigned && ui->textBrowser->getShowImages();
+		if(unsignedIcon) {
+			// Logged alone for the first three icons of the process, then from 20 ms:
+			// tells a first-call cost (code paged in) from a cost at every message.
+			static int unsignedIconCount = 0;
+			++unsignedIconCount;
+			ChatTiming iconTiming("unsigned author icon", message.size(), unsignedIconCount <= 3 ? 0 : 20);
+			iconTiming.note("icon " + std::to_string(unsignedIconCount) + " since start");
             QIcon icon = FilesDefs::getIconFromQtResourcePath(":/icons/anonymous_blue_128.png");
 			int height = ui->textBrowser->fontMetrics().height()*0.8;
 			QImage image(icon.pixmap(height,height).toImage());
 			QByteArray byteArray;
 			QBuffer buffer(&byteArray);
+			iconTiming.lap("pixmap");
             image.save(&buffer, "PNG"); // writes the image in PNG format inside the buffer
+			iconTiming.lap("png");
 			QString iconBase64 = QString::fromLatin1(byteArray.toBase64().data());
 			strPreName = QString("<img src=\"data:image/png;base64,%1\" alt=\"[unsigned]\" />").arg(iconBase64);
 		}
-		chatTiming.lap("name icon");
+		chatTiming.lap(unsignedIcon ? "name icon (unsigned)" : "name icon");
 
 		formatMsg.replace(QString("<a name=\"name\">")
 		                  ,QString(strPreName).append("<a name=\"").append(PERSONID).append("%1 %2\">").arg(strGxsId, isUnsigned ? tr(" Unsigned"):""));
