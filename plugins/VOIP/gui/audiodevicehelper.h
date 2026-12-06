@@ -26,13 +26,15 @@
 #include <QPointer>
 #include "gui/qtmultimedia_compat.h"
 
-// On Windows, opening or closing a camera or a microphone blocks for up to two
-// seconds (Camera Frame Server, audio endpoints). There the objects that drive
-// the devices live on threads of their own, one per kind of device: the GUI
-// never waits for them, and two cameras never open or close at the same time.
-// The threads run until the application quits.
+// Opening or closing a device can block for seconds: a camera or a microphone
+// on Windows (Camera Frame Server, audio endpoints), a microphone on macOS
+// (CoreAudio, 2.8 s seen). The objects that drive the devices live on threads
+// of their own, one per kind of device: the GUI never waits for them, and two
+// devices of a kind never open or close at the same time. The threads run
+// until the application quits.
 //
-// Elsewhere the objects stay on the GUI thread: converting a camera frame
+// Microphones get their thread on every platform, cameras on Windows only.
+// Elsewhere a camera stays on the GUI thread: converting a camera frame
 // (QVideoFrame::toImage()) creates a graphics device for the calling thread,
 // an OpenGL offscreen surface on Linux, which is not safe outside the GUI
 // thread on every platform.
@@ -41,11 +43,11 @@ class VOIPDeviceThread
 public:
     enum Kind { CAMERA = 0, MICROPHONE = 1 } ;
 
-    // On Windows, moves obj (which has no parent) to the thread of that kind,
-    // started on first use, and returns true. An object still alive when the
-    // application quits is deleted on that thread, which closes its device.
-    // Returns false elsewhere, and once the application quits: obj then stays
-    // on the calling thread.
+    // Moves obj (which has no parent) to the thread of that kind, started on
+    // first use, and returns true. An object still alive when the application
+    // quits is deleted on that thread, which closes its device. Returns false
+    // for a camera outside Windows, and once the application quits: obj then
+    // stays on the calling thread.
     static bool adopt(QObject *obj, Kind kind) ;
 
     // True once the application quits: the objects of the device threads may be
