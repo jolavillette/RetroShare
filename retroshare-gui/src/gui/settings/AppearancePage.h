@@ -54,7 +54,6 @@ private slots:
     void switch_status_ShowHashing(bool) ;
     void switch_status_ShowDisc(bool)    ;
     void switch_status_ShowRate(bool)    ;
-    void switch_status_ShowOpMode(bool)  ;
     void switch_status_ShowSound(bool)   ;
     void switch_status_ShowToaster(bool) ;
     void switch_status_ShowSystray(bool) ;
