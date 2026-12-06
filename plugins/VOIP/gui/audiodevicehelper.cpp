@@ -44,7 +44,6 @@ namespace {
 
 std::atomic<bool> s_quitting(false) ;
 
-#ifdef Q_OS_WIN
 class DeviceThread: public QThread
 {
 public:
@@ -64,8 +63,10 @@ public:
 protected:
     void run() override
     {
+#ifdef Q_OS_WIN
         // Media Foundation and the audio endpoints are COM objects.
         const HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED) ;
+#endif
 
         exec() ;
 
@@ -78,8 +79,10 @@ protected:
         for(QObject *obj : left)
             delete obj ;
 
+#ifdef Q_OS_WIN
         if(SUCCEEDED(com))
             CoUninitialize() ;
+#endif
     }
 
 private:
@@ -105,13 +108,15 @@ void stopDeviceThreads()
         if(t != nullptr && !t->wait(DEVICE_THREAD_QUIT_WAIT_MS))
             std::cerr << "VOIP: the " << t->objectName().toStdString() << " thread still waits for a device, quitting without it." << std::endl;
 }
-#endif
 
 }
 
 bool VOIPDeviceThread::adopt(QObject *obj, Kind kind)
 {
-#ifdef Q_OS_WIN
+#ifndef Q_OS_WIN
+    if(kind == CAMERA)
+        return false ;	// see audiodevicehelper.h
+#endif
     if(s_quitting || QCoreApplication::instance() == nullptr)
         return false ;
 
@@ -138,11 +143,6 @@ bool VOIPDeviceThread::adopt(QObject *obj, Kind kind)
     QObject::connect(obj, &QObject::destroyed, [thread](QObject *o) { thread->remove(o) ; }) ;
 
     return true ;
-#else
-    Q_UNUSED(obj) ;
-    Q_UNUSED(kind) ;
-    return false ;
-#endif
 }
 
 bool VOIPDeviceThread::quitting()
