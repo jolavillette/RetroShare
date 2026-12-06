@@ -542,8 +542,11 @@ void ChatLobbyDialog::addChatMsg(const ChatMessage& msg)
     QDateTime recvTime = DateTime::DateTimeFromTime_t(msg.recvTime);
     QString message = QString::fromUtf8(msg.msg.c_str());
     RsGxsId gxs_id = msg.lobby_peer_gxs_id ;
+    chatTiming.lap("times");
+    const bool muted = isParticipantMuted(gxs_id);
+    chatTiming.lap("muted");
 
-    if(!isParticipantMuted(gxs_id))
+    if(!muted)
     {
         // We could change addChatMsg to display the peers icon, passing a ChatId
 
