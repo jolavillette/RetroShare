@@ -18,10 +18,14 @@
  *                                                                             *
  *******************************************************************************/
 
+#include <QActionGroup>
+#include <QContextMenuEvent>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QMenu>
 
 #include "ratesstatus.h"
+#include <retroshare/rsconfig.h>
 #include <retroshare/rsiface.h>
 #include "util/misc.h"
 #include "gui/common/FilesDefs.h"
@@ -60,7 +64,7 @@ void RatesStatus::getRatesStatus(float downKb, uint64_t down, float upKb, uint64
 
     if (statusRates) {
         statusRates->setText(_compactMode?compactText:normalText);
-        statusRates->setToolTip(normalText);
+        statusRates->setToolTip(normalText + "<br/>" + tr("Right click to set the limits"));
     }
 
     QString up = (upKb   > 0)?"1":"0";
@@ -69,4 +73,63 @@ void RatesStatus::getRatesStatus(float downKb, uint64_t down, float upKb, uint64
                                  + "up"   + up
                                  + "down" + dw
                                  + ".png"));
+}
+
+void RatesStatus::contextMenuEvent(QContextMenuEvent *event)
+{
+    QMenu menu(this);
+    fillLimitMenu(menu.addMenu(tr("Download limit")), true);
+    fillLimitMenu(menu.addMenu(tr("Upload limit")), false);
+    menu.exec(event->globalPos());
+}
+
+void RatesStatus::fillLimitMenu(QMenu *menu, bool download)
+{
+    static const int limits[] = { 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000 };
+
+    int downKb = 0, upKb = 0, downIdleKb = 0, upIdleKb = 0;
+    rsConfig->getMaxDataRates(downKb, upKb, downIdleKb, upIdleKb);
+    const int current = download ? downKb : upKb;
+
+    QActionGroup *group = new QActionGroup(menu);
+    bool listed = false;
+
+    auto addLimit = [&](int limit)
+    {
+        QAction *action = menu->addAction(tr("%1 kB/s").arg(limit));
+        action->setCheckable(true);
+        action->setChecked(limit == current);
+        group->addAction(action);
+
+        connect(action, &QAction::triggered, this, [download, limit]()
+        {
+            // The other direction is read again: it may have changed since the menu was built.
+            int dKb = 0, uKb = 0, dIdleKb = 0, uIdleKb = 0;
+            rsConfig->getMaxDataRates(dKb, uKb, dIdleKb, uIdleKb);
+
+            if (download)
+                dKb = limit;
+            else
+                uKb = limit;
+
+            // Like the network settings page: the same limits whether the user is idle or not.
+            rsConfig->setMaxDataRates(dKb, uKb, dKb, uKb);
+        });
+    };
+
+    for (int limit : limits)
+    {
+        // A limit set elsewhere to another value takes its place in the list.
+        if (!listed && current < limit)
+        {
+            addLimit(current);
+            listed = true;
+        }
+        if (limit == current)
+            listed = true;
+
+        addLimit(limit);
+    }
+    if (!listed)
+        addLimit(current);
 }
