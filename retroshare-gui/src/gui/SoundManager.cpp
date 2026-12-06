@@ -54,6 +54,15 @@
 
 SoundManager *soundManager = NULL;
 
+/* The data directory, looked up once: RsAccounts::systemDataDirectory() reads
+ * the file system and writes to the log at each call, and realFilename() needs
+ * the directory at every sound played, on the GUI thread. */
+static const QString &dataDirectory()
+{
+	static const QString directory = QString::fromUtf8(RsAccounts::systemDataDirectory().c_str());
+	return directory;
+}
+
 SoundEvents::SoundEvents()
 {
 }
@@ -85,7 +94,7 @@ SoundManager::SoundManager() : QObject()
 
 void SoundManager::soundEvents(SoundEvents &events)
 {
-	QDir baseDir = QDir(QString::fromUtf8(RsAccounts::systemDataDirectory().c_str()) + "/sounds");
+	QDir baseDir = QDir(dataDirectory() + "/sounds");
 
 	events.mDefaultPath = baseDir.absolutePath();
 
@@ -232,9 +241,8 @@ QString SoundManager::convertFilename(const QString &filename)
 		// can move (an AppImage is mounted at a new place at every start). On
 		// Windows the data directory is ".", the working directory: keep the
 		// absolute path there.
-		QString dataDirectory = QString::fromUtf8(RsAccounts::systemDataDirectory().c_str());
-		if (QDir::isAbsolutePath(dataDirectory)) {
-			QString relativeFilename = QDir(dataDirectory).relativeFilePath(filename);
+		if (QDir::isAbsolutePath(dataDirectory())) {
+			QString relativeFilename = QDir(dataDirectory()).relativeFilePath(filename);
 			if (QDir::isRelativePath(relativeFilename) && !relativeFilename.startsWith("..")) {
 				return relativeFilename;
 			}
@@ -254,7 +262,7 @@ QString SoundManager::realFilename(const QString &filename)
 
 	if (QDir::isRelativePath(filename)) {
 		// Path relative to the data directory, see convertFilename()
-		QDir baseDir = QDir(QString::fromUtf8(RsAccounts::systemDataDirectory().c_str()));
+		QDir baseDir = QDir(dataDirectory());
 		return baseDir.absoluteFilePath(filename);
 	}
 
