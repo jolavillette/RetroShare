@@ -295,31 +295,6 @@ RSTextBrowser, MimeTextEdit
 	qproperty-textColorQuotes: ColorList(#789922 #039bd5 #800000 #800080 #008080 #b10dc9 #85144b #3d9970);
 }
 
-/* OpModeStatus need to be at end to overload other values*/
-
-OpModeStatus {
-	qproperty-opMode_Full_Color: #CCFFCC;
-	qproperty-opMode_NoTurtle_Color: #CCCCFF;
-	qproperty-opMode_Gaming_Color: #FFFFCC;
-	qproperty-opMode_Minimal_Color: #FFCCCC;
-}
-OpModeStatus[opMode="Full"] {
-	color: black;
-	background: #CCFFCC;
-}
-OpModeStatus[opMode="NoTurtle"] {
-	color: black;
-	background: #CCCCFF;
-}
-OpModeStatus[opMode="Gaming"] {
-	color: black;
-	background: #FFFFCC;
-}
-OpModeStatus[opMode="Minimal"] {
-	color: black;
-	background: #FFCCCC;
-}
-
 /*Property Values at end to overwrite other settings*/
 
 [new=false] {

@@ -92,7 +92,6 @@
 #include "statusbar/dhtstatus.h"
 #include "statusbar/hashingstatus.h"
 #include "statusbar/discstatus.h"
-#include "statusbar/OpModeStatus.h"
 #include "statusbar/SoundStatus.h"
 #include "statusbar/ToasterDisable.h"
 #include "statusbar/SysTrayStatus.h"
@@ -338,10 +337,6 @@ MainWindow::MainWindow(QWidget* parent, Qt::WindowFlags flags)
     statusBar()->addPermanentWidget(ratesstatus);
     makeClickable(ratesstatus);
 
-    opModeStatus = new OpModeStatus();
-    opModeStatus->setVisible(Settings->valueFromGroup("StatusBar", "ShowOpMode", QVariant(false)).toBool());
-    statusBar()->addPermanentWidget(opModeStatus);
-
     soundStatus = new SoundStatus();
     soundStatus->setVisible(Settings->valueFromGroup("StatusBar", "ShowSound", QVariant(true)).toBool());
     statusBar()->addPermanentWidget(soundStatus);
@@ -421,7 +416,6 @@ MainWindow::~MainWindow()
     delete hashingstatus;
     delete discstatus;
     delete ratesstatus;
-    delete opModeStatus;
     delete soundStatus;
     delete toasterDisable;
     delete sysTrayStatus;
@@ -1404,14 +1398,11 @@ void MainWindow::receiveNewArgs(QStringList args)
 
     argstream as(argstring.c_str());
 
-    QString omValues = QString(";full;noturtle;gaming;minimal;");
-    std::string opModeStr;
     std::string retroshare_link_url;
     std::string rscollection_file;
 
     as  >> parameter('r',"rslink",retroshare_link_url,"Retroshare:// link","Retroshare link to open in Downloads " ,false)
         >> parameter('f',"rsfile",rscollection_file,"file","File to open " ,false)
-        >> parameter('o',"opmode",opModeStr,"opmode","Set mode (Full, NoTurtle, Gaming, Minimal) " ,false)
         >> values<std::string>(back_inserter(links_and_files),"links and files");
 
     if(!as.isOk())
@@ -1420,25 +1411,6 @@ void MainWindow::receiveNewArgs(QStringList args)
         RsErr() << as.errorLog() ;
         return;
     }
-    if(!opModeStr.empty() && omValues.contains(";"+QString::fromStdString(opModeStr).toLower()+";"))
-    {
-        QString opmode = QString::fromStdString(opModeStr).toLower();
-        //RsApplication::setOpMode(opModeStr.toLower()); // Do we need this??
-
-        RsInfo() << "Setting new operating mode to \"" << opmode.toStdString() << "\"";
-
-        if (opmode == "noturtle")
-            opModeStatus->setCurrentIndex(static_cast<typename std::underlying_type<RsOpMode>::type>(RsOpMode::NOTURTLE) - 1);
-        else if (opmode == "gaming")
-            opModeStatus->setCurrentIndex(static_cast<typename std::underlying_type<RsOpMode>::type>(RsOpMode::GAMING) - 1);
-        else if (opmode == "minimal")
-            opModeStatus->setCurrentIndex(static_cast<typename std::underlying_type<RsOpMode>::type>(RsOpMode::MINIMAL) - 1);
-        else if (opmode != "")
-            opModeStatus->setCurrentIndex(static_cast<typename std::underlying_type<RsOpMode>::type>(RsOpMode::FULL) - 1);
-
-        opModeStatus->setOpMode();
-    }
-
     // Sort all collected arguments into rscollection files and retroshare links, accordingly
 
     QStringList rscollection_files;
@@ -1852,7 +1824,6 @@ void MainWindow::switchVisibilityStatus(StatusElement e,bool b)
         case 	StatusShowHashing : getInstance()->hashingstatusInstance()   ->setVisible(b); break ;
         case 	StatusShowDisc    : getInstance()->discstatusInstance()      ->setVisible(b); break ;
         case 	StatusShowRate    : getInstance()->ratesstatusInstance()     ->setVisible(b); break ;
-        case 	StatusShowOpMode  : getInstance()->opModeStatusInstance()    ->setVisible(b); break ;
         case 	StatusShowSound   : getInstance()->soundStatusInstance()     ->setVisible(b); break ;
         case 	StatusShowToaster : getInstance()->toasterDisableInstance()  ->setVisible(b); break ;
         case 	StatusShowSystray : getInstance()->sysTrayStatusInstance()   ->setVisible(b); break ;
@@ -1906,11 +1877,6 @@ RatesStatus *MainWindow::ratesstatusInstance()
 	return ratesstatus;
 }
 
-OpModeStatus *MainWindow::opModeStatusInstance()
-{
-	return opModeStatus;
-}
-
 SoundStatus *MainWindow::soundStatusInstance()
 {
 	return soundStatus;
@@ -1944,7 +1910,6 @@ void MainWindow::setCompactStatusMode(bool compact)
 
 	hashingstatus->setCompactMode(compact);
 	ratesstatus->setCompactMode(compact);
-	//opModeStatus: TODO Show only ???
 }
 
 Gui_InputDialogReturn MainWindow::guiInputDialog(const QString& windowTitle, const QString& labelText, QLineEdit::EchoMode textEchoMode, bool modal)

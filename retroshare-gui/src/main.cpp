@@ -372,7 +372,6 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
             >> parameter('d',"debug-level"        ,loglevel                      ,"level (debug,info,notice,warn,error,off)","Set debug level "                                   ,false)
             >> parameter('i',"ip-address"         ,conf.forcedInetAddress        ,"nnn.nnn.nnn.nnn"                       ,"Force IP address "                                    ,false)
             >> parameter('p',"port"               ,conf.forcedPort               ,"port"                                  ,"Set listenning port "                                 ,false)
-            >> parameter('o',"opmode"             ,conf.opModeStr                ,"opmode (Full, NoTurtle, Gaming, Minimal)","Set mode" ,false)
             >> parameter('t',"tor"                ,conf.userSuppliedTorExecutable,"path"                                  ,"supply full tor executable path "                     ,false)
             >> parameter('g',"style"              ,guistyle                      ,"style (fusion,windows,gtk2,breeze)"    ,"set GUI style"                                        ,false)
             >> parameter('k',"style"              ,guistylesheetfile             ,"file"                                  ,"gui stylesheet file"                                  ,false)
@@ -412,18 +411,16 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
     }
     // Look for parameters to be transmitted to running server
 
-    if((!rslink.empty() || !rsfile.empty() || !links_and_files.empty() || !conf.opModeStr.empty()) && notifyRunningInstance())
+    if((!rslink.empty() || !rsfile.empty() || !links_and_files.empty()) && notifyRunningInstance())
     {
         QStringList args;
-        RsErr() << "Sending rscollection files, retroshare links and opmode parameters to the runnning retroshare server." ;
+        RsErr() << "Sending rscollection files and retroshare links to the runnning retroshare server." ;
 
         if(!rslink.empty()) { args.push_back("-l"); args.push_back(QString::fromUtf8(rslink.c_str())); }
         if(!rsfile.empty()) { args.push_back("-f"); args.push_back(QString::fromUtf8(rsfile.c_str())); }
 
         for(auto s:links_and_files)
             args.push_back(QString::fromUtf8(s.c_str()));
-
-        if(!conf.opModeStr.empty()) { args.push_back("-o"); args.push_back(QString::fromStdString(conf.opModeStr)); }
 
         sendArgsToRunningInstance(args);
         return 0;

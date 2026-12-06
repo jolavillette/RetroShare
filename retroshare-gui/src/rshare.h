@@ -120,8 +120,6 @@ public:
   static QString language() { return options.language; }
 
   /** Sets/Returns the operating mode. */
-  static void setOpMode(const QString& op ) { options.opModeStr = op.toStdString(); }
-  static QString opmode() { return QString::fromStdString(options.opModeStr); }
 
 #ifdef __APPLE__
   /** Returns links passed by arguments. */
