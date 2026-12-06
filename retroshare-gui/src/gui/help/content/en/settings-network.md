@@ -88,6 +88,18 @@ Lower part of the tab (not shown on a hidden node):
   are behind a firewall or a VPN. The tooltip of the list shows the external
   addresses that were found.
 
+**Anonymous tunnels of other nodes** group:
+
+- **Relay tunnels and searches for other nodes:** checked by default. Uncheck
+  it and your node no longer passes on the tunnel requests and the searches
+  of other nodes, and so carries no tunnel traffic for them. Your own tunnels
+  keep working: you still upload your shared files, download, search, and use
+  distant chat, distant rooms and distant calls. Two things to know: the
+  anonymous network only works through the nodes that relay, and a node that
+  relays nothing is the end of every tunnel it carries, which your friends
+  can notice. This is not the **Relay** tab, which is about reaching a friend
+  through a third node.
+
 ### Hidden Service Configuration tab, Outgoing Manual Tor/I2P
 
 This sub-tab sets the proxies RetroShare uses to reach hidden nodes. A
