@@ -121,8 +121,8 @@ ChatLobbyDialog::ChatLobbyDialog(const ChatLobbyId& lid, QWidget *parent, Qt::Wi
     connect(voteNegativeAct, SIGNAL(triggered()), this, SLOT(voteParticipant()));
     connect(showInPeopleAct, SIGNAL(triggered()), this, SLOT(showInPeopleTab()));
 
-    connect(actionSortByName, SIGNAL(triggered()), this, SLOT(sortParcipants()));
-    connect(actionSortByActivity, SIGNAL(triggered()), this, SLOT(sortParcipants()));
+    connect(actionSortByName, &QAction::triggered, this, &ChatLobbyDialog::sortParcipants);
+    connect(actionSortByActivity, &QAction::triggered, this, &ChatLobbyDialog::sortParcipants);
 
     	/* Add filter actions */
 	QTreeWidgetItem *headerItem = ui.participantsList->headerItem();
