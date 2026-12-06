@@ -65,17 +65,13 @@ QStringList RsApplication::_files;           /**< List of files passed by argume
 
 Log RsApplication::log_output;                     /**< Logs debugging messages to file or stdout. */
 RsGUIConfigOptions RsApplication::options;
+/** Lowest level log_output writes, Off while it is closed (unless -d is given) */
+static Log::LogLevel sGuiLogLevel = Log::Off;
 QDateTime          RsApplication::mStartupTime;
 QLocalServer*      RsApplication::localServer;
 
-/** The lowest level the GUI log writes, Off when it is closed: it is off unless
- * the program runs with -d */
-static Log::LogLevel sGuiLogLevel = Log::Off;
-
-/** Catches debugging messages from Qt and sends them to RetroShare's logs.
- * Warnings and errors that log does not take go to stderr, as Qt's own handler
- * would write them. If Qt emits a QtFatalMsg, we will write the message to the
- * log and then abort().
+/** Catches debugging messages from Qt and sends them to RetroShare's logs. If Qt
+ * emits a QtFatalMsg, we will write the message to the log and then abort().
  */
 #if QT_VERSION >= QT_VERSION_CHECK (5, 0, 0)
 void qt_msg_handler(QtMsgType type, const QMessageLogContext &context, const QString &msg)
@@ -103,6 +99,8 @@ void qt_msg_handler(QtMsgType type, const char *msg)
 #endif
   }
 
+  /* Warnings and errors the GUI log does not take go to stderr, as Qt's own
+   * handler would write them */
   const Log::LogLevel guiLevel = type == QtWarningMsg  ? Log::Notice
                                : type == QtCriticalMsg ? Log::Warn
                                : type == QtFatalMsg    ? Log::Error
