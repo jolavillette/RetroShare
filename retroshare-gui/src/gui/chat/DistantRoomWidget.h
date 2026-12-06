@@ -30,6 +30,7 @@
 class QLabel;
 class QLineEdit;
 class QPushButton;
+class QSplitter;
 class QTextBrowser;
 class QTimer;
 class QTreeWidget;
@@ -69,12 +70,15 @@ private slots:
 	void sendMessage();
 	void fetchMessages();
 	void memberContextMenu(const QPoint& pos);
+	void saveLayout();
 
 private:
+	void restoreLayout();
 	void updateMembers();
 	void renderMessages();
 	QString authorName(const RsDistantRoomMessage& msg) const;
 	bool mayPost() const;
+	bool linkColumnShown() const;
 	void setMemberRole(const RsGxsId& id, RsDistantRoomRole role);
 	void expelMember(const RsGxsId& id);
 
@@ -98,6 +102,9 @@ private:
 	QPushButton* mLeaveButton;
 	QTextBrowser* mHistory;
 	QTreeWidget* mMembers;
+	QSplitter* mSplitter;
+	bool mLayoutByCode;	/// the layout changes by code, not by the user: not saved
+	bool mRoleWidthSet;	/// the role column has its width, restored or fitted once
 	RSTreeWidgetItemCompareRole* mCompareRole;
 	QLineEdit* mInput;
 	QPushButton* mSend;

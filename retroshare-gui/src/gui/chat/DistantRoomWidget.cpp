@@ -41,6 +41,7 @@
 
 #include "gui/chat/DistantRoomDialogs.h"
 #include "gui/common/RSTreeWidgetItem.h"
+#include "gui/settings/rsharesettings.h"
 #include "retroshare/rsidentity.h"
 
 namespace
@@ -59,7 +60,7 @@ QString shortId(const RsGxsId& id)
 
 DistantRoomWidget::DistantRoomWidget(const RsDistantRoomId& roomId, QWidget* parent)
     : QWidget(parent), mRoomId(roomId), mHaveInfo(false), mLastRecvMs(0), mFetching(false),
-      mFetchedOnce(false), mFetchedRevision(0)
+      mFetchedOnce(false), mFetchedRevision(0), mLayoutByCode(false), mRoleWidthSet(false)
 {
 	mTitle = new QLabel(this);
 	mTitle->setTextFormat(Qt::PlainText);
@@ -97,11 +98,11 @@ DistantRoomWidget::DistantRoomWidget(const RsDistantRoomId& roomId, QWidget* par
 	mMembers->header()->setStretchLastSection(false);
 	connect(mMembers, SIGNAL(customContextMenuRequested(QPoint)), this, SLOT(memberContextMenu(QPoint)));
 
-	QSplitter* splitter = new QSplitter(Qt::Horizontal, this);
-	splitter->addWidget(mHistory);
-	splitter->addWidget(mMembers);
-	splitter->setStretchFactor(0, 3);
-	splitter->setStretchFactor(1, 1);
+	mSplitter = new QSplitter(Qt::Horizontal, this);
+	mSplitter->addWidget(mHistory);
+	mSplitter->addWidget(mMembers);
+	mSplitter->setStretchFactor(0, 3);
+	mSplitter->setStretchFactor(1, 1);
 
 	mInput = new QLineEdit(this);
 	mSend = new QPushButton(tr("Send"), this);
@@ -122,13 +123,44 @@ DistantRoomWidget::DistantRoomWidget(const RsDistantRoomId& roomId, QWidget* par
 	QVBoxLayout* layout = new QVBoxLayout(this);
 	layout->addLayout(top);
 	layout->addWidget(mStatus);
-	layout->addWidget(splitter, 1);
+	layout->addWidget(mSplitter, 1);
 	layout->addLayout(bottom);
 
 	mTimer = new QTimer(this);
 	mTimer->setInterval(1000);
 	connect(mTimer, SIGNAL(timeout()), this, SLOT(fetchMessages()));
 	mTimer->start();
+
+	restoreLayout();
+	connect(mSplitter, SIGNAL(splitterMoved(int,int)), this, SLOT(saveLayout()));
+	connect(mMembers->header(), SIGNAL(sectionResized(int,int,int)), this, SLOT(saveLayout()));
+	connect(mMembers->header(), SIGNAL(sectionMoved(int,int,int)), this, SLOT(saveLayout()));
+	connect(mMembers->header(), SIGNAL(sortIndicatorChanged(int,Qt::SortOrder)), this, SLOT(saveLayout()));
+}
+
+/* One layout for every room page: the column widths, their order, the sort
+ * column and the splitter that the user last set, in any room. Read again
+ * each time the page is shown, for a change made in another room. */
+void DistantRoomWidget::restoreLayout()
+{
+	mLayoutByCode = true;
+	Settings->beginGroup(QString("DistantRoomWidget"));
+	mSplitter->restoreState(Settings->value("splitter").toByteArray());
+	if(mMembers->header()->restoreState(Settings->value("memberList").toByteArray()))
+		mRoleWidthSet = true;
+	Settings->endGroup();
+	// the state may come from a page where the link column is hidden
+	if(mHaveInfo) mMembers->setColumnHidden(COLUMN_LINK, !linkColumnShown());
+	mLayoutByCode = false;
+}
+
+void DistantRoomWidget::saveLayout()
+{
+	if(mLayoutByCode) return;
+	Settings->beginGroup(QString("DistantRoomWidget"));
+	Settings->setValue("splitter", mSplitter->saveState());
+	Settings->setValue("memberList", mMembers->header()->saveState());
+	Settings->endGroup();
 }
 
 DistantRoomWidget::~DistantRoomWidget()
@@ -139,7 +171,14 @@ DistantRoomWidget::~DistantRoomWidget()
 void DistantRoomWidget::showEvent(QShowEvent* event)
 {
 	QWidget::showEvent(event);
+	restoreLayout();
 	fetchMessages();
+}
+
+/// links: the host sees them, every member of a mesh room sees the presence
+bool DistantRoomWidget::linkColumnShown() const
+{
+	return mInfo.mIsConductor || mInfo.mPolicy.mRouting == RsDistantRoomRouting::MESH;
 }
 
 bool DistantRoomWidget::mayPost() const
@@ -216,7 +255,9 @@ void DistantRoomWidget::setInfo(const RsDistantRoomInfo& info)
 	else
 		mInput->setPlaceholderText(tr("Only the owner and the admins post in this room."));
 
-	mMembers->setColumnHidden(COLUMN_LINK, !info.mIsConductor && !mesh);
+	mLayoutByCode = true;
+	mMembers->setColumnHidden(COLUMN_LINK, !linkColumnShown());
+	mLayoutByCode = false;
 	mMembers->headerItem()->setText(COLUMN_LINK, mesh ? tr("Presence") : tr("Link"));
 	updateMembers();
 }
@@ -261,7 +302,14 @@ void DistantRoomWidget::updateMembers()
 			item->setText(COLUMN_LINK, m.mReachable ? tr("connected") : tr("away"));
 		mMembers->addTopLevelItem(item);
 	}
-	mMembers->resizeColumnToContents(COLUMN_ROLE);
+	// Fitted once, when no width was saved: a width the user sets stays.
+	if(!mRoleWidthSet && mMembers->topLevelItemCount() > 0)
+	{
+		mLayoutByCode = true;
+		mMembers->resizeColumnToContents(COLUMN_ROLE);
+		mLayoutByCode = false;
+		mRoleWidthSet = true;
+	}
 
 	// The names of the authors may have changed with the list.
 	renderMessages();
