@@ -183,7 +183,7 @@ bool DistantRoomWidget::linkColumnShown() const
 
 bool DistantRoomWidget::mayPost() const
 {
-	return mHaveInfo && mInfo.mOwnRole != RsDistantRoomRole::NONE
+	return mHaveInfo && !mInfo.mClosed && mInfo.mOwnRole != RsDistantRoomRole::NONE
 	        && mInfo.mOwnRole >= mInfo.mPolicy.mPostRole;
 }
 
@@ -206,7 +206,9 @@ void DistantRoomWidget::setInfo(const RsDistantRoomInfo& info)
 	const bool mesh = info.mPolicy.mRouting == RsDistantRoomRouting::MESH;
 
 	QString who = tr("You take part as %1 (%2).").arg(ownName, distantRoomRoleName(info.mOwnRole));
-	if(info.mRemoved)
+	if(info.mClosed)
+		who = tr("The owner closed this room: you keep its history, read only, until you forget it.");
+	else if(info.mRemoved)
 		who = tr("You were expelled from this room: you keep its history until you leave it.");
 	else if(joining && mesh)
 		who = tr("You join as %1: no member has brought you the room yet.").arg(ownName);
@@ -216,7 +218,7 @@ void DistantRoomWidget::setInfo(const RsDistantRoomInfo& info)
 	QString link;
 	if(info.mIsConductor)
 		link = tr("This node hosts the room.");
-	else if(info.mRemoved)
+	else if(info.mRemoved || info.mClosed)
 		link.clear();
 	else if(mesh && info.mLinks)
 		link = tr("Linked to %n member(s), who pass the messages on.", "", int(info.mLinks));
@@ -231,21 +233,24 @@ void DistantRoomWidget::setInfo(const RsDistantRoomInfo& info)
 	status << who;
 	if(!link.isEmpty()) status << link;
 	// Members online: heard of lately; 0 when this node has heard of nobody yet.
-	if(!info.mRemoved && mesh && info.mPresent)
+	if(!info.mRemoved && !info.mClosed && mesh && info.mPresent)
 		status << tr("%1 of %n member(s) online.", "", int(info.mMemberCount)).arg(info.mPresent);
 	else if(!info.mRemoved)
 		status << tr("%n member(s).", "", int(info.mMemberCount));
 	mStatus->setText(status.join(" "));
 
-	const bool admin = info.mOwnRole >= RsDistantRoomRole::ADMIN;
+	const bool admin = !info.mClosed && info.mOwnRole >= RsDistantRoomRole::ADMIN;
 	mInviteButton->setVisible(admin);
 	mSettingsButton->setVisible(admin);
+	mLeaveButton->setText(info.mClosed ? tr("Forget") : tr("Leave"));
 
 	const bool canPost = mayPost();
 	mInput->setEnabled(canPost);
 	mSend->setEnabled(canPost);
 	if(canPost)
 		mInput->setPlaceholderText(tr("Write a message"));
+	else if(info.mClosed)
+		mInput->setPlaceholderText(tr("The room is closed."));
 	else if(info.mRemoved)
 		mInput->setPlaceholderText(tr("You were expelled from this room."));
 	else if(joining && mesh)
@@ -455,9 +460,12 @@ void DistantRoomWidget::eraseHistory()
 
 void DistantRoomWidget::leave()
 {
-	const QString question = mInfo.mIsConductor
-	        ? tr("This node hosts the room: leaving closes it for every member, and its identity is deleted. Leave?")
-	        : tr("You will leave the room and stop receiving its messages. Leave?");
+	QString question = tr("You will leave the room and stop receiving its messages. Leave?");
+	if(mInfo.mClosed)
+		question = tr("The room is closed. Forget it here, with its history?");
+	else if(mInfo.mOwnRole == RsDistantRoomRole::OWNER)
+		question = tr("You own this room: leaving closes it. Every member keeps it, read only, and nobody can post "
+		              "in it any more. Leave?");
 	if(QMessageBox::question(this, tr("Leave the room"), question,
 	                         QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
 		return;
