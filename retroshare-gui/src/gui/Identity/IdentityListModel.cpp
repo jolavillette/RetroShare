@@ -448,6 +448,9 @@ QVariant RsIdentityListModel::data(const QModelIndex &index, int role) const
 		return QVariant() ;
 	}
 
+	// Sorting and filtering visit every identity: they read the details already loaded, the painted rows refresh them.
+	mReadLoadedDetailsOnly = (role == SortRole || role == FilterRole);
+
 	switch(role)
 	{
 	case Qt::SizeHintRole:   return sizeHintRole(entry,index.column()) ;
@@ -843,7 +846,9 @@ const RsIdentityListModel::HierarchicalIdentityInformation *RsIdentityListModel:
         auto& it(mIdentities[mCategories[e.category_index].child_identity_indices[e.identity_index]]);
         rstime_t now = time(nullptr);
 
-        if(now > it.last_update_TS + ID_DETAILS_UPDATE_DELAY)
+        // getIdDetails() copies the whole details, avatar included: a sort or a filter pass only loads the
+        // identities never loaded yet (last_update_TS is 0 until then).
+        if(now > it.last_update_TS + ID_DETAILS_UPDATE_DELAY && !(mReadLoadedDetailsOnly && it.last_update_TS > 0))
         {
             RsIdentityDetails det;
             if(rsIdentity->getIdDetails(it.id,det))
@@ -853,6 +858,7 @@ const RsIdentityListModel::HierarchicalIdentityInformation *RsIdentityListModel:
                 it.flags = det.mFlags;
                 it.last_update_TS = now;
                 it.creation_date = det.mPublishTS;
+                mLoadedDetails[it.id] = it;
             }
         }
         return &it;
@@ -1002,6 +1008,19 @@ int RsIdentityListModel::getCategory(const QModelIndex& i) const
 
     return e.category_index;
 }
+
+// A reload of the list keeps the details already loaded, unless the identity was published again since:
+// otherwise the first sort after each reload would load the details of every identity again.
+void RsIdentityListModel::restoreLoadedDetails(HierarchicalIdentityInformation& idinfo,rstime_t publish_ts) const
+{
+    auto it = mLoadedDetails.find(idinfo.id);
+
+    if(it != mLoadedDetails.end() && it->second.creation_date == publish_ts)
+        idinfo = it->second;
+    else
+        idinfo.last_update_TS = 0;// forces update
+}
+
 void RsIdentityListModel::setIdentities(const std::list<RsGroupMetaData>& identities_meta)
 {
     preMods();
@@ -1012,7 +1031,7 @@ void RsIdentityListModel::setIdentities(const std::list<RsGroupMetaData>& identi
     {
         HierarchicalIdentityInformation idinfo;
         idinfo.id = RsGxsId(id.mGroupId);
-        idinfo.last_update_TS = 0;// forces update
+        restoreLoadedDetails(idinfo,id.mPublishTs);
 
         if(rsIdentity->isOwnId(idinfo.id))
             mCategories[CATEGORY_OWN].child_identity_indices.push_back(mIdentities.size());

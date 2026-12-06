@@ -222,6 +222,7 @@ private:
     static bool convertInternalIdToIndex(quintptr ref, EntryIndex& e);
 
 	uint32_t updateFilterStatus(ForumModelIndex i,int column,const QStringList& strings);
+    void restoreLoadedDetails(HierarchicalIdentityInformation& idinfo,rstime_t publish_ts) const;
 
     QStringList mFilterStrings;
     uint8_t  mFilterType;
@@ -236,6 +237,12 @@ private:
 
     mutable std::vector<HierarchicalCategoryInformation>   mCategories;
     mutable std::vector<HierarchicalIdentityInformation>   mIdentities;
+
+    // Details of every identity loaded so far, kept across reloads of the list.
+    mutable std::map<RsGxsId,HierarchicalIdentityInformation> mLoadedDetails;
+
+    // Set by data() for the sort and filter roles: getIdentityInfo() then does not refresh loaded identities.
+    mutable bool mReadLoadedDetailsOnly = false;
 
     // The top level list contains all nodes to display, which type depends on the option to display groups or not.
     // Idices in the list may be profile indices or group indices. In the former case the profile child index refers to
