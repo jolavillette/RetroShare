@@ -52,9 +52,11 @@ TransferPage::TransferPage(QWidget * parent, Qt::WindowFlags flags)
     QObject::connect(ui._queueSize_SB,SIGNAL(valueChanged(int)),this,SLOT(updateQueueSize(int))) ;
     QObject::connect(ui._max_up_SB,SIGNAL(valueChanged(int)),this,SLOT(updateMaxUploadSlots(int))) ;
     QObject::connect(ui._defaultStrategy_CB,SIGNAL(activated(int)),this,SLOT(updateDefaultStrategy(int))) ;
+    QObject::connect(ui._defaultSpeed_CB,SIGNAL(activated(int)),this,SLOT(updateDefaultSpeed(int))) ;
     //QObject::connect(ui._e2e_encryption_CB,SIGNAL(activated(int)),this,SLOT(updateEncryptionPolicy(int))) ;
     QObject::connect(ui._diskSpaceLimit_SB,SIGNAL(valueChanged(int)),this,SLOT(updateDiskSizeLimit(int))) ;
     QObject::connect(ui._max_tr_up_per_sec_SB, SIGNAL( valueChanged( int ) ), this, SLOT( updateMaxTRUpRate(int) ) );
+    QObject::connect(ui._relay_for_others_CB,  SIGNAL( toggled( bool ) ),     this, SLOT( toggleRelayForOthers(bool) ) );
 	QObject::connect(ui._filePermDirectDL_CB,SIGNAL(activated(int)),this,SLOT(updateFilePermDirectDL(int)));
     QObject::connect(ui._trustFriendNodesWithBannedFiles_CB,SIGNAL(toggled(bool)),this,SLOT(toggleTrustFriendNodesWithBannedFiles(bool))) ;
 
@@ -108,6 +110,14 @@ void TransferPage::updateMaxTRUpRate(int b)
 {
     rsTurtle->setMaxTRForwardRate(b) ;
 }
+void TransferPage::toggleRelayForOthers(bool b)
+{
+    rsTurtle->setTunnelRequestForwarding(b) ;
+    rsTurtle->setSearchRequestForwarding(b) ;
+
+    // The forward rate only matters to a node that relays.
+    ui._max_tr_up_per_sec_SB->setEnabled(b) ;
+}
 
 void TransferPage::updateMaxUploadSlots(int b)
 {
@@ -155,14 +165,16 @@ void TransferPage::load()
 	whileBlocking(ui.ignoreDuplicates_CB)->setChecked(rsFiles->ignoreDuplicates());
 	whileBlocking(ui.maxDepth_SB)->setValue(rsFiles->maxShareDepth());
 
+	switch(rsFiles->defaultDownloadSpeed())
+	{
+	case SPEED_LOW:    whileBlocking(ui._defaultSpeed_CB)->setCurrentIndex(0) ; break ;
+	case SPEED_NORMAL: whileBlocking(ui._defaultSpeed_CB)->setCurrentIndex(1) ; break ;
+	case SPEED_HIGH:   whileBlocking(ui._defaultSpeed_CB)->setCurrentIndex(2) ; break ;
+	}
+
 	whileBlocking(ui._queueSize_SB)->setValue(rsFiles->getQueueSize()) ;
 
-    switch(rsFiles->defaultChunkStrategy())
-    {
-    case FileChunksInfo::CHUNK_STRATEGY_STREAMING: whileBlocking(ui._defaultStrategy_CB)->setCurrentIndex(0) ; break ;
-    case FileChunksInfo::CHUNK_STRATEGY_PROGRESSIVE: whileBlocking(ui._defaultStrategy_CB)->setCurrentIndex(1) ; break ;
-    case FileChunksInfo::CHUNK_STRATEGY_RANDOM: whileBlocking(ui._defaultStrategy_CB)->setCurrentIndex(2) ; break ;
-    }
+    showDefaultStrategy();
 
 #ifdef TO_REMOVE
     switch(rsFiles->defaultEncryptionPolicy())
@@ -174,6 +186,11 @@ void TransferPage::load()
 
     whileBlocking(ui._diskSpaceLimit_SB)->setValue(rsFiles->freeDiskSpaceLimit()) ;
     whileBlocking(ui._max_tr_up_per_sec_SB)->setValue(rsTurtle->getMaxTRForwardRate()) ;
+
+    // One switch for both: checked only when the node relays tunnel requests and searches.
+    const bool relays = rsTurtle->tunnelRequestForwarding() && rsTurtle->searchRequestForwarding() ;
+    whileBlocking(ui._relay_for_others_CB)->setChecked(relays) ;
+    ui._max_tr_up_per_sec_SB->setEnabled(relays) ;
     whileBlocking(ui._max_up_SB)->setValue(rsFiles->getMaxUploadSlotsPerFriend()) ;
 
 		switch (rsFiles->filePermDirectDL())
@@ -220,22 +237,32 @@ void TransferPage::load()
 	Settings->endGroup();
 }
 
+void TransferPage::showDefaultStrategy()
+{
+    switch(rsFiles->defaultChunkStrategy())
+    {
+    case FileChunksInfo::CHUNK_STRATEGY_SEQUENTIAL: whileBlocking(ui._defaultStrategy_CB)->setCurrentIndex(0) ; break ;
+    case FileChunksInfo::CHUNK_STRATEGY_PROGRESSIVE: whileBlocking(ui._defaultStrategy_CB)->setCurrentIndex(1) ; break ;
+    case FileChunksInfo::CHUNK_STRATEGY_RANDOM: whileBlocking(ui._defaultStrategy_CB)->setCurrentIndex(2) ; break ;
+    case FileChunksInfo::CHUNK_STRATEGY_STREAMING: whileBlocking(ui._defaultStrategy_CB)->setCurrentIndex(3) ; break ;
+    }
+}
+
 void TransferPage::updateDefaultStrategy(int i)
 {
 	switch(i)
 	{
-		case 0: rsFiles->setDefaultChunkStrategy(FileChunksInfo::CHUNK_STRATEGY_STREAMING) ;
+		case 0: rsFiles->setDefaultChunkStrategy(FileChunksInfo::CHUNK_STRATEGY_SEQUENTIAL) ;
 				  break ;
 
         case 2:
-#ifdef WINDOWS_SYS
-                if(QMessageBox::Yes != QMessageBox::warning(nullptr,tr("Warning"),tr("On Windows systems, randomly writing in the middle of large empty files may hang the software for several seconds. Do you want to use this option anyway (otherwise use \"progressive\")?"),QMessageBox::Yes,QMessageBox::No))
+        case 3:
+                if(!misc::confirmFarWriteChunkStrategy(this, QString::fromUtf8(rsFiles->getPartialsDirectory().c_str())))
                 {
-                    ui._defaultStrategy_CB->setCurrentIndex(1);
+                    showDefaultStrategy();	// refused: back to the strategy in force
                     return;
                 }
-#endif
-                rsFiles->setDefaultChunkStrategy(FileChunksInfo::CHUNK_STRATEGY_RANDOM) ;
+                rsFiles->setDefaultChunkStrategy(i == 3 ? FileChunksInfo::CHUNK_STRATEGY_STREAMING : FileChunksInfo::CHUNK_STRATEGY_RANDOM) ;
                 break ;
 
 		case 1: rsFiles->setDefaultChunkStrategy(FileChunksInfo::CHUNK_STRATEGY_PROGRESSIVE) ;
@@ -255,6 +282,17 @@ void TransferPage::updateIgnoreDuplicates()
 void TransferPage::updateMaxShareDepth(int s)
 {
 	rsFiles->setMaxShareDepth(s) ;
+}
+
+void TransferPage::updateDefaultSpeed(int i)
+{
+	switch(i)
+	{
+		case 0: rsFiles->setDefaultDownloadSpeed(SPEED_LOW) ;    break ;
+		case 1: rsFiles->setDefaultDownloadSpeed(SPEED_NORMAL) ; break ;
+		case 2: rsFiles->setDefaultDownloadSpeed(SPEED_HIGH) ;   break ;
+		default: ;
+	}
 }
 
 void TransferPage::updateQueueSize(int s)

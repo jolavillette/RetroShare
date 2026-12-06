@@ -38,6 +38,7 @@
 #endif
 
 #include <retroshare/rspeers.h>
+#include <retroshare/rsinit.h>
 
 #ifdef Q_OS_WIN
 #	include <util/retroshareWin32.h>
@@ -674,7 +675,8 @@ void RshareSettings::setToasterMargin(QPoint margin)
 
 QString RshareSettings::getChatScreenFont()
 {
-	return valueFromGroup("Chat", "ChatScreenFont").toString();
+	// No chat font chosen: the default font, not an empty string that QFont::fromString() rejects
+	return valueFromGroup("Chat", "ChatScreenFont", QFont().toString()).toString();
 }
 
 void RshareSettings::setChatScreenFont(const QString &font)
@@ -809,109 +811,6 @@ RshareSettings::setRunRetroshareOnBoot(bool run, bool minimized)
 	/* Platforms othe rthan windows aren't supported yet */
 	Q_UNUSED(run);
 	Q_UNUSED(minimized);
-#endif
-}
-
-static QString getAppPathForProtocol()
-{
-#if defined(Q_OS_WIN)
-	return "\"" + QDir::toNativeSeparators(QCoreApplication::applicationFilePath()) + "\" -r \"%1\"";
-#elif defined(Q_OS_LINUX)
-	return QDir::toNativeSeparators(QCoreApplication::applicationFilePath()) + " %U";
-#endif
-}
-
-/** Returns true if retroshare:// is registered as protocol */
-bool RshareSettings::getRetroShareProtocol()
-{
-#if defined(Q_OS_WIN)
-	/* Check key */
-	QSettings retroshare("HKEY_CURRENT_USER\\Software\\Classes\\retroshare", QSettings::NativeFormat);
-	if (retroshare.contains("Default")) {
-		/* URL Protocol */
-		if (retroshare.contains("URL Protocol")) {
-			/* Check app path */
-			QSettings command("HKEY_CURRENT_USER\\Software\\Classes\\retroshare\\shell\\open\\command", QSettings::NativeFormat);
-			if (command.value("Default").toString() == getAppPathForProtocol()) {
-				return true;
-			}
-		}
-	}
-#elif defined(Q_OS_LINUX)
-	QFile desktop("/usr/share/applications/retroshare.desktop");
-	if (!desktop.exists()) {
-		desktop.setFileName("/usr/share/applications/retroshare.desktop");
-	}
-	if (desktop.exists()) {
-		desktop.open(QIODevice::ReadOnly | QIODevice::Text);
-		QTextStream in(&desktop);
-		QStringList lines;
-		while(!in.atEnd()) {
-			lines << in.readLine();
-		}
-		desktop.close();
-		if (lines.contains("Exec=" + getAppPathForProtocol()))
-			if (lines.contains("MimeType=x-scheme-handler/retroshare;"))
-				return true;
-	}
-#else
-	/* Platforms not supported yet */
-#endif
-	return false;
-}
-
-/** Returns true if the user can set retroshare as protocol */
-bool RshareSettings::canSetRetroShareProtocol()
-{
-#if defined(Q_OS_WIN)
-	QSettings classRoot("HKEY_CURRENT_USER\\Software\\Classes", QSettings::NativeFormat);
-	return classRoot.isWritable();
-#elif defined(Q_OS_LINUX)
-	return RshareSettings::getRetroShareProtocol();
-#else
-	return false;
-#endif
-}
-
-/** Register retroshare:// as protocol */
-bool RshareSettings::setRetroShareProtocol(bool value, QString &error)
-{
-	error = "";
-#if defined(Q_OS_WIN)
-	if (value) {
-		QSettings retroshare("HKEY_CURRENT_USER\\Software\\Classes\\retroshare", QSettings::NativeFormat);
-		retroshare.setValue("Default", "URL: RetroShare protocol");
-
-		QSettings::Status state = retroshare.status();
-		if (state == QSettings::AccessError) {
-			error = tr("Registry Access Error. Maybe you need Administrator right.");
-			return false;
-		}
-		retroshare.setValue("URL Protocol", "");
-
-		QSettings command("HKEY_CURRENT_USER\\Software\\Classes\\retroshare\\shell\\open\\command", QSettings::NativeFormat);
-		command.setValue("Default", getAppPathForProtocol());
-		//state = command.status();
-	} else {
-		QSettings classRoot("HKEY_CURRENT_USER\\Software\\Classes", QSettings::NativeFormat);
-		classRoot.remove("retroshare");
-
-		QSettings::Status state = classRoot.status();
-		if (state == QSettings::AccessError) {
-			error = tr("Registry Access Error. Maybe you need Administrator right.");
-			return false;
-		}
-	}
-
-	return true;
-#elif defined(Q_OS_LINUX)
-	/* RetroShare protocol is always activated for Linux */
-	Q_UNUSED(value);
-	return true;
-#else
-	/* Platforms not supported yet */
-	Q_UNUSED(value);
-	return false;
 #endif
 }
 
@@ -1187,11 +1086,16 @@ void RshareSettings::setWebinterfaceEnabled(bool enabled)
 
 QString RshareSettings::getWebinterfaceFilesDirectory()
 {
-#ifdef WINDOWS_SYS
-	return valueFromGroup("Webinterface","directory","./webui/").toString();
-#else
-    return valueFromGroup("Webinterface","directory","/usr/share/retroshare/webui/").toString();
-#endif
+	/* The web UI files are shipped in the RetroShare data directory, which
+	 * libretroshare already locates per platform: the bundle Resources on
+	 * macOS, the executable directory on Windows, the install prefix (or the
+	 * relocated tree of an AppImage) on Linux. Hardcoding a path here instead
+	 * used to make the GUI look outside its own bundle. */
+	const QString defaultDirectory =
+	        QString::fromStdString(RsAccounts::systemDataDirectory(false))
+	        + "/webui/";
+
+	return valueFromGroup("Webinterface","directory",defaultDirectory).toString();
 }
 
 void RshareSettings::setWebinterfaceFilesDirectory(const QString& s)
@@ -1199,15 +1103,34 @@ void RshareSettings::setWebinterfaceFilesDirectory(const QString& s)
     setValueToGroup("Webinterface","directory",s);
 }
 
+QString RshareSettings::getTorExecutablePath()
+{
+	return valueFromGroup("Tor","executablePath",QString()).toString();
+}
+
+void RshareSettings::setTorExecutablePath(const QString& path)
+{
+	setValueToGroup("Tor","executablePath",path);
+}
+
 
 bool RshareSettings::getPageAlreadyDisplayed(const QString& page_name)
 {
+	// A page without a help text has no name (MainPage::showEvent() asks all
+	// the same): there is nothing to show for it, and QSettings refuses an
+	// empty key.
+	if(page_name.isEmpty())
+		return true;
+
 	return valueFromGroup("PageAlreadyDisplayed",page_name,false).toBool();
 }
 
 
 void RshareSettings::setPageAlreadyDisplayed(const QString& page_name,bool b)
 {
+	if(page_name.isEmpty())
+		return;
+
 	return setValueToGroup("PageAlreadyDisplayed",page_name,b);
 }
 
@@ -1276,15 +1199,6 @@ void RshareSettings::setJsonApiListenAddress(const QString& listenAddress)
 	setValueToGroup("JsonApi", "listenAddress", listenAddress);
 }
 
-QStringList RshareSettings::getJsonApiAuthTokens()
-{
-	return valueFromGroup("JsonApi", "authTokens", QStringList()).toStringList();
-}
-
-void RshareSettings::setJsonApiAuthTokens(const QStringList& authTokens)
-{
-	setValueToGroup("JsonApi", "authTokens", authTokens);
-}
 #endif // RS_JSONAPI
        
 int RshareSettings::getDateFormat()

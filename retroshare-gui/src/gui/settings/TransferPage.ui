@@ -459,6 +459,13 @@ p, li { white-space: pre-wrap; }
                </widget>
               </item>
               <item>
+               <widget class="QLabel" name="_defaultSpeed_Label">
+                <property name="text">
+                 <string>Default download speed:</string>
+                </property>
+               </widget>
+              </item>
+              <item>
                <widget class="QLabel" name="_diskSpaceLimit_Label">
                 <property name="text">
                  <string>Safety disk space limit :</string>
@@ -469,6 +476,13 @@ p, li { white-space: pre-wrap; }
                <widget class="QLabel" name="_max_tr_up_per_sec_Label">
                 <property name="text">
                  <string>Max. tunnel req. forwarded per second:</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QLabel" name="_relay_for_others_Label">
+                <property name="text">
+                 <string>Relay tunnels and searches for other nodes:</string>
                 </property>
                </widget>
               </item>
@@ -508,11 +522,11 @@ p, li { white-space: pre-wrap; }
                  <bool>true</bool>
                 </property>
                 <property name="toolTip">
-                 <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;Streaming &lt;/span&gt;causes the transfer to request 1MB file chunks in increasing order, facilitating preview while downloading. &lt;span style=&quot; font-weight:600;&quot;&gt;Random&lt;/span&gt; is purely random and favors swarming behavior (although not recommended on Windows systems). &lt;span style=&quot; font-weight:600;&quot;&gt;Progressive&lt;/span&gt; is a good compromise, selecting the next chunk at random within less than 50MB after the end of the partial file. That allows some randomness while preventing large empty file initialization times.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+                 <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;Sequential &lt;/span&gt;causes the transfer to request 1MB file chunks in increasing order. &lt;span style=&quot; font-weight:600;&quot;&gt;Progressive&lt;/span&gt; selects the next chunk at random within less than 50MB after the end of the partial file. This is a useful compromise on filesystems without sparse file support (such as FAT32 or exFAT), to allow some randomness while preventing large empty file initialization times. &lt;span style=&quot; font-weight:600;&quot;&gt;Random&lt;/span&gt; is purely random and favors swarming behavior. On filesystems without sparse file support, this may freeze RetroShare during the allocation of the whole file to disk. &lt;span style=&quot; font-weight:600;&quot;&gt;Streaming&lt;/span&gt; downloads chunks sequentially but prioritizes the index (usually located at the end of the file) to allow immediate preview of MP4 videos. On filesystems without sparse file support, this may freeze RetroShare during the allocation of the whole file to disk.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
                 </property>
                 <item>
                  <property name="text">
-                  <string>Streaming</string>
+                  <string>Sequential</string>
                  </property>
                 </item>
                 <item>
@@ -523,6 +537,33 @@ p, li { white-space: pre-wrap; }
                 <item>
                  <property name="text">
                   <string>Random</string>
+                 </property>
+                </item>
+                <item>
+                 <property name="text">
+                  <string>Streaming</string>
+                 </property>
+                </item>
+               </widget>
+              </item>
+              <item>
+               <widget class="RSComboBox" name="_defaultSpeed_CB">
+                <property name="toolTip">
+                 <string>Speed given to every new download: how fast it raises the rate it asks from each source. It can still be changed for one download from its context menu.</string>
+                </property>
+                <item>
+                 <property name="text">
+                  <string>Slower</string>
+                 </property>
+                </item>
+                <item>
+                 <property name="text">
+                  <string>Average</string>
+                 </property>
+                </item>
+                <item>
+                 <property name="text">
+                  <string>Faster</string>
                  </property>
                 </item>
                </widget>
@@ -565,6 +606,16 @@ p, li { white-space: pre-wrap; }
                 </property>
                 <property name="value">
                  <number>20</number>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QCheckBox" name="_relay_for_others_CB">
+                <property name="toolTip">
+                 <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;When unchecked, your node no longer passes on the tunnel requests and the searches of other nodes, and so carries no tunnel traffic for them.&lt;/p&gt;&lt;p&gt;Your own tunnels keep working: you still upload your shared files, download, search and use distant chat.&lt;/p&gt;&lt;p&gt;The anonymous network only works through nodes that relay. And a node that relays nothing is the end of every tunnel it carries, which your friends can notice.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+                </property>
+                <property name="text">
+                 <string/>
                 </property>
                </widget>
               </item>

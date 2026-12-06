@@ -18,6 +18,7 @@
  *                                                                             *
  *******************************************************************************/
 
+#include "gui/chat/ChatTiming.h"
 #include <QApplication>
 #include <QTextBrowser>
 #include <QtXml>
@@ -41,6 +42,7 @@
 #ifdef USE_CMARK
 //Include for CMark
 #include <cmark.h>
+#include <cstdlib>
 #endif
 
 #include <iostream>
@@ -307,8 +309,13 @@ void RsHtml::replaceAnchorWithImg(QDomDocument &doc, QDomElement &element, QText
 		return;
 	}
 
+	// The text of a certificate button needs the certificate parsed again
+	ChatTiming timing("link button", link.radix().size());
+	timing.note("link type " + std::to_string(link.type()));
+
 	QString imgText;
 	anchorTextForImg(doc, element, link, imgText);
+	timing.lap("nice name");
 
 	QString styleSheet;
 	anchorStylesheetForImg(doc, element, link, styleSheet);
@@ -326,7 +333,10 @@ void RsHtml::replaceAnchorWithImg(QDomDocument &doc, QDomElement &element, QText
 
 		/* add the image to the resource cache of the text document */
 		textDocument->addResource(QTextDocument::ImageResource, QUrl(resourceName), QVariant(pixmap));
+		timing.lap("button drawn");
 	}
+	else
+		timing.lap("button cached");
 
 	element.removeChild(childNode);
 
@@ -360,18 +370,75 @@ void RsHtml::filterEmbeddedImages(QDomDocument &doc, QDomElement &currentElement
 	}
 }
 
+namespace {
+
+/* What the link pass of formatText spends its time on, added to its
+ * CHAT-TIMING line: embedHtml fills it while formatText points to it. */
+struct LinkPassTiming
+{
+	int textNodes = 0;
+	qint64 textNs = 0;       ///< text nodes: searches, links found, new nodes
+	int found = 0;           ///< links found in the text
+	int anchors = 0;         ///< links the message already had as <a>
+	qint64 linkNs = 0;       ///< RetroShareLink, its title and QUrl, all links
+	qint64 slowestNs = 0;
+	int slowestType = -2;    ///< RetroShareLink type; -1 web link; -2 not known
+	bool slowestAnchor = false;
+
+	void link(qint64 ns, int type, bool anchor)
+	{
+		if(anchor) ++anchors; else ++found;
+		linkNs += ns;
+		if(ns <= slowestNs) return;
+		slowestNs = ns;
+		slowestType = type;
+		slowestAnchor = anchor;
+	}
+
+	std::string text() const
+	{
+		std::ostringstream out;
+		out.setf(std::ios::fixed);
+		out.precision(2);
+		out << "link pass: " << textNodes << " text nodes " << textNs / 1e6 << " ms, "
+		    << found << " links found, " << anchors << " anchors, links " << linkNs / 1e6 << " ms";
+		if(found + anchors > 0)
+			out << ", slowest " << slowestNs / 1e6 << " ms (" << (slowestAnchor ? "anchor" : "found")
+			    << ", type " << slowestType << ")";
+		return out.str();
+	}
+};
+
+thread_local LinkPassTiming* linkPassTiming = nullptr;
+
+/// Times a part of the link pass, only while formatText asks for it
+class LinkPassClock
+{
+public:
+	explicit LinkPassClock(bool on) : mOn(on && linkPassTiming) { if(mOn) mClock.start(); }
+	bool on() const { return mOn; }
+	qint64 ns() const { return mOn ? mClock.nsecsElapsed() : 0; }
+private:
+	bool mOn;
+	QElapsedTimer mClock;
+};
+
+} // namespace
+
 int RsHtml::indexInWithValidation(const QRegExp &rx, const QString &text, EmbedInHtml &embedInfos, int pos)
 {
-	int index = rx.indexIn(text, pos);
-	if(index == -1 || embedInfos.myType != Img) return index;
+	if(embedInfos.myType != Img) return rx.indexIn(text, pos);
 
 	const EmbedInHtmlImg& embedImg = static_cast<const EmbedInHtmlImg&>(embedInfos);
 
+	/* The generic rules also match text that is not a smiley, "(2853)" or
+	 * ":word:". Such a match is skipped by searching again from just after
+	 * where it starts: a search from anywhere before that finds it again. */
+	int index;
 	while((index = rx.indexIn(text, pos)) != -1) {
 		if(embedImg.smileys.contains(rx.cap(0).trimmed()))
 			return index;
-		else
-			++pos;
+		pos = index + 1;
 	}
 	return -1;
 }
@@ -408,11 +475,17 @@ void RsHtml::embedHtml(QTextDocument *textDocument, QDomDocument& doc, QDomEleme
 			} else if (element.tagName().toLower() == "a") {
 				// skip it
 				if (embedInfos.myType == Ahref) {
+					LinkPassClock anchorClock(true);
+
 					// but add title if not available
 					if (element.attribute("title").isEmpty()) {
 						RetroShareLink link(element.attribute("href"));
 						if (link.valid()) {
-							QString title = link.title();
+							QString title;
+							{
+								ChatTiming titleTiming("link title", link.radix().size());	// a certificate is parsed for it
+								title = link.title();
+							}
 							if (!title.isEmpty()) {
 								element.setAttribute("title", title);
 							}
@@ -442,12 +515,25 @@ void RsHtml::embedHtml(QTextDocument *textDocument, QDomDocument& doc, QDomEleme
 							}
 						}
 					}
+
+					if (anchorClock.on()) {
+						// the type only of a slow one: parsing it again costs
+						const qint64 ns = anchorClock.ns();
+						int type = -2;
+						if (ns > 5000000) {
+							RetroShareLink probed(element.attribute("href"));
+							type = probed.valid() ? static_cast<int>(probed.type()) : -1;
+						}
+						linkPassTiming->link(ns, type, true);
+					}
 				}
 			} else {
 				embedHtml(textDocument, doc, element, embedInfos, flag);
 			}
 		}
 		else if(node.isText()) {
+          LinkPassClock textClock(embedInfos.myType == Ahref);
+
           // child is a text, we parse it
           QString tempText = node.toText().data();
           for (int patNdx = 0; patNdx < embedInfos.myREs.size(); ++patNdx) {
@@ -478,9 +564,14 @@ void RsHtml::embedHtml(QTextDocument *textDocument, QDomDocument& doc, QDomEleme
 								insertedTag.setAttribute("href", myRE.cap(0));
 								insertedTag.appendChild(doc.createTextNode(myRE.cap(0)));
 
+								LinkPassClock linkClock(true);
 								RetroShareLink link(myRE.cap(0));
 								if (link.valid()) {
-									QString title = link.title();
+									QString title;
+									{
+										ChatTiming titleTiming("link title", link.radix().size());	// a certificate is parsed for it
+										title = link.title();
+									}
 									if (!title.isEmpty()) {
 										insertedTag.setAttribute("title", title);
 									}
@@ -503,6 +594,9 @@ void RsHtml::embedHtml(QTextDocument *textDocument, QDomDocument& doc, QDomEleme
 										}
 									}
 								}
+
+								if (linkClock.on())
+									linkPassTiming->link(linkClock.ns(), link.valid() ? static_cast<int>(link.type()) : -1, false);
 							}
 							break;
 					case Img:
@@ -551,10 +645,56 @@ void RsHtml::embedHtml(QTextDocument *textDocument, QDomDocument& doc, QDomEleme
             // we've already made.  They might, so
             // skip 'em to be safe.
 		  };
+
+          if (textClock.on()) {
+              ++linkPassTiming->textNodes;
+              linkPassTiming->textNs += textClock.ns();
+          }
 		}
 	}
 }
 
+
+/* Gives element and all its descendants the colour as an inline style, which
+ * wins over class rules, and drops the color attribute of <font>. */
+static void setTextColor(QDomElement &element, const QString &color)
+{
+	QStringList declarations;
+	foreach (const QString &declaration, element.attribute("style").split(';')) {
+		if (declaration.trimmed().isEmpty()
+		    || declaration.section(':', 0, 0).trimmed().compare("color", Qt::CaseInsensitive) == 0) {
+			continue;
+		}
+		declarations << declaration.trimmed();
+	}
+	declarations << "color:" + color;
+	element.setAttribute("style", declarations.join(";") + ";");
+
+	if (element.tagName().compare("font", Qt::CaseInsensitive) == 0) {
+		element.removeAttribute("color");
+	}
+
+	for (QDomElement child = element.firstChildElement(); !child.isNull(); child = child.nextSiblingElement()) {
+		setTextColor(child, color);
+	}
+}
+
+/* QTextEdit saves a link as <a href><span style="color:..."> with the link
+ * colour of the author's palette, and that colour wins over the reader's
+ * palette: pure blue links from a light theme are nearly invisible on a dark
+ * one. Every link of the text takes the given colour instead. */
+static void colorLinks(QDomElement &element, const QString &color)
+{
+	for (QDomElement child = element.firstChildElement(); !child.isNull(); child = child.nextSiblingElement()) {
+		if (child.tagName().compare("a", Qt::CaseInsensitive) == 0
+		    && child.hasAttribute("href")
+		    && !child.attribute("href").startsWith("hidden:")) {
+			setTextColor(child, color);
+		} else {
+			colorLinks(child, color);
+		}
+	}
+}
 
 /**
  * Save space and tab out of bracket that XML loose.
@@ -584,11 +724,11 @@ static QString saveSpace(const QString text)
 		if(cursChar==QLatin1Char('>'))         {
 			if(!echapChar && i>0) {outBrackets=true; firstOutBracket=true;}
  		} else if(cursChar==QLatin1Char('\t')) {
-			if(outBrackets && firstOutBracket && (keyName!="style")) { savedSpaceText.replace(i, 1, "&nbsp;&nbsp;"); i+= 11; }
+			if(outBrackets && firstOutBracket && (keyName!="style")) { savedSpaceText.replace(i, 1, "&#160;&#160;"); i+= 11; }
 		} else if(cursChar==QLatin1Char(' '))  {
-			if(outBrackets && firstOutBracket && (keyName!="style")) { savedSpaceText.replace(i, 1, "&nbsp;"); i+= 5; }
+			if(outBrackets && firstOutBracket && (keyName!="style")) { savedSpaceText.replace(i, 1, "&#160;"); i+= 5; }
 		} else if(cursChar==QChar(0xA0))  {
-			if(outBrackets && firstOutBracket && (keyName!="style")) { savedSpaceText.replace(i, 1, "&nbsp;"); i+= 5; }
+			if(outBrackets && firstOutBracket && (keyName!="style")) { savedSpaceText.replace(i, 1, "&#160;"); i+= 5; }
 		} else if(cursChar==QLatin1Char('<'))  {
 			if(!echapChar) {outBrackets=false; getKeyName=true; keyName.clear();}
 		} else firstOutBracket=false;
@@ -605,6 +745,106 @@ static QString saveSpace(const QString text)
 	return savedSpaceText;
 }
 
+/**
+ * Keep one occurrence of an attribute written twice in a start tag, which XML
+ * rejects. QTextDocument::toHtml() writes two style attributes on a list item
+ * whose character format differs from the document default. The values of a
+ * repeated style attribute are joined; for other attributes the first one
+ * wins, as in HTML.
+ */
+static QString mergeRepeatedAttributes(const QString &xml)
+{
+	static const QRegularExpression tagExp(QStringLiteral("<[A-Za-z][^<>]*>"));
+	static const QRegularExpression attributeExp(QStringLiteral("\\s([^\\s=/>]+)\\s*=\\s*(\"[^\"]*\"|'[^']*')"));
+
+	struct Attribute { int start; int end; QString name; QString value; bool repeated; };
+
+	QString result;
+	int copied = 0;
+	QRegularExpressionMatchIterator tags = tagExp.globalMatch(xml);
+	while (tags.hasNext()) {
+		const QRegularExpressionMatch tag = tags.next();
+		const QString tagText = tag.captured();
+
+		QVector<Attribute> attributes;
+		QHash<QString, int> firstIndex;
+		bool repeated = false;
+		QRegularExpressionMatchIterator it = attributeExp.globalMatch(tagText);
+		while (it.hasNext()) {
+			const QRegularExpressionMatch match = it.next();
+			const QString quoted = match.captured(2);
+			Attribute attribute = { static_cast<int>(match.capturedStart()), static_cast<int>(match.capturedEnd()),
+			                        match.captured(1), quoted.mid(1, quoted.size() - 2), false };
+			const auto first = firstIndex.constFind(attribute.name);
+			if (first == firstIndex.constEnd()) {
+				firstIndex.insert(attribute.name, attributes.size());
+			} else {
+				attribute.repeated = repeated = true;
+				if (attribute.name.compare(QLatin1String("style"), Qt::CaseInsensitive) == 0) {
+					QString &style = attributes[first.value()].value;
+					if (!style.trimmed().isEmpty() && !style.trimmed().endsWith(QLatin1Char(';')))
+						style += QLatin1Char(';');
+					style += attribute.value;
+				}
+			}
+			attributes.append(attribute);
+		}
+		if (!repeated)
+			continue;
+
+		result += xml.mid(copied, tag.capturedStart() - copied);
+		int position = 0;
+		for (const Attribute &attribute : attributes) {
+			result += tagText.mid(position, attribute.start - position);
+			if (!attribute.repeated) {
+				const QChar quote = attribute.value.contains(QLatin1Char('"')) ? QLatin1Char('\'') : QLatin1Char('"');
+				result += QLatin1Char(' ') + attribute.name + QLatin1Char('=') + quote + attribute.value + quote;
+			}
+			position = attribute.end;
+		}
+		result += tagText.mid(position);
+		copied = tag.capturedEnd();
+	}
+	if (copied == 0)
+		return xml;
+
+	result += xml.mid(copied);
+	return result;
+}
+
+/**
+ * Remove from Qt rich text what an XML parser rejects: characters that XML
+ * forbids, the HTML entity &nbsp; and repeated attributes.
+ */
+static QString toWellFormedXml(const QString &html)
+{
+	QString xml;
+	xml.reserve(html.size());
+	for (int i = 0; i < html.size(); ++i) {
+		const QChar c = html.at(i);
+		if (c.isHighSurrogate() && i + 1 < html.size() && html.at(i + 1).isLowSurrogate()) {
+			xml += c;
+			xml += html.at(++i);
+			continue;
+		}
+		const uint u = c.unicode();
+		if ((u >= 0x20 && !c.isSurrogate() && u != 0xFFFE && u != 0xFFFF) || u == 0x9 || u == 0xA || u == 0xD)
+			xml += c;
+	}
+	xml.replace(QLatin1String("&nbsp;"), QLatin1String("&#160;"));
+
+	return mergeRepeatedAttributes(xml);
+}
+
+/**
+ * Parse Qt rich text into @p doc. On an XML error QDomDocument keeps only
+ * what it parsed before the error, so the text is made well-formed first.
+ */
+static bool setHtmlContent(QDomDocument &doc, const QString &html)
+{
+	return static_cast<bool>(doc.setContent(toWellFormedXml(html)));
+}
+
 QString RsHtml::formatText(QTextDocument *textDocument, const QString &text, ulong flag, const QColor &backgroundColor, qreal desiredContrast, int desiredMinimumFontSize)
 {
 	if (flag == 0 || text.isEmpty()) {
@@ -612,40 +852,52 @@ QString RsHtml::formatText(QTextDocument *textDocument, const QString &text, ulo
 		return text;
 	}
 
+	ChatTiming timing("formatText", text.size());
+	timing.note((flag & RSHTML_FORMATTEXT_USE_CMARK) ? "CMark" : "no CMark");
 	QString formattedText=text;
 	//remove all prepend char that make doc.setContent() fail
 	formattedText.remove(0,text.indexOf("<"));
 	// Save Space and Tab because doc loose it.
 	formattedText=saveSpace(formattedText);
 
+	timing.lap("prepare");
 #ifdef USE_CMARK
 	if (flag & RSHTML_FORMATTEXT_USE_CMARK) {
 		// Transform html to plain text
 		QTextBrowser textBrowser;
 		textBrowser.setHtml(text);
 		formattedText = textBrowser.toPlainText();
-		// Parse CommonMark
-		int options = CMARK_OPT_DEFAULT;
+		// Parse CommonMark. Drop raw HTML and javascript:/file: links like
+		// cmark >= 0.29 does by default (the bundled cmark 0.28 keeps them).
+		int options = CMARK_OPT_DEFAULT | CMARK_OPT_VALIDATE_UTF8;
+#ifdef CMARK_OPT_SAFE
+		options |= CMARK_OPT_SAFE;
+#endif
 		cmark_parser *parser = cmark_parser_new(options);
-		cmark_parser_feed(parser, formattedText.toStdString().c_str(),static_cast<size_t>(formattedText.length()));
+		// The length is in bytes of the UTF-8 text, not in QChars: with the
+		// QString length any non ASCII message was cut short.
+		const QByteArray utf8 = formattedText.toUtf8();
+		cmark_parser_feed(parser, utf8.constData(), static_cast<size_t>(utf8.size()));
 		cmark_node *document = cmark_parser_finish(parser);
 		cmark_parser_free(parser);
-		char *result;
-		result = cmark_render_html(document, options);
+		char *result = cmark_render_html(document, options);
 		// Get result as html
 		formattedText = QString::fromUtf8(result);
-		//Clean
+		//Clean: the rendered string was leaked for every message. cmark allocates
+		// it with calloc()/realloc() and is linked statically (libcmark_static), so
+		// free() is the matching call. cmark_get_default_mem_allocator() does not
+		// exist in the bundled cmark 0.28.
+		free(result);
 		cmark_node_free(document);
 		//Get document formed HTML
 		textBrowser.setHtml(formattedText);
 		formattedText=textBrowser.toHtml();
 	}
 #endif
-
-	QString errorMsg; int errorLine; int errorColumn;
+	timing.lap("cmark");
 
 	QDomDocument doc;
-	if (doc.setContent(formattedText, &errorMsg, &errorLine, &errorColumn) == false) {
+	if (!setHtmlContent(doc, formattedText)) {
 
 		// convert text with QTextDocument
 		QTextDocument textDoc;
@@ -657,25 +909,51 @@ QString RsHtml::formatText(QTextDocument *textDocument, const QString &text, ulo
 		formattedText=textDoc.toHtml();
 		formattedText.remove(0,formattedText.indexOf("<"));
 		formattedText=saveSpace(formattedText);
-		doc.setContent(formattedText, &errorMsg, &errorLine, &errorColumn);
 
+		if (!setHtmlContent(doc, formattedText)) {
+			// Show the whole text without its formatting rather than the
+			// part parsed before the error.
+			textDoc.setPlainText(textDoc.toPlainText());
+			formattedText=textDoc.toHtml();
+			formattedText.remove(0,formattedText.indexOf("<"));
+			formattedText=saveSpace(formattedText);
+			setHtmlContent(doc, formattedText);
+		}
 	}
 
+	timing.lap("parse");
 	QDomElement body = doc.documentElement();
 	filterEmbeddedImages(doc, body);	// This should be first, becuse it should not overwrite embedded custom smileys
+	timing.lap("images");
 	if (flag & RSHTML_FORMATTEXT_EMBED_SMILEYS) {
 		embedHtml(textDocument, doc, body, defEmbedImg, flag);
 	}
+	timing.lap("smileys");
+	LinkPassTiming linkPass;
+	linkPassTiming = &linkPass;
 	if (flag & RSHTML_FORMATTEXT_EMBED_LINKS) {
 		EmbedInHtmlAhref defEmbedAhref;
 		embedHtml(textDocument, doc, body, defEmbedAhref, flag);
+
+		QString linkColor = QApplication::palette().color(QPalette::Link).name();
+		if (flag & RSHTML_FORMATTEXT_FIX_COLORS) {
+			RsHtml::findBestColor(linkColor, backgroundColor, desiredContrast);
+		}
+		colorLinks(body, linkColor);
 	}
+
+	timing.lap("links");
+	linkPassTiming = nullptr;
+	if (flag & RSHTML_FORMATTEXT_EMBED_LINKS)
+		timing.note(linkPass.text());
 
 	formattedText = doc.toString(-1);  // -1 removes any annoying carriage return misinterpreted by QTextEdit
 
+	timing.lap("serialize");
 	if (flag & RSHTML_OPTIMIZEHTML_MASK) {
 		optimizeHtml(formattedText, flag, backgroundColor, desiredContrast, desiredMinimumFontSize);
 	}
+	timing.lap("optimize");
 
 	return formattedText;
 }
@@ -710,13 +988,12 @@ static void findElements(QDomDocument& doc, QDomElement& currentElement, const Q
 
 bool RsHtml::findAnchors(const QString &text, QStringList& urls)
 {
-	QString errorMsg; int errorLine; int errorColumn;
 	QDomDocument doc;
-	if (doc.setContent(text, &errorMsg, &errorLine, &errorColumn) == false) {
+	if (!setHtmlContent(doc, text)) {
 		// convert text with QTextBrowser
 		QTextBrowser textBrowser;
 		textBrowser.setText(text);
-		doc.setContent(textBrowser.toHtml(), &errorMsg, &errorLine, &errorColumn);
+		setHtmlContent(doc, textBrowser.toHtml());
 	}
 
 	QDomElement body = doc.documentElement();
@@ -1179,9 +1456,8 @@ void RsHtml::optimizeHtml(QString &text, unsigned int flag /*= 0*/
 	// Save Space and Tab because doc loose it.
 	text=saveSpace(text);
 
-	QString errorMsg; int errorLine; int errorColumn;
 	QDomDocument doc;
-	if (doc.setContent(text, &errorMsg, &errorLine, &errorColumn) == false) {
+	if (!setHtmlContent(doc, text)) {
 		return;
 	}
 
@@ -1193,6 +1469,10 @@ void RsHtml::optimizeHtml(QString &text, unsigned int flag /*= 0*/
 	::optimizeHtml(doc, body, stylesList, knownStyle);
 	::styleCreate(doc, stylesList, flag, ::getRelativeLuminance(backgroundColor), desiredContrast, desiredMinimumFontSize);
 	text = doc.toString(-1);
+	// A character reference rather than the raw character: the receiver's
+	// saveSpace() turns a raw no-break space that follows a tag into &nbsp;,
+	// which a receiver without toWellFormedXml() fails to parse.
+	text.replace(QChar(0xA0), QLatin1String("&#160;"));
 
 //	std::cerr << "Optimized text to " << text.length() << " bytes , instead of " << originalLength << std::endl;
 }
@@ -1211,7 +1491,7 @@ QString RsHtml::toHtml(QString text, bool realHtml)
 }
 
 /** Loads image and converts image to embedded image HTML fragment **/
-bool RsHtml::makeEmbeddedImage(const QString &fileName, QString &embeddedImage, const int maxPixels, const int maxBytes)
+bool RsHtml::makeEmbeddedImage(const QString &fileName, QString &embeddedImage, const int maxPixels, const int maxBytes, const QString &cssClass)
 {
 	QImage image;
 
@@ -1219,15 +1499,15 @@ bool RsHtml::makeEmbeddedImage(const QString &fileName, QString &embeddedImage, 
 		fprintf (stderr, "RsHtml::makeEmbeddedImage() - image \"%s\" can't be load\n", fileName.toLatin1().constData());
 		return false;
 	}
-    return RsHtml::makeEmbeddedImage(image, embeddedImage, maxPixels, maxBytes);
+    return RsHtml::makeEmbeddedImage(image, embeddedImage, maxPixels, maxBytes, cssClass);
 }
 
 /** Converts image to embedded image HTML fragment **/
-bool RsHtml::makeEmbeddedImage(const QImage &originalImage, QString &embeddedImage, const int maxPixels, const int maxBytes)
+bool RsHtml::makeEmbeddedImage(const QImage &originalImage, QString &embeddedImage, const int maxPixels, const int maxBytes, const QString &cssClass)
 {
 	rstime::RsScopeTimer s("Embed image");
 	QImage opt;
-    return ImageUtil::optimizeSizeHtml(embeddedImage, originalImage, opt, maxPixels, maxBytes);
+    return ImageUtil::optimizeSizeHtml(embeddedImage, originalImage, opt, maxPixels, maxBytes, cssClass);
 }
 
 QString RsHtml::plainText(const QString &text)
@@ -1258,7 +1538,7 @@ QString RsHtml::makeQuotedText(RSTextBrowser *browser)
 	QStringList sl = text.split(QRegularExpression("[\r\n]"),QtSkipEmptyParts);
 	text = sl.join("\n> ");
 	text.replace("\n> >","\n>>"); // Don't add space for already quotted lines.
-	text.replace(QChar(-4)," ");//Char used when image on text.
+	text.replace(QChar(QChar::ObjectReplacementCharacter)," ");//Char used when image on text.
 	QString quote = (text.left(1) == ">") ? QString(">") : QString("> ");
 	return quote + text;
 }
@@ -1285,3 +1565,106 @@ void RsHtml::findBestColor(QString &val, const QColor &backgroundColor /*= Qt::w
 	::findBestColor(val, ::getRelativeLuminance(backgroundColor), desiredContrast);
 }
 
+
+/* Thread CPU time and page faults for the CHAT-TIMING lines (gui/chat/ChatTiming.h).
+ * Last in the file: <windows.h> brings macros that no code below can meet. */
+#ifdef _WIN32
+#	ifndef NOMINMAX
+#		define NOMINMAX
+#	endif
+#	ifndef WIN32_LEAN_AND_MEAN
+#		define WIN32_LEAN_AND_MEAN
+#	endif
+#	include <windows.h>
+#	include <psapi.h>     // PROCESS_MEMORY_COUNTERS only: the call is looked up
+#	if defined(__x86_64__) || defined(__i386__) || defined(_M_X64) || defined(_M_IX86)
+#		include <intrin.h> // __rdtsc
+#		define CHAT_TIMING_CYCLES
+#	endif
+#else
+#	include <sys/resource.h>
+#	include <time.h>
+#endif
+
+qint64 ChatTiming::threadCpuNs()
+{
+#ifdef _WIN32
+	FILETIME created, exited, kernel, user;
+	if(!GetThreadTimes(GetCurrentThread(), &created, &exited, &kernel, &user)) return 0;
+	const auto hundredNs = [](const FILETIME& t) {
+		return (static_cast<qint64>(t.dwHighDateTime) << 32) | t.dwLowDateTime;
+	};
+	return (hundredNs(kernel) + hundredNs(user)) * 100;
+#else
+	timespec now;
+	if(clock_gettime(CLOCK_THREAD_CPUTIME_ID, &now) != 0) return 0;
+	return static_cast<qint64>(now.tv_sec) * 1000000000 + now.tv_nsec;
+#endif
+}
+
+ChatTiming::Sample ChatTiming::sample()
+{
+	Sample s{0, 0, 0, 0};
+#ifdef CHAT_TIMING_CYCLES
+	/* The CPU time of a thread only moves by clock ticks of about 15.6 ms: the
+	 * cycles of the thread are exact. Thread and idle cycles are counted with
+	 * the time stamp counter, read here to turn them into time. */
+	ULONG64 cycles = 0;
+	if(!QueryThreadCycleTime(GetCurrentThread(), &cycles))
+	{
+		s.cpu = threadCpuNs();
+		return s;
+	}
+	static const ULONG processors = [] {
+		SYSTEM_INFO info;
+		GetSystemInfo(&info);
+		return info.dwNumberOfProcessors;
+	}();
+	ULONG64 idle[64]; // one processor group at most: else the idle share stays unknown
+	ULONG size = static_cast<ULONG>((processors < 64 ? processors : 64) * sizeof(ULONG64));
+	if(!QueryIdleProcessorCycleTime(&size, idle))
+		size = 0;
+	s.cpu = static_cast<qint64>(cycles);
+	s.tsc = static_cast<qint64>(__rdtsc());
+	s.cpus = static_cast<int>(size / sizeof(ULONG64));
+	for(int i = 0; i < s.cpus; ++i) s.idle += static_cast<qint64>(idle[i]);
+#else
+	s.cpu = threadCpuNs();
+#endif
+	return s;
+}
+
+qint64 ChatTiming::pageFaults()
+{
+#ifdef _WIN32
+	using GetMemoryInfoFn = BOOL (WINAPI*)(HANDLE, PPROCESS_MEMORY_COUNTERS, DWORD);
+	// kernel32 export since Windows 7: no psapi.dll to link
+	static const GetMemoryInfoFn getMemoryInfo = reinterpret_cast<GetMemoryInfoFn>(
+	        reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"kernel32.dll"),
+	                                               "K32GetProcessMemoryInfo")));
+	PROCESS_MEMORY_COUNTERS counters;
+	ZeroMemory(&counters, sizeof(counters));
+	counters.cb = sizeof(counters);
+	if(!getMemoryInfo || !getMemoryInfo(GetCurrentProcess(), &counters, sizeof(counters))) return 0;
+	return counters.PageFaultCount;
+#else
+	rusage usage;
+#	ifdef RUSAGE_THREAD
+	if(getrusage(RUSAGE_THREAD, &usage) != 0) return 0;
+#	else
+	if(getrusage(RUSAGE_SELF, &usage) != 0) return 0;
+#	endif
+	return usage.ru_majflt;
+#endif
+}
+
+const char* ChatTiming::pageFaultsLabel()
+{
+#ifdef _WIN32
+	return "page faults of the process";
+#elif defined(RUSAGE_THREAD)
+	return "hard faults of the thread";
+#else
+	return "hard faults of the process";
+#endif
+}

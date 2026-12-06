@@ -791,32 +791,36 @@ Mais rappelez-vous : Toutes les données *SERONT* perdus quand nous mettrons à 
     <message>
         <location filename="../gui/FileTransfer/BannedFilesDialog.ui" line="+17"/>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;Collaborative file control&lt;/span&gt;: the list below contains files you choose to ban from your &lt;span style=&quot; font-weight:600;&quot;&gt;local&lt;/span&gt; network: you will not forward search results nor data from these files to your friends. This list is securely shared with your friends, unless they uncheck option &amp;quot;Trust my friends for banning unwanted content&amp;quot;. This feature cannot globally hide a file unless a signficant proportion of users in the same network decide to ban it.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation type="unfinished"></translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;Contrôle collaboratif des fichiers&lt;/span&gt; : la liste ci-dessous contient les fichiers que vous choisissez de bannir de votre réseau &lt;span style=&quot; font-weight:600;&quot;&gt;local&lt;/span&gt; : vous ne relayez vers vos amis ni les résultats de recherche ni les données de ces fichiers. Cette liste est transmise de façon sûre à vos amis, sauf s&apos;ils décochent l&apos;option &quot;Trust friend nodes with banned files&quot;. Cette fonction ne peut masquer un fichier dans tout le réseau que si une part importante de ses utilisateurs le bannit.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <location line="+26"/>
         <source>Filename</source>
-        <translation type="unfinished">Nom du fichier</translation>
+        <translation>Nom du fichier</translation>
     </message>
     <message>
         <location line="+5"/>
         <source>Hash</source>
-        <translation type="unfinished">Hash</translation>
+        <translation>Hash</translation>
     </message>
     <message>
         <location line="+5"/>
         <source>Size</source>
-        <translation type="unfinished">Taille</translation>
+        <translation>Taille</translation>
     </message>
     <message>
         <location line="+5"/>
         <source>Banned since...</source>
-        <translation type="unfinished"></translation>
+        <translation>Banni depuis...</translation>
     </message>
     <message>
         <location filename="../gui/FileTransfer/BannedFilesDialog.cpp" line="+64"/>
         <source>Remove</source>
-        <translation type="unfinished"></translation>
+        <translation>Retirer</translation>
+    </message>
+    <message>
+        <source>Banned files</source>
+        <translation>Fichiers bannis</translation>
     </message>
 </context>
 <context>
@@ -3319,8 +3323,8 @@ Attention: Dans vos Préférences de Fichiers, vous avez interdit le télécharg
         <location line="+24"/>
         <location line="+31"/>
         <location line="+326"/>
-        <source>This is your own certificate! You would not want to make friend with yourself. Wouldn&apos;t you?</source>
-        <translation>C&apos;est votre propre certificat! Vous ne voulez pas devenir ami avec vous même. N&apos;est-ce pas?</translation>
+        <source>This is your own certificate. You cannot add yourself as a friend.</source>
+        <translation>C&apos;est votre propre certificat. Vous ne pouvez pas vous ajouter vous-même comme ami.</translation>
     </message>
     <message>
         <location line="-367"/>
@@ -7325,6 +7329,21 @@ et l&apos;utiliser au moyen du bouton d&apos;importation afin de le charger</tra
         <translation>Votre version de RetroShare a la connexion automatique désactivée.</translation>
     </message>
     <message>
+        <location line="+1"/>
+        <source>Forget the saved password</source>
+        <translation>Oublier le mot de passe enregistré</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>RetroShare starts this node without asking for its password, because Remember Password was ticked in the login window. This button erases the saved password: RetroShare will ask for it at the next start. To save it again, tick Remember Password in the login window.</source>
+        <translation>RetroShare démarre ce nœud sans demander son mot de passe, parce que « Mémoriser le mot de passe » a été coché dans la fenêtre de connexion. Ce bouton efface le mot de passe enregistré : RetroShare le demandera au prochain démarrage. Pour l&apos;enregistrer à nouveau, cochez « Mémoriser le mot de passe » dans la fenêtre de connexion.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>No password is saved: RetroShare asks for the password of this node at each start. To save it, tick Remember Password in the login window.</source>
+        <translation>Aucun mot de passe n&apos;est enregistré : RetroShare demande le mot de passe de ce nœud à chaque démarrage. Pour l&apos;enregistrer, cochez « Mémoriser le mot de passe » dans la fenêtre de connexion.</translation>
+    </message>
+    <message>
         <location line="+8"/>
         <source>No Qt-compatible system tray was found on this system.</source>
         <translation type="unfinished"></translation>
@@ -7354,6 +7373,129 @@ et l&apos;utiliser au moyen du bouton d&apos;importation afin de le charger</tra
         <location filename="../gui/settings/GeneralPage.ui" line="-92"/>
         <source>Minimize to Tray Icon</source>
         <translation>Réduire dans la zone de notification</translation>
+    </message>
+    <message>
+        <source>retroshare:// links</source>
+        <translation>Liens retroshare://</translation>
+    </message>
+    <message>
+        <source>Could not make this RetroShare open the retroshare:// links.</source>
+        <translation>Impossible de faire ouvrir les liens retroshare:// par ce RetroShare.</translation>
+    </message>
+    <message>
+        <source>Unknown: %1</source>
+        <translation>Inconnu : %1</translation>
+    </message>
+    <message>
+        <source>Open retroshare:// links with this RetroShare</source>
+        <translation>Ouvrir les liens retroshare:// avec ce RetroShare</translation>
+    </message>
+    <message>
+        <source>If RetroShare is already running, open the link there instead of starting another RetroShare</source>
+        <translation>Si RetroShare est déjà ouvert, y ouvrir le lien au lieu de lancer un autre RetroShare</translation>
+    </message>
+    <message>
+        <source>Also for collection files opened from outside RetroShare.</source>
+        <translation>Aussi pour les fichiers de collection ouverts hors de RetroShare.</translation>
+    </message>
+    <message>
+        <source>YES, but each link starts another RetroShare: tick the box below.</source>
+        <translation>OUI, mais chaque lien lance un autre RetroShare : cochez la case ci-dessous.</translation>
+    </message>
+    <message>
+        <source>YES: a link clicked in a web browser or a mail opens in this RetroShare.</source>
+        <translation>OUI : un lien cliqué dans un navigateur ou un mail s&apos;ouvre dans ce RetroShare.</translation>
+    </message>
+    <message>
+        <source>macOS keeps it so until another application takes the links.</source>
+        <translation>macOS le garde ainsi tant qu&apos;une autre application ne prend pas les liens.</translation>
+    </message>
+    <message>
+        <source>NO: the links open with another program, %1</source>
+        <translation>NON : les liens s&apos;ouvrent avec un autre programme, %1</translation>
+    </message>
+    <message>
+        <source>NO: the links open with a program that does not exist any more, %1</source>
+        <translation>NON : les liens s&apos;ouvrent avec un programme qui n&apos;existe plus, %1</translation>
+    </message>
+    <message>
+        <source>NO: no program opens the links.</source>
+        <translation>NON : aucun programme n&apos;ouvre les liens.</translation>
+    </message>
+    <message>
+        <source>The box was ticked, but the system does not choose this RetroShare.</source>
+        <translation>La case a été cochée, mais le système ne choisit pas ce RetroShare.</translation>
+    </message>
+    <message>
+        <source>Checking...</source>
+        <translation>Vérification...</translation>
+    </message>
+    <message>
+        <source>YES, but not for every application: untick and tick the box again.</source>
+        <translation>OUI, mais pas pour toutes les applications : décochez puis recochez la case.</translation>
+    </message>
+    <message>
+        <source>Set outside RetroShare: it cannot be removed from here.</source>
+        <translation>Réglé en dehors de RetroShare : impossible à retirer d&apos;ici.</translation>
+    </message>
+</context>
+<context>
+    <name>UrlSchemeHandler</name>
+    <message>
+        <source>Could not write the registry key %1.</source>
+        <translation>Impossible d&apos;écrire la clé de registre %1.</translation>
+    </message>
+    <message>
+        <source>xdg-mime is not installed (package xdg-utils).</source>
+        <translation>xdg-mime n&apos;est pas installé (paquet xdg-utils).</translation>
+    </message>
+    <message>
+        <source>xdg-mime failed: %1</source>
+        <translation>Échec de xdg-mime : %1</translation>
+    </message>
+    <message>
+        <source>Not supported on this system.</source>
+        <translation>Non pris en charge sur ce système.</translation>
+    </message>
+    <message>
+        <source>Application chosen by LaunchServices for retroshare:// links</source>
+        <translation>Application choisie par LaunchServices pour les liens retroshare://</translation>
+    </message>
+    <message>
+        <source>Choosing the application that opens retroshare:// links needs macOS 12 or newer.</source>
+        <translation>Choisir l&apos;application qui ouvre les liens retroshare:// demande macOS 12 ou plus récent.</translation>
+    </message>
+    <message>
+        <source>the desktop file %1 was not found</source>
+        <translation>le fichier desktop %1 est introuvable</translation>
+    </message>
+    <message>
+        <source>The path %1 has characters that a desktop file cannot hold.</source>
+        <translation>Le chemin %1 contient des caractères impossibles dans un fichier desktop.</translation>
+    </message>
+    <message>
+        <source>Could not write %1.</source>
+        <translation>Impossible d&apos;écrire %1.</translation>
+    </message>
+    <message>
+        <source>Could not remove %1.</source>
+        <translation>Impossible de supprimer %1.</translation>
+    </message>
+    <message>
+        <source>xdg-mime did not answer.</source>
+        <translation>xdg-mime n&apos;a pas répondu.</translation>
+    </message>
+    <message>
+        <source>%1 is a symbolic link or is read-only: another tool manages it.</source>
+        <translation>%1 est un lien symbolique ou est en lecture seule : un autre outil le gère.</translation>
+    </message>
+    <message>
+        <source>The path %1 has characters that the registry cannot hold.</source>
+        <translation>Le chemin %1 contient des caractères impossibles dans le registre.</translation>
+    </message>
+    <message>
+        <source>The links now open with another RetroShare, %1</source>
+        <translation>Les liens s&apos;ouvrent maintenant avec un autre RetroShare, %1</translation>
     </message>
 </context>
 <context>
@@ -11189,6 +11331,28 @@ new short format</source>
         <location filename="../gui/HomePage.h" line="+46"/>
         <source>Home</source>
         <translation>Accueil</translation>
+    </message>
+    <message>
+        <source>You need friends to use RetroShare!</source>
+        <translation>Il vous faut des amis pour utiliser RetroShare !</translation>
+    </message>
+    <message>
+        <source>You don&apos;t have friends?</source>
+        <translation>Vous n&apos;avez pas d&apos;amis ?</translation>
+    </message>
+    <message>
+        <source>Join the welcome chat room</source>
+        <translation>Rejoindre le salon de tchat d&apos;accueil</translation>
+    </message>
+    <message>
+        <source>The chat server of %1, run by a third party, can become your friend for a while: RetroShare then joins its chat room, where you can meet people who are also looking for friends.</source>
+        <translation>Le serveur de tchat de %1, tenu par un tiers, peut devenir votre ami pour un temps : RetroShare rejoint alors son salon de tchat, où vous pourrez rencontrer des gens qui cherchent aussi des amis.</translation>
+    </message>
+    <message>
+        <source>Retroshare has no central server: your node only talks to the nodes of your friends.
+Exchange Retroshare IDs with at least one friend to get started.</source>
+        <translation>Retroshare n&apos;a pas de serveur central : votre nœud ne parle qu&apos;aux nœuds de vos amis.
+Échangez vos ID Retroshare avec au moins un ami pour commencer.</translation>
     </message>
 </context>
 <context>
@@ -21389,7 +21553,7 @@ prevents the message to be forwarded to your friends.</source>
     <message>
         <location line="+3"/>
         <source>Mark as bad</source>
-        <translation type="unfinished"></translation>
+        <translation>Marquer comme indésirable</translation>
     </message>
     <message>
         <location line="+85"/>
@@ -21473,6 +21637,30 @@ prevents the message to be forwarded to your friends.</source>
         <location line="+251"/>
         <source>Collection</source>
         <translation>Collection</translation>
+    </message>
+    <message>
+        <source>Files you marked as bad. Your node does not forward them nor their search results, and your friends receive this list.</source>
+        <translation>Fichiers que vous avez marqués comme indésirables. Votre nœud ne les relaie pas, ni leurs résultats de recherche, et vos amis reçoivent cette liste.</translation>
+    </message>
+    <message>
+        <source>Banned files</source>
+        <translation>Fichiers bannis</translation>
+    </message>
+    <message>
+        <source>Banned files...</source>
+        <translation>Fichiers bannis...</translation>
+    </message>
+    <message>
+        <source>Banned files (%1)</source>
+        <translation>Fichiers bannis (%1)</translation>
+    </message>
+    <message>
+        <source>Do you really want to mark this file as bad?</source>
+        <translation>Voulez-vous vraiment marquer ce fichier comme indésirable ?</translation>
+    </message>
+    <message>
+        <source>Do you really want to mark these %1 files as bad?</source>
+        <translation>Voulez-vous vraiment marquer ces %1 fichiers comme indésirables ?</translation>
     </message>
 </context>
 <context>
@@ -21723,6 +21911,14 @@ prevents the message to be forwarded to your friends.</source>
 </context>
 <context>
     <name>ServerPage</name>
+    <message>
+        <source>Serve the phones of my friends</source>
+        <translation>Servir les téléphones de mes amis</translation>
+    </message>
+    <message>
+        <source>Friends who use RetroShare on a phone save battery and data when your node is their base. If you uncheck this, your node is no longer their base: their app shows it with a battery warning.</source>
+        <translation>Les amis qui utilisent RetroShare sur un téléphone économisent leur batterie et leurs données quand votre nœud est leur base. Si vous décochez cette case, votre nœud n&apos;est plus leur base : leur application l&apos;indique par une alerte batterie.</translation>
+    </message>
     <message>
         <location filename="../gui/settings/ServerPage.ui" line="+33"/>
         <source>Network Configuration</source>
@@ -22612,6 +22808,26 @@ Si vous avez des soucis concernant la connexion via Tor, pensez à lire les logs
         <source>Tor proxy is not enabled</source>
         <translation>Le proxy de Tor n&apos;est pas activé</translation>
     </message>
+    <message>
+        <source>Welcome chat server</source>
+        <translation>Serveur de tchat d&apos;accueil</translation>
+    </message>
+    <message>
+        <source>A welcome chat server is a node run by a third party: it becomes the friend of newcomers for a while and sits in a public chat room where they can meet people.</source>
+        <translation>Un serveur de tchat d&apos;accueil est un nœud tenu par un tiers : il devient pour un temps l&apos;ami des nouveaux venus et se tient dans un salon de tchat public où ils peuvent rencontrer du monde.</translation>
+    </message>
+    <message>
+        <source>Server:</source>
+        <translation>Serveur :</translation>
+    </message>
+    <message>
+        <source>Sends your Retroshare ID to this server, adds the server as a friend, then joins its chat room</source>
+        <translation>Envoie votre ID Retroshare à ce serveur, ajoute le serveur comme ami, puis rejoint son salon de tchat</translation>
+    </message>
+    <message>
+        <source>Join</source>
+        <translation>Rejoindre</translation>
+    </message>
 </context>
 <context>
     <name>ServicePermissionDialog</name>
@@ -23132,13 +23348,88 @@ Sélectionnez les amis avec lesquels vous voulez partager votre chaîne.</transl
     <name>SplashScreen</name>
     <message>
         <location filename="../main.cpp" line="+313"/>
-        <source>Load configuration</source>
+        <source>Loading the configuration</source>
         <translation>Chargement de la configuration</translation>
     </message>
     <message>
         <location line="+42"/>
-        <source>Create interface</source>
+        <source>Creating the interface</source>
         <translation>Création de l&apos;interface</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Starting RetroShare</source>
+        <translation>Démarrage de RetroShare</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Loading the profile</source>
+        <translation>Chargement du profil</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Loading the PGP keyring</source>
+        <translation>Chargement du trousseau PGP</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Reading the profiles</source>
+        <translation>Lecture des profils</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Looking for a saved password</source>
+        <translation>Recherche d&apos;un mot de passe enregistré</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Loading the certificates</source>
+        <translation>Chargement des certificats</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Setting up the network</source>
+        <translation>Mise en place du réseau</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Loading the plugins</source>
+        <translation>Chargement des extensions</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Opening identities and circles</source>
+        <translation>Ouverture des identités et des cercles</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Opening boards</source>
+        <translation>Ouverture des boards</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Opening forums</source>
+        <translation>Ouverture des forums</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Opening channels</source>
+        <translation>Ouverture des chaînes</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Opening mail and chat</source>
+        <translation>Ouverture de la messagerie et du chat</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Opening shared files</source>
+        <translation>Ouverture des fichiers partagés</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Starting the services</source>
+        <translation>Démarrage des services</translation>
     </message>
 </context>
 <context>
@@ -23157,7 +23448,7 @@ Sélectionnez les amis avec lesquels vous voulez partager votre chaîne.</transl
     <message>
         <location line="+7"/>
         <source>Remember Password</source>
-        <translation>Se rappeler du mot de passe</translation>
+        <translation>Mémoriser le mot de passe</translation>
     </message>
     <message>
         <location line="+17"/>
@@ -23210,42 +23501,18 @@ p, li { white-space: pre-wrap; }
     </message>
     <message>
         <location line="+0"/>
-        <source>The password to your SSL certificate (your node) will be stored encrypted in your Gnome Keyring. 
-
- Your PGP passwd will not be stored.
-
-This choice can be reverted in settings.</source>
-        <translation>Le mot de passe de votre certificat SSL (votre noeud) sera stocké chiffré dans votre trousseau de clés Gnome.
-
-Votre mot de passe PGP ne sera pas stocké.
-
-Ce choix peut être inversé dans des paramétrages.</translation>
+        <source>This is not recommended. RetroShare will start this node without asking for your password. Your password will not be stored. What will be stored, in your desktop&apos;s keyring, is the key that protects all the data of this node. Any program running in your session can read it. Whoever has this key and a copy of the node&apos;s folder can read all its data and run a copy of the node in your name. You can undo this in Preferences &gt; General. Besides, since you will no longer type your password at startup, make sure you do not forget it.</source>
+        <translation>Ceci est déconseillé. RetroShare démarrera ce noeud sans vous demander votre mot de passe. Votre mot de passe ne sera pas stocké. Ce qui sera stocké, dans le trousseau de clés de votre bureau, est la clé qui protège toutes les données de ce noeud. Tout programme lancé dans votre session peut la lire. Celui qui a cette clé et une copie du dossier du noeud peut lire toutes ses données et faire tourner une copie du noeud à votre nom. Vous pourrez revenir sur ce choix dans Préférences &gt; Général. Par ailleurs, comme vous ne taperez plus votre mot de passe au démarrage, veillez à ne pas l&apos;oublier.</translation>
     </message>
     <message>
         <location line="-3"/>
-        <source>The password to your SSL certificate (your node) will be stored encrypted in your Keychain. 
-
- Your PGP passwd will not be stored.
-
-This choice can be reverted in settings.</source>
-        <translation>Le mot de passe de votre certificat SSL (votre noeud) sera stocké chiffré dans votre trousseau de clés.
-
-Votre mot de passe PGP ne sera pas stocké.
-
-Ce choix peut être inversé dans des paramétrages.</translation>
+        <source>This is not recommended. RetroShare will start this node without asking for your password. Your password will not be stored. What will be stored, in your Keychain, is the key that protects all the data of this node. Your Keychain gives it to another program only with your permission. Whoever has this key and a copy of the node&apos;s folder can read all its data and run a copy of the node in your name. You can undo this in Preferences &gt; General. Besides, since you will no longer type your password at startup, make sure you do not forget it.</source>
+        <translation>Ceci est déconseillé. RetroShare démarrera ce noeud sans vous demander votre mot de passe. Votre mot de passe ne sera pas stocké. Ce qui sera stocké, dans votre trousseau de clés, est la clé qui protège toutes les données de ce noeud. Votre trousseau ne la donne à un autre programme qu&apos;avec votre accord. Celui qui a cette clé et une copie du dossier du noeud peut lire toutes ses données et faire tourner une copie du noeud à votre nom. Vous pourrez revenir sur ce choix dans Préférences &gt; Général. Par ailleurs, comme vous ne taperez plus votre mot de passe au démarrage, veillez à ne pas l&apos;oublier.</translation>
     </message>
     <message>
         <location line="-3"/>
-        <source>The password to your SSL certificate (your node) will be stored encrypted in the keys/help.dta file. This is not secure. 
-
- Your PGP password will not be stored.
-
-This choice can be reverted in settings.</source>
-        <translation>Le mot de passe de votre certificat SSL (votre noeud) sera stocké chiffré dans le fichier clés/help.dta. Ceci n&apos;est pas sécurisé.
-
-Votre mot de passe PGP ne sera pas stocké.
-
-Ce choix peut être inversé dans des paramétrages.</translation>
+        <source>This is not recommended. RetroShare will start this node without asking for your password. Your password will not be stored. What will be stored, in the file keys/help.dta, is the key that protects all the data of this node. Any program running under your Windows account can read it. Whoever has this key and a copy of the node&apos;s folder can read all its data and run a copy of the node in your name. You can undo this in Preferences &gt; General. Besides, since you will no longer type your password at startup, make sure you do not forget it.</source>
+        <translation>Ceci est déconseillé. RetroShare démarrera ce noeud sans vous demander votre mot de passe. Votre mot de passe ne sera pas stocké. Ce qui sera stocké, dans le fichier keys/help.dta, est la clé qui protège toutes les données de ce noeud. Tout programme lancé sous votre compte Windows peut la lire. Celui qui a cette clé et une copie du dossier du noeud peut lire toutes ses données et faire tourner une copie du noeud à votre nom. Vous pourrez revenir sur ce choix dans Préférences &gt; Général. Par ailleurs, comme vous ne taperez plus votre mot de passe au démarrage, veillez à ne pas l&apos;oublier.</translation>
     </message>
 </context>
 <context>
@@ -25268,6 +25535,121 @@ p, li { white-space: pre-wrap; }
         <location filename="../gui/settings/WebuiPage.h" line="+50"/>
         <source>Webinterface</source>
         <translation>Interface web</translation>
+    </message>
+</context>
+<context>
+    <name>WelcomeChatServer</name>
+    <message>
+        <source>RetroShare will send your Retroshare ID to %1, a chat server run by a third party, and add the server as a friend. Your Retroshare ID contains your IP address, and the server sees it when it connects to you.</source>
+        <translation>RetroShare va envoyer votre ID Retroshare à %1, un serveur de tchat tenu par un tiers, et ajouter le serveur comme ami. Votre ID Retroshare contient votre adresse IP, et le serveur la voit quand il se connecte à vous.</translation>
+    </message>
+    <message>
+        <source>The server is only a temporary friend: it keeps its most recent guests and drops the older ones. Make friends in its chat room before it drops you.</source>
+        <translation>Le serveur n&apos;est qu&apos;un ami temporaire : il garde ses invités les plus récents et retire les plus anciens. Faites-vous des amis dans son salon de tchat avant qu&apos;il ne vous retire.</translation>
+    </message>
+    <message>
+        <source>Welcome chat room</source>
+        <translation>Salon de tchat d&apos;accueil</translation>
+    </message>
+    <message>
+        <source>Join</source>
+        <translation>Rejoindre</translation>
+    </message>
+    <message>
+        <source>Joined on %1. The chat server is in your friend list.</source>
+        <translation>Rejoint le %1. Le serveur de tchat est dans votre liste d&apos;amis.</translation>
+    </message>
+    <message>
+        <source>Joined on %1. The chat server is no longer in your friend list.</source>
+        <translation>Rejoint le %1. Le serveur de tchat n&apos;est plus dans votre liste d&apos;amis.</translation>
+    </message>
+    <message>
+        <source>The welcome chat server cannot be joined from a Tor or I2P node.</source>
+        <translation>Le serveur de tchat d&apos;accueil ne peut pas être rejoint depuis un nœud Tor ou I2P.</translation>
+    </message>
+    <message>
+        <source>Invalid server address: %1</source>
+        <translation>Adresse de serveur invalide : %1</translation>
+    </message>
+    <message>
+        <source>Cannot create your Retroshare ID.</source>
+        <translation>Impossible de créer votre ID Retroshare.</translation>
+    </message>
+    <message>
+        <source>Sending your Retroshare ID to %1...</source>
+        <translation>Envoi de votre ID Retroshare à %1...</translation>
+    </message>
+    <message>
+        <source>The chat server %1 did not answer within %2 seconds. Nothing was changed.</source>
+        <translation>Le serveur de tchat %1 n&apos;a pas répondu en %2 secondes. Rien n&apos;a été modifié.</translation>
+    </message>
+    <message>
+        <source>The chat server %1 sent an answer RetroShare does not understand. Nothing was changed.</source>
+        <translation>Le serveur de tchat %1 a envoyé une réponse que RetroShare ne comprend pas. Rien n&apos;a été modifié.</translation>
+    </message>
+    <message>
+        <source>The chat server %1 is now your friend.</source>
+        <translation>Le serveur de tchat %1 est maintenant votre ami.</translation>
+    </message>
+    <message>
+        <source>Your Retroshare ID is already registered on %1 and the chat server is already your friend.</source>
+        <translation>Votre ID Retroshare est déjà enregistré sur %1 et le serveur de tchat est déjà votre ami.</translation>
+    </message>
+    <message>
+        <source>Your Retroshare ID is already registered on %1. The chat server was added back as a friend.</source>
+        <translation>Votre ID Retroshare est déjà enregistré sur %1. Le serveur de tchat a été ajouté de nouveau comme ami.</translation>
+    </message>
+    <message>
+        <source>Your Retroshare ID was already sent to %1, from this node or from another node of your profile, and the server does not send its ID twice. It forgets its oldest guests after a while: try again later.</source>
+        <translation>Votre ID Retroshare a déjà été envoyé à %1, depuis ce nœud ou depuis un autre nœud de votre profil, et le serveur n&apos;envoie pas son ID deux fois. Il oublie ses invités les plus anciens au bout d&apos;un moment : réessayez plus tard.</translation>
+    </message>
+    <message>
+        <source>The chat server %1 refused your Retroshare ID. Nothing was changed.</source>
+        <translation>Le serveur de tchat %1 a refusé votre ID Retroshare. Rien n&apos;a été modifié.</translation>
+    </message>
+    <message>
+        <source>The chat server %1 answered with an error (HTTP %2). Nothing was changed.</source>
+        <translation>Le serveur de tchat %1 a répondu par une erreur (HTTP %2). Rien n&apos;a été modifié.</translation>
+    </message>
+    <message>
+        <source>Cannot reach the chat server %1: %2. Nothing was changed.</source>
+        <translation>Impossible de joindre le serveur de tchat %1 : %2. Rien n&apos;a été modifié.</translation>
+    </message>
+    <message>
+        <source>The ID sent by the chat server is not valid (error %1). Nothing was changed.</source>
+        <translation>L&apos;ID envoyé par le serveur de tchat n&apos;est pas valide (erreur %1). Rien n&apos;a été modifié.</translation>
+    </message>
+    <message>
+        <source>The chat server sent back your own ID. Nothing was changed.</source>
+        <translation>Le serveur de tchat a renvoyé votre propre ID. Rien n&apos;a été modifié.</translation>
+    </message>
+    <message>
+        <source>Cannot add the chat server as a friend. Nothing was changed.</source>
+        <translation>Impossible d&apos;ajouter le serveur de tchat comme ami. Rien n&apos;a été modifié.</translation>
+    </message>
+    <message>
+        <source>It should connect within a few minutes; RetroShare will then open its chat room.</source>
+        <translation>Il devrait se connecter d&apos;ici quelques minutes ; RetroShare ouvrira alors son salon de tchat.</translation>
+    </message>
+    <message>
+        <source>The chat room of the server did not show up within %1 minutes. It will be in the chat room list once the server is connected.</source>
+        <translation>Le salon de tchat du serveur n&apos;est pas apparu en %1 minutes. Il sera dans la liste des salons de tchat une fois le serveur connecté.</translation>
+    </message>
+    <message>
+        <source>You are in the chat room &quot;%1&quot;.</source>
+        <translation>Vous êtes dans le salon de tchat &quot;%1&quot;.</translation>
+    </message>
+    <message>
+        <source>The chat room &quot;%1&quot; only accepts signed identities, and you have none.</source>
+        <translation>Le salon de tchat &quot;%1&quot; n&apos;accepte que les identités signées, et vous n&apos;en avez aucune.</translation>
+    </message>
+    <message>
+        <source>Join the welcome chat room of %1?</source>
+        <translation>Rejoindre le salon de tchat d&apos;accueil de %1 ?</translation>
+    </message>
+    <message>
+        <source>You joined the chat room &quot;%1&quot;. The server is only a temporary friend: make friends there.</source>
+        <translation>Vous avez rejoint le salon de tchat &quot;%1&quot;. Le serveur n&apos;est qu&apos;un ami temporaire : faites-vous des amis là-bas.</translation>
     </message>
 </context>
 <context>

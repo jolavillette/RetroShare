@@ -19,6 +19,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.       *
  *                                                                             *
  *******************************************************************************/
+#include "gui/chat/ChatTiming.h"
 #include "ChatWidget.h"
 #include "ui_ChatWidget.h"
 
@@ -38,6 +39,16 @@
 #include "util/HandleRichText.h"
 #include "gui/chat/ChatUserNotify.h"//For BradCast
 #include "util/DateTime.h"
+#include "util/rsdebug.h"
+
+// Set to 1 to trace chat unread-count bookkeeping to stderr (development diagnostics).
+#define DEBUG_CHAT_UNREAD_COUNT 0
+#if DEBUG_CHAT_UNREAD_COUNT
+#  define CHATCOUNT_DBG RsDbg()
+#else
+#  define CHATCOUNT_DBG while(false) RsDbg()
+#endif
+
 #include "util/imageutil.h"
 #include "util/qtthreadsutils.h"
 #include "gui/im_history/ImHistoryBrowser.h"
@@ -57,15 +68,23 @@
 #include <QMessageBox>
 #include <QScrollBar>
 #include <QStringListModel>
+#include <QAbstractTextDocumentLayout>
 #include <QTextCodec>
+#include <QTextDocument>
+#include <QTextBlock>
+#include <QTextFragment>
 #include <QTextDocumentFragment>
 #include <QTextStream>
 #include <QTimer>
+#include <QTextBlock>
+#include <QTextFragment>
 #include <QToolTip>
 #include <QInputDialog>
 #include <QRegExp>
+#include <QRegularExpression>
 
 #include <time.h>
+#include <algorithm>
 
 #define FMM 2.5//fontMetricsMultiplicator
 #define FMM_SMALLER 1.8
@@ -80,7 +99,7 @@ ChatWidget::ChatWidget(QWidget *parent)
   , completionPosition(0), newMessages(false), typing(false), peerStatus(RsStatusValue::RS_STATUS_OFFLINE)
   , sendingBlocked(false), useCMark(false)
   , lastStatusSendTime(0)
-  , firstShow(true), inChatCharFormatChanged(false), firstSearch(true)
+  , firstShow(true), inChatCharFormatChanged(false), firstSearch(true), mViewAtBottom(true)
   , lastUpdateCursorPos(0), lastUpdateCursorEnd(0)
   , completer(NULL), imBrowser(NULL), notify(NULL)
   , ui(new Ui::ChatWidget)
@@ -158,6 +177,7 @@ ChatWidget::ChatWidget(QWidget *parent)
 	connect(ui->attachPictureButton, SIGNAL(clicked()), this, SLOT(addExtraPicture()));
 	connect(ui->addFileButton, SIGNAL(clicked()), this , SLOT(addExtraFile()));
 	connect(ui->sendButton, SIGNAL(clicked()), this, SLOT(sendChat()));
+	connect(ui->textBrowser->verticalScrollBar(), SIGNAL(valueChanged(int)), this, SLOT(checkVisibleAnchors()), Qt::QueuedConnection);
 
 	connect(ui->actionSaveChatHistory, SIGNAL(triggered()), this, SLOT(fileSaveAs()));
 	connect(ui->actionClearChatHistory, SIGNAL(triggered()), this, SLOT(clearChatHistory()));
@@ -203,9 +223,22 @@ ChatWidget::ChatWidget(QWidget *parent)
 
 	connect(ui->textBrowser, SIGNAL(customContextMenuRequested(QPoint)), this, SLOT(contextMenuTextBrowser(QPoint)));
 
+	// A view at the bottom stays there when its area changes size (a plugin bar
+	// or video view, an info frame showing up), not only when a message is
+	// appended: QTextBrowser::append() follows the bottom only if the view is
+	// still at the bottom, and a smaller area had already pushed it up.
+	QScrollBar *textBrowserScrollBar = ui->textBrowser->verticalScrollBar();
+	connect(textBrowserScrollBar, &QScrollBar::valueChanged, this, [this, textBrowserScrollBar](int value) {
+		mViewAtBottom = (value == textBrowserScrollBar->maximum()); });
+	connect(textBrowserScrollBar, &QScrollBar::rangeChanged, this, [this, textBrowserScrollBar](int, int max) {
+		if (mViewAtBottom) textBrowserScrollBar->setValue(max); });
+
 	//connect(ui->chatTextEdit, SIGNAL(customContextMenuRequested(QPoint)), this, SLOT(contextMenu(QPoint)));
-	// reset text and color after removing all characters from the QTextEdit and after calling QTextEdit::clear
-	connect(ui->chatTextEdit, SIGNAL(currentCharFormatChanged(QTextCharFormat)), this, SLOT(chatCharFormatChanged()));
+	// reset text and color after removing all characters from the QTextEdit and after calling QTextEdit::clear.
+	// Queued: QTextEdit::clear() emits this signal from inside QTextDocument::clear(), and changing the
+	// edit's cursor at that point drops it from the document's cursor list (Qt >= 6.11.2): the cursor then
+	// reads the freed document when the widget is destroyed.
+	connect(ui->chatTextEdit, &QTextEdit::currentCharFormatChanged, this, &ChatWidget::chatCharFormatChanged, Qt::QueuedConnection);
 	connect(ui->chatTextEdit, SIGNAL(textChanged()), this, SLOT(updateLenOfChatTextEdit()));
 
 	ui->info_Frame->setVisible(false);
@@ -340,6 +373,31 @@ RSButtonOnText* ChatWidget::getNewButtonOnTextBrowser(QString text)
 }
 
 
+// A history line keeps the name its author had when it was stored, or the author's id when the name was
+// not known yet. Lines relayed from a friend's room history have no author id and carry only that text,
+// followed by " (relayed)". The current name is shown whenever the identity is known.
+QString ChatWidget::gxsHistoryAuthorName(const HistoryMsg &msg)
+{
+	RsIdentityDetails details;
+
+	if (!msg.peerId.isNull() && rsIdentity->getIdDetails(RsGxsId(msg.peerId), details))
+		return QString::fromUtf8(details.mNickname.c_str());
+
+	QString name = QString::fromUtf8(msg.peerName.c_str());
+
+	if (name.isEmpty())
+		return QString::fromStdString(msg.peerId.toStdString());
+
+	// Checked before building the id: RsGxsId logs an error for any other text
+	static const QRegularExpression storedId("^([0-9a-fA-F]{32})( .*)?$");
+	QRegularExpressionMatch match = storedId.match(name);
+
+	if (match.hasMatch() && rsIdentity->getIdDetails(RsGxsId(match.captured(1).toStdString()), details))
+		return QString::fromUtf8(details.mNickname.c_str()) + match.captured(2);
+
+	return name;
+}
+
 void ChatWidget::init(const ChatId &chat_id, const QString &title)
 {
     this->chatId = chat_id;
@@ -429,7 +487,9 @@ void ChatWidget::init(const ChatId &chat_id, const QString &title)
 					continue;
 
 				QString name;
-				if (!chatId.isNotSet())
+				if (chatId.isLobbyId() || chatId.isDistantChatId())
+					name = gxsHistoryAuthorName(*historyIt);
+				else if (!chatId.isNotSet())
 				{
 					RsIdentityDetails details;
 
@@ -578,39 +638,6 @@ bool ChatWidget::eventFilter(QObject *obj, QEvent *event)
 			}
 		}
 
-		if (notify && chatType() == CHATTYPE_LOBBY) {
-			if ((event->type() == QEvent::KeyPress)
-			    || (event->type() == QEvent::MouseMove)
-			    || (event->type() == QEvent::Enter)
-			    || (event->type() == QEvent::Leave)
-			    || (event->type() == QEvent::Wheel)
-			    || (event->type() == QEvent::ToolTip) ) {
-
-				QTextCursor cursor = ui->textBrowser->cursorForPosition(QPoint(0, 0));
-				QPoint bottom_right(ui->textBrowser->viewport()->width() - 1, ui->textBrowser->viewport()->height() - 1);
-				int end_pos = ui->textBrowser->cursorForPosition(bottom_right).position();
-				cursor.setPosition(end_pos, QTextCursor::KeepAnchor);
-				if ((cursor.position() != lastUpdateCursorPos || cursor.selectionEnd() != lastUpdateCursorEnd) &&
-				   !cursor.selectedText().isEmpty()) {
-					lastUpdateCursorPos = cursor.position();
-					lastUpdateCursorEnd = cursor.selectionEnd();
-					QRegExp rx("<a name=\"(.*)\"",Qt::CaseSensitive, QRegExp::RegExp2);
-					rx.setMinimal(true);
-					QString sel=cursor.selection().toHtml();
-					QStringList anchors;
-					int pos=0;
-					while ((pos = rx.indexIn(sel,pos)) != -1) {
-						anchors << rx.cap(1);
-						pos += rx.matchedLength();
-					}
-					if (!anchors.isEmpty()){
-						for (QStringList::iterator it=anchors.begin();it!=anchors.end();++it) {
-							notify->chatLobbyCleared(chatId.toLobbyId(), *it);
-						}
-					}
-				}
-			}
-		}
 	}
 
     if (obj == ui->textBrowser) {
@@ -786,11 +813,82 @@ bool ChatWidget::eventFilter(QObject *obj, QEvent *event)
 				if (isVisible() && (window() == NULL || window()->isActiveWindow())) {
 					newMessages = false;
 					emit infoChanged(this);
+					flushReadReceipts();
 				}
 			}
 	}
 	// pass the event on to the parent class
 	return QWidget::eventFilter(obj, event);
+}
+
+/**
+ * @brief Clear the unread status of the messages currently displayed.
+ *
+ * Each message carries an anchor holding its timestamp. The blocks of the document
+ * are walked and their geometry compared to the viewport, so that only the messages
+ * really shown to the user are reported as read. Called on scroll, show and resize.
+ */
+void ChatWidget::checkVisibleAnchors()
+{
+	CHATCOUNT_DBG << "CHATCOUNT: check requested, active=" << isActive() << " scroll=" << ui->textBrowser->verticalScrollBar()->value() << std::endl;
+	if (notify && chatType() == CHATTYPE_LOBBY && isActive()) {
+		QTextDocument *doc = ui->textBrowser->document();
+		if (!doc || doc->isEmpty()) return;
+
+		// The layout may not be computed yet, in which case every block reports a null
+		// geometry and would look visible. Give up and wait for the next call.
+		qreal totalH = doc->documentLayout()->documentSize().height();
+		if (totalH <= 0) return;
+
+		int viewH = ui->textBrowser->viewport()->height();
+		int vScroll = ui->textBrowser->verticalScrollBar()->value();
+		QStringList visibleAnchors;
+
+		QRegExp rx("<a name=\"(.*)\"", Qt::CaseSensitive, QRegExp::RegExp2);
+		rx.setMinimal(true);
+
+		// Start at the block shown at the top of the viewport: walking from the
+		// beginning of the document made every scroll step O(history size).
+		QTextBlock first = ui->textBrowser->cursorForPosition(QPoint(0, 0)).block();
+		for (QTextBlock block = first.isValid() ? first : doc->begin(); block.isValid(); block = block.next()) {
+			QRectF blockRect = doc->documentLayout()->blockBoundingRect(block);
+
+			// document coordinates -> viewport coordinates
+			qreal vTop = blockRect.top() - vScroll;
+			qreal vBottom = blockRect.bottom() - vScroll;
+
+			if (vTop > viewH) {
+				break;		// below the viewport: the next blocks are lower, stop here
+			}
+
+			if (vBottom < 0) {
+				continue;	// above the viewport
+			}
+
+			// visible block: collect the anchors it contains
+			QTextCursor bCursor(block);
+			bCursor.select(QTextCursor::BlockUnderCursor);
+			QString blockHtml = bCursor.selection().toHtml();
+
+			int pos = 0;
+			while ((pos = rx.indexIn(blockHtml, pos)) != -1) {
+				QString name = rx.cap(1);
+				if (!name.isEmpty()) {
+					visibleAnchors << name;
+				}
+				pos += rx.matchedLength();
+			}
+		}
+
+		visibleAnchors.removeDuplicates();
+
+		if (!visibleAnchors.isEmpty()){
+			CHATCOUNT_DBG << "CHATCOUNT: " << visibleAnchors.size() << " anchors visible in the viewport" << std::endl;
+			for (const QString &anchor : visibleAnchors) {
+				notify->chatLobbyCleared(chatId.toLobbyId(), anchor);
+			}
+		}
+	}
 }
 
 /**
@@ -937,6 +1035,7 @@ void ChatWidget::showEvent(QShowEvent */*event*/)
 {
 	newMessages = false;
 	emit infoChanged(this);
+	flushReadReceipts();	// shown in an active window, e.g. its tab was picked: what it shows is read
 	// if user waded through the jungle of history just let him on
 	// own decide whether to continue the journey or start typing
 	QScrollBar *scrollbar = ui->textBrowser->verticalScrollBar();
@@ -964,6 +1063,17 @@ void ChatWidget::showEvent(QShowEvent */*event*/)
 		QScrollBar *scrollbar2 = ui->textBrowser->verticalScrollBar();
 		scrollbar2->setValue(scrollbar2->maximum());
 	}
+	QTimer::singleShot(0, this, SLOT(checkVisibleAnchors()));
+}
+
+// Reading a room does not always scroll it: coming back to the window, or a room
+// short enough to have no scroll bar, must also mark the visible messages read.
+bool ChatWidget::event(QEvent *event)
+{
+	if (event->type() == QEvent::WindowActivate)
+		QTimer::singleShot(0, this, SLOT(checkVisibleAnchors()));
+
+	return QWidget::event(event);
 }
 
 void ChatWidget::resizeEvent(QResizeEvent */*event*/)
@@ -976,6 +1086,7 @@ void ChatWidget::resizeEvent(QResizeEvent */*event*/)
 	// Workaround: now the scroll position is correct calculated
 	QScrollBar *scrollbar = ui->textBrowser->verticalScrollBar();
 	scrollbar->setValue(scrollbar->maximum());
+	QTimer::singleShot(0, this, SLOT(checkVisibleAnchors()));
 }
 
 void ChatWidget::addToParent(QWidget *newParent)
@@ -1028,18 +1139,19 @@ void ChatWidget::setWelcomeMessage(QString &text)
 	ui->textBrowser->setText(text);
 }
 
-void ChatWidget::addChatMsg(bool incoming, const QString &name, const QDateTime &sendTime, const QDateTime &recvTime, const QString &message, MsgType chatType)
+void ChatWidget::addChatMsg(bool incoming, const QString &name, const QDateTime &sendTime, const QDateTime &recvTime, const QString &message, MsgType chatType, const RsChatMsgRef &msgRef)
 {
-	addChatMsg(incoming, name, RsGxsId(), sendTime, recvTime, message, chatType);
+	addChatMsg(incoming, name, RsGxsId(), sendTime, recvTime, message, chatType, msgRef);
 }
 
 void ChatWidget::addChatMsg(bool incoming, const QString &name, const RsGxsId gxsId
                             , const QDateTime &sendTime, const QDateTime &recvTime
-                            , const QString &message, MsgType chatType)
+                            , const QString &message, MsgType chatType, const RsChatMsgRef &msgRef)
 {
 #ifdef CHAT_DEBUG
 	std::cout << "ChatWidget::addChatMsg message : " << message.toStdString() << std::endl;
 #endif
+	ChatTiming chatTiming("chat widget", message.size());
 
 	unsigned int formatTextFlag = RSHTML_FORMATTEXT_EMBED_LINKS | RSHTML_FORMATTEXT_OPTIMIZE;
 	unsigned int formatFlag = 0;
@@ -1102,11 +1214,17 @@ void ChatWidget::addChatMsg(bool incoming, const QString &name, const RsGxsId gx
 		formatFlag |= CHAT_FORMATMSG_SYSTEM;
 	}
 
+	chatTiming.lap("settings");
 	QString formattedMessage = RsHtml().formatText(ui->textBrowser->document(), message, formatTextFlag, backgroundColor, desiredContrast, desiredMinimumFontSize);
+
+	if (!incoming && chatType == MSGTYPE_NORMAL && msgRef.id != 0)
+		formattedMessage += receiptMarkHtml(msgRef.id);
 	QDateTime dtTimestamp=incoming ? sendTime : recvTime;
 	QString formatMsg = chatStyle.formatMessage(type, name, dtTimestamp, formattedMessage, formatFlag, backgroundColor);
-	QString timeStamp = DateTime::formatDateTime(dtTimestamp);
+	/* Same text as the anchor of ChatLobbyUserNotify::chatLobbyNewMessage(), which shows it in its menu */
+	QString timeStamp = DateTime::formatDate(dtTimestamp.date()) + " " + DateTime::formatTimeWithSeconds(dtTimestamp.time());
 
+	chatTiming.lap("format");
 	//replace Date and Time anchors
 	formatMsg.replace(QString("<a name=\"date\">"),QString("<a name=\"%1\">").arg(timeStamp));
 	formatMsg.replace(QString("<a name=\"time\">"),QString("<a name=\"%1\">").arg(timeStamp));
@@ -1117,17 +1235,28 @@ void ChatWidget::addChatMsg(bool incoming, const QString &name, const RsGxsId gx
 
 		QString strGxsId = QString::fromStdString(gxsId.toStdString());
 		rsIdentity->getIdDetails(gxsId, details);
+		chatTiming.lap("name identity");
 		bool isUnsigned = !(details.mFlags & RS_IDENTITY_FLAGS_PGP_LINKED);
-		if(isUnsigned && ui->textBrowser->getShowImages()) {
+		const bool unsignedIcon = isUnsigned && ui->textBrowser->getShowImages();
+		if(unsignedIcon) {
+			// Logged alone for the first three icons of the process, then from 20 ms:
+			// tells a first-call cost (code paged in) from a cost at every message.
+			static int unsignedIconCount = 0;
+			++unsignedIconCount;
+			ChatTiming iconTiming("unsigned author icon", message.size(), unsignedIconCount <= 3 ? 0 : 20);
+			iconTiming.note("icon " + std::to_string(unsignedIconCount) + " since start");
             QIcon icon = FilesDefs::getIconFromQtResourcePath(":/icons/anonymous_blue_128.png");
 			int height = ui->textBrowser->fontMetrics().height()*0.8;
 			QImage image(icon.pixmap(height,height).toImage());
 			QByteArray byteArray;
 			QBuffer buffer(&byteArray);
+			iconTiming.lap("pixmap");
             image.save(&buffer, "PNG"); // writes the image in PNG format inside the buffer
+			iconTiming.lap("png");
 			QString iconBase64 = QString::fromLatin1(byteArray.toBase64().data());
 			strPreName = QString("<img src=\"data:image/png;base64,%1\" alt=\"[unsigned]\" />").arg(iconBase64);
 		}
+		chatTiming.lap(unsignedIcon ? "name icon (unsigned)" : "name icon");
 
 		formatMsg.replace(QString("<a name=\"name\">")
 		                  ,QString(strPreName).append("<a name=\"").append(PERSONID).append("%1 %2\">").arg(strGxsId, isUnsigned ? tr(" Unsigned"):""));
@@ -1135,18 +1264,23 @@ void ChatWidget::addChatMsg(bool incoming, const QString &name, const RsGxsId gx
 		formatMsg.replace(QString("<a name=\"name\">"),"");
 	}
 
+	chatTiming.lap("name anchor");
 	QTextCursor textCursor = QTextCursor(ui->textBrowser->textCursor());
 	textCursor.movePosition(QTextCursor::End);
 	textCursor.setBlockFormat(QTextBlockFormat ());
 	ui->textBrowser->append(formatMsg);
+	QTimer::singleShot(0, this, SLOT(checkVisibleAnchors()));	// shown without scrolling if the room has no scroll bar
 
+	chatTiming.lap("append");
 	if (ui->leSearch->isVisible()) {
 		QString qsTextToFind=ui->leSearch->text();
 		findText(qsTextToFind);
 	}
 
+	chatTiming.lap("search");
 	resetStatusBar();
 
+	chatTiming.lap("status bar");
 	if (incoming && chatType == MSGTYPE_NORMAL) {
 		emit newMessage(this);
 
@@ -1155,6 +1289,11 @@ void ChatWidget::addChatMsg(bool incoming, const QString &name, const RsGxsId gx
 		}
 
 		emit infoChanged(this);
+
+		if (msgRef.id != 0) {
+			mUnreportedReads.push_back(msgRef);
+			flushReadReceipts();
+		}
 	}
 }
 
@@ -1309,7 +1448,7 @@ void ChatWidget::sendChat()
 	QString text;
 	if (ui->actionSendAsPlainText->isChecked()){
 		text = chatWidget->toPlainText();
-		text.replace(QChar(-4),"");//Char used when image on text.
+		text.replace(QChar(QChar::ObjectReplacementCharacter),"");//Char used when image on text.
 	} else {
 		RsHtml::optimizeHtml(chatWidget, text,
 		                     (ui->actionNoEmbed->isChecked() ? RSHTML_FORMATTEXT_NO_EMBED : 0)
@@ -1325,6 +1464,7 @@ void ChatWidget::sendChat()
 #ifdef CHAT_DEBUG
 	std::cout << "ChatWidget:sendChat " << std::endl;
 #endif
+	emit aboutToSendMessage(this);
     rsChats->sendChat(chatId, msg);
 
 	chatWidget->clear();
@@ -1673,9 +1813,10 @@ void ChatWidget::sendSticker()
 	if(sendingBlocked) return;
 	QString sticker = qobject_cast<QPushButton*>(sender())->statusTip();
 	QString encodedImage;
-	if (RsHtml::makeEmbeddedImage(sticker, encodedImage, 640*480, maxMessageSize() - 200)) {		//-200 for the html stuff
+	if (RsHtml::makeEmbeddedImage(sticker, encodedImage, 640*480, maxMessageSize() - 200, "sticker")) {		//-200 for the html stuff
 		RsHtml::optimizeHtml(encodedImage, 0);
 		std::string msg = encodedImage.toUtf8().constData();
+		emit aboutToSendMessage(this);
         rsChats->sendChat(chatId, msg);
 	}
 }
@@ -1706,26 +1847,26 @@ void ChatWidget::messageHistory()
 	imBrowser->show();
 }
 
+// The file pickers below belong to this widget: their callbacks never run once it is gone
 void ChatWidget::addExtraFile()
 {
-	QStringList files;
-	if (misc::getOpenFileNames(this, RshareSettings::LASTDIR_EXTRAFILE, tr("Add Extra File"), "", files)) {
+	misc::openFileNames(this, RshareSettings::LASTDIR_EXTRAFILE, tr("Add Extra File"), "", [this](const QStringList& files)
+	{
 		ui->hashBox->addAttachments(files,mDefaultExtraFileFlags /*, 0*/);
-	}
+	});
 }
 
 void ChatWidget::addExtraPicture()
 {
-	// select a picture file
-	QString file;
-	if (misc::getOpenFileName(window(), RshareSettings::LASTDIR_IMAGES, tr("Load Picture File"), "Pictures (*.png *.xpm *.jpg *.jpeg *.gif *.webp )", file)) {
+	misc::openFileName(this, RshareSettings::LASTDIR_IMAGES, tr("Load Picture File"), "Pictures (*.png *.xpm *.jpg *.jpeg *.gif *.webp )", [this](const QString& file)
+	{
 		QString encodedImage;
 		uint32_t maxMessageSize = this->maxMessageSize();
         if (RsHtml::makeEmbeddedImage(file, encodedImage, 640*480, maxMessageSize - 200)) {		//-200 for the html stuff
 			QTextDocumentFragment fragment = QTextDocumentFragment::fromHtml(encodedImage);
 			ui->chatTextEdit->textCursor().insertFragment(fragment);
 		}
-	}
+	});
 }
 
 void ChatWidget::fileHashingFinished(QList<HashedFile> hashedFiles)
@@ -2076,4 +2217,98 @@ void ChatWidget::shrinkChatTextEdit(bool shrink_me)
 			}
 		}
 	}
+}
+
+/* Receipts (distant chat) */
+
+static const int RECEIPT_MARK_SEARCH_BLOCKS = 2000;	// marks are near the end: give up past that many blocks
+
+static QString receiptAnchorName(uint64_t msgId)
+{
+	return QString("rsreceipt-%1").arg((qulonglong)msgId, 16, 16, QChar('0'));
+}
+
+static QString receiptMarkText(bool known, RsChatReceiptKind kind)
+{
+	if (!known)
+		return QString::fromUtf8("\xe2\x80\xa6");	// sent, waiting for the tunnel: "..."
+	if (kind == RsChatReceiptKind::READ)
+		return QString::fromUtf8("\xe2\x9c\x93\xe2\x9c\x93");	// two check marks
+	return QString::fromUtf8("\xe2\x9c\x93");	// delivered: one check mark
+}
+
+static QColor receiptMarkColor(bool known, RsChatReceiptKind kind)
+{
+	if (known && kind == RsChatReceiptKind::READ)
+		return QColor("#3d9be9");
+	return QColor("#8a8a8a");
+}
+
+QString ChatWidget::receiptMarkHtml(uint64_t msgId) const
+{
+	auto it = mReceiptKinds.find(msgId);	// a receipt may come before the message is shown
+	bool known = (it != mReceiptKinds.end());
+	RsChatReceiptKind kind = known ? it->second : RsChatReceiptKind::DELIVERED;
+
+	return QString("&nbsp;<span style=\"color:%1\"><a name=\"%2\">%3</a></span>")
+	        .arg(receiptMarkColor(known, kind).name(), receiptAnchorName(msgId), receiptMarkText(known, kind));
+}
+
+void ChatWidget::setMessageReceipt(const RsChatMsgRef &msgRef, RsChatReceiptKind kind)
+{
+	if (msgRef.id == 0 || (kind != RsChatReceiptKind::DELIVERED && kind != RsChatReceiptKind::READ))
+		return;
+
+	auto it = mReceiptKinds.find(msgRef.id);
+	if (it != mReceiptKinds.end() && it->second == RsChatReceiptKind::READ)
+		return;	// read stays read, whatever comes late
+
+	if (mReceiptKinds.size() > 10000)
+		mReceiptKinds.clear();
+	mReceiptKinds[msgRef.id] = kind;
+
+	// Find the mark: the fragments carrying its anchor (two identical messages sent in the same second share it)
+
+	QTextDocument *doc = ui->textBrowser->document();
+	QString anchor = receiptAnchorName(msgRef.id);
+	QList<QPair<int,int> > marks;
+	QList<QTextCharFormat> formats;
+	int blocks = 0;
+
+	for (QTextBlock block = doc->lastBlock(); block.isValid() && blocks < RECEIPT_MARK_SEARCH_BLOCKS; block = block.previous(), ++blocks) {
+		for (QTextBlock::iterator fit = block.begin(); !fit.atEnd(); ++fit) {
+			QTextFragment fragment = fit.fragment();
+			if (fragment.isValid() && fragment.charFormat().anchorNames().contains(anchor)) {
+				marks.append(qMakePair(fragment.position(), fragment.length()));
+				formats.append(fragment.charFormat());
+			}
+		}
+	}
+
+	// From the end of the document backwards, so that a rewrite does not move the marks still to do.
+	// The blocks were walked backwards, the fragments of a block forwards: sort the positions first.
+
+	QList<int> order;
+	for (int i = 0; i < marks.size(); ++i)
+		order.append(i);
+	std::sort(order.begin(), order.end(), [&marks](int a, int b) { return marks[a].first > marks[b].first; });
+
+	for (int i : order) {
+		QTextCursor cursor(doc);
+		cursor.setPosition(marks[i].first);
+		cursor.setPosition(marks[i].first + marks[i].second, QTextCursor::KeepAnchor);
+
+		QTextCharFormat format = formats[i];
+		format.setForeground(receiptMarkColor(true, kind));
+		cursor.insertText(receiptMarkText(true, kind), format);
+	}
+}
+
+void ChatWidget::flushReadReceipts()
+{
+	if (mUnreportedReads.empty() || !isActive())
+		return;
+
+	rsChats->markChatMessagesRead(chatId, mUnreportedReads);
+	mUnreportedReads.clear();
 }
