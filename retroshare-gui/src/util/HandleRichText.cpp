@@ -1409,6 +1409,10 @@ void RsHtml::findBestColor(QString &val, const QColor &backgroundColor /*= Qt::w
 #	endif
 #	include <windows.h>
 #	include <psapi.h>     // PROCESS_MEMORY_COUNTERS only: the call is looked up
+#	if defined(__x86_64__) || defined(__i386__) || defined(_M_X64) || defined(_M_IX86)
+#		include <intrin.h> // __rdtsc
+#		define CHAT_TIMING_CYCLES
+#	endif
 #else
 #	include <sys/resource.h>
 #	include <time.h>
@@ -1428,6 +1432,38 @@ qint64 ChatTiming::threadCpuNs()
 	if(clock_gettime(CLOCK_THREAD_CPUTIME_ID, &now) != 0) return 0;
 	return static_cast<qint64>(now.tv_sec) * 1000000000 + now.tv_nsec;
 #endif
+}
+
+ChatTiming::Sample ChatTiming::sample()
+{
+	Sample s{0, 0, 0, 0};
+#ifdef CHAT_TIMING_CYCLES
+	/* The CPU time of a thread only moves by clock ticks of about 15.6 ms: the
+	 * cycles of the thread are exact. Thread and idle cycles are counted with
+	 * the time stamp counter, read here to turn them into time. */
+	ULONG64 cycles = 0;
+	if(!QueryThreadCycleTime(GetCurrentThread(), &cycles))
+	{
+		s.cpu = threadCpuNs();
+		return s;
+	}
+	static const ULONG processors = [] {
+		SYSTEM_INFO info;
+		GetSystemInfo(&info);
+		return info.dwNumberOfProcessors;
+	}();
+	ULONG64 idle[64]; // one processor group at most: else the idle share stays unknown
+	ULONG size = static_cast<ULONG>((processors < 64 ? processors : 64) * sizeof(ULONG64));
+	if(!QueryIdleProcessorCycleTime(&size, idle))
+		size = 0;
+	s.cpu = static_cast<qint64>(cycles);
+	s.tsc = static_cast<qint64>(__rdtsc());
+	s.cpus = static_cast<int>(size / sizeof(ULONG64));
+	for(int i = 0; i < s.cpus; ++i) s.idle += static_cast<qint64>(idle[i]);
+#else
+	s.cpu = threadCpuNs();
+#endif
+	return s;
 }
 
 qint64 ChatTiming::pageFaults()

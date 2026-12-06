@@ -33,6 +33,10 @@
  * the previous one, and the CPU time the thread used in it. A step that took
  * much longer than its CPU time waited: for a lock, or for memory read back
  * from the disk (the page fault count of the whole call tells).
+ * On Windows each step also gives the idle share of all the processors of the
+ * machine ("idle N%"): a step with little CPU time and idle processors waited
+ * (a lock, the disk, a suspended thread); with busy processors, other threads
+ * or programs had them.
  * A timing made inside another one on the same thread (the chat widget inside
  * the room message, formatText inside the chat widget) is logged on its own
  * when it took MIN_MS or more; else it is logged after the line of the
@@ -43,8 +47,8 @@ public:
 	static constexpr qint64 MIN_MS = 100;
 
 	ChatTiming(const char* where, int length) :
-	    mWhere(where), mLength(length), mCpuStart(threadCpuNs()),
-	    mCpuLast(mCpuStart), mFaultsStart(pageFaults()), mOuter(current())
+	    mWhere(where), mLength(length), mStart(sample()),
+	    mPrev(mStart), mFaultsStart(pageFaults()), mOuter(current())
 	{
 		current() = this;
 		mClock.start();
@@ -57,10 +61,10 @@ public:
 	void lap(const char* step)
 	{
 		const qint64 now = mClock.nsecsElapsed();
-		const qint64 cpu = threadCpuNs();
-		mSteps.push_back(Step{step, now - mLast, cpu - mCpuLast});
+		const Sample s = sample();
+		mSteps.push_back(Step{step, now - mLast, cpuNs(mPrev, s, now - mLast), idlePercent(mPrev, s)});
 		mLast = now;
-		mCpuLast = cpu;
+		mPrev = s;
 	}
 
 	/// Free text added to the line (counts, sizes)
@@ -83,12 +87,20 @@ public:
 		line.precision(2);
 		line << "CHAT-TIMING " << mWhere;
 		if(!logged) line << " (inside " << mOuter->mWhere << ")";
-		line << ": " << total / 1e6 << " ms, cpu "
-		     << (mCpuLast - mCpuStart) / 1e6 << " ms, " << pageFaultsLabel() << " "
-		     << pageFaults() - mFaultsStart << ", message of " << mLength << " characters";
+		qint64 cpu = 0;
+		for(const Step& step: mSteps) cpu += step.cpuNs;
+		line << ": " << total / 1e6 << " ms, cpu " << cpu / 1e6 << " ms, ";
+		const int idle = idlePercent(mStart, mPrev);
+		if(idle >= 0) line << "idle " << idle << "%, ";
+		line << pageFaultsLabel() << " " << pageFaults() - mFaultsStart
+		     << ", message of " << mLength << " characters";
 		if(!mNote.empty()) line << ", " << mNote;
 		for(const Step& step: mSteps)
-			line << "; " << step.name << " " << step.ns / 1e6 << " ms (cpu " << step.cpuNs / 1e6 << ")";
+		{
+			line << "; " << step.name << " " << step.ns / 1e6 << " ms (cpu " << step.cpuNs / 1e6;
+			if(step.idle >= 0) line << ", idle " << step.idle << "%";
+			line << ")";
+		}
 
 		if(logged)
 		{
@@ -106,6 +118,19 @@ public:
 	 * ticks of about 15.6 ms. Defined in util/HandleRichText.cpp. */
 	static qint64 threadCpuNs();
 
+	/** One reading of the counters. cpu: CPU time of the thread in ns, except on
+	 * Windows x86, where it is the CPU cycles of the thread, tsc the time stamp
+	 * counter and idle the cycles of the idle threads of the cpus processors
+	 * (tsc is 0 elsewhere). Defined in util/HandleRichText.cpp. */
+	struct Sample
+	{
+		qint64 cpu;
+		qint64 tsc;
+		qint64 idle;
+		int cpus;
+	};
+	static Sample sample();
+
 	/** Hard page faults of the thread (Linux) or of the process (macOS); on
 	 * Windows all the page faults of the process, the soft ones included. */
 	static qint64 pageFaults();
@@ -119,19 +144,37 @@ private:
 		return timing;
 	}
 
+	/// CPU time of the thread between two samples taken wallNs apart, in ns
+	static qint64 cpuNs(const Sample& from, const Sample& to, qint64 wallNs)
+	{
+		if(!from.tsc && !to.tsc) return to.cpu - from.cpu;
+		const qint64 ticks = to.tsc - from.tsc;
+		if(!from.tsc || !to.tsc || ticks <= 0) return 0;
+		return static_cast<qint64>(static_cast<double>(to.cpu - from.cpu) * wallNs / ticks);
+	}
+
+	/// Idle share of all the processors between two samples, or -1 if unknown
+	static int idlePercent(const Sample& from, const Sample& to)
+	{
+		const qint64 ticks = to.tsc - from.tsc;
+		if(!from.tsc || !to.tsc || ticks <= 0 || to.cpus <= 0 || to.cpus != from.cpus) return -1;
+		return static_cast<int>(100.0 * (to.idle - from.idle) / (static_cast<double>(ticks) * to.cpus) + 0.5);
+	}
+
 	struct Step
 	{
 		const char* name;
 		qint64 ns;
 		qint64 cpuNs;
+		int idle; ///< idle share of the processors, -1 if unknown
 	};
 
 	const char* mWhere;
 	int mLength;
 	QElapsedTimer mClock;
 	qint64 mLast = 0;
-	qint64 mCpuStart;
-	qint64 mCpuLast;
+	Sample mStart;
+	Sample mPrev;
 	qint64 mFaultsStart;
 	std::vector<Step> mSteps;
 	std::string mNote;
