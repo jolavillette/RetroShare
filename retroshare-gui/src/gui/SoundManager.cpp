@@ -171,7 +171,11 @@ bool SoundManager::eventEnabled(const QString &event)
 {
 	Settings->beginGroup(GROUP_MAIN);
 	Settings->beginGroup(GROUP_ENABLE);
-	bool enabled = Settings->value(event, false).toBool();
+	/* initDefault() runs at the first start of a profile only: an event added
+	 * later, such as the sounds of a plugin loaded after that start, is on when
+	 * its default file exists, as initDefault() would have set it. */
+	bool enabled = Settings->contains(event) ? Settings->value(event, false).toBool()
+	                                         : !defaultFilename(event, true).isEmpty();
 	Settings->endGroup();
 	Settings->endGroup();
 
@@ -191,7 +195,9 @@ QString SoundManager::eventFilename(const QString &event)
 {
 	Settings->beginGroup(GROUP_MAIN);
 	Settings->beginGroup(GROUP_SOUNDFILE);
+	// No file, for an event never configured or saved without one: its default file.
 	QString filename = Settings->value(event).toString();
+	if (filename.isEmpty()) filename = defaultFilename(event, true);
 	Settings->endGroup();
 	Settings->endGroup();
 
