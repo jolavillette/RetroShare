@@ -110,7 +110,7 @@ class VOIPConfigPanel : public ConfigPage
 		void on_qsAmp_valueChanged(int v);
 		void on_qsNoise_valueChanged(int v);
 		void on_qcbTransmit_currentIndexChanged(int v);
-		void on_Tick_timeout();
+		void tick();
 		void on_qpbAudioWizard_clicked();
 		void on_qcbEchoCancel_clicked();
 };

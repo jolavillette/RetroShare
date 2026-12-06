@@ -276,7 +276,7 @@ void VOIPConfigPanel::createPipeline()
     loadSettings();
 
     qtTick = new RsProtectedTimer(this);
-    connect( qtTick, SIGNAL( timeout ( ) ), this, SLOT( on_Tick_timeout() ) );
+    connect(qtTick, &QTimer::timeout, this, &VOIPConfigPanel::tick);
     qtTick->start(20);
 
     startVideoPreview();
@@ -482,7 +482,7 @@ void VOIPConfigPanel::on_qcbTransmit_currentIndexChanged(int v) {
 }
 
 
-void VOIPConfigPanel::on_Tick_timeout()
+void VOIPConfigPanel::tick()
 {
     if(!inputAudioProcessor || !videoInput)
         return;
