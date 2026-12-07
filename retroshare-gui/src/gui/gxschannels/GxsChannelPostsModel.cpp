@@ -33,6 +33,7 @@
 #include "util/qtthreadsutils.h"
 #include "util/HandleRichText.h"
 #include "util/DateTime.h"
+#include "gui/chat/ChatTiming.h"
 
 #include "GxsChannelPostsModel.h"
 #include "GxsChannelPostFilesModel.h"
@@ -530,9 +531,14 @@ void RsGxsChannelPostsModel::updateSinglePost(const RsGxsChannelPost& post,std::
 
 void RsGxsChannelPostsModel::setPosts(const RsGxsChannelGroup& group, std::vector<RsGxsChannelPost>&& posts)
 {
+	ChatTiming timing("channel set posts", -1);
+	timing.note(std::to_string(mPosts.size()) + " posts replaced by " + std::to_string(posts.size()));
+
 	preMods();
+	timing.lap("layout about to change");
 
 	initEmptyHierarchy();
+	timing.lap("old posts freed");
 	mChannelGroup = group;
 
 //    createPostsArray(posts);
@@ -545,6 +551,7 @@ void RsGxsChannelPostsModel::setPosts(const RsGxsChannelGroup& group, std::vecto
     // cheap safety net for any other caller: on already ordered input this only
     // costs comparisons, no element is moved.
 	std::sort(mPosts.begin(),mPosts.end());
+	timing.lap("posts taken and sorted");
 
 	mFilteredPosts.reserve(mPosts.size());
 
@@ -560,10 +567,13 @@ void RsGxsChannelPostsModel::setPosts(const RsGxsChannelGroup& group, std::vecto
 		beginInsertRows(QModelIndex(),0,rowCount()-1);
 		endInsertRows();
 	}
+	timing.lap("rows inserted");
 
 	postMods();
+	timing.lap("layout changed");
 
 	emit channelPostsLoaded();
+	timing.lap("posts loaded slots");
 }
 
 
@@ -626,11 +636,16 @@ void RsGxsChannelPostsModel::update_posts(const RsGxsGroupId& group_id)
 			 * Qt::QueuedConnection is important!
 			 */
 
+            ChatTiming timing("channel posts loaded", -1);
+            timing.note(std::to_string(posts->size()) + " posts");
+
             setPosts(group,std::move(*posts)) ;
+            timing.lap("set posts");
 
             delete posts;
 
             MainWindow::getPage(MainWindow::Channels)->setCursor(Qt::ArrowCursor) ;
+            timing.lap("cursor");
 
         }, this );
 
