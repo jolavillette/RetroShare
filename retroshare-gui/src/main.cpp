@@ -83,6 +83,9 @@ CrashStackTrace gCrashStackTrace;
 #include <fenv.h>
 #endif
 
+#include <QDialog>
+#include <QPointer>
+
 #if QT_VERSION >= QT_VERSION_CHECK (5, 0, 0)
 #ifdef WINDOWS_SYS
 #include <QFileDialog>
@@ -770,10 +773,26 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
     /* A JSON API client asking RetroShare to quit (/rsControl/rsGlobalShutDown)
      * leaves the event loop, so the shutdown below runs once, on this thread.
      * exit() and not quit(): with Qt 6 quit() asks every window to close first
-     * and gives up when one refuses, which the main window does. */
+     * and gives up when one refuses, which the main window does.
+     * The modal dialogs are closed first, as cancelled: exit() ends the event
+     * loops of Qt, not the loop of a native dialog (a file dialog on Windows),
+     * which would keep the GUI thread, and the shutdown, until the user closes
+     * it. done() and not reject(): some dialogs ask before they are rejected. */
     RsControl::instance()->setShutdownRequestHandler([]()
     {
-        RsQThreadUtils::postToObject([]() { qApp->exit(0); });
+        RsQThreadUtils::postToObject([]()
+        {
+            QList<QPointer<QDialog> > dialogs;
+            foreach (QWidget *widget, QApplication::topLevelWidgets())
+                if (QDialog *dialog = qobject_cast<QDialog*>(widget))
+                    if (dialog->isVisible() && dialog->isModal())
+                        dialogs.append(dialog);
+            foreach (const QPointer<QDialog> &dialog, dialogs)
+                if (dialog)
+                    dialog->done(QDialog::Rejected);
+
+            qApp->exit(0);
+        });
     });
 
 #ifdef RS_WEBUI
