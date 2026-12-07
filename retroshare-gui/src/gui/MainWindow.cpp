@@ -913,8 +913,9 @@ void MainWindow::updateTrayCombine()
     if (notifyMenu)
         notifyMenu->menuAction()->setVisible(visible);
 
-    // update tray icon
-    updateTrayIcon();
+    // Only the overlay of the tray icon follows the new messages: draw it with the last known friend
+    // count, which the FRIEND_LIST events and updateStatus() keep current, without asking the core.
+    showTrayIcon();
 }
 
 void MainWindow::toggleStatusToolTip(bool toggle){
@@ -1056,6 +1057,12 @@ void MainWindow::showFriendCount(unsigned int friendCount, unsigned int online)
     if (peerstatus)
         peerstatus->getPeerStatus(friendCount, onlineCount);
 
+    showTrayIcon();
+}
+
+// Draws the tray icon from the last known online count, with the overlay while there are new messages
+void MainWindow::showTrayIcon()
+{
     QString trayIconResource;
 
     if (onlineCount == 0) {

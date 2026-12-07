@@ -401,6 +401,7 @@ private:
 
     void requestFriendCount();
     void showFriendCount(unsigned int friendCount, unsigned int online);
+    void showTrayIcon();
 
     void loadOwnStatus();
 
