@@ -99,6 +99,18 @@ Lower part of the tab (not shown on a hidden node):
   relays nothing is the end of every tunnel it carries, which your friends
   can notice. This is not the **Relay** tab, which is about reaching a friend
   through a third node.
+- **Tunnel requests relayed to each friend, at most:** tunnel requests are
+  the small messages by which a node looks for an anonymous route. This is
+  how many requests of other nodes your node passes on to each of your
+  friends per second, 20 by default: the more friends, the more your node
+  relays in total. When more requests come in than this allows, the ones that
+  already travelled the furthest are the first not to be relayed. Your own
+  requests are never limited. The field is greyed while your node does not
+  relay.
+- The line under it is refreshed every second. **Budget** is what your node
+  may send per second: the limit times the friends that get relayed requests.
+  **Received** is the tunnel requests of other nodes that come in to be
+  relayed, per second. **Relayed** is the share of them your node passes on.
 
 ### Hidden Service Configuration tab, Outgoing Manual Tor/I2P
 
