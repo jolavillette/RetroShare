@@ -37,6 +37,12 @@
  * machine ("idle N%"): a step with little CPU time and idle processors waited
  * (a lock, the disk, a suspended thread); with busy processors, other threads
  * or programs had them.
+ * On Linux each step of STALL_STEP_MS or more also tells why its time was not
+ * CPU time: how many times the thread slept ("sleeps", voluntary context
+ * switches: a lock, the disk, a memory wait), its minor page faults, and how
+ * much the stall time of the whole system grew in it ("memory stall": some
+ * task waited for memory reclaim, a page read back or a swap-in; "io stall":
+ * some task waited for I/O; PSI "some" totals, so other tasks count too).
  * A timing made inside another one on the same thread (the chat widget inside
  * the room message, formatText inside the chat widget) is logged on its own
  * when it took MIN_MS or more; else it is logged after the line of the
@@ -45,6 +51,8 @@ class ChatTiming
 {
 public:
 	static constexpr qint64 MIN_MS = 100;
+	/// Steps from this length on give their sleeps, minor faults and stalls (Linux)
+	static constexpr qint64 STALL_STEP_MS = 10;
 
 	/// length: of the message in characters, -1 for a timing that has no
 	/// message; minMs: the line is logged alone from that time on (MIN_MS by default)
@@ -65,7 +73,9 @@ public:
 		const qint64 now = mClock.nsecsElapsed();
 		const Sample s = sample();
 		const qint64 faults = pageFaults();
-		mSteps.push_back(Step{step, now - mLast, cpuNs(mPrev, s, now - mLast), idlePercent(mPrev, s), faults - mFaultsPrev});
+		mSteps.push_back(Step{step, now - mLast, cpuNs(mPrev, s, now - mLast), idlePercent(mPrev, s), faults - mFaultsPrev,
+		                      s.sleeps - mPrev.sleeps, s.minorFaults - mPrev.minorFaults,
+		                      stallUs(mPrev.memoryStallUs, s.memoryStallUs), stallUs(mPrev.ioStallUs, s.ioStallUs)});
 		mLast = now;
 		mPrev = s;
 		mFaultsPrev = faults;
@@ -104,6 +114,13 @@ public:
 			line << "; " << step.name << " " << step.ns / 1e6 << " ms (cpu " << step.cpuNs / 1e6;
 			if(step.idle >= 0) line << ", idle " << step.idle << "%";
 			if(step.faults > 0) line << ", faults " << step.faults;
+			if(step.ns >= STALL_STEP_MS * 1000000)
+			{
+				if(step.sleeps > 0) line << ", sleeps " << step.sleeps;
+				if(step.minorFaults > 0) line << ", minor faults " << step.minorFaults;
+				if(step.memoryStallUs > 0) line << ", memory stall " << step.memoryStallUs / 1e3 << " ms";
+				if(step.ioStallUs > 0) line << ", io stall " << step.ioStallUs / 1e3 << " ms";
+			}
 			line << ")";
 		}
 
@@ -126,13 +143,19 @@ public:
 	/** One reading of the counters. cpu: CPU time of the thread in ns, except on
 	 * Windows x86, where it is the CPU cycles of the thread, tsc the time stamp
 	 * counter and idle the cycles of the idle threads of the cpus processors
-	 * (tsc is 0 elsewhere). Defined in util/HandleRichText.cpp. */
+	 * (tsc is 0 elsewhere). On Linux also the voluntary context switches and
+	 * minor page faults of the thread, and the PSI "some" totals of memory and
+	 * I/O of the system in microseconds (-1 where unknown). Defined in util/HandleRichText.cpp. */
 	struct Sample
 	{
 		qint64 cpu;
 		qint64 tsc;
 		qint64 idle;
 		int cpus;
+		qint64 sleeps = 0;
+		qint64 minorFaults = 0;
+		qint64 memoryStallUs = -1;
+		qint64 ioStallUs = -1;
 	};
 	static Sample sample();
 
@@ -158,6 +181,12 @@ private:
 		return static_cast<qint64>(static_cast<double>(to.cpu - from.cpu) * wallNs / ticks);
 	}
 
+	/// Growth of a PSI total between two samples, -1 if unknown
+	static qint64 stallUs(qint64 from, qint64 to)
+	{
+		return from < 0 || to < 0 ? -1 : to - from;
+	}
+
 	/// Idle share of all the processors between two samples, or -1 if unknown
 	static int idlePercent(const Sample& from, const Sample& to)
 	{
@@ -173,6 +202,10 @@ private:
 		qint64 cpuNs;
 		int idle; ///< idle share of the processors, -1 if unknown
 		qint64 faults; ///< page faults counted as in pageFaults()
+		qint64 sleeps; ///< voluntary context switches of the thread (Linux)
+		qint64 minorFaults; ///< minor page faults of the thread (Linux)
+		qint64 memoryStallUs; ///< growth of the system's memory PSI "some" total, -1 if unknown
+		qint64 ioStallUs; ///< growth of the system's I/O PSI "some" total, -1 if unknown
 	};
 
 	const char* mWhere;

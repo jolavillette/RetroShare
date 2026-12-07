@@ -1416,6 +1416,30 @@ void RsHtml::findBestColor(QString &val, const QColor &backgroundColor /*= Qt::w
 #else
 #	include <sys/resource.h>
 #	include <time.h>
+#	ifdef __linux__
+#		include <fcntl.h>
+#		include <unistd.h>
+#		include <cstdlib>
+#		include <cstring>
+#	endif
+#endif
+
+#ifdef __linux__
+/* The "some" total of an open PSI file (/proc/pressure/...) in microseconds,
+ * -1 if unknown: one pread per reading. */
+static qint64 psiSomeTotalUs(int fd)
+{
+	if(fd < 0) return -1;
+	char text[256];
+	const ssize_t n = pread(fd, text, sizeof(text) - 1, 0);
+	if(n <= 0) return -1;
+	text[n] = 0;
+	// "some avg10=0.00 avg60=0.00 avg300=0.00 total=123\n" first
+	const char* total = strstr(text, "total=");
+	const char* newline = strchr(text, '\n');
+	if(!total || (newline && total > newline)) return -1;
+	return static_cast<qint64>(strtoll(total + 6, nullptr, 10));
+}
 #endif
 
 qint64 ChatTiming::threadCpuNs()
@@ -1462,6 +1486,18 @@ ChatTiming::Sample ChatTiming::sample()
 	for(int i = 0; i < s.cpus; ++i) s.idle += static_cast<qint64>(idle[i]);
 #else
 	s.cpu = threadCpuNs();
+#endif
+#ifdef __linux__
+	rusage usage;
+	if(getrusage(RUSAGE_THREAD, &usage) == 0)
+	{
+		s.sleeps = usage.ru_nvcsw;
+		s.minorFaults = usage.ru_minflt;
+	}
+	static const int memoryFd = open("/proc/pressure/memory", O_RDONLY | O_CLOEXEC);
+	static const int ioFd = open("/proc/pressure/io", O_RDONLY | O_CLOEXEC);
+	s.memoryStallUs = psiSomeTotalUs(memoryFd);
+	s.ioStallUs = psiSomeTotalUs(ioFd);
 #endif
 	return s;
 }
