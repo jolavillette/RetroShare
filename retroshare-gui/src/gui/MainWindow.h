@@ -47,7 +47,6 @@ class DHTStatus;
 class HashingStatus;
 class DiscStatus;
 class RatesStatus;
-class OpModeStatus;
 class SoundStatus;
 class ToasterDisable;
 class SysTrayStatus;
@@ -135,7 +134,6 @@ public:
         StatusShowHashing  = 0x08,
         StatusShowDisc     = 0x09,
         StatusShowRate     = 0x0a,
-        StatusShowOpMode   = 0x0b,
         StatusShowSound    = 0x0c,
         StatusShowToaster  = 0x0d,
         StatusShowSystray  = 0x0e,
@@ -215,7 +213,6 @@ public:
     HashingStatus *hashingstatusInstance();
     DiscStatus *discstatusInstance();
     RatesStatus *ratesstatusInstance();
-    OpModeStatus *opModeStatusInstance();
     SoundStatus *soundStatusInstance();
     ToasterDisable *toasterDisableInstance();
     SysTrayStatus *sysTrayStatusInstance();
@@ -393,7 +390,6 @@ private:
     HashingStatus *hashingstatus;
     DiscStatus *discstatus;
     RatesStatus *ratesstatus;
-    OpModeStatus *opModeStatus;
     SoundStatus *soundStatus;
     ToasterDisable *toasterDisable;
     SysTrayStatus *sysTrayStatus;
