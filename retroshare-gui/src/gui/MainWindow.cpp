@@ -39,7 +39,8 @@
 #include "retroshare/rsevents.h"
 #include "util/argstream.h"
 #include "util/qtthreadsutils.h"
-#include "util/rsthreads.h"
+#include <QElapsedTimer>
+#include <QThread>
 
 #if defined(Q_OS_DARWIN)
 #include "gui/common/MacDockIconHandler.h"
@@ -938,6 +939,27 @@ void MainWindow::requestFriendCount()
 {
     // getPeerCount() reads the PGP keyring, whose mutex can be held for a while by the AuthGPG thread:
     // ask from another thread, and show the result when it comes back.
+    // One thread for all the requests: they come at each status refresh and friend list event, and
+    // creating a thread for each, from the GUI thread, costs a thread creation each time (on Windows it
+    // ends by yielding the processor, which a busy machine may not give back for a second or more).
+    // Started at the first request; stopped when the application quits, before the core is.
+    static QObject* worker = nullptr;
+    if (!worker) {
+        QThread* thread = new QThread;
+        thread->setObjectName("friend count");
+        worker = new QObject;
+        worker->moveToThread(thread);
+        QObject::connect(qApp, &QCoreApplication::aboutToQuit, [thread]()
+        {
+            RsInfo() << "shutdown: stopping the friend count worker";
+            QElapsedTimer clock;
+            clock.start();
+            thread->quit();
+            thread->wait();
+            RsInfo() << "shutdown: friend count worker stopped in " << clock.elapsed() << " ms";
+        });
+        thread->start();
+    }
 
     if (mFriendCountRequestPending) {
         mFriendCountRequestAgain = true;
@@ -947,7 +969,7 @@ void MainWindow::requestFriendCount()
 
     QPointer<MainWindow> self(this);
 
-    RsThread::async([self]()
+    QMetaObject::invokeMethod(worker, [self]()
     {
         unsigned int friendCount = 0;
         unsigned int online = 0;
@@ -966,7 +988,7 @@ void MainWindow::requestFriendCount()
                 self->requestFriendCount();
             }
         }, qApp);
-    });
+    }, Qt::QueuedConnection);
 }
 
 void MainWindow::showFriendCount(unsigned int friendCount, unsigned int online)
