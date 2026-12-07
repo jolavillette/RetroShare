@@ -21,6 +21,7 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QToolButton>
+#include <QPointer>
 
 #include "GxsGroupFrameDialog.h"
 #include "ui_GxsGroupFrameDialog.h"
@@ -1268,7 +1269,12 @@ void GxsGroupFrameDialog::startGroupStatisticsJob()
     groupIds.swap(mStatsJobPending);
     mStatsJobRunning = true;
 
-    RsThread::async([this,groupIds]()
+    // The worker does not use the dialog, which may be deleted before the job
+    // ends (at shutdown); `self` is checked on the GUI thread.
+    const GroupStatisticsLoader loader = groupStatisticsLoader();
+    QPointer<GxsGroupFrameDialog> self(this);
+
+    RsThread::async([self,loader,groupIds]()
     {
         std::vector<std::pair<RsGxsGroupId,GxsGroupStatistic> > allStats;
 
@@ -1276,7 +1282,7 @@ void GxsGroupFrameDialog::startGroupStatisticsJob()
         {
             GxsGroupStatistic stats;
 
-            if(! getGroupStatistics(groupId, stats))
+            if(! loader(groupId, stats))
             {
                 std::cerr << __PRETTY_FUNCTION__ << " failed to collect group statistics for group " << groupId << std::endl;
                 continue;
@@ -1285,33 +1291,31 @@ void GxsGroupFrameDialog::startGroupStatisticsJob()
             allStats.push_back(std::make_pair(groupId, stats));
         }
 
-        RsQThreadUtils::postToObject( [this,allStats]()
+        RsQThreadUtils::postToObject( [self,allStats]()
         {
-            /* Here it goes any code you want to be executed on the Qt Gui
-             * thread, for example to update the data model with new information
-             * after a blocking call to RetroShare API complete, note that
-             * Qt::QueuedConnection is important!
-             */
+            GxsGroupFrameDialog *dialog = self.data();
+            if(!dialog)
+                return;
 
             for(const auto& groupStats: allStats)
             {
                 const GxsGroupStatistic& stats = groupStats.second;
-                QTreeWidgetItem *item = ui->groupTreeWidget->getItemFromId(QString::fromStdString(stats.mGrpId.toStdString()));
+                QTreeWidgetItem *item = dialog->ui->groupTreeWidget->getItemFromId(QString::fromStdString(stats.mGrpId.toStdString()));
 
                 if (item)
-                    ui->groupTreeWidget->setCounts(item, mCountChildMsgs ? (stats.mNumThreadMsgsUnread + stats.mNumChildMsgsUnread) : stats.mNumThreadMsgsUnread, stats.mNumMsgs);
+                    dialog->ui->groupTreeWidget->setCounts(item, dialog->mCountChildMsgs ? (stats.mNumThreadMsgsUnread + stats.mNumChildMsgsUnread) : stats.mNumThreadMsgsUnread, stats.mNumMsgs);
 
-                mCachedGroupStats[groupStats.first] = stats;
+                dialog->mCachedGroupStats[groupStats.first] = stats;
             }
 
             if(!allStats.empty())
-                getUserNotify()->updateIcon();
+                dialog->getUserNotify()->updateIcon();
 
-            mStatsJobRunning = false;
+            dialog->mStatsJobRunning = false;
 
-            if(!mStatsJobPending.empty())
-                startGroupStatisticsJob();
+            if(!dialog->mStatsJobPending.empty())
+                dialog->startGroupStatisticsJob();
 
-        }, this );
+        }, qApp );
     });
 }
