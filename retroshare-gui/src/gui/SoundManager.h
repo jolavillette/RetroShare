@@ -26,6 +26,7 @@
 
 #if QT_VERSION >= QT_VERSION_CHECK (6, 0, 0)
 #include <QSoundEffect>
+#include <QThread>
 #endif
 
 #define SOUND_NEW_CHAT_MESSAGE  "NewChatMessage"
@@ -70,6 +71,7 @@ signals:
 
 public:
 	static void create();
+	~SoundManager();
 
 #ifdef Q_OS_LINUX
     static QString soundDetectPlayer();
@@ -97,7 +99,16 @@ private:
 	SoundManager();
 
 #if QT_VERSION >= QT_VERSION_CHECK (6, 0, 0)
-	QSoundEffect mSoundEffect;
+	void playOnSoundThread(const QUrl &source);
+
+	/* The sounds are played on a thread of their own: when no sound is playing,
+	 * QSoundEffect::play() restarts the audio output, and on macOS it waits
+	 * about 100 ms for the audio server. mSoundEffect is made and used on
+	 * mSoundThread only, as a child of mSoundContext, which is deleted when
+	 * the thread ends. */
+	QThread mSoundThread;
+	QObject *mSoundContext;
+	QSoundEffect *mSoundEffect = nullptr;
 #endif
 };
 

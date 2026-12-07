@@ -81,7 +81,39 @@ void SoundManager::create()
 
 SoundManager::SoundManager() : QObject()
 {
+#if QT_VERSION >= QT_VERSION_CHECK (6, 0, 0)
+	/* Qt Multimedia and its list of audio devices start here, on the GUI
+	 * thread, before the sound effect is made on the sound thread. */
+	QMediaDevices::audioOutputs();
+
+	mSoundContext = new QObject;
+	mSoundContext->moveToThread(&mSoundThread);
+	connect(&mSoundThread, &QThread::finished, mSoundContext, &QObject::deleteLater);
+	mSoundThread.setObjectName("RS sound");
+	mSoundThread.start();
+#endif
 }
+
+SoundManager::~SoundManager()
+{
+#if QT_VERSION >= QT_VERSION_CHECK (6, 0, 0)
+	// The sound effect is deleted on its thread, with its context, when the thread ends
+	mSoundThread.quit();
+	mSoundThread.wait();
+#endif
+}
+
+#if QT_VERSION >= QT_VERSION_CHECK (6, 0, 0)
+void SoundManager::playOnSoundThread(const QUrl &source)
+{
+	QMetaObject::invokeMethod(mSoundContext, [this, source]() {
+		if (!mSoundEffect)
+			mSoundEffect = new QSoundEffect(mSoundContext);
+		mSoundEffect->setSource(source);
+		mSoundEffect->play();
+	}, Qt::QueuedConnection);
+}
+#endif
 
 void SoundManager::soundEvents(SoundEvents &events)
 {
@@ -262,8 +294,7 @@ void SoundManager::playFile(const QString &filename)
         {
 #if QT_VERSION >= QT_VERSION_CHECK (6, 0, 0)
         if (soundManager) {
-            soundManager->mSoundEffect.setSource(QUrl::fromLocalFile(playFilename));
-            soundManager->mSoundEffect.play();
+            soundManager->playOnSoundThread(QUrl::fromLocalFile(playFilename));
             played = true;
         }
 #else
