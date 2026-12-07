@@ -466,13 +466,6 @@ p, li { white-space: pre-wrap; }
                </widget>
               </item>
               <item>
-               <widget class="QLabel" name="_max_tr_up_per_sec_Label">
-                <property name="text">
-                 <string>Max. tunnel req. forwarded per second:</string>
-                </property>
-               </widget>
-              </item>
-              <item>
                <widget class="QLabel" name="_filePermDirectDL_Label">
                 <property name="text">
                  <string>Allow direct download:</string>
@@ -546,25 +539,6 @@ p, li { white-space: pre-wrap; }
                 </property>
                 <property name="value">
                  <number>100</number>
-                </property>
-               </widget>
-              </item>
-              <item>
-               <widget class="QSpinBox" name="_max_tr_up_per_sec_SB">
-                <property name="toolTip">
-                 <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;This value controls how many tunnel request your peer can forward per second. &lt;/p&gt;&lt;p&gt;If you have a large internet bandwidth, you may raise this up to 30-40, to allow statistically longer tunnels to pass. Be very careful though, since this generates  many small packets that can significantly slow down your own file transfer. &lt;/p&gt;&lt;p&gt;The default value is 20. If you're not sure, keep it that way.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
-                </property>
-                <property name="minimum">
-                 <number>5</number>
-                </property>
-                <property name="maximum">
-                 <number>100</number>
-                </property>
-                <property name="singleStep">
-                 <number>1</number>
-                </property>
-                <property name="value">
-                 <number>20</number>
                 </property>
                </widget>
               </item>

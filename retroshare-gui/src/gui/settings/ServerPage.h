@@ -93,6 +93,8 @@ private slots:
     void toggleUPnP();
     void toggleIpDetermination(bool) ;
     void toggleRelayForOthers(bool) ;
+    void updateMaxRelayedTRPerFriend(int) ;
+    void updateTunnelRelayStats() ;
     void toggleTunnelConnection(bool) ;
     void clearKnownAddressList() ;
     void handleNetworkReply(QNetworkReply *reply);
