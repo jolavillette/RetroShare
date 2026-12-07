@@ -82,50 +82,7 @@ void SoundManager::create()
 
 SoundManager::SoundManager() : QObject()
 {
-#if QT_VERSION >= QT_VERSION_CHECK (6, 0, 0)
-	/* Qt Multimedia and its list of audio devices start here, on the GUI
-	 * thread, before the sound effect is made on the sound thread. */
-	QMediaDevices::audioOutputs();
-
-	mSoundContext = new QObject;
-	mSoundContext->moveToThread(&mSoundThread);
-	connect(&mSoundThread, &QThread::finished, mSoundContext, &QObject::deleteLater);
-	mSoundThread.setObjectName("RS sound");
-	mSoundThread.start();
-#endif
 }
-
-SoundManager::~SoundManager()
-{
-#if QT_VERSION >= QT_VERSION_CHECK (6, 0, 0)
-	// The sound effect is deleted on its thread, with its context, when the thread ends
-	mSoundThread.quit();
-	mSoundThread.wait();
-#endif
-}
-
-#if QT_VERSION >= QT_VERSION_CHECK (6, 0, 0)
-void SoundManager::playOnSoundThread(const QUrl &source)
-{
-	QMetaObject::invokeMethod(mSoundContext, [this, source]() {
-		// The start of a sound on the sound thread, logged from 100 ms on (see ChatTiming.h)
-		ChatTiming timing("sound thread play", -1);
-		if (!mSoundEffect) {
-			mSoundEffect = new QSoundEffect(mSoundContext);
-			timing.lap("effect made");
-		}
-		static const char* const STATUS[] = { "null", "loading", "ready", "error" };
-		const int status = static_cast<int>(mSoundEffect->status());
-		timing.note(std::string(mSoundEffect->source() == source ? "same source" : "new source")
-		            + ", status " + (status >= 0 && status < 4 ? STATUS[status] : "?")
-		            + (mSoundEffect->isPlaying() ? ", playing" : ""));
-		mSoundEffect->setSource(source);
-		timing.lap("set source");
-		mSoundEffect->play();
-		timing.lap("play");
-	}, Qt::QueuedConnection);
-}
-#endif
 
 void SoundManager::soundEvents(SoundEvents &events)
 {
@@ -314,8 +271,17 @@ void SoundManager::playFile(const QString &filename)
         {
 #if QT_VERSION >= QT_VERSION_CHECK (6, 0, 0)
         if (soundManager) {
-            soundManager->playOnSoundThread(QUrl::fromLocalFile(playFilename));
-            timing.lap("play request"); // the sound itself starts on the sound thread
+            QSoundEffect& effect = soundManager->mSoundEffect;
+            const QUrl source = QUrl::fromLocalFile(playFilename);
+            static const char* const STATUS[] = { "null", "loading", "ready", "error" };
+            const int status = static_cast<int>(effect.status());
+            timing.note(std::string(effect.source() == source ? "same source" : "new source")
+                        + ", status " + (status >= 0 && status < 4 ? STATUS[status] : "?")
+                        + (effect.isPlaying() ? ", playing" : ""));
+            effect.setSource(source);
+            timing.lap("set source");
+            effect.play();
+            timing.lap("play");
             played = true;
         }
 #else
