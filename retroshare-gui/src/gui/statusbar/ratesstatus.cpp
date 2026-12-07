@@ -23,6 +23,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMenu>
+#include <QStringList>
 
 #include "ratesstatus.h"
 #include <retroshare/rsconfig.h>
@@ -43,6 +44,14 @@ RatesStatus::RatesStatus(QWidget *parent)
     iconLabel->setPixmap(FilesDefs::getPixmapFromQtResourcePath(":/images/up0down0.png"));
     // iconLabel doesn't change over time, so we didn't need a minimum size
     hbox->addWidget(iconLabel);
+
+    // Shown while a temporary rate limit is in use.
+    warningLabel = new QLabel( this );
+    const int warningSize = fontMetrics().height();
+    warningLabel->setPixmap(FilesDefs::getPixmapFromQtResourcePath(":/icons/warning_yellow_128.png")
+                            .scaled(warningSize, warningSize, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+    warningLabel->hide();
+    hbox->addWidget(warningLabel);
     
     statusRates = new QLabel( tr("<strong>Down:</strong> 0.00 (kB/s) | <strong>Up:</strong> 0.00 (kB/s)")+" ", this );
 //    statusPeers->setMinimumSize( statusPeers->frameSize().width() + 0, 0 );
@@ -64,8 +73,10 @@ void RatesStatus::getRatesStatus(float downKb, uint64_t down, float upKb, uint64
 
     if (statusRates) {
         statusRates->setText(_compactMode?compactText:normalText);
-        statusRates->setToolTip(normalText + "<br/>" + tr("Right click to set the limits"));
+        statusRates->setToolTip(normalText + "<br/>" + tr("Right click to set a temporary limit"));
     }
+
+    updateTemporaryLimitWarning();
 
     QString up = (upKb   > 0)?"1":"0";
     QString dw = (downKb > 0)?"1":"0";
@@ -78,8 +89,8 @@ void RatesStatus::getRatesStatus(float downKb, uint64_t down, float upKb, uint64
 void RatesStatus::contextMenuEvent(QContextMenuEvent *event)
 {
     QMenu menu(this);
-    fillLimitMenu(menu.addMenu(tr("Download limit")), true);
-    fillLimitMenu(menu.addMenu(tr("Upload limit")), false);
+    fillLimitMenu(menu.addMenu(tr("Temporary download limit")), true);
+    fillLimitMenu(menu.addMenu(tr("Temporary upload limit")), false);
     menu.exec(event->globalPos());
 }
 
@@ -89,47 +100,62 @@ void RatesStatus::fillLimitMenu(QMenu *menu, bool download)
 
     int downKb = 0, upKb = 0, downIdleKb = 0, upIdleKb = 0;
     rsConfig->getMaxDataRates(downKb, upKb, downIdleKb, upIdleKb);
-    const int current = download ? downKb : upKb;
+    int tempDownKb = 0, tempUpKb = 0;
+    rsConfig->getTemporaryMaxDataRates(tempDownKb, tempUpKb);
+
+    const int saved = download ? downKb : upKb;
+    const int temporary = download ? tempDownKb : tempUpKb;	// 0: none
 
     QActionGroup *group = new QActionGroup(menu);
-    bool listed = false;
 
-    auto addLimit = [&](int limit)
+    auto addLimit = [&](const QString& text, int limit)
     {
-        QAction *action = menu->addAction(tr("%1 kB/s").arg(limit));
+        QAction *action = menu->addAction(text);
         action->setCheckable(true);
-        action->setChecked(limit == current);
+        action->setChecked(limit == temporary);
         group->addAction(action);
 
-        connect(action, &QAction::triggered, this, [download, limit]()
+        connect(action, &QAction::triggered, this, [this, download, limit]()
         {
             // The other direction is read again: it may have changed since the menu was built.
-            int dKb = 0, uKb = 0, dIdleKb = 0, uIdleKb = 0;
-            rsConfig->getMaxDataRates(dKb, uKb, dIdleKb, uIdleKb);
+            int dKb = 0, uKb = 0;
+            rsConfig->getTemporaryMaxDataRates(dKb, uKb);
 
             if (download)
                 dKb = limit;
             else
                 uKb = limit;
 
-            // Like the network settings page: the same limits whether the user is idle or not.
-            rsConfig->setMaxDataRates(dKb, uKb, dKb, uKb);
+            rsConfig->setTemporaryMaxDataRates(dKb, uKb);
+            updateTemporaryLimitWarning();
         });
     };
 
-    for (int limit : limits)
-    {
-        // A limit set elsewhere to another value takes its place in the list.
-        if (!listed && current < limit)
-        {
-            addLimit(current);
-            listed = true;
-        }
-        if (limit == current)
-            listed = true;
+    // No temporary limit: the limit of the network settings applies.
+    addLimit(tr("None: %1 kB/s, as set in the Preferences").arg(saved), 0);
+    menu->addSeparator();
 
-        addLimit(limit);
-    }
-    if (!listed)
-        addLimit(current);
+    for (int limit : limits)
+        addLimit(tr("%1 kB/s").arg(limit), limit);
+}
+
+void RatesStatus::updateTemporaryLimitWarning()
+{
+    int tempDownKb = 0, tempUpKb = 0;
+    rsConfig->getTemporaryMaxDataRates(tempDownKb, tempUpKb);
+
+    const bool temporary = tempDownKb > 0 || tempUpKb > 0;
+    warningLabel->setVisible(temporary);
+
+    if (!temporary)
+        return;
+
+    QStringList lines;
+    if (tempDownKb > 0)
+        lines << tr("Temporary download limit: %1 kB/s").arg(tempDownKb);
+    if (tempUpKb > 0)
+        lines << tr("Temporary upload limit: %1 kB/s").arg(tempUpKb);
+    lines << tr("It takes the place of the limit of the Preferences until you remove it with a right click here, or until RetroShare stops.");
+
+    warningLabel->setToolTip(lines.join("<br/>"));
 }

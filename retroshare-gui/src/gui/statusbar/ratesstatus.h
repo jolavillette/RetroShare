@@ -37,13 +37,14 @@ public:
     void setCompactMode(bool compact) {_compactMode = compact; }
 
 protected:
-    /// Right click: the download and upload limits, without opening the network settings.
+    /// Right click: temporary download and upload limits, the ones of the network settings stay as they are.
     void contextMenuEvent(QContextMenuEvent *event) override;
 
 private:
     void fillLimitMenu(QMenu *menu, bool download);
+    void updateTemporaryLimitWarning();
 
-    QLabel *iconLabel, *statusRates;
+    QLabel *iconLabel, *warningLabel, *statusRates;
     bool _compactMode;
 };
 
