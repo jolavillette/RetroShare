@@ -29,6 +29,7 @@
 #include <QDir>
 #include <QFile>
 #include <QRegularExpression>
+#include <QScrollBar>
 #include <QTreeWidgetItemIterator>
 #include <rshare.h>
 #include "gui/settings/rsharesettings.h"
@@ -251,8 +252,10 @@ HelpBrowser::searchItemChanged(QTreeWidgetItem *current, QTreeWidgetItem *prev)
   highlightSearch();
 }
 
-/** Marks every place of the page where the searched phrase is, and shows the
- * first one. A selection alone hardly shows while the focus is elsewhere. */
+/** Marks every place of the page where the searched phrase is in yellow, and
+ * scrolls to the first one. Nothing is selected: a selection takes the colour
+ * of the theme, blue on most, over the yellow, and a phrase found at the edge
+ * of the view went unseen. */
 void
 HelpBrowser::highlightSearch()
 {
@@ -283,8 +286,14 @@ HelpBrowser::highlightSearch()
 
   ui.txtBrowser->setExtraSelections(marks);
   if (!first.isNull()) {
-    ui.txtBrowser->setTextCursor(first);
-    ui.txtBrowser->ensureCursorVisible();
+    /* The cursor goes to the start of the first place, without a selection,
+     * and the view puts that line a third of the way down. */
+    QTextCursor start = first;
+    start.setPosition(first.selectionStart());
+    ui.txtBrowser->setTextCursor(start);
+    QScrollBar *bar = ui.txtBrowser->verticalScrollBar();
+    bar->setValue(bar->value() + ui.txtBrowser->cursorRect(start).top()
+                  - ui.txtBrowser->viewport()->height() / 3);
   }
 }
 
