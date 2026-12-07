@@ -162,23 +162,6 @@
         </property>
        </widget>
       </item>
-      <item>
-       <widget class="QToolButton" name="showBannedFiles_TB">
-        <property name="sizePolicy">
-         <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
-          <horstretch>0</horstretch>
-          <verstretch>0</verstretch>
-         </sizepolicy>
-        </property>
-        <property name="text">
-         <string/>
-        </property>
-        <property name="icon">
-         <iconset resource="../icons.qrc">
-          <normaloff>:/icons/biohazard_red.png</normaloff>:/icons/biohazard_red.png</iconset>
-        </property>
-       </widget>
-      </item>
      </layout>
     </widget>
    </item>
@@ -189,7 +172,7 @@
      </property>
      <widget class="QTreeWidget" name="searchSummaryWidget">
       <property name="sizePolicy">
-       <sizepolicy hsizetype="Maximum" vsizetype="Minimum">
+       <sizepolicy hsizetype="Preferred" vsizetype="Minimum">
         <horstretch>0</horstretch>
         <verstretch>1</verstretch>
        </sizepolicy>
@@ -416,6 +399,26 @@
               <normaloff>:/icons/folder.png</normaloff>:/icons/folder.png</iconset>
             </property>
            </item>
+          </widget>
+         </item>
+         <item>
+          <widget class="QPushButton" name="bannedFilesButton">
+           <property name="maximumSize">
+            <size>
+             <width>16777215</width>
+             <height>26</height>
+            </size>
+           </property>
+           <property name="toolTip">
+            <string>Files you marked as bad. Your node does not forward them nor their search results, and your friends receive this list.</string>
+           </property>
+           <property name="text">
+            <string>Banned files</string>
+           </property>
+           <property name="icon">
+            <iconset resource="../icons.qrc">
+             <normaloff>:/icons/biohazard_red.png</normaloff>:/icons/biohazard_red.png</iconset>
+           </property>
           </widget>
          </item>
          <item>

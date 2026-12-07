@@ -21,6 +21,7 @@
 #include "ServerPage.h"
 
 #include "gui/MainWindow.h"
+#include "gui/connect/WelcomeChatServer.h"
 #include "rshare.h"
 #include "rsharesettings.h"
 #include "util/i2pcommon.h"
@@ -36,8 +37,16 @@
 #include "retroshare/rsinit.h"
 #include "retroshare/rspeers.h"
 #include "retroshare/rsturtle.h"
+#include "retroshare/rstor.h"
 
 #include <QCheckBox>
+#include <QDir>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QLineEdit>
+#include <QPushButton>
 #include <QMovie>
 #include <QMenu>
 #include <QNetworkProxy>
@@ -46,6 +55,14 @@
 #include <QNetworkAccessManager>
 #include <QTcpSocket>
 #include <QTimer>
+
+/* MobileLink (phones among the friends) exists in some libretroshare builds
+ * only: the setting shows when its header is there. */
+#if __has_include("retroshare/rsmobilelink.h")
+#include "retroshare/rsmobilelink.h"
+#include <QLabel>
+#define RS_GUI_MOBILE_LINK
+#endif
 
 #ifdef RS_USE_I2P_SAM3
 #include <libsam3.h>
@@ -98,6 +115,7 @@ ServerPage::ServerPage(QWidget * parent, Qt::WindowFlags flags)
   {
       ui.tabWidget->removeTab(TAB_RELAYS) ;		// remove relays. Not useful in Tor mode.
       ui.tabWidget->removeTab(TAB_IP_FILTERS) ;	// remove IP filters. Not useful in Tor mode.
+      ui.welcomeServerBox->hide() ;				// the welcome chat servers are plain IP nodes.
 
       if(RsAccounts::isTorAuto())
 	  {
@@ -128,6 +146,8 @@ ServerPage::ServerPage(QWidget * parent, Qt::WindowFlags flags)
 		  ui.hiddenpage_inHeader->setText(tr("Tor has been automatically configured by Retroshare. You shouldn't need to change anything here.")) ;
 
 		  ui.hiddenServiceTab->removeTab(TAB_HIDDEN_SERVICE_I2P);	// warning: the order of operation here is very important.
+
+		  setUpTorExecutableElements();
       }
   }
   else
@@ -158,6 +178,44 @@ ServerPage::ServerPage(QWidget * parent, Qt::WindowFlags flags)
 
     std::list<std::string> ip_servers ;
     rsPeers->getIPServersList(ip_servers) ;
+
+#ifdef RS_GUI_MOBILE_LINK
+    /* Phones among the friends: at the end of the tab, above the spacer that
+     * closes it. */
+    if (rsMobileLink) {
+        mServePhonesCB = new QCheckBox(tr("Serve the phones of my friends"), this);
+        mServePhonesCB->setChecked(rsMobileLink->getServePhones());
+        QLabel *servePhonesHelp = new QLabel(tr(
+            "Friends who use RetroShare on a phone save battery and data when "
+            "your node is their base. If you uncheck this, your node is no "
+            "longer their base: their app shows it with a battery warning."), this);
+        servePhonesHelp->setWordWrap(true);
+
+        QGridLayout *grid = ui.tabNetConfGLayout;
+        int row = grid->rowCount();
+        QLayoutItem *spacer = nullptr;
+        for (int i = 0; i < grid->count(); ++i) {
+            int r, c, rowSpan, columnSpan;
+            grid->getItemPosition(i, &r, &c, &rowSpan, &columnSpan);
+            if (r == grid->rowCount() - 1 && grid->itemAt(i)->spacerItem()) {
+                spacer = grid->takeAt(i);
+                row = r;
+                break;
+            }
+        }
+        grid->addWidget(mServePhonesCB, row, 0);
+        grid->addWidget(servePhonesHelp, row + 1, 0);
+        if (spacer) {
+            grid->addItem(spacer, row + 2, 0);
+        }
+
+        connect(mServePhonesCB, &QCheckBox::toggled, this, [](bool serve) {
+            if (rsMobileLink) {
+                rsMobileLink->setServePhones(serve);
+            }
+        });
+    }
+#endif
 
     for(std::list<std::string>::const_iterator it(ip_servers.begin());it!=ip_servers.end();++it)
         ui.IPServersLV->addItem(QString::fromStdString(*it)) ;
@@ -207,6 +265,7 @@ ServerPage::ServerPage(QWidget * parent, Qt::WindowFlags flags)
 
     connect( ui.netModeComboBox, SIGNAL( activated(int) ), this, SLOT( toggleUPnP() ) );
     connect( ui.allowIpDeterminationCB, SIGNAL( toggled(bool) ), this, SLOT( toggleIpDetermination(bool) ) );
+    connect( ui.relayForOthersCB, SIGNAL( toggled(bool) ), this, SLOT( toggleRelayForOthers(bool) ) );
     connect( ui.cleanKnownIPs_PB, SIGNAL( clicked() ), this, SLOT( clearKnownAddressList() ) );
     connect( ui.testIncoming_PB, SIGNAL( clicked() ), this, SLOT( saveAndTestInProxy() ) );
 
@@ -230,6 +289,14 @@ ServerPage::ServerPage(QWidget * parent, Qt::WindowFlags flags)
 
     connect(ui.totalDownloadRate,SIGNAL(valueChanged(int)),this,SLOT(saveRates()));
     connect(ui.totalUploadRate,  SIGNAL(valueChanged(int)),this,SLOT(saveRates()));
+
+    // welcome chat server
+    ui.welcomeServerAddress->setText(WelcomeChatServer::serverUrl());
+    ui.welcomeServerAddress->setPlaceholderText(WelcomeChatServer::defaultServerUrl());
+    connect(ui.welcomeServerAddress, &QLineEdit::editingFinished, this, &ServerPage::saveWelcomeServer);
+    connect(ui.welcomeServerJoin_PB, &QPushButton::clicked, this, &ServerPage::joinWelcomeServer);
+    connect(WelcomeChatServer::instance(), &WelcomeChatServer::statusChanged, this, &ServerPage::updateWelcomeServerStatus);
+    updateWelcomeServerStatus();
 
 	//Relay Tab
 	QObject::connect(ui.noFriendSpinBox,SIGNAL(valueChanged(int)),this,SLOT(updateRelayOptions()));
@@ -367,10 +434,83 @@ void ServerPage::toggleIpDetermination(bool b)
     ui.IPServersLV->setEnabled(b) ;
 }
 
+void ServerPage::toggleRelayForOthers(bool b)
+{
+    rsTurtle->setTunnelRequestForwarding(b) ;
+    rsTurtle->setSearchRequestForwarding(b) ;
+}
+
 void ServerPage::toggleTunnelConnection(bool b)
 {
         std::cerr << "ServerPage::toggleTunnelConnection() set tunnel to : " << b << std::endl;
         //rsPeers->allowTunnelConnection(b) ;
+}
+
+/** Auto-Tor nodes: choice of the tor executable, and its version state */
+void ServerPage::setUpTorExecutableElements()
+{
+	QHBoxLayout *exeLayout = new QHBoxLayout;
+
+	exeLayout->addWidget(new QLabel(tr("Tor executable")));
+
+	mTorExecutable_LE = new QLineEdit;
+	mTorExecutable_LE->setText(Settings->getTorExecutablePath());
+	mTorExecutable_LE->setPlaceholderText(QDir::toNativeSeparators(QString::fromStdString(RsTor::torExecutablePath())));
+	mTorExecutable_LE->setToolTip(tr("<html><p>Tor program run by this node. Leave empty to use the Tor bundled with RetroShare, or else the one installed on your system.</p>"
+	                                 "<p>Set it when the bundled Tor is too old. Takes effect at the next start.</p></html>"));
+	exeLayout->addWidget(mTorExecutable_LE);
+
+	QPushButton *browse = new QPushButton(tr("Browse..."));
+	exeLayout->addWidget(browse);
+
+	mTorVersion_LB = new QLabel;
+	mTorVersion_LB->setWordWrap(true);
+
+	// Right after the proxy address grid.
+	ui.hiddenServiceTabManualVLayout->insertLayout(2, exeLayout);
+	ui.hiddenServiceTabManualVLayout->insertWidget(3, mTorVersion_LB);
+
+	connect(mTorExecutable_LE, &QLineEdit::editingFinished, this, [this]()
+	{
+		Settings->setTorExecutablePath(QDir::fromNativeSeparators(mTorExecutable_LE->text().trimmed()));
+	});
+
+	connect(browse, &QPushButton::clicked, this, [this]()
+	{
+		QString current = mTorExecutable_LE->text().trimmed();
+		if(current.isEmpty())
+			current = mTorExecutable_LE->placeholderText();
+
+		QString path = QFileDialog::getOpenFileName(this, tr("Select the Tor executable"),
+		                                            current.isEmpty() ? QString() : QFileInfo(current).absolutePath());
+		if(path.isEmpty())
+			return;
+
+		mTorExecutable_LE->setText(QDir::toNativeSeparators(path));
+		Settings->setTorExecutablePath(path);
+	});
+
+	updateTorVersionLabel();
+}
+
+void ServerPage::updateTorVersionLabel()
+{
+	if(!mTorVersion_LB)
+		return;
+
+	std::string warning = RsTor::torVersionWarning();
+	std::string version = RsTor::torVersion();
+
+	if(!warning.empty())
+	{
+		mTorVersion_LB->setStyleSheet("QLabel { color: red; }");
+		mTorVersion_LB->setText(QString::fromStdString(warning) + " " + tr("Choose another Tor executable above, then restart RetroShare."));
+	}
+	else
+	{
+		mTorVersion_LB->setStyleSheet(QString());
+		mTorVersion_LB->setText(version.empty() ? tr("Tor version: unknown") : tr("Tor version: %1").arg(QString::fromStdString(version)));
+	}
 }
 
 /** Loads the settings for this page */
@@ -379,6 +519,12 @@ void ServerPage::load()
 #ifdef SERVER_DEBUG
     std::cerr << "ServerPage::load() called";
     std::cerr << std::endl;
+#endif
+
+#ifdef RS_GUI_MOBILE_LINK
+    if (mServePhonesCB && rsMobileLink) {
+        whileBlocking(mServePhonesCB)->setChecked(rsMobileLink->getServePhones());
+    }
 #endif
 
     /* load up configuration from rsPeers */
@@ -393,6 +539,9 @@ void ServerPage::load()
 
     loadCommon();
     updateStatus();
+
+    // One switch for both: checked only when the node relays tunnel requests and searches.
+    whileBlocking(ui.relayForOthersCB)->setChecked(rsTurtle->tunnelRequestForwarding() && rsTurtle->searchRequestForwarding());
 
     if (mIsHiddenNode)
     {
@@ -1275,6 +1424,8 @@ void ServerPage::loadHiddenNode()
 /** Loads the settings for this page */
 void ServerPage::updateStatusHiddenNode()
 {
+	updateTorVersionLabel();	// the Tor network may condemn our tor at any new consensus
+
 #ifdef SERVER_DEBUG
     std::cerr << "ServerPage::updateStatusHiddenNode() called";
     std::cerr << std::endl;
@@ -1931,6 +2082,28 @@ void ServerPage::updateInProxyIndicatorResult(bool success)
     }
     // delete movie
     delete ui.iconlabel_service_incoming->movie();
+}
+
+void ServerPage::saveWelcomeServer()
+{
+    WelcomeChatServer::setServerUrl(ui.welcomeServerAddress->text());
+    ui.welcomeServerAddress->setText(WelcomeChatServer::serverUrl());
+}
+
+void ServerPage::joinWelcomeServer()
+{
+    saveWelcomeServer();
+    WelcomeChatServer::confirmAndJoin(this);
+    updateWelcomeServerStatus();
+}
+
+void ServerPage::updateWelcomeServerStatus()
+{
+    const QString status = WelcomeChatServer::instance()->status();
+
+    ui.welcomeServerStatus->setText(status);
+    ui.welcomeServerStatus->setVisible(!status.isEmpty());
+    ui.welcomeServerJoin_PB->setEnabled(!WelcomeChatServer::instance()->isBusy());
 }
 
 void ServerPage::handleNetworkReply(QNetworkReply *reply)

@@ -47,7 +47,7 @@ FeedReaderFeedItem::FeedReaderFeedItem(RsFeedReader *feedReader, FeedReaderNotif
 	connect(ui->readAndClearButton, SIGNAL(clicked()), this, SLOT(readAndClearItem()));
 	connect(ui->linkButton, SIGNAL(clicked()), this, SLOT(openLink()));
 
-	connect(mNotify, SIGNAL(msgChanged(QString,QString,int)), this, SLOT(msgChanged(QString,QString,int)), Qt::QueuedConnection);
+	connect(mNotify, &FeedReaderNotify::msgChanged, this, &FeedReaderFeedItem::msgChanged, Qt::QueuedConnection);
 
 	ui->expandFrame->hide();
 
@@ -69,7 +69,7 @@ FeedReaderFeedItem::FeedReaderFeedItem(RsFeedReader *feedReader, FeedReaderNotif
 	ui->msgTitleLabel->setText(QString::fromUtf8(msgInfo.title.c_str()));
 	ui->descriptionLabel->setText(QString::fromUtf8((msgInfo.descriptionTransformed.empty() ? msgInfo.description : msgInfo.descriptionTransformed).c_str()));
 
-	ui->dateTimeLabel->setText(DateTime::formatLongDateTime(msgInfo.pubDate));
+	ui->dateTimeLabel->setText(DateTime::formatDateTime(msgInfo.pubDate));
 
 	/* build menu for link button */
 	mLink = QString::fromUtf8(msgInfo.link.c_str());
@@ -133,9 +133,9 @@ void FeedReaderFeedItem::readAndClearItem()
 
 void FeedReaderFeedItem::setMsgRead()
 {
-	disconnect(mNotify, SIGNAL(msgChanged(QString,QString,int)), this, SLOT(msgChanged(QString,QString,int)));
+	disconnect(mNotify, &FeedReaderNotify::msgChanged, this, &FeedReaderFeedItem::msgChanged);
 	mFeedReader->setMessageRead(mFeedId, mMsgId, true);
-	connect(mNotify, SIGNAL(msgChanged(QString,QString,int)), this, SLOT(msgChanged(QString,QString,int)), Qt::QueuedConnection);
+	connect(mNotify, &FeedReaderNotify::msgChanged, this, &FeedReaderFeedItem::msgChanged, Qt::QueuedConnection);
 }
 
 void FeedReaderFeedItem::msgChanged(uint32_t feedId, const QString &msgId, int /*type*/)

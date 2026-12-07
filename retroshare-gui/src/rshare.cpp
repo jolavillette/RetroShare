@@ -25,8 +25,10 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFileOpenEvent>
+#include <QElapsedTimer>
 #include <QLocale>
 #include <QLocalSocket>
+#include <QPalette>
 #include <QRegularExpression>
 #include <QSharedMemory>
 #include <QShortcut>
@@ -36,6 +38,12 @@
 #include <QTextStream>
 #include <QTimer>
 #include <QScreen>
+#include <QClipboard>
+#include <QKeyEvent>
+#include <QMimeData>
+#include <QMouseEvent>
+#include <QPlainTextEdit>
+#include <QTextEdit>
 #ifdef __APPLE__
 #include <QUrl>
 #endif
@@ -50,6 +58,7 @@
 #include <gui/settings/rsharesettings.h>
 #include <lang/languagesupport.h>
 #include <util/stringutil.h>
+#include "util/misc.h"
 
 #include <util/argstream.h>
 #include <retroshare/rsinit.h>
@@ -58,21 +67,49 @@
 
 #include "rshare.h"
 
-#ifdef __APPLE__
-QStringList RsApplication::_links;           /**< List of links passed by arguments. */
-QStringList RsApplication::_files;           /**< List of files passed by arguments. */
-#endif
-
 Log RsApplication::log_output;                     /**< Logs debugging messages to file or stdout. */
 RsGUIConfigOptions RsApplication::options;
+/** Lowest level log_output writes, Off while it is closed (unless -d is given) */
+static Log::LogLevel sGuiLogLevel = Log::Off;
 QDateTime          RsApplication::mStartupTime;
 QLocalServer*      RsApplication::localServer;
+
+/* The answer to arguments sent by another process. */
+static const char ARGS_ACK[] = "RSOK";
+
+/* The largest list, as it is written on the connection. */
+static const int ARGS_MAX_SIZE = 1024 * 1024;
+
+/* A list of strings as QDataStream writes it. The number of strings is checked: one
+ * that is not a number of strings would make operator>> reserve gigabytes. */
+static bool readStringList(QDataStream& in, QStringList& list)
+{
+	quint32 count = 0;
+	in >> count;
+
+	// A string takes four bytes or more.
+	if(in.status() != QDataStream::Ok || count > in.device()->bytesAvailable() / 4)
+		return false;
+
+	for(quint32 i = 0; i < count; ++i)
+	{
+		QString string;
+		in >> string;
+
+		if(in.status() != QDataStream::Ok)
+			return false;
+
+		list.append(string);
+	}
+
+	return true;
+}
 
 /** Catches debugging messages from Qt and sends them to RetroShare's logs. If Qt
  * emits a QtFatalMsg, we will write the message to the log and then abort().
  */
 #if QT_VERSION >= QT_VERSION_CHECK (5, 0, 0)
-void qt_msg_handler(QtMsgType type, const QMessageLogContext &, const QString &msg)
+void qt_msg_handler(QtMsgType type, const QMessageLogContext &context, const QString &msg)
 #else
 void qt_msg_handler(QtMsgType type, const char *msg)
 #endif
@@ -92,14 +129,114 @@ void qt_msg_handler(QtMsgType type, const char *msg)
       break;
 #if QT_VERSION >= QT_VERSION_CHECK (5, 5, 0)
     case QtInfoMsg:
+      rInfo(QString("QtInfoMsg: %1").arg(msg));
       break;
 #endif
   }
+
+  /* Warnings and errors the GUI log does not take go to stderr, as Qt's own
+   * handler would write them */
+  const Log::LogLevel guiLevel = type == QtWarningMsg  ? Log::Notice
+                               : type == QtCriticalMsg ? Log::Warn
+                               : type == QtFatalMsg    ? Log::Error
+                               :                         Log::Off;
+  if (guiLevel != Log::Off && guiLevel < sGuiLogLevel) {
+#if QT_VERSION >= QT_VERSION_CHECK (5, 0, 0)
+    const std::string category(context.category ? context.category : "");
+#else
+    const std::string category;
+#endif
+    const std::string where(category.empty() || category == "default" ? "" : " (" + category + ")");
+    const std::string text(QString(msg).toStdString());
+    if (type == QtWarningMsg)
+      RsWarn() << "Qt warning" << where << ": " << text;
+    else
+      RsErr() << (type == QtFatalMsg ? "Qt fatal error" : "Qt error") << where << ": " << text;
+  }
+
   if (type == QtFatalMsg) {
     rError("Fatal Qt error. Aborting.");
     abort();
   }
 }
+
+namespace {
+
+/* Drops a paste whose data has no format at all before it reaches a text editor.
+ * In Qt 6.4, QWidgetTextControl::insertFromMimeData() reads the first format of
+ * the pasted data without checking that there is one (QTBUG-111758), so such a
+ * paste crashes every QTextEdit and QPlainTextEdit. Some applications
+ * (spreadsheets, the X2Go selection bridge) serve clipboard data with no
+ * format; there is nothing to insert from it anyway. */
+class EmptyPasteFilter : public QObject
+{
+public:
+    explicit EmptyPasteFilter(QObject *parent) : QObject(parent) {}
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        switch (event->type())
+        {
+        case QEvent::MouseButtonRelease:
+            // A middle click pastes the X11 selection; the click lands on the editor's viewport.
+            if (static_cast<QMouseEvent*>(event)->button() == Qt::MiddleButton
+                    && isEditorViewport(watched)
+                    && QGuiApplication::clipboard()->supportsSelection()
+                    && hasNoFormat(QClipboard::Selection))
+                return true;
+            break;
+        case QEvent::KeyPress:
+        {
+            const QKeyEvent *keyEvent = static_cast<QKeyEvent*>(event);
+            if (keyEvent->matches(QKeySequence::Paste) && isEditor(watched)
+                    && hasNoFormat(pasteMode(keyEvent)))
+                return true;
+            break;
+        }
+        default:
+            break;
+        }
+        return QObject::eventFilter(watched, event);
+    }
+
+private:
+    static bool isEditor(const QObject *object)
+    {
+        if (const QTextEdit *edit = qobject_cast<const QTextEdit*>(object))
+            return edit->textInteractionFlags() & Qt::TextEditable;
+        if (const QPlainTextEdit *edit = qobject_cast<const QPlainTextEdit*>(object))
+            return edit->textInteractionFlags() & Qt::TextEditable;
+        return false;
+    }
+
+    static bool isEditorViewport(const QObject *object)
+    {
+        const QWidget *widget = qobject_cast<const QWidget*>(object);
+        if (!widget)
+            return false;
+        const QAbstractScrollArea *area = qobject_cast<const QAbstractScrollArea*>(widget->parentWidget());
+        return area && area->viewport() == widget && isEditor(area);
+    }
+
+    // The clipboard QWidgetTextControl pastes from for this key event.
+    static QClipboard::Mode pasteMode(const QKeyEvent *keyEvent)
+    {
+        if (QGuiApplication::clipboard()->supportsSelection()
+                && keyEvent->modifiers() == (Qt::ControlModifier | Qt::ShiftModifier)
+                && keyEvent->key() == Qt::Key_Insert)
+            return QClipboard::Selection;
+        return QClipboard::Clipboard;
+    }
+
+    static bool hasNoFormat(QClipboard::Mode mode)
+    {
+        const QMimeData *data = QGuiApplication::clipboard()->mimeData(mode);
+        return data && data->formats().isEmpty();
+    }
+};
+
+} // namespace
 
 /** Constructor. Parses the command-line arguments, resets RsApplication's
  * configuration (if requested), and sets up the GUI style and language
@@ -114,6 +251,14 @@ RsApplication::RsApplication(const RsGUIConfigOptions& conf)
     mStartupTime = QDateTime::currentDateTime();
     localServer = NULL;
     options = conf;
+
+    /* Sets the X11 WM_CLASS class "RetroShare" (the instance is argv[0]'s basename, e.g.
+       "retroshare-gui") and, below, the Wayland app id; must be set before the first window
+       is created. */
+    setApplicationName("RetroShare");
+#if QT_VERSION >= QT_VERSION_CHECK (5, 7, 0)
+    setDesktopFileName("retroshare");
+#endif
 
     // So we start a Local Server to listen for connections from new process
     localServer= new QLocalServer();
@@ -132,10 +277,22 @@ RsApplication::RsApplication(const RsGUIConfigOptions& conf)
     qInstallMsgHandler(qt_msg_handler);
 #endif
 
+    /* A paste without any format would crash the text editors, see EmptyPasteFilter. */
+    installEventFilter(new EmptyPasteFilter(this));
+
 #ifndef __APPLE__
 
     /* set default window icon */
     setWindowIcon(FilesDefs::getIconFromQtResourcePath(":/icons/logo_128.png"));
+
+#else
+
+    /* An application object made earlier (splash screen, message box) took the
+       handler of the links opened from outside with it: see util/MacUrlEvents.mm. */
+    extern bool rsMacInstallUrlEventHandler();
+
+    if(!rsMacInstallUrlEventHandler())
+        std::cerr << "RsApplication: no handler for the links opened from outside." << std::endl;
 
 #endif
 
@@ -157,15 +314,20 @@ RsApplication::RsApplication(const RsGUIConfigOptions& conf)
         Settings->reset();
     }
 
-    /* Handle the -loglevel and -logfile options. */
-    if (options.logLevel != "Off")
+    /* Handle the -loglevel and -logfile options. The level is given in lower
+     * case ("off" by default); with no -l the file name is empty, not null. */
+    if (Log::stringToLogLevel(options.logLevel) != Log::Off)
     {
-        if (!options.logFileName.isNull())
+        if (!options.logFileName.isEmpty())
             log_output.open(options.logFileName);
         else
             log_output.open(stdout);
 
         log_output.setLogLevel(Log::stringToLogLevel(options.logLevel));
+    }
+    {
+        const Log::LogLevel level = Log::stringToLogLevel(options.logLevel);
+        sGuiLogLevel = (log_output.isOpen() && level < Log::Off) ? level : Log::Off;
     }
 
     /** Initialize support for language translations. */
@@ -178,6 +340,8 @@ RsApplication::RsApplication(const RsGUIConfigOptions& conf)
 
     /* Initialize GxsIdDetails */
     GxsIdDetails::initialize();
+
+    misc::useFileTypesFromNames(this);
 }
 
 /** Destructor */
@@ -189,7 +353,36 @@ RsApplication::~RsApplication()
 	{
 		localServer->close();
 		delete localServer;
+		localServer = NULL;
 	}
+}
+
+void RsApplication::deliverArgs(const QStringList& args)
+{
+    if(args.empty())
+        return;
+
+    if(mArgsDelivery)
+        emit newArgsReceived(args);
+    else
+        mPendingArgs.append(args);
+}
+
+void RsApplication::startArgsDelivery()
+{
+    mArgsDelivery = true;
+
+    // All together, for the receiver to see the same link twice.
+    QStringList args;
+
+    for(const QStringList& pending : mPendingArgs)
+        args += pending;
+
+    mPendingArgs.clear();
+
+    // Opening a link can show a modal dialog: not before the event loop runs.
+    if(!args.empty())
+        QTimer::singleShot(0, this, [this, args]() { emit newArgsReceived(args); });
 }
 
 /**
@@ -197,54 +390,122 @@ RsApplication::~RsApplication()
  */
 void RsApplication::slotConnectionEstablished()
 {
+	while(QLocalSocket *socket = localServer->nextPendingConnection())
+	{
+		socket->setReadBufferSize(ARGS_MAX_SIZE);
+
+		connect(socket, &QLocalSocket::readyRead, this, [this, socket]() { readArgs(socket); });
+		connect(socket, &QLocalSocket::disconnected, this, [this, socket]() { readArgs(socket); socket->deleteLater(); });
+
+		// An earlier version writes nothing: it leaves its arguments in a shared
+		// memory segment until this process closes the connection.
+		QTimer::singleShot(200, socket, [this, socket]()
+		{
+			// After a stall, what the sender wrote may not be read yet.
+			if(socket->state() == QLocalSocket::ConnectedState && socket->bytesAvailable() == 0)
+				socket->waitForReadyRead(0);
+
+			if(socket->state() != QLocalSocket::ConnectedState || socket->property("answered").toBool() || socket->bytesAvailable() > 0)
+				return;
+
+			readSharedArgs();
+			socket->disconnectFromServer();
+		});
+
+		// Neither a list nor an earlier version.
+		QTimer::singleShot(5000, socket, [socket]() { socket->abort(); });
+
+		// The sender may have written, and even left, before the signals were connected.
+		readArgs(socket);
+
+		if(socket->state() == QLocalSocket::UnconnectedState)
+			socket->deleteLater();
+	}
+}
+
+void RsApplication::readArgs(QLocalSocket *socket)
+{
+	QStringList args;
+
+	if(socket->property("answered").toBool() || !decodeArgs(socket, args))
+		return;
+
+	socket->setProperty("answered", true);
+	socket->write(ARGS_ACK);
+	socket->flush();
+
+	// Opening a link can show a modal dialog, with its own event loop: the answer
+	// goes first, and this slot returns.
+	QTimer::singleShot(0, this, [this, args]() { argsReceived(args); });
+}
+
+void RsApplication::readSharedArgs()
+{
 	QSharedMemory newArgs;
 	newArgs.setKey(QString(TARGET) + "_newArgs");
 
-	QLocalSocket *socket = localServer->nextPendingConnection();
-
-	if (!newArgs.attach())
-	{
-		/* this is not an error. It just means we were notified to check
-		   newArgs, but none had been set yet.
-		   TODO: implement separate ping/take messages
-           std::cerr << "(EE) RsApplication::slotConnectionEstablished() Unable to attach to shared memory segment."
-		   << newArgs.errorString().toStdString() << std::endl;
-		   */
-		socket->close();
-		delete socket;
+	// Nothing there: the sender only checks that this process runs.
+	if(!newArgs.attach())
 		return;
-	}
 
-	socket->close();
-	delete socket;
+	QBuffer buffer;
+	QDataStream in(&buffer);
+	QStringList args;
 
-    if(newArgs.error())
-    {
-        RsErr() << "Something when wrong in receiving arguments from operating system: " << newArgs.errorString().toStdString() ;
-        return ;
-    }
-    QBuffer buffer;
-    QDataStream in(&buffer);
-    QStringList args;
+	newArgs.lock();
+	buffer.setData((char*)newArgs.constData(), newArgs.size());
+	buffer.open(QBuffer::ReadOnly);
+	const bool ok = readStringList(in, args);
+	newArgs.unlock();
+	newArgs.detach();
 
-    newArgs.lock();
-    buffer.setData((char*)newArgs.constData(), newArgs.size());
-    buffer.open(QBuffer::ReadOnly);
-    in >> args;
-    newArgs.unlock();
-    newArgs.detach();
+	if(ok && !args.empty())
+		QTimer::singleShot(0, this, [this, args]() { argsReceived(args); });
+}
 
-    emit newArgsReceived(args);
+void RsApplication::argsReceived(QStringList args)
+{
+	RsInfo() << "Received " << args.size() << " arguments from another process.";
+
+    deliverArgs(args);
     while (!args.empty())
     {
         std::cerr << "RsApplication::slotConnectionEstablished args:" << QString(args.takeFirst()).toStdString() << std::endl;
     }
 }
 
+/* `git describe` gives "v0.6.7.3-2190-g6b1b684d1": keep the commit count and
+ * the commit. A string of another form (an exact tag, no version available) is
+ * returned as it is. */
+static QString withoutVersionTag(QString version)
+{
+	static const QRegularExpression tag("^v?[0-9]+(\\.[0-9]+)*-(?=[0-9]+-g)");
+	return version.remove(tag);
+}
+
 /* The GUI reports its OWN version here (RS_GUI_VERSION, injected from the
  * super-project git describe), independent from libretroshare. libretroshare's
  * version is obtained separately through RsInit::libRetroShareVersion(). */
-QString RsApplication::retroshareVersion(bool) { return RS_GUI_HUMAN_READABLE_VERSION; }
+QString RsApplication::retroshareVersion(bool) { return withoutVersionTag(RS_GUI_HUMAN_READABLE_VERSION); }
+
+QString RsApplication::libretroshareVersion()
+{
+	return withoutVersionTag(QString::fromUtf8(RsInit::libRetroShareVersion()));
+}
+
+QString RsApplication::buildDate()
+{
+	/* __DATE__ is "Nov 26 2026", or "Nov  6 2026" before the 10th */
+	const QDate date = QLocale::c().toDate(QString(__DATE__).simplified(), "MMM d yyyy");
+	return date.toString("yyyyMMdd");
+}
+
+QStringList RsApplication::buildDescription()
+{
+	return { tr("RetroShare Build %1").arg(buildDate()),
+	         QString("UI %1").arg(retroshareVersion()),
+	         QString("libretroshare %1").arg(libretroshareVersion()) };
+}
 
 /** Enters the main event loop and waits until exit() is called. The signal
  * running() will be emitted when the event loop has started. */
@@ -325,6 +586,106 @@ QString RsApplication::customDateFormat()
     return options.dateformat;
 }
 
+#include <QElapsedTimer>
+#include <QHash>
+#include <QMetaEnum>
+
+#include <algorithm>
+#include <string>
+
+/* Timings of a style sheet switch (bugs.md #59), logged as "STYLE-SWITCH" lines. A switch is a rare user
+ * action: two lines each time, no variable needed. loadStyleSheet() logs its own steps, then starts this
+ * probe. For WINDOW_MS, an application event filter notes when each event starts, and the time until the
+ * next event starts is charged to it, by receiver class and event type: the time of nested events goes to
+ * them, and what an event does after its last nested one goes to that one. A timer of the probe beats every
+ * BEAT_MS: the time charged to the beats is time the event loop was free, and the first beat followed by
+ * one on time marks the end of the work queued by the switch. */
+class StyleSwitchProbe : public QObject
+{
+public:
+	static void start() { new StyleSwitchProbe; }	// deletes itself
+
+protected:
+	bool eventFilter(QObject *obj, QEvent *event) override
+	{
+		const qint64 now = mClock.nsecsElapsed() / 1000;
+
+		mCosts[mLastKey].us += now - mLastStart;
+
+		mLastKey = (obj == this) ? Key(nullptr, BEAT) : Key(obj->metaObject(), event->type());
+		mLastStart = now;
+		++mCosts[mLastKey].count;
+		++mEvents;
+
+		return false;
+	}
+
+	void timerEvent(QTimerEvent *) override
+	{
+		const qint64 now = mClock.nsecsElapsed() / 1000;
+
+		if (mLoopFreeAt < 0 && now - mLastBeat <= BEAT_MS * 1500)
+			mLoopFreeAt = mLastBeat;
+		mLastBeat = now;
+
+		if (now >= WINDOW_MS * 1000 && !mDone)
+			finish();
+	}
+
+private:
+	typedef QPair<const QMetaObject*, int> Key;
+	struct Cost { qint64 us = 0; int count = 0; };
+
+	static const int BEAT_MS = 20;
+	static const int WINDOW_MS = 5000;
+	static const int BEAT = -1;		// event type of the probe's own beats
+	static const int HANDLER = -2;		// before the first event: the end of the handler that switched
+
+	StyleSwitchProbe() : mLastKey(nullptr, HANDLER)
+	{
+		mClock.start();
+		qApp->installEventFilter(this);
+		startTimer(BEAT_MS);
+	}
+
+	static std::string name(const Key& key)
+	{
+		if (key.second == BEAT) return "free (probe beats)";
+		if (key.second == HANDLER) return "end of the switch handler";
+
+		const char *type = QMetaEnum::fromType<QEvent::Type>().valueToKey(key.second);
+		return std::string(key.first->className()) + "/" + (type ? std::string(type) : std::to_string(key.second));
+	}
+
+	void finish()
+	{
+		mDone = true;
+		qApp->removeEventFilter(this);
+
+		QList<QPair<qint64, Key> > costs;
+		for (auto it = mCosts.constBegin(); it != mCosts.constEnd(); ++it)
+			costs.append(qMakePair(it.value().us, it.key()));
+		std::sort(costs.begin(), costs.end(), [](const QPair<qint64, Key>& a, const QPair<qint64, Key>& b) { return a.first > b.first; });
+
+		std::string largest;
+		for (int i = 0; i < costs.size() && i < 10; ++i)
+			largest += (i ? ", " : "") + name(costs[i].second) + " " + std::to_string(costs[i].first / 1000) + " ms (" + std::to_string(mCosts[costs[i].second].count) + ")";
+
+		RsInfo() << "STYLE-SWITCH after: event loop busy for " << (mLoopFreeAt < 0 ? std::string("the whole window") : std::to_string(mLoopFreeAt / 1000) + " ms")
+		         << ", " << mEvents << " events in " << WINDOW_MS << " ms; time by receiver/event: " << largest;
+		deleteLater();
+	}
+
+	QElapsedTimer mClock;
+	QHash<Key, Cost> mCosts;
+	Key mLastKey;
+	qint64 mLastStart = 0;
+	qint64 mLastBeat = 0;
+	qint64 mLoopFreeAt = -1;
+	int mEvents = 0;
+	bool mDone = false;
+};
+
 /** Sets the GUI style RetroShare will use. If one was specified on the
  * command-line, we will use that. Otherwise, we'll check to see if one was
  * saved previously. If not, we'll default to one appropriate for the
@@ -361,19 +722,28 @@ RsApplication::setSheet(QString sheet)
     return true;
 }
 
+/* Applies the language and style given on the command line, else those of the current
+ * settings. Called again after the login, it applies those of the node that was opened. */
 void RsApplication::resetLanguageAndStyle()
 {
+    /* The first call comes from the constructor: options still holds the values of the
+     * command line, empty when not given. The setters below replace them with the values
+     * in use, which may be those of the node shown by default before the login. */
+    static const QString commandLineLanguage = options.language;
+    static const QString commandLineStyle = options.guiStyle;
+    static const QString commandLineStyleSheet = options.guiStyleSheetFile;
+
     /** Translate the GUI to the appropriate language. */
-    setLanguage(options.language);
+    setLanguage(commandLineLanguage);
 
     /** Set the locale appropriately. */
-    setLocale(options.language);
+    setLocale(commandLineLanguage);
 
    /** Set the GUI style appropriately. */
-    setStyle(options.guiStyle);
+    setStyle(commandLineStyle);
 
     /** Set the GUI stylesheet appropriately. */
-    setSheet(options.guiStyleSheetFile);
+    setSheet(commandLineStyleSheet);
 }
 
 // RetroShare:
@@ -398,8 +768,35 @@ void RsApplication::resetLanguageAndStyle()
 //   Language depended stylesheet
 //     <Internal|External>_<locale>.lqss
 
+/* Rich-text links (<a href> in QLabel, QTextBrowser, chat and post bodies) take
+ * their colour from QPalette::Link when the HTML is parsed; a stylesheet cannot
+ * override it. The platform default (pure blue) is nearly invisible on the dark
+ * sheet's #19232D background, so give that sheet a readable link colour and put
+ * the platform colours back for any other sheet. */
+static void applyLinkPalette(const QString &sheetName)
+{
+    static const QColor platformLink = qApp->palette().color(QPalette::Link);
+    static const QColor platformLinkVisited = qApp->palette().color(QPalette::LinkVisited);
+
+    QPalette palette = qApp->palette();
+    if (sheetName == ":Standard_Dark") {
+        palette.setColor(QPalette::Link, QColor(0x25, 0x9A, 0xE9)); // the sheet's accent colour
+        palette.setColor(QPalette::LinkVisited, QColor(0xA9, 0x8B, 0xDD));
+    } else {
+        palette.setColor(QPalette::Link, platformLink);
+        palette.setColor(QPalette::LinkVisited, platformLinkVisited);
+    }
+
+    if (palette != qApp->palette()) {
+        qApp->setPalette(palette);
+    }
+}
+
 void RsApplication::loadStyleSheet(const QString &sheetName)
 {
+    QElapsedTimer switchClock;	// STYLE-SWITCH timings (bugs.md #59)
+    switchClock.start();
+
     QString locale = QLocale().name();
     QString styleSheet;
 
@@ -465,6 +862,24 @@ void RsApplication::loadStyleSheet(const QString &sheetName)
         }
     }
 
+    // Applying a style sheet re-polishes every widget of the application, which takes seconds. Nothing to do
+    // when the sheet is the one already in force (the preferences call this on a mere click on the list).
+    if (styleSheet == qApp->styleSheet())
+        return;
+
+    const qint64 builtMs = switchClock.elapsed();
+    const bool switching = !qApp->styleSheet().isEmpty();
+
+    // A sheet that replaces another in place (QStyleSheetStyle::repolish) is applied to every widget once per
+    // ancestor, since each widget it polishes has all its children polished again: 7 to 15 s with the widgets
+    // of a running node. Removing the sheet first, then setting the new one, polishes each widget once per
+    // step, for the same result.
+    if (!qApp->styleSheet().isEmpty())
+        qApp->setStyleSheet(QString());
+
+    const qint64 removedMs = switchClock.elapsed();
+    qint64 windowsMs = -1;
+
 #ifdef Q_OS_WIN
     QSettings settings("HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",QSettings::NativeFormat);
     if(/*sheetName == ":default" && */settings.value("AppsUseLightTheme")==0){
@@ -491,11 +906,20 @@ void RsApplication::loadStyleSheet(const QString &sheetName)
         darkPalette.setColor(QPalette::Disabled, QPalette::HighlightedText, disabledColor);
 
         qApp->setPalette(darkPalette);
+        windowsMs = switchClock.elapsed() - removedMs;
 
-        qApp->setStyleSheet("QToolTip { color: #ffffff; background-color: #2a82da; border: 1px solid white; }");
+        // No style sheet here: the one set below would replace it in place.
     } 
 #endif
+    applyLinkPalette(sheetName);
     qApp->setStyleSheet(styleSheet);
+
+    RsInfo() << "STYLE-SWITCH to \"" << sheetName.toStdString() << "\": sheet built in " << builtMs << " ms, old sheet removed in "
+             << removedMs - builtMs << " ms, " << (windowsMs >= 0 ? "Windows dark style and palette in " + std::to_string(windowsMs) + " ms, " : std::string())
+             << "new sheet set in " << switchClock.elapsed() - removedMs - std::max<qint64>(windowsMs, 0) << " ms, total "
+             << switchClock.elapsed() << " ms, " << QApplication::allWidgets().size() << " widgets";
+    if (switching)
+        StyleSwitchProbe::start();
 }
 
 /** get list of available stylesheets **/
@@ -559,41 +983,6 @@ void RsApplication::initPlugins()
     LanguageSupport::translatePlugins(options.language);
 }
 
-/** Returns the directory RetroShare uses for its data files. */
-QString RsApplication::dataDirectory()
-{
-    if(!options.optBaseDir.empty())
-        return QString::fromUtf8(options.optBaseDir.c_str());
-    else
-        return defaultDataDirectory();
-}
-
-/** Returns the default location of RetroShare's data directory. */
-QString
-RsApplication::defaultDataDirectory()
-{
-#if defined(Q_OS_WIN)
-  return (win32_app_data_folder() + "\\RetroShare");
-#else
-  return (QDir::homePath() + "/.retroshare");
-#endif
-}
-
-/** Creates RsApplication's data directory, if it doesn't already exist. */
-bool
-RsApplication::createDataDirectory(QString *errmsg)
-{
-  QDir datadir(dataDirectory());
-  if (!datadir.exists()) {
-    QString path = datadir.absolutePath();
-    if (!datadir.mkpath(path)) {
-      return err(errmsg, 
-                 tr("Could not create data directory: %1").arg(path));
-    }
-  }
-  return true;
-}
-
 /** Set RsApplication's data directory - externally */
 bool RsApplication::setConfigDirectory(const QString& dir)
 {
@@ -621,20 +1010,19 @@ bool RsApplication::event(QEvent *event)
   switch (event->type()) {
     case QEvent::FileOpen:{
       QFileOpenEvent* fileOE = static_cast<QFileOpenEvent *>(event);
-      QStringList args;
       if (! fileOE->file().isEmpty()) {
-        _files.append(fileOE->file());
-        emit newArgsReceived(QStringList());
+        deliverArgs(QStringList() << "-f" << fileOE->file());
         return true;
       } else if (! fileOE->url().isEmpty()) {
-        _links.append(fileOE->url().toString());
-        emit newArgsReceived(QStringList());
+        deliverArgs(QStringList() << "-r" << QString::fromLatin1(fileOE->url().toEncoded()));
         return true;
       }
+      break;
     }
     default:
-    return QApplication::event(event);
+      break;
   }
+  return QApplication::event(event);
 }
 #endif
 
@@ -647,6 +1035,61 @@ void RsApplication::blinkTimer()
         /* Tick every second (create an own timer when needed) */
         emit secondTick();
     }
+}
+
+/* Arguments sent to the running RetroShare: a marker, then the list. The version of
+ * the data stream is fixed, the two processes may use different versions of Qt. */
+static const quint32 ARGS_MARKER = 0x52534c31;
+
+static QByteArray encodeArgs(const QStringList& args)
+{
+	QByteArray data;
+	QDataStream out(&data, QIODevice::WriteOnly);
+	out.setVersion(QDataStream::Qt_5_6);
+	out << ARGS_MARKER << args;
+	return data;
+}
+
+/* False until the whole list has been received, and if it is not such a list. */
+bool RsApplication::decodeArgs(QIODevice *device, QStringList& args)
+{
+	const QByteArray data = device->peek(ARGS_MAX_SIZE);
+	QDataStream in(data);
+	in.setVersion(QDataStream::Qt_5_6);
+
+	quint32 marker = 0;
+	in >> marker;
+
+	return in.status() == QDataStream::Ok && marker == ARGS_MARKER && readStringList(in, args);
+}
+
+RsApplication::SendResult RsApplication::sendArgs(const QStringList& args, int timeout_ms)
+{
+	QLocalSocket socket;
+	socket.connectToServer(QString(TARGET));
+
+	if(!socket.waitForConnected(1000))
+		return SEND_NOBODY;
+
+	socket.write(encodeArgs(args));
+	socket.flush();
+
+	// The other process answers when it runs its event loop: it can be starting.
+	QElapsedTimer timer;
+	timer.start();
+
+	while(!timer.hasExpired(timeout_ms))
+	{
+		if(socket.bytesAvailable() >= qint64(strlen(ARGS_ACK)))
+			return SEND_DONE;
+
+		if(socket.state() != QLocalSocket::ConnectedState)
+			return SEND_NOT_UNDERSTOOD;
+
+		socket.waitForReadyRead(200);
+	}
+
+	return SEND_NO_ANSWER;
 }
 
 bool RsApplication::loadCertificate(const RsPeerId &accountId, bool autoLogin)
@@ -702,13 +1145,53 @@ bool RsApplication::updateLocalServer()
 	if (localServer) {
 		QString serverName = QString(TARGET);
 		if (Settings->getUseLocalServer()) {
+			if (localServer->isListening())
+				return true;
+
+			// Another RetroShare listens: leave it its socket, removeServer() would
+			// make it unreachable. Try again later, it may stop before this one.
+			QLocalSocket other;
+			other.connectToServer(serverName);
+
+			if (other.waitForConnected(100)) {
+				other.abort();
+				scheduleLocalServerRetry();
+				return false;
+			}
+
+#ifndef Q_OS_WIN
+			// Any other failure can come from a RetroShare that runs but does not
+			// accept connections at the moment, stopped in a debugger for instance.
+			if (other.error() != QLocalSocket::ConnectionRefusedError
+			        && other.error() != QLocalSocket::ServerNotFoundError) {
+				scheduleLocalServerRetry();
+				return false;
+			}
+#endif
+
+			// Only the file left by a RetroShare that crashed, if any.
 			localServer->removeServer(serverName);
-			localServer->listen(serverName);
-			return true;
+
+			if (localServer->listen(serverName))
+				return true;
+
+			scheduleLocalServerRetry();
+			return false;
 		}
 		localServer->close();
 	}
 	return false;
+}
+
+void RsApplication::scheduleLocalServerRetry()
+{
+	static bool scheduled = false;
+
+	if (scheduled || !qApp)
+		return;
+
+	scheduled = true;
+	QTimer::singleShot(60000, qApp, []() { scheduled = false; updateLocalServer(); });
 }
 
 /** Get available geometry of primary screen */

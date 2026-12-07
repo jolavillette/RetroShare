@@ -22,6 +22,7 @@ list(
 
 	src/main.cpp 
 	src/rshare.cpp 
+	src/util/WinGraphicsWarmUp.cpp
 
 	src/gui/RsGUIEventManager.cpp 
 	src/gui/AboutDialog.cpp 
@@ -84,6 +85,11 @@ list(
 	src/util/printpreview.cpp 
 	src/util/log.cpp 
 	src/util/misc.cpp 
+	src/util/qrcodegen/qrcodegen.cpp
+	src/util/quirc/decode.c
+	src/util/quirc/identify.c
+	src/util/quirc/quirc.c
+	src/util/quirc/version_db.c
 	src/util/HandleRichText.cpp 
 	src/util/ObjectPainter.cpp 
 	src/util/RsFile.cpp 
@@ -104,6 +110,9 @@ list(
 	src/gui/chat/ChatDialog.cpp 
 	src/gui/chat/ChatLobbyDialog.cpp 
 	src/gui/chat/CreateLobbyDialog.cpp 
+	src/gui/chat/DistantRoomDialogs.cpp 
+	src/gui/chat/DistantRoomWidget.cpp 
+	src/gui/chat/DistantRoomsPane.cpp 
 	src/gui/chat/ChatStyle.cpp 
 	src/gui/chat/ChatUserNotify.cpp 
 	src/gui/chat/ChatLobbyUserNotify.cpp 
@@ -113,6 +122,7 @@ list(
 	src/gui/connect/ConnectFriendWizard.cpp 
 	src/gui/connect/ConnectProgressDialog.cpp 
 	src/gui/connect/FriendRecommendDialog.cpp 
+	src/gui/connect/WelcomeChatServer.cpp 
 
 	src/gui/msgs/MessagesDialog.cpp 
 	src/gui/msgs/MessageComposer.cpp 
@@ -146,6 +156,7 @@ list(
 	src/gui/common/RSTextEdit.cpp 
 	src/gui/common/RSPlainTextEdit.cpp 
 	src/gui/common/RSTreeWidget.cpp 
+	src/gui/common/QrCodeDialog.cpp
 	src/gui/common/RSTreeWidgetItem.cpp 
 	src/gui/common/RSFeedWidget.cpp 
 	src/gui/common/RSTabWidget.cpp 
@@ -185,6 +196,7 @@ list(
 	src/gui/settings/RSPermissionMatrixWidget.cpp 
 	src/gui/settings/rsharesettings.cpp 
 	src/gui/settings/RsharePeerSettings.cpp 
+	src/gui/settings/UrlSchemeHandler.cpp 
 	src/gui/settings/rsettings.cpp 
 	src/gui/settings/rsettingswin.cpp 
 	src/gui/settings/GeneralPage.cpp 
@@ -236,7 +248,6 @@ list(
 
 	src/gui/elastic/graphwidget.cpp 
 	src/gui/elastic/edge.cpp 
-	src/gui/elastic/arrow.cpp 
 	src/gui/elastic/elnode.cpp 
 
 	src/gui/feeds/BoardsCommentsItem.cpp 
@@ -497,6 +508,7 @@ list(
 	src/util/stringutil.h 
 	src/util/RsNetUtil.h 
 	src/util/DateTime.h 
+	src/util/WinGraphicsWarmUp.h
 	src/util/RetroStyleLabel.h 
 	src/util/dllexport.h 
 	src/util/NonCopyable.h 
@@ -513,6 +525,9 @@ list(
 	src/util/printpreview.h 
 	src/util/log.h 
 	src/util/misc.h 
+	src/util/qrcodegen/qrcodegen.hpp
+	src/util/quirc/quirc.h
+	src/util/quirc/quirc_internal.h
 	src/util/HandleRichText.h 
 	src/util/FontSizeHandler.h 
 	src/util/ObjectPainter.h 
@@ -535,6 +550,9 @@ list(
 	src/gui/ChatLobbyWidget.h 
 	src/gui/chat/ChatLobbyDialog.h 
 	src/gui/chat/CreateLobbyDialog.h 
+	src/gui/chat/DistantRoomDialogs.h 
+	src/gui/chat/DistantRoomWidget.h 
+	src/gui/chat/DistantRoomsPane.h 
 	src/gui/chat/ChatStyle.h 
 	src/gui/chat/ChatUserNotify.h 
 	src/gui/chat/ChatLobbyUserNotify.h 
@@ -558,6 +576,7 @@ list(
 	src/gui/settings/RSPermissionMatrixWidget.h 
 	src/gui/settings/rsharesettings.h 
 	src/gui/settings/RsharePeerSettings.h 
+	src/gui/settings/UrlSchemeHandler.h 
 	src/gui/settings/rsettings.h 
 	src/gui/settings/rsettingswin.h 
 	src/gui/settings/GeneralPage.h 
@@ -613,6 +632,7 @@ list(
 	src/gui/common/RSTextEdit.h 
 	src/gui/common/RSPlainTextEdit.h 
 	src/gui/common/RSTreeWidget.h 
+	src/gui/common/QrCodeDialog.h
 	src/gui/common/RSTreeWidgetItem.h 
 	src/gui/common/RSFeedWidget.h 
 	src/gui/common/RSTabWidget.h 
@@ -670,7 +690,6 @@ list(
 
 	src/gui/elastic/graphwidget.h 
 	src/gui/elastic/edge.h 
-	src/gui/elastic/arrow.h 
 	src/gui/elastic/elnode.h 
 
 	src/gui/feeds/BoardsCommentsItem.h 
@@ -690,6 +709,7 @@ list(
 
 	src/gui/connect/ConnectFriendWizard.h 
 	src/gui/connect/ConnectProgressDialog.h 
+	src/gui/connect/WelcomeChatServer.h 
 
 	src/gui/groups/CreateGroup.h 
 	)
@@ -945,21 +965,22 @@ if(RS_GXSPHOTOSHARE)
 endif(RS_GXSPHOTOSHARE)
 
 if(RS_GXSWIKIPOS)
-	target_compile_definitions(
-		${PROJECT_NAME} PUBLIC RS_USE_WIKI 
-		)
-
-	target_include_directories(${PROJECT_NAME} PUBLIC ../../supportlibs/pegmarkdown)
+	# NOTE: the retroshare-gui target is created by the parent CMakeLists.txt
+	# (add_executable) only AFTER this file is include()d, so target_* commands
+	# do not work here. add_definitions() is directory-scoped and applies to the
+	# target created later in this same scope. RS_USE_WIKI is also provided
+	# PUBLIC by libretroshare, but we set it explicitly for clarity. The
+	# pegmarkdown include path comes from linking the pegmarkdown target in the
+	# parent CMakeLists.txt.
+	add_definitions(-DRS_USE_WIKI)
 
 	list(
 		APPEND RS_IMPLEMENTATION_HEADERS
 		src/gui/WikiPoos/WikiDialog.h 
 		src/gui/WikiPoos/WikiAddDialog.h 
-		src/gui/WikiPoos/WikiEditDialog.h 
-		src/gui/gxs/WikiGroupDialog.h 
-		src/gui/gxs/RsGxsUpdateBroadcastBase.h 
-		src/gui/gxs/RsGxsUpdateBroadcastWidget.h 
-		src/gui/gxs/RsGxsUpdateBroadcastPage.h 
+		src/gui/WikiPoos/WikiEditDialog.h
+		src/gui/WikiPoos/WikiUserNotify.h
+		src/gui/gxs/WikiGroupDialog.h
 		)
 
 	list(
@@ -973,11 +994,9 @@ if(RS_GXSWIKIPOS)
 		APPEND RS_GUI_SOURCES
 		src/gui/WikiPoos/WikiDialog.cpp 
 		src/gui/WikiPoos/WikiAddDialog.cpp 
-		src/gui/WikiPoos/WikiEditDialog.cpp 
-		src/gui/gxs/WikiGroupDialog.cpp 
-		src/gui/gxs/RsGxsUpdateBroadcastBase.cpp 
-		src/gui/gxs/RsGxsUpdateBroadcastWidget.cpp 
-		src/gui/gxs/RsGxsUpdateBroadcastPage.cpp 
+		src/gui/WikiPoos/WikiEditDialog.cpp
+		src/gui/WikiPoos/WikiUserNotify.cpp
+		src/gui/gxs/WikiGroupDialog.cpp
 		)
 
 	list(
@@ -987,9 +1006,9 @@ if(RS_GXSWIKIPOS)
 endif(RS_GXSWIKIPOS)
 	
 if(RS_GXSTHEWIRE)
-	target_compile_definitions(
-		${PROJECT_NAME} PUBLIC RS_USE_WIRE 
-		)
+	# See the RS_GXSWIKIPOS note above: the target does not exist yet here, so
+	# use a directory-scoped definition (also provided PUBLIC by libretroshare).
+	add_definitions(-DRS_USE_WIRE)
 
 	list(
 		APPEND RS_IMPLEMENTATION_HEADERS
@@ -1004,8 +1023,9 @@ if(RS_GXSTHEWIRE)
 		src/gui/TheWire/PulseReply.h 
 		src/gui/TheWire/PulseReplySeperator.h 
 		src/gui/TheWire/PulseMessage.h
+		src/gui/TheWire/CustomFrame.h
 		src/gui/TheWire/WireUserNotify.h
-		src/gui/feeds/WireNotifyGroupItem.h 
+		src/gui/feeds/WireNotifyGroupItem.h
 		src/gui/feeds/WireNotifyPostItem.h
 		)
 
@@ -1036,7 +1056,8 @@ if(RS_GXSTHEWIRE)
 		src/gui/TheWire/PulseViewGroup.cpp 
 		src/gui/TheWire/PulseReply.cpp 
 		src/gui/TheWire/PulseReplySeperator.cpp 
-		src/gui/TheWire/PulseMessage.cpp 
+		src/gui/TheWire/PulseMessage.cpp
+		src/gui/TheWire/CustomFrame.cpp
 		src/gui/TheWire/WireUserNotify.cpp
 		src/gui/feeds/WireNotifyGroupItem.cpp
 		src/gui/feeds/WireNotifyPostItem.cpp
@@ -1044,7 +1065,7 @@ if(RS_GXSTHEWIRE)
 
 	list(
 		APPEND RS_GUI_QTRESOURCES
-		RESOURCES += src/gui/TheWire/TheWire_images.qrc
+		src/gui/TheWire/TheWire_images.qrc
 		)
 endif(RS_GXSTHEWIRE)
 

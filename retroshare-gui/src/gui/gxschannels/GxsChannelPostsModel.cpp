@@ -33,6 +33,7 @@
 #include "util/qtthreadsutils.h"
 #include "util/HandleRichText.h"
 #include "util/DateTime.h"
+#include "gui/chat/ChatTiming.h"
 
 #include "GxsChannelPostsModel.h"
 #include "GxsChannelPostFilesModel.h"
@@ -74,6 +75,11 @@ void RsGxsChannelPostsModel::initEmptyHierarchy()
 
 	mPosts.clear();
 	mFilteredPosts.clear();
+
+	// The widget clears the search box without notifying the model, so reset the
+	// filter here or the previous channel's filter may hide the new posts.
+	mFilteredStrings.clear();
+	mFilterUnread = false;
 
 	endResetModel();
 }
@@ -147,12 +153,9 @@ void RsGxsChannelPostsModel::updateFilter(uint32_t& count)
 
     count = mFilteredPosts.size();
 
-	if (rowCount()>0)
-	{
-		beginInsertRows(QModelIndex(),0,rowCount()-1);
-		endInsertRows();
-	}
-
+	// The row<->post mapping is fully rebuilt above (posts may have been added,
+	// removed or reordered by the caller), so we signal a layout change through the
+	// preMods()/postMods() pair hereafter.
 	postMods();
 }
 
@@ -461,12 +464,34 @@ void RsGxsChannelPostsModel::updateSinglePost(const RsGxsChannelPost& post,std::
     added_files.clear();
     removed_files.clear();
 
-    emit layoutAboutToBeChanged();
+    // The layout change is signaled by updateFilter() below.
 
     // linear search. Not good at all, but normally this is just for a single post.
 
     bool found = false;
     const auto& new_post_meta(post.mMeta);
+
+    // Two posts are versions of the same post when their version sets meet. A displayed post's
+    // mOlderVersions holds all its known versions and the top of its chain; a post read alone
+    // holds itself and its mOrigMsgId.
+
+    auto same_post = [&post](const RsGxsChannelPost& p) -> bool
+    {
+        std::set<RsGxsMessageId> ids(post.mOlderVersions);
+        ids.insert(post.mMeta.mMsgId);
+
+        if(!post.mMeta.mOrigMsgId.isNull())
+            ids.insert(post.mMeta.mOrigMsgId);
+
+        if(ids.count(p.mMeta.mMsgId) || (!p.mMeta.mOrigMsgId.isNull() && ids.count(p.mMeta.mOrigMsgId)))
+            return true;
+
+        for(const auto& id: p.mOlderVersions)
+            if(ids.count(id))
+                return true;
+
+        return false;
+    };
 
     for(uint32_t j=0;j<mPosts.size();++j)
         if(new_post_meta.mMsgId == mPosts[j].mMeta.mMsgId)	// same post updated
@@ -476,11 +501,13 @@ void RsGxsChannelPostsModel::updateSinglePost(const RsGxsChannelPost& post,std::
 
             auto save_ucc = mPosts[j].mUnreadCommentCount;
             auto save_cc  = mPosts[j].mCommentCount;
+            auto save_versions = mPosts[j].mOlderVersions;
 
             mPosts[j] = post;
 
             mPosts[j].mUnreadCommentCount = save_ucc;
             mPosts[j].mCommentCount = save_cc;
+            mPosts[j].mOlderVersions.insert(save_versions.begin(),save_versions.end());
 
 #ifdef DEBUG_CHANNEL_MODEL
             RsDbg() << "  post is an updated existing post." ;
@@ -488,25 +515,40 @@ void RsGxsChannelPostsModel::updateSinglePost(const RsGxsChannelPost& post,std::
             found=true;
             break;
         }
-        else if( (new_post_meta.mOrigMsgId == mPosts[j].mMeta.mOrigMsgId || new_post_meta.mOrigMsgId == mPosts[j].mMeta.mMsgId)
-                 && mPosts[j].mMeta.mPublishTs < new_post_meta.mPublishTs)	// new post version
+        else if(same_post(mPosts[j]))
         {
+            found=true;
+
+            if(mPosts[j].mMeta.mPublishTs >= new_post_meta.mPublishTs)
+            {
+                // An older version arriving after the one displayed, e.g. when several versions
+                // come in the same sync: the displayed post stays, it only learns the version.
+
+                mPosts[j].mOlderVersions.insert(post.mOlderVersions.begin(),post.mOlderVersions.end());
+                mPosts[j].mOlderVersions.insert(new_post_meta.mMsgId);
+#ifdef DEBUG_CHANNEL_MODEL
+                RsDbg() << "  post is an older version of an existing post." ;
+#endif
+                break;
+            }
+
             added_files.insert(post.mFiles.begin(),post.mFiles.end());
             removed_files.insert(mPosts[j].mFiles.begin(),mPosts[j].mFiles.end());
 
             auto old_post_id = mPosts[j].mMeta.mMsgId;
             auto save_ucc = mPosts[j].mUnreadCommentCount;
             auto save_cc  = mPosts[j].mCommentCount;
+            auto save_versions = mPosts[j].mOlderVersions;
 
             mPosts[j] = post;
 
             mPosts[j].mCommentCount += save_cc;
             mPosts[j].mUnreadCommentCount += save_ucc;
+            mPosts[j].mOlderVersions.insert(save_versions.begin(),save_versions.end());
             mPosts[j].mOlderVersions.insert(old_post_id);
 #ifdef DEBUG_CHANNEL_MODEL
             RsDbg() << "  post is an new version of an existing post." ;
 #endif
-            found=true;
             break;
         }
 
@@ -528,9 +570,14 @@ void RsGxsChannelPostsModel::updateSinglePost(const RsGxsChannelPost& post,std::
 
 void RsGxsChannelPostsModel::setPosts(const RsGxsChannelGroup& group, std::vector<RsGxsChannelPost>&& posts)
 {
+	ChatTiming timing("channel set posts", -1);
+	timing.note(std::to_string(mPosts.size()) + " posts replaced by " + std::to_string(posts.size()));
+
 	preMods();
+	timing.lap("layout about to change");
 
 	initEmptyHierarchy();
+	timing.lap("old posts freed");
 	mChannelGroup = group;
 
 //    createPostsArray(posts);
@@ -543,6 +590,7 @@ void RsGxsChannelPostsModel::setPosts(const RsGxsChannelGroup& group, std::vecto
     // cheap safety net for any other caller: on already ordered input this only
     // costs comparisons, no element is moved.
 	std::sort(mPosts.begin(),mPosts.end());
+	timing.lap("posts taken and sorted");
 
 	mFilteredPosts.reserve(mPosts.size());
 
@@ -558,10 +606,13 @@ void RsGxsChannelPostsModel::setPosts(const RsGxsChannelGroup& group, std::vecto
 		beginInsertRows(QModelIndex(),0,rowCount()-1);
 		endInsertRows();
 	}
+	timing.lap("rows inserted");
 
 	postMods();
+	timing.lap("layout changed");
 
 	emit channelPostsLoaded();
+	timing.lap("posts loaded slots");
 }
 
 
@@ -624,11 +675,16 @@ void RsGxsChannelPostsModel::update_posts(const RsGxsGroupId& group_id)
 			 * Qt::QueuedConnection is important!
 			 */
 
+            ChatTiming timing("channel posts loaded", -1);
+            timing.note(std::to_string(posts->size()) + " posts");
+
             setPosts(group,std::move(*posts)) ;
+            timing.lap("set posts");
 
             delete posts;
 
             MainWindow::getPage(MainWindow::Channels)->setCursor(Qt::ArrowCursor) ;
+            timing.lap("cursor");
 
         }, this );
 
@@ -702,7 +758,17 @@ void RsGxsChannelPostsModel::setMsgReadStatus(const QModelIndex& i,bool read_sta
 	if(!convertRefPointerToTabEntry(ref,entry) || entry >= mFilteredPosts.size())
 		return ;
 
-    rsGxsChannels->setMessageReadStatus(RsGxsGrpMsgIdPair(mPosts[mFilteredPosts[entry]].mMeta.mGroupId,mPosts[mFilteredPosts[entry]].mMeta.mMsgId),read_status);
+    // setMessageReadStatus() blocks until the channels service has committed the change
+    // (0.6 s seen, seconds when the disk is busy): not on the GUI thread. The post is
+    // updated right below, without waiting for the result.
+
+    const RsGxsGrpMsgIdPair msgPair(mPosts[mFilteredPosts[entry]].mMeta.mGroupId,mPosts[mFilteredPosts[entry]].mMeta.mMsgId);
+
+    RsThread::async([msgPair, read_status]()
+    {
+        if(!rsGxsChannels->setMessageReadStatus(msgPair, read_status))
+            RsErr() << "setMsgReadStatus: failed to change status of message " << msgPair.second << " in channel " << msgPair.first << std::endl;
+    });
 
     // Quick update to the msg itself. Normally setMsgReadStatus will launch an event,
     // that we can catch to update the msg, but all the information is already here.

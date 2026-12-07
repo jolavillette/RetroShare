@@ -24,18 +24,17 @@
 #include <QDateTime>
 #include <QFontMetrics>
 #include <QModelIndex>
+#include <QTimer>
 #include <QTreeView>
 #include <QPainter>
 #include <QIcon>
 
 #include "gui/common/AvatarDefs.h"
-#include "util/qtthreadsutils.h"
 #include "util/HandleRichText.h"
 #include "util/DateTime.h"
 #include "gui/gxs/GxsIdDetails.h"
 #include "retroshare/rsexpr.h"
 
-#include "retroshare/rsevents.h"
 #include "IdentityListModel.h"
 
 //#define DEBUG_MODEL
@@ -45,14 +44,13 @@ std::ostream& operator<<(std::ostream& o, const QModelIndex& i);// defined elsew
 
 const QString RsIdentityListModel::FilterString("filtered");
 
-const uint32_t MAX_INTERNAL_DATA_UPDATE_DELAY = 300 ; 	// re-update the internal data every 5 mins. Should properly cover sleep/wake-up changes.
 const uint32_t MAX_NODE_UPDATE_DELAY = 10 ; 			// re-update the internal data every 5 mins. Should properly cover sleep/wake-up changes.
 
 static const uint32_t ID_DETAILS_UPDATE_DELAY = 5;	// update each node every 5 secs.
 
 RsIdentityListModel::RsIdentityListModel(QObject *parent)
     : QAbstractItemModel(parent)
-    , mLastInternalDataUpdate(0), mLastNodeUpdate(0)
+    , mLastNodeUpdate(0)
 {
     mFontSize = QApplication::font().pointSize();
 
@@ -60,103 +58,23 @@ RsIdentityListModel::RsIdentityListModel(QObject *parent)
     mIdentityUpdateTimer = new QTimer(this);
     connect(mIdentityUpdateTimer,SIGNAL(timeout()),this,SLOT(timerUpdate()));
 
-    mThrottlingTimer = new QTimer(this);
-    mThrottlingTimer->setSingleShot(true);
-    mThrottlingTimer->setInterval(200);
-
-    connect(mThrottlingTimer, &QTimer::timeout, [this](){ checkInternalData(true); });
-
-    mEventHandlerId = 0;
-    if(rsEvents)
-    {
-        rsEvents->registerEventsHandler([this](std::shared_ptr<const RsEvent> event){
-            handleIdentityEvent(event);
-        }, mEventHandlerId, RsEventType::GXS_IDENTITY);
-    }
+    // The three categories exist from the start, so that the view can restore their saved
+    // expansion state before the first identity list arrives.
+    initCategories();
 }
 
 RsIdentityListModel::~RsIdentityListModel()
 {
-    if(mEventHandlerId && rsEvents)
-        rsEvents->unregisterEventsHandler(mEventHandlerId);
 }
 
-void RsIdentityListModel::handleIdentityEvent(std::shared_ptr<const RsEvent> event)
+void RsIdentityListModel::initCategories()
 {
-    if (event->mType != RsEventType::GXS_IDENTITY) return;
-
-    auto id_event = std::dynamic_pointer_cast<const RsGxsIdentityEvent>(event);
-    if (!id_event) return;
-
-    RsQThreadUtils::postToObject([this, id_event](){
-        if (id_event->mIdentityEventCode == RsGxsIdentityEventCode::UPDATED_IDENTITY)
-        {
-            refreshIdentityDetails(RsGxsId(id_event->mIdentityId));
-        }
-        else if(id_event->mIdentityEventCode == RsGxsIdentityEventCode::NEW_IDENTITY || id_event->mIdentityEventCode == RsGxsIdentityEventCode::DELETED_IDENTITY)
-        {
-            if(!mThrottlingTimer->isActive())
-                mThrottlingTimer->start();
-        }
-    }, this);
-}
-
-void RsIdentityListModel::refreshIdentityDetails(const RsGxsId& id)
-{
-    // Reload details from the backend for a single identity.
-
-    RsIdentityDetails det;
-    if(!rsIdentity->getIdDetails(id, det))
-        return;
-
-    // Determine the correct category for this identity.
-
-    Category new_category;
-    if(rsIdentity->isOwnId(id))
-        new_category = CATEGORY_OWN;
-    else if(rsIdentity->isARegularContact(id))
-        new_category = CATEGORY_CTS;
-    else
-        new_category = CATEGORY_ALL;
-
-    // Find the identity in the current model and check if it moved categories.
-
-    QModelIndex idx = getIndexOfIdentity(id);
-
-    if(!idx.isValid())
-    {
-        // Identity not found in the model — trigger a full reload.
-        if(!mThrottlingTimer->isActive())
-            mThrottlingTimer->start();
-        return;
-    }
-
-    EntryIndex e;
-    convertInternalIdToIndex(idx.internalId(), e);
-
-    if(e.type != ENTRY_TYPE_IDENTITY || e.category_index >= mCategories.size())
-        return;
-
-    if(e.category_index != (uint16_t)new_category)
-    {
-        // Category changed (e.g. became a contact). A full reload is needed to re-sort.
-        if(!mThrottlingTimer->isActive())
-            mThrottlingTimer->start();
-        return;
-    }
-
-    // Same category — just update the cached details in place and notify the view.
-
-    if(e.identity_index < mCategories[e.category_index].child_identity_indices.size())
-    {
-        auto& info = mIdentities[mCategories[e.category_index].child_identity_indices[e.identity_index]];
-        info.nickname = det.mNickname;
-        info.owner = det.mPgpId;
-        info.flags = det.mFlags;
-        info.last_update_TS = time(nullptr);
-
-        emit dataChanged(idx, idx);
-    }
+    mIdentities.clear();
+    mCategories.clear();
+    mCategories.resize(3);
+    mCategories[CATEGORY_OWN].category_name = tr("My own identities");
+    mCategories[CATEGORY_CTS].category_name = tr("My contacts");
+    mCategories[CATEGORY_ALL].category_name = tr("All");
 }
 
 void RsIdentityListModel::timerUpdate()
@@ -448,6 +366,9 @@ QVariant RsIdentityListModel::data(const QModelIndex &index, int role) const
 		return QVariant() ;
 	}
 
+	// Sorting and filtering visit every identity: they read the details already loaded, the painted rows refresh them.
+	mReadLoadedDetailsOnly = (role == SortRole || role == FilterRole);
+
 	switch(role)
 	{
 	case Qt::SizeHintRole:   return sizeHintRole(entry,index.column()) ;
@@ -541,7 +462,14 @@ QVariant RsIdentityListModel::toolTipRole(const EntryIndex& fmpe,int /*column*/)
             return QVariant();
 
         if(id_info->flags & RS_IDENTITY_FLAGS_IS_DEPRECATED)
-            return QVariant( tr("\nThis identity has a insecure fingerprint (It's probably quite old).\nYou should get rid of it now and use a new one.\nThese identities are not supported anymore.") ) ;
+        {
+            QString out_str = tr("\nThis identity has a insecure fingerprint is not supported anymore (It's probably quite old).");
+
+            if(rsIdentity->isOwnId(id_info->id) )
+                out_str += tr("\nYou should stop using it and create a new one.\n.")  ;
+
+            return QVariant(out_str);
+        }
 
         if(rsIdentity->isOwnId(id_info->id))
         {
@@ -802,17 +730,6 @@ QVariant RsIdentityListModel::displayRole(const EntryIndex& e, int col) const
 	}
 }
 
-// This function makes sure that the internal data gets updated. They are situations where the notification system cannot
-// send the information about changes, such as when the computer is put on sleep.
-
-void RsIdentityListModel::checkInternalData(bool force)
-{
-	rstime_t now = time(NULL);
-
-    if( (mLastInternalDataUpdate + MAX_INTERNAL_DATA_UPDATE_DELAY < now) || force)
-        updateIdentityList();
-}
-
 const RsIdentityListModel::HierarchicalCategoryInformation *RsIdentityListModel::getCategoryInfo(const EntryIndex& e) const
 {
     if(e.category_index >= mCategories.size())
@@ -836,7 +753,9 @@ const RsIdentityListModel::HierarchicalIdentityInformation *RsIdentityListModel:
         auto& it(mIdentities[mCategories[e.category_index].child_identity_indices[e.identity_index]]);
         rstime_t now = time(nullptr);
 
-        if(now > it.last_update_TS + ID_DETAILS_UPDATE_DELAY)
+        // getIdDetails() copies the whole details, avatar included: a sort or a filter pass only loads the
+        // identities never loaded yet (last_update_TS is 0 until then).
+        if(now > it.last_update_TS + ID_DETAILS_UPDATE_DELAY && !(mReadLoadedDetailsOnly && it.last_update_TS > 0))
         {
             RsIdentityDetails det;
             if(rsIdentity->getIdDetails(it.id,det))
@@ -846,6 +765,7 @@ const RsIdentityListModel::HierarchicalIdentityInformation *RsIdentityListModel:
                 it.flags = det.mFlags;
                 it.last_update_TS = now;
                 it.creation_date = det.mPublishTS;
+                mLoadedDetails[it.id] = it;
             }
         }
         return &it;
@@ -899,24 +819,6 @@ QVariant RsIdentityListModel::decorationRole(const EntryIndex& entry,int col) co
         return QVariant();
     }
 }
-
-void RsIdentityListModel::clear()
-{
-    preMods();
-
-    mIdentities.clear();
-    mCategories.clear();
-
-    mCategories.resize(3);
-    mCategories[0].category_name = tr("My own identities");
-    mCategories[1].category_name = tr("My contacts");
-    mCategories[2].category_name = tr("All");
-
-	postMods();
-
-	emit friendListChanged();
-}
-
 
 void RsIdentityListModel::debug_dump() const
 {
@@ -995,17 +897,31 @@ int RsIdentityListModel::getCategory(const QModelIndex& i) const
 
     return e.category_index;
 }
+
+// A reload of the list keeps the details already loaded, unless the identity was published again since:
+// otherwise the first sort after each reload would load the details of every identity again.
+void RsIdentityListModel::restoreLoadedDetails(HierarchicalIdentityInformation& idinfo,rstime_t publish_ts) const
+{
+    auto it = mLoadedDetails.find(idinfo.id);
+
+    if(it != mLoadedDetails.end() && it->second.creation_date == publish_ts)
+        idinfo = it->second;
+    else
+        idinfo.last_update_TS = 0;// forces update
+}
+
 void RsIdentityListModel::setIdentities(const std::list<RsGroupMetaData>& identities_meta)
 {
-    preMods();
+    // A single model reset: no layout change nor row insertion nested in it.
     beginResetModel();
-    clear();
+
+    initCategories();
 
     for(auto id:identities_meta)
     {
         HierarchicalIdentityInformation idinfo;
         idinfo.id = RsGxsId(id.mGroupId);
-        idinfo.last_update_TS = 0;// forces update
+        restoreLoadedDetails(idinfo,id.mPublishTs);
 
         if(rsIdentity->isOwnId(idinfo.id))
             mCategories[CATEGORY_OWN].child_identity_indices.push_back(mIdentities.size());
@@ -1017,38 +933,8 @@ void RsIdentityListModel::setIdentities(const std::list<RsGroupMetaData>& identi
         mIdentities.push_back(idinfo);
     }
 
-    if (mCategories.size()>0)
-    {
-        beginInsertRows(QModelIndex(),0,mCategories.size()-1);
-        endInsertRows();
-    }
-
     endResetModel();
-    postMods();
-
-    mLastInternalDataUpdate = time(NULL);
-
 }
-
-void RsIdentityListModel::updateIdentityList()
-{
-    std::cerr << "Updating identity list" << std::endl;
-
-    std::list<RsGroupMetaData> ids ;
-
-    if(!rsIdentity->getIdentitiesSummaries(ids))
-    {
-        std::cerr << __PRETTY_FUNCTION__ << " failed to retrieve identity metadata." << std::endl;
-        return;
-    }
-
-    setIdentities(ids) ;
-
-// avoid flooding the console
-//    debug_dump();
-}
-
-
 
 void RsIdentityListModel::collapseItem(const QModelIndex& index)
 {

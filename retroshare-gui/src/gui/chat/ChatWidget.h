@@ -48,6 +48,7 @@ class QPushButton;
 class ChatWidget;
 class QMenu;
 class ImHistoryBrowser;
+class HistoryMsg;
 
 namespace Ui {
 class ChatWidget;
@@ -110,8 +111,10 @@ public:
 	void removeFromParent(QWidget *oldParent);
 
 	void setWelcomeMessage(QString &text);
-	void addChatMsg(bool incoming, const QString &name, const QDateTime &sendTime, const QDateTime &recvTime, const QString &message, MsgType chatType);
-	void addChatMsg(bool incoming, const QString &name, const RsGxsId gxsId, const QDateTime &sendTime, const QDateTime &recvTime, const QString &message, MsgType chatType);
+	void addChatMsg(bool incoming, const QString &name, const QDateTime &sendTime, const QDateTime &recvTime, const QString &message, MsgType chatType, const RsChatMsgRef &msgRef = RsChatMsgRef());
+	void addChatMsg(bool incoming, const QString &name, const RsGxsId gxsId, const QDateTime &sendTime, const QDateTime &recvTime, const QString &message, MsgType chatType, const RsChatMsgRef &msgRef = RsChatMsgRef());
+	// Shows that a message this node sent was delivered or read (mark after its text, rewritten in place)
+	void setMessageReceipt(const RsChatMsgRef &msgRef, RsChatReceiptKind kind);
     void updateStatusString(const QString &statusMask, const QString &statusString, bool permanent = false);
 
 	void addToolsAction(QAction *action);
@@ -119,6 +122,9 @@ public:
 	QString getTitle() { return title; }
     RsStatusValue getPeerStatus() { return peerStatus; }
 	void setName(const QString &name);
+
+	// Author name of a history line of a chat with GXS identities (chat rooms, distant chats)
+	static QString gxsHistoryAuthorName(const HistoryMsg &msg);
 
 	bool setStyle();
 	const RSStyle *getStyle() { return &style; }
@@ -156,6 +162,7 @@ private slots:
 signals:
 	void infoChanged(ChatWidget*);
 	void newMessage(ChatWidget*);
+	void aboutToSendMessage(ChatWidget*);	// emitted just before a message or a sticker goes to the core
     void statusChanged(RsStatusValue);
 	void textBrowserAskContextMenu(QMenu* contextMnu, QString anchorForPosition, const QPoint point);
 
@@ -163,6 +170,7 @@ protected:
 	bool eventFilter(QObject *obj, QEvent *event);
 	virtual void showEvent(QShowEvent *event);
 	virtual void resizeEvent(QResizeEvent *event);
+	virtual bool event(QEvent *event);
 	void updateTitle();
 
 private slots:
@@ -209,6 +217,7 @@ private slots:
 	void quote();
 	void dropPlacemark();
 	void saveSticker();
+	void checkVisibleAnchors();
 
 private:
 	bool findText(const QString& qsStringToFind);
@@ -254,6 +263,7 @@ private:
 	bool firstShow;
 	bool inChatCharFormatChanged;
 	bool firstSearch;
+	bool mViewAtBottom;	// the text browser shows its last line
 	QPalette qpSave_leSearch;
 	std::map<QTextCursor,QTextCharFormat> smFoundCursor;
 	int iCharToStartSearch;
@@ -273,6 +283,13 @@ private:
 
 	TransferRequestFlags mDefaultExtraFileFlags ; // flags for extra files shared in this chat. Will be 0 by default, but might be ANONYMOUS for chat lobbies.
 	QDate lastMsgDate ;
+
+	// Receipts (distant chat): the messages of the peer shown here and not reported read yet, and the last
+	// receipt of each message this node sent, by message id
+	void flushReadReceipts();
+	QString receiptMarkHtml(uint64_t msgId) const;
+	std::vector<RsChatMsgRef> mUnreportedReads;
+	std::map<uint64_t, RsChatReceiptKind> mReceiptKinds;
 
 	QCompleter *completer;
 	ImHistoryBrowser* imBrowser;

@@ -748,22 +748,101 @@ behind a firewall or a VPN.</string>
         </widget>
        </item>
        <item row="4" column="0">
-        <widget class="QListWidget" name="IPServersLV">
-         <property name="sizePolicy">
-          <sizepolicy hsizetype="Expanding" vsizetype="Maximum">
-           <horstretch>0</horstretch>
-           <verstretch>0</verstretch>
-          </sizepolicy>
-         </property>
-         <property name="toolTip">
-          <string>List of OpenDns servers used.</string>
-         </property>
-         <property name="editTriggers">
-          <set>QAbstractItemView::NoEditTriggers</set>
-         </property>
-        </widget>
+        <layout class="QVBoxLayout" name="ipServersVLayout">
+         <item>
+          <widget class="QListWidget" name="IPServersLV">
+           <property name="sizePolicy">
+            <sizepolicy hsizetype="Expanding" vsizetype="Maximum">
+             <horstretch>0</horstretch>
+             <verstretch>0</verstretch>
+            </sizepolicy>
+           </property>
+           <property name="toolTip">
+            <string>List of OpenDns servers used.</string>
+           </property>
+           <property name="editTriggers">
+            <set>QAbstractItemView::NoEditTriggers</set>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QGroupBox" name="tunnelRelayGBox">
+           <property name="title">
+            <string>Anonymous tunnels of other nodes</string>
+           </property>
+           <layout class="QVBoxLayout" name="tunnelRelayVLayout">
+            <item>
+             <widget class="QCheckBox" name="relayForOthersCB">
+              <property name="toolTip">
+               <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;When unchecked, your node no longer passes on the tunnel requests and the searches of other nodes, and so carries no tunnel traffic for them.&lt;/p&gt;&lt;p&gt;Your own tunnels keep working: you still upload your shared files, download, search, and use distant chat, distant rooms and distant calls.&lt;/p&gt;&lt;p&gt;The anonymous network only works through nodes that relay. And a node that relays nothing is the end of every tunnel it carries, which your friends can notice.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+              </property>
+              <property name="text">
+               <string>Relay tunnels and searches for other nodes</string>
+              </property>
+              <property name="checked">
+               <bool>true</bool>
+              </property>
+             </widget>
+            </item>
+           </layout>
+          </widget>
+         </item>
+        </layout>
        </item>
        <item row="5" column="0">
+        <widget class="QGroupBox" name="welcomeServerBox">
+         <property name="title">
+          <string>Welcome chat server</string>
+         </property>
+         <layout class="QVBoxLayout" name="welcomeServerVLayout">
+          <item>
+           <widget class="QLabel" name="welcomeServerLabel">
+            <property name="text">
+             <string>A welcome chat server is a node run by a third party: it becomes the friend of newcomers for a while and sits in a public chat room where they can meet people.</string>
+            </property>
+            <property name="wordWrap">
+             <bool>true</bool>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <layout class="QHBoxLayout" name="welcomeServerHLayout">
+            <item>
+             <widget class="QLabel" name="welcomeServerAddressLabel">
+              <property name="text">
+               <string>Server:</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QLineEdit" name="welcomeServerAddress"/>
+            </item>
+            <item>
+             <widget class="QPushButton" name="welcomeServerJoin_PB">
+              <property name="toolTip">
+               <string>Sends your Retroshare ID to this server, adds the server as a friend, then joins its chat room</string>
+              </property>
+              <property name="text">
+               <string>Join</string>
+              </property>
+             </widget>
+            </item>
+           </layout>
+          </item>
+          <item>
+           <widget class="QLabel" name="welcomeServerStatus">
+            <property name="wordWrap">
+             <bool>true</bool>
+            </property>
+            <property name="textInteractionFlags">
+             <set>Qt::TextSelectableByMouse</set>
+            </property>
+           </widget>
+          </item>
+         </layout>
+        </widget>
+       </item>
+       <item row="6" column="0">
         <spacer name="tabNetConfVSpacer">
          <property name="orientation">
           <enum>Qt::Vertical</enum>
