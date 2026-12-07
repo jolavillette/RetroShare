@@ -39,6 +39,9 @@
 #include <QToolButton>
 #include <QWidget>
 
+#include <functional>
+#include <list>
+
 //For PersonId anchor.
 #define PERSONID "PersonId:"
 
@@ -154,6 +157,7 @@ private slots:
 	void deleteChatHistory();
 	void messageHistory();
 	void resetStatusBar() ;
+	void drawHeldChatMsgs();
 
 signals:
 	void infoChanged(ChatWidget*);
@@ -282,6 +286,12 @@ private:
 	QString receiptMarkHtml(uint64_t msgId) const;
 	std::vector<RsChatMsgRef> mUnreportedReads;
 	std::map<uint64_t, RsChatReceiptKind> mReceiptKinds;
+
+	// History drawn a few lines at a time by drawHeldChatMsgs(): the lines init() reads from the history, then the
+	// messages added before they are all drawn, in order
+	std::list<std::function<void()>> mHeldChatMsgs;
+	bool mHoldChatMsgs = false;		// init() is reading the history
+	bool mDrawingHeldChatMsg = false;	// drawHeldChatMsgs() is drawing one of mHeldChatMsgs
 
 	QCompleter *completer;
 	ImHistoryBrowser* imBrowser;
