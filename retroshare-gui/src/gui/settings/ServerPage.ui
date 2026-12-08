@@ -722,50 +722,54 @@ These values don't take into account the Relays.</string>
         </layout>
        </item>
        <item row="2" column="0">
-        <widget class="QListWidget" name="ipAddressList">
-         <property name="maximumSize">
-          <size>
-           <width>16777215</width>
-           <height>150</height>
-          </size>
-         </property>
-        </widget>
-       </item>
-       <item row="3" column="0">
-        <layout class="QHBoxLayout" name="cleanAddressesHLayout">
+        <layout class="QVBoxLayout" name="ipAddressVLayout">
          <item>
-          <widget class="QPushButton" name="cleanOldIPs_PB">
-           <property name="toolTip">
-            <string>Removes the addresses of unknown origin, in your list and in the lists of all your friend nodes. The current addresses stay, and the ones a node gave itself, the ones a connection reached and the ones you entered.</string>
-           </property>
-           <property name="text">
-            <string>Clean addresses (mine and friends')</string>
-           </property>
-          </widget>
-         </item>
-         <item>
-          <widget class="QLabel" name="addressCleanResult_LB">
-           <property name="text">
-            <string/>
-           </property>
-          </widget>
-         </item>
-         <item>
-          <spacer name="cleanAddressesHSpacer">
-           <property name="orientation">
-            <enum>Qt::Horizontal</enum>
-           </property>
-           <property name="sizeHint" stdset="0">
+          <widget class="QListWidget" name="ipAddressList">
+           <property name="maximumSize">
             <size>
-             <width>40</width>
-             <height>20</height>
+             <width>16777215</width>
+             <height>150</height>
             </size>
            </property>
-          </spacer>
+          </widget>
+         </item>
+         <item>
+          <layout class="QHBoxLayout" name="cleanAddressesHLayout">
+           <item>
+            <widget class="QPushButton" name="cleanOldIPs_PB">
+             <property name="toolTip">
+              <string>Removes the addresses of unknown origin, in your list and in the lists of all your friend nodes. The current addresses stay, and the ones a node gave itself, the ones a connection reached and the ones you entered.</string>
+             </property>
+             <property name="text">
+              <string>Clean addresses (mine and friends')</string>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QLabel" name="addressCleanResult_LB">
+             <property name="text">
+              <string/>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <spacer name="cleanAddressesHSpacer">
+             <property name="orientation">
+              <enum>Qt::Horizontal</enum>
+             </property>
+             <property name="sizeHint" stdset="0">
+              <size>
+               <width>40</width>
+               <height>20</height>
+              </size>
+             </property>
+            </spacer>
+           </item>
+          </layout>
          </item>
         </layout>
        </item>
-       <item row="4" column="0">
+       <item row="3" column="0">
         <widget class="QCheckBox" name="allowIpDeterminationCB">
          <property name="toolTip">
           <string>If you uncheck this, RetroShare can only determine your IP 
@@ -781,7 +785,7 @@ behind a firewall or a VPN.</string>
          </property>
         </widget>
        </item>
-       <item row="5" column="0">
+       <item row="4" column="0">
         <widget class="QListWidget" name="IPServersLV">
          <property name="sizePolicy">
           <sizepolicy hsizetype="Expanding" vsizetype="Maximum">
@@ -797,7 +801,7 @@ behind a firewall or a VPN.</string>
          </property>
         </widget>
        </item>
-       <item row="6" column="0">
+       <item row="5" column="0">
         <spacer name="tabNetConfVSpacer">
          <property name="orientation">
           <enum>Qt::Vertical</enum>
