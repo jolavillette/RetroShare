@@ -82,7 +82,42 @@ void SoundManager::create()
 
 SoundManager::SoundManager() : QObject()
 {
+#if QT_VERSION >= QT_VERSION_CHECK (6, 0, 0)
+	mSoundEffectRelease.setSingleShot(true);
+	mSoundEffectRelease.setInterval(10 * 1000);
+	connect(&mSoundEffectRelease, &QTimer::timeout, this, &SoundManager::releaseIdleSoundEffect);
+#endif
 }
+
+#if QT_VERSION >= QT_VERSION_CHECK (6, 0, 0)
+/* The sound effect exists only while sounds play, and for ten seconds after the last one. A QSoundEffect
+ * follows the default audio output: at each change notification of the audio devices it lists the outputs
+ * again, on the GUI thread. Windows notifies a change for any property of any audio device, which remote
+ * desktop audio does many times an hour, and each listing waits for the Windows audio service and reads the
+ * registry (GUI stalls of 0.5 to 1.6 s on a busy machine, and registry and event handles that pile up). */
+QSoundEffect *SoundManager::soundEffect()
+{
+	if (!mSoundEffect)
+		mSoundEffect = new QSoundEffect(this);
+
+	mSoundEffectRelease.start();
+	return mSoundEffect;
+}
+
+void SoundManager::releaseIdleSoundEffect()
+{
+	if (!mSoundEffect)
+		return;
+
+	if (mSoundEffect->isPlaying()) {	// a long sound: look again later
+		mSoundEffectRelease.start();
+		return;
+	}
+
+	mSoundEffect->deleteLater();
+	mSoundEffect = nullptr;
+}
+#endif
 
 void SoundManager::soundEvents(SoundEvents &events)
 {
@@ -271,7 +306,9 @@ void SoundManager::playFile(const QString &filename)
         {
 #if QT_VERSION >= QT_VERSION_CHECK (6, 0, 0)
         if (soundManager) {
-            QSoundEffect& effect = soundManager->mSoundEffect;
+            const bool made = !soundManager->mSoundEffect;
+            QSoundEffect& effect = *soundManager->soundEffect();
+            timing.lap(made ? "new effect" : "kept effect");
             const QUrl source = QUrl::fromLocalFile(playFilename);
             static const char* const STATUS[] = { "null", "loading", "ready", "error" };
             const int status = static_cast<int>(effect.status());
