@@ -2509,6 +2509,23 @@ NewFriendList {
 	qproperty-textColorGroup: rgb(123, 123, 123);
 }
 
+/* default.qss colours the search results and friends' files for a light background
+   (dark blue by number of sources, red, green): unreadable on this sheet. */
+SearchDialog
+{
+	qproperty-textColorLocal: #FF6B6B;
+	qproperty-textColorDownloading: #5BD75B;
+	qproperty-textColorNoSources: #909090;
+	qproperty-textColorLowSources: #C8C8C8;
+	qproperty-textColorHighSources: #259AE9;
+}
+
+SharedFilesDialog
+{
+	qproperty-textColorLocal: #FF6B6B;
+	qproperty-textColorDownloading: #5BD75B;
+}
+
 RSTextBrowser, MimeTextEdit
 {
 	/*qproperty-textColorQuote: rgb(125, 125, 255);*/
