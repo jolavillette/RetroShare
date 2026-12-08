@@ -1,7 +1,9 @@
 /*******************************************************************************
- * plugins/VOIP/gui/VOIPTrace.h                                                *
+ * retroshare-gui/src/: rsguiversion.h                                         *
  *                                                                             *
- * Copyright (C) 2026 by Retroshare Team <retroshare.project@gmail.com>        *
+ * RetroShare GUI                                                              *
+ *                                                                             *
+ * Copyright (C) 2026  Retroshare Team <contact@retroshare.cc>                 *
  *                                                                             *
  * This program is free software: you can redistribute it and/or modify        *
  * it under the terms of the GNU Affero General Public License as              *
@@ -17,43 +19,37 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.       *
  *                                                                             *
  *******************************************************************************/
-
 #pragma once
 
-// Debug trace for the audio/video setup. Each line is written to stderr and appended to
-//     <temp dir>/retroshare_voip_trace.log
-// (on Windows: %TEMP%\retroshare_voip_trace.log), and the file is flushed after every line,
-// so that the last line tells where the program was if it freezes.
-//
-// Disabled by default: set VOIP_TRACE_ENABLED to 1 (here or with -DVOIP_TRACE_ENABLED=1) to debug.
-
-#ifndef VOIP_TRACE_ENABLED
-#define VOIP_TRACE_ENABLED 0
+/**
+ * @file rsguiversion.h
+ *
+ * RetroShare GUI own version, independent from libretroshare.
+ *
+ * @def RS_GUI_VERSION
+ * Human readable version string of the RetroShare GUI, injected by the build
+ * system from `git describe` of the RetroShare super-project, i.e. the
+ * repository that hosts retroshare-gui. qmake passes it as a compile
+ * definition. CMake generates it at build time in rsguiversion_build.h: it
+ * changes at every commit, so include this file only where the version is
+ * really needed, each file that does is rebuilt at every commit.
+ *
+ * This is the GUI application's OWN version, distinct from the core engine
+ * version exposed by libretroshare (RS_HUMAN_READABLE_VERSION in
+ * retroshare/rsversion.h, reported to the GUI through RsInit::libRetroShareVersion()).
+ * The GUI displays its own version as "the RetroShare version" and lists
+ * libretroshare's version among the other libraries, like any dependency.
+ *
+ * A default is provided so builds without version injection (e.g. a source
+ * tarball without git metadata, or a reduced build) still compile.
+ */
+#ifdef RS_GUI_VERSION_BUILD_HEADER
+#	include "rsguiversion_build.h"
 #endif
 
-#include <QString>
-
-#if VOIP_TRACE_ENABLED
-#include <QDateTime>
-#include <QDir>
-#include <QFile>
-#include <QTextStream>
-#include <iostream>
-
-inline void voipTrace(const QString& msg)
-{
-    std::cerr << "[VOIP] " << msg.toStdString() << std::endl;
-
-    QFile f(QDir::temp().filePath("retroshare_voip_trace.log"));
-    if(f.open(QIODevice::WriteOnly | QIODevice::Append | QIODevice::Text))
-    {
-        QTextStream ts(&f);
-        ts << QDateTime::currentDateTime().toString("hh:mm:ss.zzz") << "  " << msg << "\n";
-        ts.flush();
-        f.close();
-    }
-}
-#define VOIP_TRACE(msg) voipTrace(msg)
-#else
-#define VOIP_TRACE(msg) do {} while(0)
+#ifndef RS_GUI_VERSION
+#	define RS_GUI_VERSION "version not available"
 #endif
+
+/** Human readable string describing the RetroShare GUI version */
+constexpr auto RS_GUI_HUMAN_READABLE_VERSION = RS_GUI_VERSION;
