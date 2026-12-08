@@ -74,6 +74,7 @@ target_sources(${PROJECT_NAME}
 	RSTextEdit.h
 	RSTreeView.h
 	RSTreeWidget.h
+	QrCodeDialog.h
 	RSTreeWidgetItem.h
 	rwindow.h
 	StatusDefs.h
@@ -109,6 +110,7 @@ target_sources(${PROJECT_NAME}
 	RSTextEdit.cpp
 	RSPlainTextEdit.cpp
 	RSTreeWidget.cpp
+	QrCodeDialog.cpp
 	RSTreeWidgetItem.cpp
 	RSFeedWidget.cpp
 	RSTabWidget.cpp

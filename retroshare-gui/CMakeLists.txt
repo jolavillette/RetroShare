@@ -277,6 +277,24 @@ if(RS_USE_NATIVE_DIALOGS)
 	target_compile_definitions(${PROJECT_NAME} PRIVATE RS_NATIVEDIALOGS)
 endif()
 
+# Diagnostics only: every MimeTextEdit (the chat inputs) logs a TEXTCURSOR-PROBE
+# line on stderr the moment its internal text cursor drops out of its document's
+# cursor set, the state that ends in a crash in ~QTextCursorPrivate when the
+# widget is destroyed. Reads Qt private headers, so Qt6 only.
+option(RS_TEXTCURSOR_PROBE "Log when a text edit's cursor drops out of its document (diagnostics, Qt6 only)" OFF)
+if(RS_TEXTCURSOR_PROBE)
+	if(NOT QT_VERSION_MAJOR EQUAL 6)
+		message(FATAL_ERROR "RS_TEXTCURSOR_PROBE needs Qt6")
+	endif()
+	if(NOT TARGET Qt6::GuiPrivate)
+		find_package(Qt6 COMPONENTS GuiPrivate REQUIRED)
+	endif()
+	target_sources(${PROJECT_NAME} PRIVATE
+		src/gui/common/TextCursorProbe.cpp src/gui/common/TextCursorProbe.h)
+	target_compile_definitions(${PROJECT_NAME} PRIVATE RS_TEXTCURSOR_PROBE)
+	target_link_libraries(${PROJECT_NAME} PRIVATE Qt6::GuiPrivate)
+endif()
+
 if(RS_SANITIZE)
 	target_link_libraries(${PROJECT_NAME} PRIVATE asan ubsan)
 endif()
@@ -385,6 +403,9 @@ if(WIN32)
 	set_target_properties(${PROJECT_NAME} PROPERTIES
 		ARCHIVE_OUTPUT_NAME "retroshare-gui"
 	)
+
+	# ShellExecuteExW and CoInitializeEx (gui/common/RsUrlHandler.cpp)
+	target_link_libraries(${PROJECT_NAME} PRIVATE shell32 ole32)
 
 	if(NOT BUILD_TYPE_UPPER IN_LIST DEV_BUILD_TYPES)
 		# Hide console window on Windows for release builds (Release)
