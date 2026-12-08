@@ -40,6 +40,9 @@ target_sources(${PROJECT_NAME}
 	imageutil.h
 	log.h
 	misc.h
+	qrcodegen/qrcodegen.hpp
+	quirc/quirc.h
+	quirc/quirc_internal.h
 	MouseEventFilter.h
 	NonCopyable.h
 	ObjectPainter.h
@@ -72,6 +75,11 @@ target_sources(${PROJECT_NAME}
 	imageutil.cpp
 	log.cpp
 	misc.cpp
+	qrcodegen/qrcodegen.cpp
+	quirc/decode.c
+	quirc/identify.c
+	quirc/quirc.c
+	quirc/version_db.c
 	MouseEventFilter.cpp
 	ObjectPainter.cpp
 	PixmapMerging.cpp
