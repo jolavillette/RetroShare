@@ -415,7 +415,7 @@
                <item>
                 <widget class="QPushButton" name="cleanAddresses_PB">
                  <property name="toolTip">
-                  <string>Keeps only the current addresses of this node: the last one that worked and the ones the node gave itself. The node sends its other addresses again when it connects.</string>
+                  <string>Removes the addresses of unknown origin. The current addresses of this node stay, and the ones it gave itself, the ones a connection reached and the ones you entered.</string>
                  </property>
                  <property name="text">
                   <string>Clean addresses</string>
