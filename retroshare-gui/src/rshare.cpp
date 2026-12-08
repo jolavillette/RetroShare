@@ -68,11 +68,6 @@
 
 #include "rshare.h"
 
-#ifdef __APPLE__
-QStringList RsApplication::_links;           /**< List of links passed by arguments. */
-QStringList RsApplication::_files;           /**< List of files passed by arguments. */
-#endif
-
 Log RsApplication::log_output;                     /**< Logs debugging messages to file or stdout. */
 RsGUIConfigOptions RsApplication::options;
 /** Lowest level log_output writes, Off while it is closed (unless -d is given) */
@@ -322,6 +317,34 @@ RsApplication::~RsApplication()
 	}
 }
 
+void RsApplication::deliverArgs(const QStringList& args)
+{
+    if(args.empty())
+        return;
+
+    if(mArgsDelivery)
+        emit newArgsReceived(args);
+    else
+        mPendingArgs.append(args);
+}
+
+void RsApplication::startArgsDelivery()
+{
+    mArgsDelivery = true;
+
+    // All together, for the receiver to see the same link twice.
+    QStringList args;
+
+    for(const QStringList& pending : mPendingArgs)
+        args += pending;
+
+    mPendingArgs.clear();
+
+    // Opening a link can show a modal dialog: not before the event loop runs.
+    if(!args.empty())
+        QTimer::singleShot(0, this, [this, args]() { emit newArgsReceived(args); });
+}
+
 /**
  * @brief Executed when new instance connect command is sent to LocalServer
  */
@@ -364,7 +387,7 @@ void RsApplication::slotConnectionEstablished()
     newArgs.unlock();
     newArgs.detach();
 
-    emit newArgsReceived(args);
+    deliverArgs(args);
     while (!args.empty())
     {
         std::cerr << "RsApplication::slotConnectionEstablished args:" << QString(args.takeFirst()).toStdString() << std::endl;
@@ -1024,20 +1047,19 @@ bool RsApplication::event(QEvent *event)
   switch (event->type()) {
     case QEvent::FileOpen:{
       QFileOpenEvent* fileOE = static_cast<QFileOpenEvent *>(event);
-      QStringList args;
       if (! fileOE->file().isEmpty()) {
-        _files.append(fileOE->file());
-        emit newArgsReceived(QStringList());
+        deliverArgs(QStringList() << "-f" << fileOE->file());
         return true;
       } else if (! fileOE->url().isEmpty()) {
-        _links.append(fileOE->url().toString());
-        emit newArgsReceived(QStringList());
+        deliverArgs(QStringList() << "-r" << QString::fromLatin1(fileOE->url().toEncoded()));
         return true;
       }
+      break;
     }
     default:
-    return QApplication::event(event);
+      break;
   }
+  return QApplication::event(event);
 }
 #endif
 
