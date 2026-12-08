@@ -328,6 +328,9 @@ QString RsApplication::customDateFormat()
 #include <QElapsedTimer>
 #include <QHash>
 #include <QMetaEnum>
+#include <QPlainTextEdit>
+#include <QTextDocument>
+#include <QTextEdit>
 
 #include <algorithm>
 #include <string>
@@ -338,11 +341,32 @@ QString RsApplication::customDateFormat()
  * next event starts is charged to it, by receiver class and event type: the time of nested events goes to
  * them, and what an event does after its last nested one goes to that one. A timer of the probe beats every
  * BEAT_MS: the time charged to the beats is time the event loop was free, and the first beat followed by
- * one on time marks the end of the work queued by the switch. */
+ * one on time marks the end of the work queued by the switch.
+ * The probe is started before the old sheet is removed, so the events sent while the sheets are removed and
+ * set are charged the same way and logged by switchDone() as "STYLE-SWITCH during"; work that is not an
+ * event (a style polishing a widget) goes to the event before it. A FontChange makes a text view lay out its
+ * whole document again, so those are counted per view with the size of the document. */
 class StyleSwitchProbe : public QObject
 {
 public:
-	static void start() { new StyleSwitchProbe; }	// deletes itself
+	static StyleSwitchProbe *start() { return new StyleSwitchProbe; }	// deletes itself
+
+	// Logs the events of the switch itself, then measures the WINDOW_MS after it.
+	void switchDone()
+	{
+		mCosts[mLastKey].us += mClock.nsecsElapsed() / 1000 - mLastStart;	// what the switch did after its last event
+
+		RsInfo() << "STYLE-SWITCH during: " << mEvents << " events, time by receiver/event: " << largestCosts()
+		         << "; " << textViewFontChanges();
+
+		mDuringSwitch = false;
+		mCosts.clear();
+		mEvents = 0;
+		mLastKey = Key(nullptr, HANDLER);
+		mClock.restart();
+		mLastStart = 0;
+		mLastBeat = 0;
+	}
 
 protected:
 	bool eventFilter(QObject *obj, QEvent *event) override
@@ -355,6 +379,9 @@ protected:
 		mLastStart = now;
 		++mCosts[mLastKey].count;
 		++mEvents;
+
+		if (mDuringSwitch && event->type() == QEvent::FontChange)
+			noteFontChange(obj);
 
 		return false;
 	}
@@ -374,23 +401,77 @@ protected:
 private:
 	typedef QPair<const QMetaObject*, int> Key;
 	struct Cost { qint64 us = 0; int count = 0; };
+	struct TextView { std::string name; int characters = 0; int count = 0; bool visible = false; };
 
 	static const int BEAT_MS = 20;
 	static const int WINDOW_MS = 5000;
 	static const int BEAT = -1;		// event type of the probe's own beats
 	static const int HANDLER = -2;		// before the first event: the end of the handler that switched
+	static const int SWITCH_START = -3;	// the switch before its first event
 
-	StyleSwitchProbe() : mLastKey(nullptr, HANDLER)
+	StyleSwitchProbe() : mLastKey(nullptr, SWITCH_START)
 	{
 		mClock.start();
 		qApp->installEventFilter(this);
 		startTimer(BEAT_MS);
 	}
 
+	void noteFontChange(QObject *obj)
+	{
+		++mFontChanges;
+
+		const QTextDocument *doc = nullptr;
+		if (QTextEdit *edit = qobject_cast<QTextEdit*>(obj))
+			doc = edit->document();
+		else if (QPlainTextEdit *plain = qobject_cast<QPlainTextEdit*>(obj))
+			doc = plain->document();
+		if (!doc)
+			return;
+
+		TextView& view = mTextViews[obj];
+		if (view.count == 0)
+			view.name = std::string(obj->metaObject()->className()) + "/" + obj->objectName().toStdString();
+		view.characters = doc->characterCount();
+		view.visible = static_cast<QWidget*>(obj)->isVisible();
+		++view.count;
+	}
+
+	std::string textViewFontChanges() const
+	{
+		QList<TextView> views = mTextViews.values();
+		qint64 changes = 0, characters = 0;
+		for (const TextView& view : views) {
+			changes += view.count;
+			characters += qint64(view.characters) * view.count;
+		}
+		std::sort(views.begin(), views.end(), [](const TextView& a, const TextView& b) { return qint64(a.characters) * a.count > qint64(b.characters) * b.count; });
+
+		std::string largest;
+		for (int i = 0; i < views.size() && i < 5; ++i)
+			largest += (i ? ", " : "") + views[i].name + " " + std::to_string(views[i].characters) + " chars x" + std::to_string(views[i].count) + (views[i].visible ? " shown" : " hidden");
+
+		return std::to_string(mFontChanges) + " font changes, " + std::to_string(changes) + " of them on " + std::to_string(views.size())
+		        + " text views, " + std::to_string(characters) + " characters laid out again" + (largest.empty() ? std::string() : "; largest: " + largest);
+	}
+
+	std::string largestCosts()
+	{
+		QList<QPair<qint64, Key> > costs;
+		for (auto it = mCosts.constBegin(); it != mCosts.constEnd(); ++it)
+			costs.append(qMakePair(it.value().us, it.key()));
+		std::sort(costs.begin(), costs.end(), [](const QPair<qint64, Key>& a, const QPair<qint64, Key>& b) { return a.first > b.first; });
+
+		std::string largest;
+		for (int i = 0; i < costs.size() && i < 10; ++i)
+			largest += (i ? ", " : "") + name(costs[i].second) + " " + std::to_string(costs[i].first / 1000) + " ms (" + std::to_string(mCosts[costs[i].second].count) + ")";
+		return largest;
+	}
+
 	static std::string name(const Key& key)
 	{
 		if (key.second == BEAT) return "free (probe beats)";
 		if (key.second == HANDLER) return "end of the switch handler";
+		if (key.second == SWITCH_START) return "switch before its first event";
 
 		const char *type = QMetaEnum::fromType<QEvent::Type>().valueToKey(key.second);
 		return std::string(key.first->className()) + "/" + (type ? std::string(type) : std::to_string(key.second));
@@ -401,17 +482,8 @@ private:
 		mDone = true;
 		qApp->removeEventFilter(this);
 
-		QList<QPair<qint64, Key> > costs;
-		for (auto it = mCosts.constBegin(); it != mCosts.constEnd(); ++it)
-			costs.append(qMakePair(it.value().us, it.key()));
-		std::sort(costs.begin(), costs.end(), [](const QPair<qint64, Key>& a, const QPair<qint64, Key>& b) { return a.first > b.first; });
-
-		std::string largest;
-		for (int i = 0; i < costs.size() && i < 10; ++i)
-			largest += (i ? ", " : "") + name(costs[i].second) + " " + std::to_string(costs[i].first / 1000) + " ms (" + std::to_string(mCosts[costs[i].second].count) + ")";
-
 		RsInfo() << "STYLE-SWITCH after: event loop busy for " << (mLoopFreeAt < 0 ? std::string("the whole window") : std::to_string(mLoopFreeAt / 1000) + " ms")
-		         << ", " << mEvents << " events in " << WINDOW_MS << " ms; time by receiver/event: " << largest;
+		         << ", " << mEvents << " events in " << WINDOW_MS << " ms; time by receiver/event: " << largestCosts();
 		deleteLater();
 	}
 
@@ -423,6 +495,9 @@ private:
 	qint64 mLoopFreeAt = -1;
 	int mEvents = 0;
 	bool mDone = false;
+	bool mDuringSwitch = true;
+	int mFontChanges = 0;
+	QHash<QObject*, TextView> mTextViews;	// the keys are never dereferenced
 };
 
 /** Sets the GUI style RetroShare will use. If one was specified on the
@@ -575,6 +650,7 @@ void RsApplication::loadStyleSheet(const QString &sheetName)
 
     const qint64 builtMs = switchClock.elapsed();
     const bool switching = !qApp->styleSheet().isEmpty();
+    StyleSwitchProbe *probe = switching ? StyleSwitchProbe::start() : nullptr;
 
     // A sheet that replaces another in place (QStyleSheetStyle::repolish) is applied to every widget once per
     // ancestor, since each widget it polishes has all its children polished again: 7 to 15 s with the widgets
@@ -623,8 +699,8 @@ void RsApplication::loadStyleSheet(const QString &sheetName)
              << removedMs - builtMs << " ms, " << (windowsMs >= 0 ? "Windows dark style and palette in " + std::to_string(windowsMs) + " ms, " : std::string())
              << "new sheet set in " << switchClock.elapsed() - removedMs - std::max<qint64>(windowsMs, 0) << " ms, total "
              << switchClock.elapsed() << " ms, " << QApplication::allWidgets().size() << " widgets";
-    if (switching)
-        StyleSwitchProbe::start();
+    if (probe)
+        probe->switchDone();
 }
 
 /** get list of available stylesheets **/
