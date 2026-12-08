@@ -380,6 +380,50 @@
                </property>
               </widget>
              </item>
+             <item>
+              <layout class="QHBoxLayout" name="knownAdd_Buttons_HL">
+               <item>
+                <widget class="QLabel" name="addressCleanResult_LB">
+                 <property name="text">
+                  <string/>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <spacer name="knownAdd_Buttons_HSpacer">
+                 <property name="orientation">
+                  <enum>Qt::Horizontal</enum>
+                 </property>
+                 <property name="sizeHint" stdset="0">
+                  <size>
+                   <width>40</width>
+                   <height>20</height>
+                  </size>
+                 </property>
+                </spacer>
+               </item>
+               <item>
+                <widget class="QPushButton" name="removeAddress_PB">
+                 <property name="toolTip">
+                  <string>Removes the selected addresses from the list of this node. Use it for addresses you know are wrong.</string>
+                 </property>
+                 <property name="text">
+                  <string>Remove selected</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QPushButton" name="cleanAddresses_PB">
+                 <property name="toolTip">
+                  <string>Removes the addresses not seen for 30 days and the private addresses of networks you are not on. The current addresses stay.</string>
+                 </property>
+                 <property name="text">
+                  <string>Clean old addresses</string>
+                 </property>
+                </widget>
+               </item>
+              </layout>
+             </item>
             </layout>
            </widget>
           </item>

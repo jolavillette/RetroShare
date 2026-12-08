@@ -710,6 +710,23 @@ These values don't take into account the Relays.</string>
           </spacer>
          </item>
          <item>
+          <widget class="QLabel" name="addressCleanResult_LB">
+           <property name="text">
+            <string/>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QPushButton" name="cleanOldIPs_PB">
+           <property name="toolTip">
+            <string>Removes the addresses not seen for 30 days and the private addresses of networks you are not on, from your list and from the lists of all your friend nodes. The current addresses stay.</string>
+           </property>
+           <property name="text">
+            <string>Clean old addresses (mine and friends')</string>
+           </property>
+          </widget>
+         </item>
+         <item>
           <widget class="QPushButton" name="cleanKnownIPs_PB">
            <property name="toolTip">
             <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;This clears the list of known addresses. This action is useful if for some reason your address list contains an invalid/irrelevant/expired address that you want to avoid passing to your friends as a contact address.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
