@@ -45,6 +45,9 @@ class SharedFilesDialog : public RsAutoUpdatePage
    * Same scheme as SearchDialog; the values come from the stylesheet. */
   Q_PROPERTY(QColor textColorLocal READ textColorLocal WRITE setTextColorLocal)
   Q_PROPERTY(QColor textColorDownloading READ textColorDownloading WRITE setTextColorDownloading)
+  /* Colours of the Uploaded column, for a folder and for a file. */
+  Q_PROPERTY(QColor textColorUploadedFolder READ textColorUploadedFolder WRITE setTextColorUploadedFolder)
+  Q_PROPERTY(QColor textColorUploadedFile READ textColorUploadedFile WRITE setTextColorUploadedFile)
 
 public:
   /** Default Constructor */
@@ -57,6 +60,10 @@ public:
   QColor textColorDownloading() const { return mTextColorDownloading; }
   void setTextColorLocal(const QColor& color);
   void setTextColorDownloading(const QColor& color);
+  QColor textColorUploadedFolder() const { return mTextColorUploadedFolder; }
+  QColor textColorUploadedFile() const { return mTextColorUploadedFile; }
+  void setTextColorUploadedFolder(const QColor& color);
+  void setTextColorUploadedFile(const QColor& color);
 
   virtual void hideEvent(QHideEvent *) ;
   virtual void showEvent(QShowEvent *) ;
@@ -157,6 +164,8 @@ protected:
 
   QColor mTextColorLocal;
   QColor mTextColorDownloading;
+  QColor mTextColorUploadedFolder;
+  QColor mTextColorUploadedFile;
   RetroshareDirModel *model;
   
   SFDSortFilterProxyModel *tree_proxyModel;

@@ -88,6 +88,9 @@ class RetroshareDirModel : public QAbstractItemModel
 		 * through SharedFilesDialog's qproperties. */
 		void setTextColorLocal(const QColor& color) { mTextColorLocal = color; }
 		void setTextColorDownloading(const QColor& color) { mTextColorDownloading = color; }
+		/* Colours of the Uploaded column, for a folder and for a file. */
+		void setTextColorUploadedFolder(const QColor& color) { mTextColorUploadedFolder = color; }
+		void setTextColorUploadedFile(const QColor& color) { mTextColorUploadedFile = color; }
 
 		bool requestDirDetails(void *ref, bool remote,DirDetails& d) const;
 
@@ -132,6 +135,8 @@ class RetroshareDirModel : public QAbstractItemModel
 
 		QColor mTextColorLocal;
 		QColor mTextColorDownloading;
+		QColor mTextColorUploadedFolder;
+		QColor mTextColorUploadedFile;
 
 		QIcon categoryIcon;
 		QIcon peerIcon;

@@ -217,6 +217,20 @@ void SharedFilesDialog::setTextColorDownloading(const QColor& color)
     if (flat_model) flat_model->setTextColorDownloading(color);
 }
 
+void SharedFilesDialog::setTextColorUploadedFolder(const QColor& color)
+{
+    mTextColorUploadedFolder = color;
+    if (tree_model) tree_model->setTextColorUploadedFolder(color);
+    if (flat_model) flat_model->setTextColorUploadedFolder(color);
+}
+
+void SharedFilesDialog::setTextColorUploadedFile(const QColor& color)
+{
+    mTextColorUploadedFile = color;
+    if (tree_model) tree_model->setTextColorUploadedFile(color);
+    if (flat_model) flat_model->setTextColorUploadedFile(color);
+}
+
 SharedFilesDialog::~SharedFilesDialog()
 {
     rsEvents->unregisterEventsHandler(mEventHandlerId);
@@ -231,6 +245,7 @@ SharedFilesDialog::~SharedFilesDialog()
 SharedFilesDialog::SharedFilesDialog(bool remote_mode, QWidget *parent)
   : RsAutoUpdatePage(1000,parent)
   , mTextColorLocal(Qt::red), mTextColorDownloading(0, 128, 0)
+  , mTextColorUploadedFolder(Qt::blue), mTextColorUploadedFile(Qt::darkGreen)
   , model(NULL)
 {
     /* Invoke the Qt Designer generated object setup routine */
@@ -284,6 +299,8 @@ SharedFilesDialog::SharedFilesDialog(bool remote_mode, QWidget *parent)
     // The stylesheet may already have set the qproperties before the models existed.
     setTextColorLocal(mTextColorLocal);
     setTextColorDownloading(mTextColorDownloading);
+    setTextColorUploadedFolder(mTextColorUploadedFolder);
+    setTextColorUploadedFile(mTextColorUploadedFile);
 
     connect(flat_model, SIGNAL(layoutChanged()), this, SLOT(updateDirTreeView()) );
 

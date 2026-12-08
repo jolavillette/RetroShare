@@ -66,6 +66,7 @@ RetroshareDirModel::RetroshareDirModel(bool mode, QObject *parent)
   : QAbstractItemModel(parent), _visible(false)
   , ageIndicator(IND_ALWAYS)
   , mTextColorLocal(Qt::red), mTextColorDownloading(0, 128, 0)
+  , mTextColorUploadedFolder(Qt::blue), mTextColorUploadedFile(Qt::darkGreen)
   , RemoteMode(mode)//, nIndex(1), indexSet(1) /* ass zero index cant be used */
   , mLastRemote(false), mLastReq(0), mUpdating(false)
   , mEventHandlerId(0)
@@ -875,13 +876,13 @@ QVariant RetroshareDirModel::data(const QModelIndex &index, int role) const
 
 	if (role == Qt::ForegroundRole)
 	{
-        // MODIFIED: Colorize Uploaded column (Directory=Blue, File=Green)
+        // Uploaded column: one colour for folders, one for files (from the stylesheet)
         if (coln == REMOTEDIRMODEL_COLUMN_UPLOADED)
         {
             if (details.type == DIR_TYPE_DIR)
-                return QColor(Qt::blue);
+                return mTextColorUploadedFolder;
             else if (details.type == DIR_TYPE_FILE || details.type == DIR_TYPE_EXTRA_FILE)
-                return QColor(Qt::darkGreen);
+                return mTextColorUploadedFile;
         }
 
         if((details.type == DIR_TYPE_FILE  || details.type == DIR_TYPE_EXTRA_FILE) && details.hash.isNull())
