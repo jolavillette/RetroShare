@@ -331,6 +331,8 @@ QString RsApplication::customDateFormat()
 #include <QPlainTextEdit>
 #include <QTextDocument>
 #include <QTextEdit>
+#include <QAbstractItemView>
+#include <QAbstractItemModel>
 
 #include <algorithm>
 #include <string>
@@ -345,7 +347,8 @@ QString RsApplication::customDateFormat()
  * The probe is started before the old sheet is removed, so the events sent while the sheets are removed and
  * set are charged the same way and logged by switchDone() as "STYLE-SWITCH during"; work that is not an
  * event (a style polishing a widget) goes to the event before it. A FontChange makes a text view lay out its
- * whole document again, so those are counted per view with the size of the document. */
+ * whole document again, so those are counted per view with the size of the document. The StyleChange of an
+ * item view lays its items out again: the time charged to each one is kept per view, with its row count. */
 class StyleSwitchProbe : public QObject
 {
 public:
@@ -354,10 +357,10 @@ public:
 	// Logs the events of the switch itself, then measures the WINDOW_MS after it.
 	void switchDone()
 	{
-		mCosts[mLastKey].us += mClock.nsecsElapsed() / 1000 - mLastStart;	// what the switch did after its last event
+		charge(mClock.nsecsElapsed() / 1000 - mLastStart);	// what the switch did after its last event
 
 		RsInfo() << "STYLE-SWITCH during: " << mEvents << " events, time by receiver/event: " << largestCosts()
-		         << "; " << textViewFontChanges();
+		         << "; " << textViewFontChanges() << "; " << itemViewStyleChanges();
 
 		mDuringSwitch = false;
 		mCosts.clear();
@@ -373,7 +376,7 @@ protected:
 	{
 		const qint64 now = mClock.nsecsElapsed() / 1000;
 
-		mCosts[mLastKey].us += now - mLastStart;
+		charge(now - mLastStart);
 
 		mLastKey = (obj == this) ? Key(nullptr, BEAT) : Key(obj->metaObject(), event->type());
 		mLastStart = now;
@@ -382,6 +385,8 @@ protected:
 
 		if (mDuringSwitch && event->type() == QEvent::FontChange)
 			noteFontChange(obj);
+		if (mDuringSwitch && event->type() == QEvent::StyleChange)
+			noteStyleChange(obj);
 
 		return false;
 	}
@@ -402,6 +407,7 @@ private:
 	typedef QPair<const QMetaObject*, int> Key;
 	struct Cost { qint64 us = 0; int count = 0; };
 	struct TextView { std::string name; int characters = 0; int count = 0; bool visible = false; };
+	struct ItemView { std::string name; int rows = 0; int count = 0; bool visible = false; qint64 us = 0; };
 
 	static const int BEAT_MS = 20;
 	static const int WINDOW_MS = 5000;
@@ -434,6 +440,48 @@ private:
 		view.characters = doc->characterCount();
 		view.visible = static_cast<QWidget*>(obj)->isVisible();
 		++view.count;
+	}
+
+	// Charges the time since the last event started to that event, and to the item view it restyled if any.
+	void charge(qint64 us)
+	{
+		mCosts[mLastKey].us += us;
+		if (mLastItemView) {
+			mItemViews[mLastItemView].us += us;
+			mLastItemView = nullptr;
+		}
+	}
+
+	void noteStyleChange(QObject *obj)
+	{
+		QAbstractItemView *view = qobject_cast<QAbstractItemView*>(obj);
+		if (!view)
+			return;
+
+		ItemView& entry = mItemViews[obj];
+		if (entry.count == 0)
+			entry.name = std::string(obj->metaObject()->className()) + "/" + obj->objectName().toStdString();
+		entry.rows = view->model() ? view->model()->rowCount() : 0;
+		entry.visible = view->isVisible();
+		++entry.count;
+		mLastItemView = obj;
+	}
+
+	std::string itemViewStyleChanges() const
+	{
+		QList<ItemView> views = mItemViews.values();
+		qint64 us = 0;
+		for (const ItemView& view : views)
+			us += view.us;
+		std::sort(views.begin(), views.end(), [](const ItemView& a, const ItemView& b) { return a.us > b.us; });
+
+		std::string largest;
+		for (int i = 0; i < views.size() && i < 10; ++i)
+			largest += (i ? ", " : "") + views[i].name + " " + std::to_string(views[i].rows) + " rows x" + std::to_string(views[i].count)
+			        + (views[i].visible ? " shown " : " hidden ") + std::to_string(views[i].us / 1000) + " ms";
+
+		return "item views on StyleChange: " + std::to_string(views.size()) + ", " + std::to_string(us / 1000) + " ms"
+		        + (largest.empty() ? std::string() : "; largest: " + largest);
 	}
 
 	std::string textViewFontChanges() const
@@ -498,6 +546,8 @@ private:
 	bool mDuringSwitch = true;
 	int mFontChanges = 0;
 	QHash<QObject*, TextView> mTextViews;	// the keys are never dereferenced
+	QHash<QObject*, ItemView> mItemViews;	// the keys are never dereferenced
+	QObject *mLastItemView = nullptr;	// the item view of the last event when it was its StyleChange
 };
 
 /** Sets the GUI style RetroShare will use. If one was specified on the
