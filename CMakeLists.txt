@@ -130,6 +130,13 @@ if(NOT FETCH_sam3_SOURCE_DIR
 	)
 endif()
 
+# The VOIP plugin is the desktop front end of the VOIP service of libretroshare:
+# building the plugins turns that service on (FORCE, so that an existing build
+# tree configured without it follows).
+if(RS_GUI AND RS_PLUGINS)
+	set(RS_VOIP ON CACHE BOOL "Build the VOIP service of libretroshare" FORCE)
+endif()
+
 # avoid using system libretroshare unless the user specifically asks for it
 set(FETCH_PROVIDER_RetroShare_MODE FETCH_ONLY CACHE STRING
 	"control how the Fetch dependency provider handles RetroShare"
