@@ -415,10 +415,10 @@
                <item>
                 <widget class="QPushButton" name="cleanAddresses_PB">
                  <property name="toolTip">
-                  <string>Removes the addresses not seen for 30 days and the private addresses of networks you are not on. The current addresses stay.</string>
+                  <string>Keeps only the current addresses of this node: the last one that worked and the ones the node gave itself. The node sends its other addresses again when it connects.</string>
                  </property>
                  <property name="text">
-                  <string>Clean old addresses</string>
+                  <string>Clean addresses</string>
                  </property>
                 </widget>
                </item>
