@@ -386,6 +386,9 @@ if(WIN32)
 		ARCHIVE_OUTPUT_NAME "retroshare-gui"
 	)
 
+	# ShellExecuteExW and CoInitializeEx (gui/common/RsUrlHandler.cpp)
+	target_link_libraries(${PROJECT_NAME} PRIVATE shell32 ole32)
+
 	if(NOT BUILD_TYPE_UPPER IN_LIST DEV_BUILD_TYPES)
 		# Hide console window on Windows for release builds (Release)
 		set_target_properties(${PROJECT_NAME} PROPERTIES WIN32_EXECUTABLE TRUE)
