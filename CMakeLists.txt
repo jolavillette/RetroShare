@@ -288,3 +288,10 @@ endif()
 # compress the package on every core
 set(CPACK_THREADS 0)
 include(CPack)
+
+# plugins.sha1 next to the GUI executable (cmake/RsPluginManifest.cmake, from the
+# combo branch feature/plugin-sha1-manifest). Last, once every plugin target
+# exists.
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/cmake/RsPluginManifest.cmake")
+	include(cmake/RsPluginManifest.cmake)
+endif()
