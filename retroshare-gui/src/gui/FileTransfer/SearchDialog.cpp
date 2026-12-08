@@ -137,7 +137,8 @@ SearchDialog::SearchDialog(QWidget *parent)
     connect( ui.searchResultWidget, SIGNAL( customContextMenuRequested( QPoint ) ), this, SLOT( searchResultWidgetCustomPopupMenu( QPoint ) ) );
 
     connect( ui.searchSummaryWidget, SIGNAL( customContextMenuRequested( QPoint ) ), this, SLOT( searchSummaryWidgetCustomPopupMenu( QPoint ) ) );
-    connect( ui.showBannedFiles_TB, SIGNAL( clicked() ), this, SLOT( openBannedFiles() ) );
+    connect( ui.bannedFilesButton, SIGNAL( clicked() ), this, SLOT( openBannedFiles() ) );
+    updateBannedFilesButton();
 
     connect( ui.lineEdit, SIGNAL( returnPressed () ), this, SLOT( searchKeywords() ) );
     connect( ui.lineEdit, SIGNAL( textChanged ( const QString& ) ), this, SLOT( checkText( const QString& ) ) );
@@ -370,14 +371,6 @@ void SearchDialog::searchResultWidgetCustomPopupMenu( QPoint /*point*/ )
 	QMenu contextMnu(this) ;
 
 	contextMnu.addAction(QIcon(IMAGE_START), tr("Download"), this, SLOT(download())) ;
-	contextMnu.addSeparator();//--------------------------------------
-
-	contextMnu.addAction(QIcon(IMAGE_COPYLINK), tr("Copy RetroShare Link"), this, SLOT(copyResultLink())) ;
-	contextMnu.addAction(QIcon(IMAGE_COPYLINK), tr("Send RetroShare Link"), this, SLOT(sendLinkTo())) ;
-	contextMnu.addSeparator();//--------------------------------------
-
-    contextMnu.addAction(QIcon(IMAGE_BANFILE), tr("Mark as bad"), this, SLOT(ban())) ;
-    contextMnu.addSeparator();//--------------------------------------
 
 	QMenu collectionMenu(tr("Collection"), this);
 	collectionMenu.setIcon(QIcon(IMAGE_LIBRARY));
@@ -385,6 +378,7 @@ void SearchDialog::searchResultWidgetCustomPopupMenu( QPoint /*point*/ )
 	collectionMenu.addAction(collModifAct);
 	collectionMenu.addAction(collViewAct);
 	collectionMenu.addAction(collOpenAct);
+	contextMnu.addMenu(&collectionMenu) ;
 
 	//contextMnu.addAction(tr("Broadcast on Channel"), this, SLOT(broadcastonchannel()));
 	//contextMnu.addAction(tr("Recommend to Friends"), this, SLOT(recommendtofriends()));
@@ -403,7 +397,14 @@ void SearchDialog::searchResultWidgetCustomPopupMenu( QPoint /*point*/ )
 	collModifAct->setEnabled(add_CollActions) ;
 	collViewAct->setEnabled(add_CollActions) ;
 	collOpenAct->setEnabled(true) ;
-	contextMnu.addMenu(&collectionMenu) ;
+	contextMnu.addSeparator();//--------------------------------------
+
+	contextMnu.addAction(QIcon(IMAGE_COPYLINK), tr("Copy RetroShare Link"), this, SLOT(copyResultLink())) ;
+	contextMnu.addAction(QIcon(IMAGE_COPYLINK), tr("Send RetroShare Link"), this, SLOT(sendLinkTo())) ;
+	contextMnu.addSeparator();//--------------------------------------
+
+    contextMnu.addAction(QIcon(IMAGE_BANFILE), tr("Mark as bad"), this, SLOT(ban())) ;
+    contextMnu.addAction(tr("Banned files..."), this, SLOT(openBannedFiles())) ;
 
 	contextMnu.exec(QCursor::pos()) ;
 }
@@ -498,37 +499,61 @@ void SearchDialog::requestFiles(const std::vector<FileToDownload>& files)
 
 void SearchDialog::ban()
 {
-	/* should also be able to handle multi-selection  */
+	/* Copy what is needed from the selected results: results can come and go while the question
+	 * is shown. */
+	struct FileToBan { QString name; qulonglong size; };
+	QMap<QString, FileToBan> files;
 
-	QList<QTreeWidgetItem*> itemsForDownload = ui.searchResultWidget->selectedItems() ;
-	int numdls = itemsForDownload.size() ;
-	QTreeWidgetItem * item ;
+	for(QTreeWidgetItem *item : ui.searchResultWidget->selectedItems())
+	{
+		const QString hash = item->text(SR_HASH_COL);
 
-	for (int i = 0; i < numdls; ++i)
-    {
-		item = itemsForDownload.at(i) ;
-		 //  call the download
-		// *
-		if(!item->text(SR_HASH_COL).isEmpty())
-		{
-			std::cerr << "SearchDialog::download() Calling File Ban" << std::endl ;
+		if(hash.isEmpty() || RsFileHash(hash.toStdString()).isNull() || files.contains(hash))
+			continue;
 
-			RsFileHash hash( item->text(SR_HASH_COL).toStdString()) ;
-
-			rsFiles -> banFile( hash, (item->text(SR_NAME_COL)).toUtf8().constData() , (item->text(SR_SIZE_COL)).toULongLong());
-
-            while(item->parent() != NULL)
-                item = item->parent();
-
-            ui.searchResultWidget->takeTopLevelItem(ui.searchResultWidget->indexOfTopLevelItem(item)) ;
-		}
+		files.insert(hash, FileToBan{ item->text(SR_NAME_COL), item->text(SR_SIZE_COL).toULongLong() });
 	}
+
+	if(files.isEmpty())
+		return;
+
+	const QString question = (files.size() == 1)
+	        ? tr("Do you really want to mark this file as bad?")
+	        : tr("Do you really want to mark these %1 files as bad?").arg(files.size());
+
+	if(QMessageBox::question(this, tr("Mark as bad"), question, QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+		return;
+
+	for(auto it = files.constBegin(); it != files.constEnd(); ++it)
+		rsFiles->banFile(RsFileHash(it.key().toStdString()), it->name.toUtf8().constData(), it->size);
+
+	updateBannedFilesButton();
+
+	QList<QTreeWidgetItem*> bannedItems;
+
+	for(QTreeWidgetItemIterator it(ui.searchResultWidget); *it; ++it)
+		if(files.contains((*it)->text(SR_HASH_COL)))
+			bannedItems.push_back(*it);
+
+	/* The iterator gives a parent before its children: delete in reverse order. */
+	while(!bannedItems.isEmpty())
+		delete bannedItems.takeLast();
 }
 
 void SearchDialog::openBannedFiles()
 {
     BannedFilesDialog d ;
     d.exec();
+
+    updateBannedFilesButton();
+}
+
+void SearchDialog::updateBannedFilesButton()
+{
+	std::map<RsFileHash,BannedFileEntry> bannedFiles;
+	rsFiles->getPrimaryBannedFilesList(bannedFiles);
+
+	ui.bannedFilesButton->setText(tr("Banned files (%1)").arg((qulonglong) bannedFiles.size()));
 }
 
 void SearchDialog::collCreate()
