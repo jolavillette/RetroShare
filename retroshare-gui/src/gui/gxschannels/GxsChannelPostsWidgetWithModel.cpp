@@ -42,6 +42,7 @@
 #include "util/qtthreadsutils.h"
 #include "gui/common/FilesDefs.h"
 #include "util/RsQtVersion.h"
+#include "gui/chat/ChatTiming.h"
 
 #include "GxsChannelPostsWidgetWithModel.h"
 #include "GxsChannelPostsModel.h"
@@ -1163,12 +1164,15 @@ void GxsChannelPostsWidgetWithModel::postChannelPostLoad()
 #ifdef DEBUG_CHANNEL_POSTS_WIDGET
     std::cerr << "Post channel load..." << std::endl;
 #endif
+    ChatTiming timing("channel post load", -1);
 
     mGroup = mChannelPostsModel->getChannelGroup();
     insertChannelDetails(mGroup);
+    timing.lap("channel details");
 
     emit groupDataLoaded();
     emit groupChanged(this);
+    timing.lap("group signals");
 
     if (!mNavigatePendingMsgId.isNull())
     {
@@ -1213,20 +1217,26 @@ void GxsChannelPostsWidgetWithModel::postChannelPostLoad()
     }
     else
         std::cerr << "No pre-selected channel post." << std::endl;
+    timing.lap("selection");
 
     std::list<ChannelPostFileInfo> files;
 
     mChannelPostsModel->getFilesList(files);
+    timing.note(std::to_string(mChannelPostsModel->getNumberOfPosts()) + " posts, " + std::to_string(files.size()) + " files");
+    timing.lap("files list");
     mChannelFilesModel->setFiles(files);
+    timing.lap("files model");
 
     ui->channelFiles_TV->setAutoSelect(true);
     ui->channelFiles_TV->sortByColumn(ui->channelFiles_TV->header()->sortIndicatorSection()
                                       ,ui->channelFiles_TV->header()->sortIndicatorOrder());
+    timing.lap("files sort");
 
     // if there's no posts, this is what's going to be displayed.
     ui->postsTree->setPlaceholderText(tr("No posts available in this channel."));
 
     ui->infoPosts->setText(QString::number(mChannelPostsModel->getNumberOfPosts()) + " / " + QString::number(mGroup.mMeta.mVisibleMsgCount));
+    timing.lap("post count");
 
     // now compute aspect ratio for posts. We do that by looking at the 5 latest posts and compute the best aspect ratio for them.
 
@@ -1245,9 +1255,12 @@ void GxsChannelPostsWidgetWithModel::postChannelPostLoad()
             best = i;
 
     mChannelPostsDelegate->setAspectRatio(static_cast<ChannelPostThumbnailView::AspectRatio>(best));
+    timing.lap("aspect ratio of the latest posts");
     handlePostsTreeSizeChange(ui->postsTree->size(),true); // force the update
+    timing.lap("tree size");
 
     updateZoomFactor(0);
+    timing.lap("zoom");
 }
 
 void GxsChannelPostsWidgetWithModel::updateDisplay(bool update_group_data,bool update_posts)
@@ -1377,6 +1390,9 @@ void GxsChannelPostsWidgetWithModel::createMsg()
 
 void GxsChannelPostsWidgetWithModel::insertChannelDetails(const RsGxsChannelGroup &group)
 {
+    ChatTiming timing("channel details", -1);
+    timing.note("logo of " + std::to_string(group.mImage.mSize) + " bytes, description of " + std::to_string(group.mDescription.size()) + " bytes");
+
     // save selection if needed
 
     /* IMAGE */
@@ -1395,6 +1411,7 @@ void GxsChannelPostsWidgetWithModel::insertChannelDetails(const RsGxsChannelGrou
     int lh = ui->logoLabel->height();
     if (lh <= 0) lh = 64; // Fallback if layout not yet processed
     ui->logoLabel->setFixedSize(QSize(lh*chanImage.width()/(float)chanImage.height(),lh)); // make the logo have the same aspect ratio than the original image
+    timing.lap("name and logo");
 
     ui->postButton->setEnabled(bool(group.mMeta.mSubscribeFlags & GXS_SERV::GROUP_SUBSCRIBE_PUBLISH));
 
@@ -1457,6 +1474,7 @@ void GxsChannelPostsWidgetWithModel::insertChannelDetails(const RsGxsChannelGrou
         sync_string += " (Warning: will not allow posts to sync)";
 
     ui->infoSyncTimeLabel->setText(sync_string);
+    timing.lap("subscription, counts and sync period");
 
 
     QString formatDescription = QString::fromUtf8(group.mDescription.c_str());
@@ -1469,8 +1487,10 @@ void GxsChannelPostsWidgetWithModel::insertChannelDetails(const RsGxsChannelGrou
     }
 
     formatDescription = RsHtml().formatText(NULL, formatDescription, formatFlag);
+    timing.lap("description formatted");
 
     ui->infoDescription->setText(formatDescription);
+    timing.lap("description shown");
 
     ui->infoAdministrator->setId(group.mMeta.mAuthorId) ;
 
@@ -1511,6 +1531,7 @@ void GxsChannelPostsWidgetWithModel::insertChannelDetails(const RsGxsChannelGrou
     }
 
     ui->infoDistribution->setText(distrib_string);
+    timing.lap("administrator, dates and distribution");
 #ifdef TODO
     ui->infoWidget->show();
     ui->feedWidget->hide();
@@ -1523,6 +1544,7 @@ void GxsChannelPostsWidgetWithModel::insertChannelDetails(const RsGxsChannelGrou
     setSubscribeButtonText(group.mMeta.mGroupId,group.mMeta.mSubscribeFlags, group.mMeta.mPop);
 
     showPostDetails();
+    timing.lap("post details");
 }
 void GxsChannelPostsWidgetWithModel::showChannelFilesContextMenu(QPoint p)
 {
