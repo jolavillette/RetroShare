@@ -113,6 +113,7 @@ list(
 	src/gui/chat/DistantRoomDialogs.cpp 
 	src/gui/chat/DistantRoomWidget.cpp 
 	src/gui/chat/DistantRoomsPane.cpp 
+	src/gui/chat/ChatLobbyPolicyDialog.cpp 
 	src/gui/chat/ChatStyle.cpp 
 	src/gui/chat/ChatUserNotify.cpp 
 	src/gui/chat/ChatLobbyUserNotify.cpp 
@@ -552,6 +553,7 @@ list(
 	src/gui/chat/DistantRoomDialogs.h 
 	src/gui/chat/DistantRoomWidget.h 
 	src/gui/chat/DistantRoomsPane.h 
+	src/gui/chat/ChatLobbyPolicyDialog.h 
 	src/gui/chat/ChatStyle.h 
 	src/gui/chat/ChatUserNotify.h 
 	src/gui/chat/ChatLobbyUserNotify.h 
