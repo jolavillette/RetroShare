@@ -86,6 +86,13 @@ SoundManager::SoundManager() : QObject()
 	mSoundEffectRelease.setSingleShot(true);
 	mSoundEffectRelease.setInterval(10 * 1000);
 	connect(&mSoundEffectRelease, &QTimer::timeout, this, &SoundManager::releaseIdleSoundEffect);
+
+	/* Probe (bugs.md #130): one line per audio device change notification of Qt Multimedia, to set against
+	 * the steps of registry handles on Windows. A connected QMediaDevices only forwards the notification, it
+	 * lists no devices; connecting starts Qt Multimedia's audio device tracking at startup. */
+	QMediaDevices *devices = new QMediaDevices(this);
+	connect(devices, &QMediaDevices::audioOutputsChanged, this, []() { RsInfo() << "AUDIO-DEVICES audio outputs changed"; });
+	connect(devices, &QMediaDevices::audioInputsChanged, this, []() { RsInfo() << "AUDIO-DEVICES audio inputs changed"; });
 #endif
 }
 
