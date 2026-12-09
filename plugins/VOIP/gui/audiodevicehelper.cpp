@@ -21,8 +21,233 @@
 #include "audiodevicehelper.h"
 #include "interface/rsVOIP.h"
 
+#include <QCoreApplication>
+#include <QMutex>
 #include <QSet>
+#include <QThread>
+#include <atomic>
 #include <iostream>
+#include <set>
+
+#ifdef Q_OS_WIN
+#  ifndef NOMINMAX
+#    define NOMINMAX
+#  endif
+#  include <objbase.h>	// CoInitializeEx
+#endif
+
+// =====================================================================================
+//                                   Device threads
+// =====================================================================================
+
+namespace {
+
+std::atomic<bool> s_quitting(false) ;
+
+class DeviceThread: public QThread
+{
+public:
+    explicit DeviceThread(const char *name) { setObjectName(QString::fromLatin1(name)) ; }
+
+    void add(QObject *obj)
+    {
+        QMutexLocker lock(&_mtx) ;
+        _objects.insert(obj) ;
+    }
+    void remove(QObject *obj)
+    {
+        QMutexLocker lock(&_mtx) ;
+        _objects.erase(obj) ;
+    }
+
+protected:
+    void run() override
+    {
+#ifdef Q_OS_WIN
+        // Media Foundation and the audio endpoints are COM objects.
+        const HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED) ;
+#endif
+
+        exec() ;
+
+        // The application quits: the objects still here close their devices.
+        std::set<QObject*> left ;
+        {
+            QMutexLocker lock(&_mtx) ;
+            left.swap(_objects) ;
+        }
+        for(QObject *obj : left)
+            delete obj ;
+
+#ifdef Q_OS_WIN
+        if(SUCCEEDED(com))
+            CoUninitialize() ;
+#endif
+    }
+
+private:
+    QMutex _mtx ;
+    std::set<QObject*> _objects ;	// objects living on this thread
+};
+
+DeviceThread *s_device_threads[2] = { nullptr, nullptr } ;	// GUI thread only
+
+// Closing a camera takes up to two seconds. Quitting waits a little longer than
+// that, then leaves a device that hangs to the end of the process.
+const unsigned long DEVICE_THREAD_QUIT_WAIT_MS = 5000 ;
+
+void stopDeviceThreads()
+{
+    s_quitting = true ;
+
+    for(DeviceThread *t : s_device_threads)
+        if(t != nullptr)
+            t->quit() ;
+
+    for(DeviceThread *t : s_device_threads)
+        if(t != nullptr && !t->wait(DEVICE_THREAD_QUIT_WAIT_MS))
+            std::cerr << "VOIP: the " << t->objectName().toStdString() << " thread still waits for a device, quitting without it." << std::endl;
+}
+
+}
+
+bool VOIPDeviceThread::adopt(QObject *obj, Kind kind)
+{
+#ifndef Q_OS_WIN
+    if(kind == CAMERA)
+        return false ;	// see audiodevicehelper.h
+#endif
+    if(s_quitting || QCoreApplication::instance() == nullptr)
+        return false ;
+
+    static bool quit_hook = false ;
+
+    if(!quit_hook)
+    {
+        QObject::connect(QCoreApplication::instance(), &QCoreApplication::aboutToQuit, &stopDeviceThreads) ;
+        quit_hook = true ;
+    }
+
+    DeviceThread *& t = s_device_threads[kind] ;
+
+    if(t == nullptr)
+    {
+        t = new DeviceThread(kind == CAMERA ? "VOIP camera" : "VOIP microphone") ;
+        t->start() ;
+    }
+
+    obj->moveToThread(t) ;
+    t->add(obj) ;
+
+    DeviceThread *thread = t ;
+    QObject::connect(obj, &QObject::destroyed, [thread](QObject *o) { thread->remove(o) ; }) ;
+
+    return true ;
+}
+
+bool VOIPDeviceThread::quitting()
+{
+    return s_quitting ;
+}
+
+void VOIPDeviceThread::release(QObject *obj, bool adopted)
+{
+    if(obj == nullptr)
+        return ;
+
+    if(!adopted)
+        delete obj ;
+    else if(!s_quitting)
+        obj->deleteLater() ;	// its destructor runs on its device thread
+}
+
+// =====================================================================================
+//                                 Threaded microphone
+// =====================================================================================
+
+AudioInputWorker::AudioInputWorker()
+    : _source(nullptr)
+{
+    open(QIODevice::WriteOnly | QIODevice::Unbuffered) ;
+}
+
+AudioInputWorker::~AudioInputWorker()
+{
+    stopSource() ;
+}
+
+void AudioInputWorker::startSource(const QString& device_key)
+{
+    stopSource() ;
+
+    _source = AudioDeviceHelper::createInputDevice(device_key, this) ;
+    _source->start(this) ;
+}
+
+void AudioInputWorker::stopSource()
+{
+    if(_source == nullptr)
+        return ;
+
+    _source->stop() ;
+    delete _source ;
+    _source = nullptr ;
+}
+
+qint64 AudioInputWorker::writeData(const char *data, qint64 len)
+{
+    if(len > 0)
+        emit captured(QByteArray(data, (int)len)) ;
+
+    return len ;
+}
+
+ThreadedAudioInput::ThreadedAudioInput(QIODevice *target, QObject *parent)
+    : QObject(parent), _target(target), _worker_adopted(false), _running(false)
+{
+    AudioInputWorker *w = new AudioInputWorker ;
+
+    _worker_adopted = VOIPDeviceThread::adopt(w, VOIPDeviceThread::MICROPHONE) ;
+    _worker = w ;
+
+    // Sent from the microphone side, received on the thread of this object.
+    connect(w, &AudioInputWorker::captured, this, [this](const QByteArray& data)
+    {
+        if(_running && !_target.isNull())
+            _target->write(data) ;
+    });
+}
+
+ThreadedAudioInput::~ThreadedAudioInput()
+{
+    VOIPDeviceThread::release(_worker.data(), _worker_adopted) ;	// closes the microphone
+}
+
+void ThreadedAudioInput::start(const QString& device_key)
+{
+    _running = true ;
+
+    if(_worker.isNull() || (_worker_adopted && VOIPDeviceThread::quitting()))
+        return ;
+
+    AudioInputWorker *w = _worker ;
+    QMetaObject::invokeMethod(w, [w, device_key]() { w->startSource(device_key) ; }, Qt::QueuedConnection) ;
+}
+
+void ThreadedAudioInput::stop()
+{
+    _running = false ;
+
+    if(_worker.isNull() || (_worker_adopted && VOIPDeviceThread::quitting()))
+        return ;
+
+    AudioInputWorker *w = _worker ;
+    QMetaObject::invokeMethod(w, [w]() { w->stopSource() ; }, Qt::QueuedConnection) ;
+}
+
+// =====================================================================================
+//                                    Audio devices
+// =====================================================================================
 
 AudioDeviceHelper::AudioDeviceHelper()
 {
