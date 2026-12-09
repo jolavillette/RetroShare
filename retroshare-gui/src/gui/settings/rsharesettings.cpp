@@ -1116,12 +1116,21 @@ void RshareSettings::setTorExecutablePath(const QString& path)
 
 bool RshareSettings::getPageAlreadyDisplayed(const QString& page_name)
 {
+	// A page without a help text has no name (MainPage::showEvent() asks all
+	// the same): there is nothing to show for it, and QSettings refuses an
+	// empty key.
+	if(page_name.isEmpty())
+		return true;
+
 	return valueFromGroup("PageAlreadyDisplayed",page_name,false).toBool();
 }
 
 
 void RshareSettings::setPageAlreadyDisplayed(const QString& page_name,bool b)
 {
+	if(page_name.isEmpty())
+		return;
+
 	return setValueToGroup("PageAlreadyDisplayed",page_name,b);
 }
 
