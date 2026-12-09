@@ -130,6 +130,13 @@ if(NOT FETCH_sam3_SOURCE_DIR
 	)
 endif()
 
+# The VOIP plugin is the desktop front end of the VOIP service of libretroshare:
+# building the plugins turns that service on (FORCE, so that an existing build
+# tree configured without it follows).
+if(RS_GUI AND RS_PLUGINS)
+	set(RS_VOIP ON CACHE BOOL "Build the VOIP service of libretroshare" FORCE)
+endif()
+
 # avoid using system libretroshare unless the user specifically asks for it
 set(FETCH_PROVIDER_RetroShare_MODE FETCH_ONLY CACHE STRING
 	"control how the Fetch dependency provider handles RetroShare"
@@ -281,3 +288,10 @@ endif()
 # compress the package on every core
 set(CPACK_THREADS 0)
 include(CPack)
+
+# plugins.sha1 next to the GUI executable (cmake/RsPluginManifest.cmake, from the
+# combo branch feature/plugin-sha1-manifest). Last, once every plugin target
+# exists.
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/cmake/RsPluginManifest.cmake")
+	include(cmake/RsPluginManifest.cmake)
+endif()
