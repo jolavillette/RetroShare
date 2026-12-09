@@ -26,6 +26,7 @@
 
 #if QT_VERSION >= QT_VERSION_CHECK (6, 0, 0)
 #include <QSoundEffect>
+#include <QTimer>
 #endif
 
 #define SOUND_NEW_CHAT_MESSAGE  "NewChatMessage"
@@ -97,7 +98,11 @@ private:
 	SoundManager();
 
 #if QT_VERSION >= QT_VERSION_CHECK (6, 0, 0)
-	QSoundEffect mSoundEffect;
+	QSoundEffect *soundEffect();
+	void releaseIdleSoundEffect();
+
+	QSoundEffect *mSoundEffect = nullptr;	// only while sounds play: see soundEffect()
+	QTimer mSoundEffectRelease;
 #endif
 };
 
