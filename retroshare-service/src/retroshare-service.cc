@@ -458,7 +458,6 @@ int main(int argc, char* argv[])
        >> parameter( 'l', "log-file", conf.logfname, "logfile", "Set Log filename.", false )
        >> parameter( 'd', "debug-level", conf.debugLevel, "level", "Set debug level.", false )
        >> parameter( 'i', "ip-address", conf.forcedInetAddress, "IP", "Force IP address to use (if cannot be detected).", false )
-       >> parameter( 'o', "opmode", conf.opModeStr, "opmode", "Set Operating mode (Full, NoTurtle, Gaming, Minimal).", false )
        >> parameter( 'p', "port", conf.forcedPort, "port", "Set listenning port to use.", false )
        >> parameter( 't', "tor", conf.userSuppliedTorExecutable, "tor", "Set Tor executable full path.", false );
 
