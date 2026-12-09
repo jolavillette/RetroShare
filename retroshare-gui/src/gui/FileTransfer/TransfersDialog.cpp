@@ -1367,6 +1367,30 @@ void TransfersDialog::downloadListCustomPopupMenu( QPoint /*point*/ )
 			connect(act, SIGNAL(triggered()), this, SLOT(setDestinationDirectory())) ;
 			directoryMenu->addAction( act) ;
 		 }
+
+		// Then the directories lately chosen with "Specify...", except the shared ones listed above.
+		QStringList sharedPaths ;
+		for (std::list<SharedDirInfo>::const_iterator it(dirs.begin());it!=dirs.end();++it)
+			sharedPaths << QDir::cleanPath(QString::fromUtf8((*it).filename.c_str())) ;
+
+		bool firstRecent = true ;
+		const QStringList recentDirs = Settings->getRecentDownloadDirectories() ;
+		for (QStringList::const_iterator it(recentDirs.begin());it!=recentDirs.end();++it){
+			if (sharedPaths.contains(QDir::cleanPath(*it))) continue ;
+
+			QFileInfo directory(*it) ;
+			if (!directory.isDir() || !directory.isWritable()) continue ;
+
+			if (firstRecent) {
+				directoryMenu->addSeparator() ;
+				firstRecent = false ;
+			}
+
+			QAction *act = new QAction(QDir::toNativeSeparators(*it), directoryMenu) ;
+			act->setData(*it) ;
+			connect(act, SIGNAL(triggered()), this, SLOT(setDestinationDirectory())) ;
+			directoryMenu->addAction( act) ;
+		}
 	 }
 
 	if (atLeastOne_Paused)
@@ -1515,6 +1539,8 @@ void TransfersDialog::chooseDestinationDirectory()
 	if(dest_dir.isNull())
 		return ;
 
+	Settings->addRecentDownloadDirectory(dest_dir) ;
+
     std::set<RsFileHash> items ;
 	getDLSelectedItems(&items, NULL);
 
@@ -1527,6 +1553,11 @@ void TransfersDialog::chooseDestinationDirectory()
 void TransfersDialog::setDestinationDirectory()
 {
 	std::string dest_dir(qobject_cast<QAction*>(sender())->data().toString().toUtf8().data()) ;
+
+	// A directory picked again in the recent ones becomes the latest.
+	const QString chosen_dir = QString::fromUtf8(dest_dir.c_str()) ;
+	if(Settings->getRecentDownloadDirectories().contains(chosen_dir))
+		Settings->addRecentDownloadDirectory(chosen_dir) ;
 
     std::set<RsFileHash> items ;
 	getDLSelectedItems(&items, NULL);
