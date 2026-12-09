@@ -25,6 +25,7 @@
 
 #include "util/qtthreadsutils.h"
 #include "util/misc.h"
+#include "gui/help/browser/helpbrowser.h"
 
 #include "gui/common/QrCodeDialog.h"
 #include "gui/common/FilesDefs.h"
@@ -425,7 +426,7 @@ void HomePage::addFriendFromText(const QString& text)
 
 void HomePage::openWebHelp()
 {
-    QDesktopServices::openUrl(QUrl(QString("https://retrosharedocs.readthedocs.io/en/latest/")));
+    HelpBrowser::showWindow("start");
 }
 
 void HomePage::showEvent(QShowEvent *event)
