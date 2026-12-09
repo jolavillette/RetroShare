@@ -30,6 +30,7 @@
 #include <QApplication>
 #include <QKeySequence>
 #include <QLocalServer>
+#include <QLocalSocket>
 #include <QMap>
 #include <QString>
 
@@ -108,6 +109,15 @@ public:
   static void refreshStyleSheet(QWidget *widget, bool processChildren);
   /** Load certificate */
   static bool loadCertificate(const RsPeerId &accountId, bool autoLogin);
+  enum SendResult
+  {
+    SEND_DONE,           // the running RetroShare has the arguments
+    SEND_NOBODY,         // no RetroShare listens
+    SEND_NOT_UNDERSTOOD, // it closed the connection: an earlier version
+    SEND_NO_ANSWER       // it did not answer in time
+  };
+  /** Sends arguments to the running RetroShare and waits for its answer. */
+  static SendResult sendArgs(const QStringList& args, int timeout_ms);
   /** Start or Stop Local server to get new arguments depends setting */
   static bool updateLocalServer();
 
@@ -211,6 +221,14 @@ private:
   static QLocalServer* localServer;
   static RsGUIConfigOptions options;
   static Log log_output;
+
+  /** Takes the arguments that another process wrote on the connection, once. */
+  void readArgs(QLocalSocket *socket);
+  /** Takes the arguments that an earlier version leaves in shared memory. */
+  void readSharedArgs();
+  /** Hands over arguments sent by another process. */
+  void argsReceived(QStringList args);
+  static bool decodeArgs(QIODevice *device, QStringList& args);
 };
 
 #endif
