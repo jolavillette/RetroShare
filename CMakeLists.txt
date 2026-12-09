@@ -215,6 +215,10 @@ foreach(rs_package_component
 endforeach()
 # Windows: the scripts that copy the DLLs and the Qt plugins into the package
 get_property(CPACK_INSTALL_SCRIPTS GLOBAL PROPERTY RS_PACKAGE_INSTALL_SCRIPTS)
+# plugins.sha1 next to the programs, from the plugins as packaged
+set(CPACK_PRE_BUILD_SCRIPTS
+	"${CMAKE_CURRENT_SOURCE_DIR}/cmake/RsPackagePluginManifest.cmake"
+)
 
 set(CPACK_GENERATOR TXZ)
 if(WIN32)
