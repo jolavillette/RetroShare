@@ -23165,7 +23165,7 @@ Sélectionnez les amis avec lesquels vous voulez partager votre chaîne.</transl
     <message>
         <location line="+7"/>
         <source>Remember Password</source>
-        <translation>Se rappeler du mot de passe</translation>
+        <translation>Mémoriser le mot de passe</translation>
     </message>
     <message>
         <location line="+17"/>
@@ -23218,42 +23218,18 @@ p, li { white-space: pre-wrap; }
     </message>
     <message>
         <location line="+0"/>
-        <source>The password to your SSL certificate (your node) will be stored encrypted in your Gnome Keyring. 
-
- Your PGP passwd will not be stored.
-
-This choice can be reverted in settings.</source>
-        <translation>Le mot de passe de votre certificat SSL (votre noeud) sera stocké chiffré dans votre trousseau de clés Gnome.
-
-Votre mot de passe PGP ne sera pas stocké.
-
-Ce choix peut être inversé dans des paramétrages.</translation>
+        <source>This is not recommended. RetroShare will start this node without asking for your password. Your password will not be stored. What will be stored, in your desktop&apos;s keyring, is the key that protects all the data of this node. Any program running in your session can read it. Whoever has this key and a copy of the node&apos;s folder can read all its data and run a copy of the node in your name. You can undo this in Preferences &gt; General. Besides, since you will no longer type your password at startup, make sure you do not forget it.</source>
+        <translation>Ceci est déconseillé. RetroShare démarrera ce noeud sans vous demander votre mot de passe. Votre mot de passe ne sera pas stocké. Ce qui sera stocké, dans le trousseau de clés de votre bureau, est la clé qui protège toutes les données de ce noeud. Tout programme lancé dans votre session peut la lire. Celui qui a cette clé et une copie du dossier du noeud peut lire toutes ses données et faire tourner une copie du noeud à votre nom. Vous pourrez revenir sur ce choix dans Préférences &gt; Général. Par ailleurs, comme vous ne taperez plus votre mot de passe au démarrage, veillez à ne pas l&apos;oublier.</translation>
     </message>
     <message>
         <location line="-3"/>
-        <source>The password to your SSL certificate (your node) will be stored encrypted in your Keychain. 
-
- Your PGP passwd will not be stored.
-
-This choice can be reverted in settings.</source>
-        <translation>Le mot de passe de votre certificat SSL (votre noeud) sera stocké chiffré dans votre trousseau de clés.
-
-Votre mot de passe PGP ne sera pas stocké.
-
-Ce choix peut être inversé dans des paramétrages.</translation>
+        <source>This is not recommended. RetroShare will start this node without asking for your password. Your password will not be stored. What will be stored, in your Keychain, is the key that protects all the data of this node. Your Keychain gives it to another program only with your permission. Whoever has this key and a copy of the node&apos;s folder can read all its data and run a copy of the node in your name. You can undo this in Preferences &gt; General. Besides, since you will no longer type your password at startup, make sure you do not forget it.</source>
+        <translation>Ceci est déconseillé. RetroShare démarrera ce noeud sans vous demander votre mot de passe. Votre mot de passe ne sera pas stocké. Ce qui sera stocké, dans votre trousseau de clés, est la clé qui protège toutes les données de ce noeud. Votre trousseau ne la donne à un autre programme qu&apos;avec votre accord. Celui qui a cette clé et une copie du dossier du noeud peut lire toutes ses données et faire tourner une copie du noeud à votre nom. Vous pourrez revenir sur ce choix dans Préférences &gt; Général. Par ailleurs, comme vous ne taperez plus votre mot de passe au démarrage, veillez à ne pas l&apos;oublier.</translation>
     </message>
     <message>
         <location line="-3"/>
-        <source>The password to your SSL certificate (your node) will be stored encrypted in the keys/help.dta file. This is not secure. 
-
- Your PGP password will not be stored.
-
-This choice can be reverted in settings.</source>
-        <translation>Le mot de passe de votre certificat SSL (votre noeud) sera stocké chiffré dans le fichier clés/help.dta. Ceci n&apos;est pas sécurisé.
-
-Votre mot de passe PGP ne sera pas stocké.
-
-Ce choix peut être inversé dans des paramétrages.</translation>
+        <source>This is not recommended. RetroShare will start this node without asking for your password. Your password will not be stored. What will be stored, in the file keys/help.dta, is the key that protects all the data of this node. Any program running under your Windows account can read it. Whoever has this key and a copy of the node&apos;s folder can read all its data and run a copy of the node in your name. You can undo this in Preferences &gt; General. Besides, since you will no longer type your password at startup, make sure you do not forget it.</source>
+        <translation>Ceci est déconseillé. RetroShare démarrera ce noeud sans vous demander votre mot de passe. Votre mot de passe ne sera pas stocké. Ce qui sera stocké, dans le fichier keys/help.dta, est la clé qui protège toutes les données de ce noeud. Tout programme lancé sous votre compte Windows peut la lire. Celui qui a cette clé et une copie du dossier du noeud peut lire toutes ses données et faire tourner une copie du noeud à votre nom. Vous pourrez revenir sur ce choix dans Préférences &gt; Général. Par ailleurs, comme vous ne taperez plus votre mot de passe au démarrage, veillez à ne pas l&apos;oublier.</translation>
     </message>
 </context>
 <context>
