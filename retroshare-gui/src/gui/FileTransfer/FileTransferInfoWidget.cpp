@@ -110,6 +110,26 @@ void FileTransferInfoWidget::redraw()
 {
 	const bool ok = mDetailsOk && mInfo && mChunks;
 
+	/* Nothing is drawn before the widget is one chunk wide and the details have given its height: a pixmap of
+	 * zero size has no paint engine and every painter call on it warns (hundreds at each opening of the details
+	 * dialog), and a width under one chunk would divide by zero below. The height follows the chunk count, so it
+	 * is computed before the pixmap is made. */
+	{
+		const float S = QFontMetricsF(font()).height();
+		const int chunk_square_size = S*chunk_square_size_factor;
+		if(chunk_square_size <= 0 || maxWidth < chunk_square_size)
+			return;
+		if(ok)
+		{
+			const int blocks = mChunks->chunks.size();
+			const int columns = maxWidth/chunk_square_size;
+			maxHeight = blocks/columns*chunk_square_size + 15*S
+			        + mChunks->active_chunks.size()*(block_sep_factor*S+text_height_factor*S);
+		}
+		if(maxHeight <= 0)
+			return;
+	}
+
 	pixmap = QPixmap(maxWidth, maxHeight);
 	pixmap.fill(Qt::transparent);
 	setFixedHeight(maxHeight);
