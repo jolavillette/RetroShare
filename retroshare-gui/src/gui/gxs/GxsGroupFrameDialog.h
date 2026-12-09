@@ -203,7 +203,10 @@ private:
 protected:
 
     // This needs to be overloaded by subclasses, possibly calling the blocking API, since it is used asynchronously.
-    virtual bool getGroupStatistics(const RsGxsGroupId& groupId, GxsGroupStatistic& stat) = 0;
+    // It gives a function of the subclass that needs no dialog: the job runs in a worker thread,
+    // and the dialog may be deleted before the job ends (at shutdown).
+    typedef bool (*GroupStatisticsLoader)(const RsGxsGroupId& groupId, GxsGroupStatistic& stat);
+    virtual GroupStatisticsLoader groupStatisticsLoader() const = 0;
 
     QString mSettingsName;
     RsGxsIfaceHelper *mInterface;
@@ -255,6 +258,11 @@ private:
 
     std::map<uint32_t,QTreeWidgetItem*> mSearchGroupsItems ;
     std::map<uint32_t,std::set<RsGxsGroupId> > mKnownGroups;
+
+    // Group statistics asked by updateGroupStatisticsReal(): one job at a time
+    void startGroupStatisticsJob();
+    std::set<RsGxsGroupId> mStatsJobPending; // asked while a job runs
+    bool mStatsJobRunning = false;
 };
 
 #endif
