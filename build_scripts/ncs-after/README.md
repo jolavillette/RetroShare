@@ -8,3 +8,5 @@ here instead, by a patch against the merged tree. A patch that no longer applies
   plugins from <build>/lib/retroshare/extensions6 and the data files (qss, stylesheets, sounds,
   bdboot.txt, web UI) from a scratch `cmake --install`, since the refactored tree keeps them
   under retroshare-gui/data. The portable archive and the installer keep their layout.
+- installer-splash-moved.patch: retroshare.nsi takes the splash image from
+  retroshare-gui/data/images/logo, where the refactor moved it.
