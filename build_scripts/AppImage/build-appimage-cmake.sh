@@ -108,7 +108,7 @@ if [ -f "$APPDIR/usr/bin/plugins.sha1" ] &&
 fi
 
 IMAGE="$(ls -1t "$OUT"/*.AppImage | head -1)"
-GLIBC="$(find "$APPDIR" -type f \( -name '*.so*' -o -path '*/bin/*' \) | while read -r f; do objdump -T "$f" 2>/dev/null | grep -oE 'GLIBC_2\.[0-9]+(\.[0-9]+)?'; done | sort -uV | tail -1)"
+GLIBC="$(find "$APPDIR" -type f \( -name '*.so*' -o -path '*/bin/*' \) | while read -r f; do objdump -T "$f" 2>/dev/null | grep -oE 'GLIBC_2\.[0-9]+(\.[0-9]+)?' || true; done | sort -uV | tail -1)"
 
 # The name every RetroShare release file has, on every system (the packages
 # cpack makes get it from mk/cmake/NamePackage.cmake.in):

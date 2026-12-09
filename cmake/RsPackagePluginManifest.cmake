@@ -12,6 +12,9 @@
 # from FinishMacOSBundle.cmake.in, before it is signed, and the AppImage from
 # build-appimage-cmake.sh.
 
+# 3.3: if(IN_LIST)
+cmake_minimum_required(VERSION 3.19)
+
 if(NOT CPACK_TEMPORARY_DIRECTORY)
 	message(FATAL_ERROR "RsPackagePluginManifest.cmake is a CPack pre-build script")
 endif()
