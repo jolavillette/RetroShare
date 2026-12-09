@@ -77,6 +77,10 @@ AppearancePage::AppearancePage(QWidget * parent, Qt::WindowFlags flags)
 	foreach (QString code, LanguageSupport::languageCodes()) {
 		ui.cmboLanguage->addItem(FilesDefs::getIconFromQtResourcePath(":/images/flags/" + code + ".png"), LanguageSupport::languageName(code), code);
 	}
+	// Sized without measuring the names: each one is written in its own script, and measuring them loads the
+	// Chinese, Japanese and Korean fonts (2.5 s on a cold disk on Windows, at the first opening of the settings).
+	ui.cmboLanguage->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+	ui.cmboLanguage->setMinimumContentsLength(12);
 
     // Note: apparently, on some linux systems (e.g. Debian 11), the gtk2 style makes Qt libs crash when the environment variable is not set.
     //       So we first check that it's here before start.
