@@ -138,8 +138,6 @@ public:
   static QString language() { return options.language; }
 
   /** Sets/Returns the operating mode. */
-  static void setOpMode(const QString& op ) { options.opModeStr = op.toStdString(); }
-  static QString opmode() { return QString::fromStdString(options.opModeStr); }
 
   /** Hands over arguments received from the operating system (retroshare links,
    * collection files) with newArgsReceived(), or keeps them until

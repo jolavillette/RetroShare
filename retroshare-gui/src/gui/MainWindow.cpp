@@ -96,7 +96,6 @@
 #include "statusbar/dhtstatus.h"
 #include "statusbar/hashingstatus.h"
 #include "statusbar/discstatus.h"
-#include "statusbar/OpModeStatus.h"
 #include "statusbar/SoundStatus.h"
 #include "statusbar/ToasterDisable.h"
 #include "statusbar/SysTrayStatus.h"
@@ -350,10 +349,6 @@ MainWindow::MainWindow(QWidget* parent, Qt::WindowFlags flags)
     statusBar()->addPermanentWidget(ratesstatus);
     makeClickable(ratesstatus);
 
-    opModeStatus = new OpModeStatus(statusBar());
-    opModeStatus->setVisible(Settings->valueFromGroup("StatusBar", "ShowOpMode", QVariant(false)).toBool());
-    statusBar()->addPermanentWidget(opModeStatus);
-
     soundStatus = new SoundStatus(statusBar());
     soundStatus->setVisible(Settings->valueFromGroup("StatusBar", "ShowSound", QVariant(true)).toBool());
     statusBar()->addPermanentWidget(soundStatus);
@@ -476,7 +471,6 @@ MainWindow::~MainWindow()
     delete hashingstatus;
     delete discstatus;
     delete ratesstatus;
-    delete opModeStatus;
     delete soundStatus;
     delete toasterDisable;
     delete sysTrayStatus;
@@ -1573,44 +1567,19 @@ void MainWindow::receiveNewArgs(QStringList args)
 {
     RsInfo() << "Received new arguments from operating system call.";
 
-    QString omValues = QString(";full;noturtle;gaming;minimal;");
-    QString opModeStr;
     QStringList links_and_files;
 
     for(int i=0;i<args.size();++i)
     {
         const QString& arg(args[i]);
 
-        if((arg == "-r" || arg == "-l" || arg == "-f" || arg == "-o") && i+1 < args.size())
+        if((arg == "-r" || arg == "-l" || arg == "-f") && i+1 < args.size())
         {
             ++i;
-
-            if(arg == "-o")
-                opModeStr = args[i];
-            else
-                links_and_files.append(args[i]);
+            links_and_files.append(args[i]);
         }
         else
             links_and_files.append(arg);
-    }
-
-    if(!opModeStr.isEmpty() && omValues.contains(";"+opModeStr.toLower()+";"))
-    {
-        QString opmode = opModeStr.toLower();
-        //RsApplication::setOpMode(opModeStr.toLower()); // Do we need this??
-
-        RsInfo() << "Setting new operating mode to \"" << opmode.toStdString() << "\"";
-
-        if (opmode == "noturtle")
-            opModeStatus->setCurrentIndex(static_cast<typename std::underlying_type<RsOpMode>::type>(RsOpMode::NOTURTLE) - 1);
-        else if (opmode == "gaming")
-            opModeStatus->setCurrentIndex(static_cast<typename std::underlying_type<RsOpMode>::type>(RsOpMode::GAMING) - 1);
-        else if (opmode == "minimal")
-            opModeStatus->setCurrentIndex(static_cast<typename std::underlying_type<RsOpMode>::type>(RsOpMode::MINIMAL) - 1);
-        else if (opmode != "")
-            opModeStatus->setCurrentIndex(static_cast<typename std::underlying_type<RsOpMode>::type>(RsOpMode::FULL) - 1);
-
-        opModeStatus->setOpMode();
     }
 
     // Sort all collected arguments into rscollection files and retroshare links, accordingly
@@ -2036,7 +2005,6 @@ void MainWindow::switchVisibilityStatus(StatusElement e,bool b)
         case 	StatusShowHashing : getInstance()->hashingstatusInstance()   ->setVisible(b); break ;
         case 	StatusShowDisc    : getInstance()->discstatusInstance()      ->setVisible(b); break ;
         case 	StatusShowRate    : getInstance()->ratesstatusInstance()     ->setVisible(b); break ;
-        case 	StatusShowOpMode  : getInstance()->opModeStatusInstance()    ->setVisible(b); break ;
         case 	StatusShowSound   : getInstance()->soundStatusInstance()     ->setVisible(b); break ;
         case 	StatusShowToaster : getInstance()->toasterDisableInstance()  ->setVisible(b); break ;
         case 	StatusShowSystray : getInstance()->sysTrayStatusInstance()   ->setVisible(b); break ;
@@ -2090,11 +2058,6 @@ RatesStatus *MainWindow::ratesstatusInstance()
 	return ratesstatus;
 }
 
-OpModeStatus *MainWindow::opModeStatusInstance()
-{
-	return opModeStatus;
-}
-
 SoundStatus *MainWindow::soundStatusInstance()
 {
 	return soundStatus;
@@ -2128,7 +2091,6 @@ void MainWindow::setCompactStatusMode(bool compact)
 
 	hashingstatus->setCompactMode(compact);
 	ratesstatus->setCompactMode(compact);
-	//opModeStatus: TODO Show only ???
 }
 
 Gui_InputDialogReturn MainWindow::guiInputDialog(const QString& windowTitle, const QString& labelText, QLineEdit::EchoMode textEchoMode, bool modal)
