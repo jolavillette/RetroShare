@@ -40,15 +40,30 @@ bool RsUrlHandler::openUrl(const QUrl& url)
         return RsCollectionDialog::openExistingCollection(url.toLocalFile());
 
 #ifdef Q_OS_WIN
-	// Opening a local file goes through ShellExecute, which returns only once
-	// Windows is done with it: a UAC or SmartScreen prompt for an executable,
-	// an "Open with" chooser, a virus scan. On the GUI thread, that froze the
-	// RetroShare window for as long as the prompt stayed up. Launch from a
-	// short-lived thread instead. The outcome is not known when this returns,
-	// so a failure can only be logged.
 	if(url.isLocalFile())
 	{
-		const std::wstring path = QDir::toNativeSeparators(url.toLocalFile()).toStdWString();
+		launchWithSystem(url);
+		return true;
+	}
+#endif
+
+	return QDesktopServices::openUrl(url) ;
+}
+
+void RsUrlHandler::launchWithSystem(const QUrl& url)
+{
+#ifdef Q_OS_WIN
+	// ShellExecute returns only once Windows is done with it: a UAC or
+	// SmartScreen prompt for an executable, an "Open with" chooser, a virus
+	// scan, the first start of the shell handlers or of the browser. Qt runs it
+	// on a thread of its own but waits for it, so the RetroShare window froze
+	// for as long (2.5 s for a web link in a forum post, much more while a
+	// prompt stayed up). Launch from a short-lived thread instead. The outcome
+	// is not known when this returns, so a failure can only be logged.
+	{
+		const std::wstring path = url.isLocalFile() && !url.hasQuery() && !url.hasFragment()
+		        ? QDir::toNativeSeparators(url.toLocalFile()).toStdWString()
+		        : url.toString(QUrl::FullyEncoded).toStdWString();
 
 		std::thread([path]()
 		{
@@ -72,10 +87,8 @@ bool RsUrlHandler::openUrl(const QUrl& url)
 			if(SUCCEEDED(com))
 				CoUninitialize();
 		}).detach();
-
-		return true;
 	}
+#else
+	QDesktopServices::openUrl(url) ;
 #endif
-
-	return QDesktopServices::openUrl(url) ;
 }

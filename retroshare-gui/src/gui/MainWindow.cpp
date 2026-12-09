@@ -125,6 +125,7 @@
 #include "gui/connect/ConnectFriendWizard.h"
 #include "gui/RsGUIEventManager.h"
 #include "gui/common/RsCollectionDialog.h"
+#include "gui/common/RsUrlHandler.h"
 #include "settings/rsettingswin.h"
 #include "settings/rsharesettings.h"
 #include "common/StatusDefs.h"
@@ -1737,7 +1738,8 @@ void MainWindow::externalLinkActivated(const QUrl &url)
 			Settings->setValue("NeverAskMeForExternalLinkActivated",true);
 	}
 
-	QDesktopServices::openUrl(url) ;
+	// From inside this handler: the system opens it, not this handler again
+	RsUrlHandler::launchWithSystem(url);
 }
 void MainWindow::retroshareLinkActivated(const QUrl &url)
 {
