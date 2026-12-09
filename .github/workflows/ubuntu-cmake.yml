@@ -54,7 +54,7 @@ jobs:
         libasio-dev libsqlcipher-dev
         libspeex-dev libspeexdsp-dev libminiupnpc-dev
         libavcodec-dev libavutil-dev
-        libx11-dev libxss-dev
+        libx11-dev libxss-dev libsecret-1-dev
         libxml2-dev libxslt1-dev libcurl4-openssl-dev
         doxygen python3
 
