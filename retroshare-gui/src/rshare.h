@@ -30,6 +30,7 @@
 #include <QApplication>
 #include <QKeySequence>
 #include <QLocalServer>
+#include <QLocalSocket>
 #include <QMap>
 #include <QString>
 
@@ -51,7 +52,7 @@ struct RsGUIConfigOptions: public RsConfigOptions
 {
     RsGUIConfigOptions()
         : optResetParams(false), logLevel("Off"), argc(0)
-    {}
+    { argv[0] = argv[1] = nullptr; }
 
     bool optResetParams;		// reset all GUI parameters
 
@@ -65,7 +66,7 @@ struct RsGUIConfigOptions: public RsConfigOptions
     QString guiStyleSheetFile;  // CSS Style for the GUI
 
     int argc ;					// stores argc parameter. Only used by the creator of QApplication
-    char *argv[1] ;				// stores argv parameter. Only used by the creator of QApplication
+    char *argv[2] ;				// argv[0] and a null terminator. Only used by the creator of QApplication
 };
 
 class RsApplication : public QApplication
@@ -78,8 +79,16 @@ public:
   /** Destructor. */
   ~RsApplication();
 
-  /** Return the version info */
+  /** Version of the GUI: the number of commits since the last version tag and
+   * the commit, for example "2190-g6b1b684d1". The tag itself is not shown. */
   static QString retroshareVersion(bool=true);
+  /** Version of libretroshare, in the same form */
+  static QString libretroshareVersion();
+  /** Day of the build as YYYYMMDD */
+  static QString buildDate();
+  /** The three lines that name a build: "RetroShare Build <day>",
+   * "UI <version>" and "libretroshare <version>" */
+  static QStringList buildDescription();
 
   /** Sets the current language. */
   static bool setLanguage(QString languageCode = QString());
@@ -100,6 +109,15 @@ public:
   static void refreshStyleSheet(QWidget *widget, bool processChildren);
   /** Load certificate */
   static bool loadCertificate(const RsPeerId &accountId, bool autoLogin);
+  enum SendResult
+  {
+    SEND_DONE,           // the running RetroShare has the arguments
+    SEND_NOBODY,         // no RetroShare listens
+    SEND_NOT_UNDERSTOOD, // it closed the connection: an earlier version
+    SEND_NO_ANSWER       // it did not answer in time
+  };
+  /** Sends arguments to the running RetroShare and waits for its answer. */
+  static SendResult sendArgs(const QStringList& args, int timeout_ms);
   /** Start or Stop Local server to get new arguments depends setting */
   static bool updateLocalServer();
 
@@ -123,22 +141,17 @@ public:
   static void setOpMode(const QString& op ) { options.opModeStr = op.toStdString(); }
   static QString opmode() { return QString::fromStdString(options.opModeStr); }
 
-#ifdef __APPLE__
-  /** Returns links passed by arguments. */
-  static QStringList* links() { return &_links; }
-  /** Returns files passed by arguments. */
-  static QStringList* files()  {return &_files; }
-#endif
+  /** Hands over arguments received from the operating system (retroshare links,
+   * collection files) with newArgsReceived(), or keeps them until
+   * startArgsDelivery() is called. */
+  void deliverArgs(const QStringList& args);
+  /** The main window is ready: hands over the arguments kept so far, from the
+   * event loop, then the next ones at once. */
+  void startArgsDelivery();
+
   /** Returns Rshare's application startup time. */
   static QDateTime startupTime();
 
-  /** Returns the location Rshare uses for its data files. */
-  static QString dataDirectory();
-  /** Returns the default location of Rshare's data directory. */
-  static QString defaultDataDirectory();
-  /** Creates Rshare's data directory, if it doesn't already exist. */
-  static bool createDataDirectory(QString *errmsg);
-  
   /** Writes <b>msg</b> with severity <b>level</b> to RetroShare's log. */
   static Log::LogMessage log(Log::LogLevel level, QString msg);
   
@@ -191,6 +204,8 @@ private slots:
   void slotConnectionEstablished();
 
 private:
+  /** Calls updateLocalServer() again in one minute. */
+  static void scheduleLocalServerRetry();
   /** customize the date format (defaultlongformat) */
   static void customizeDateFormat();
 
@@ -199,15 +214,21 @@ private:
   static bool argNeedsValue(const QString &argName);
 #endif
 
-#ifdef __APPLE__
-  static QStringList _links;           /**< List of links passed by arguments. */
-  static QStringList _files;           /**< List of files passed by arguments. */
-#endif
+  bool mArgsDelivery = false;          // the main window is ready to receive arguments
+  QList<QStringList> mPendingArgs;     // arguments received before that
   static QDateTime mStartupTime;       // startup time
   bool mBlink;
   static QLocalServer* localServer;
   static RsGUIConfigOptions options;
   static Log log_output;
+
+  /** Takes the arguments that another process wrote on the connection, once. */
+  void readArgs(QLocalSocket *socket);
+  /** Takes the arguments that an earlier version leaves in shared memory. */
+  void readSharedArgs();
+  /** Hands over arguments sent by another process. */
+  void argsReceived(QStringList args);
+  static bool decodeArgs(QIODevice *device, QStringList& args);
 };
 
 #endif

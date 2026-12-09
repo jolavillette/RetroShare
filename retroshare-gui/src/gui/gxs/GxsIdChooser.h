@@ -31,6 +31,7 @@
 //
 
 class RsGxsUpdateBroadcastBase;
+class QTimer;
 
 #define IDCHOOSER_ID_REQUIRED   0x0001
 #define IDCHOOSER_ANON_DEFAULT  0x0002
@@ -65,9 +66,15 @@ public:
 	bool isInConstraintSet(const RsGxsId& id) const ;
 
 	uint32_t countEnabledEntries() const ;
+
+	// Own anonymous ids left out of the list because of IDCHOOSER_NON_ANONYMOUS.
+	int hiddenAnonymousCount() const { return static_cast<int>(mHiddenAnonymousIds.size()); }
+	void setHiddenAsAnonymous(const RsGxsId& id, bool hidden);
 signals:
     // emitted after first load of own ids
     void idsLoaded();
+    // emitted when the number of own anonymous ids left out of the list changes
+    void hiddenAnonymousCountChanged(int count);
 
 protected:
 	virtual void showEvent(QShowEvent *event);
@@ -89,10 +96,12 @@ private:
 	uint32_t mAllowedCount ;
 
 	std::set<RsGxsId> mConstraintIdsSet ;
+	std::set<RsGxsId> mHiddenAnonymousIds;
 	bool noIdConstraint;
 //    RsGxsUpdateBroadcastBase *mBase;
 
     RsEventsHandlerId_t mEventHandlerId;
+    QTimer *mIdentityEventTimer;
 };
 
 #endif

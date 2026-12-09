@@ -3318,7 +3318,7 @@ Varoitus: Tiedostonsiirto-asetuksissa Salli suora lataus on asetettu Ei.</transl
         <location line="+24"/>
         <location line="+31"/>
         <location line="+326"/>
-        <source>This is your own certificate! You would not want to make friend with yourself. Wouldn&apos;t you?</source>
+        <source>This is your own certificate. You cannot add yourself as a friend.</source>
         <translation>Tämä on oma varmenteesi! Et haluaisi olla oma ystäväsi. Ethän?</translation>
     </message>
     <message>
@@ -23123,12 +23123,12 @@ Select the Friends with which you want to Share your Channel.</source>
     <name>SplashScreen</name>
     <message>
         <location filename="../main.cpp" line="+313"/>
-        <source>Load configuration</source>
+        <source>Loading the configuration</source>
         <translation>Avataan asetuksia</translation>
     </message>
     <message>
         <location line="+42"/>
-        <source>Create interface</source>
+        <source>Creating the interface</source>
         <translation>Luodaan käyttöliittymää</translation>
     </message>
 </context>

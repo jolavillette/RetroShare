@@ -148,7 +148,8 @@ protected:
                 return false;
             }
 
-            if (!m_dirModel->hasUploads(ref)) {
+            DirDetails details;
+            if (!m_dirModel->requestDirDetails(ref, m_dirModel->isRemote(), details) || details.uploads == 0) {
                 return false;
             }
         }
@@ -195,13 +196,39 @@ public:
 
         // get pixmap
         QIcon icon = qvariant_cast<QIcon>(index.data(Qt::DecorationRole));
-        QPixmap pix = icon.pixmap(r.size());
-
-        // draw pixmap at center of item
-        const QPoint p = QPoint((r.width() - pix.width())/2, (r.height() - pix.height())/2);
-        painter->drawPixmap(r.topLeft() + p, pix);
+        // QIcon::paint() centres the icon in device-independent pixels. Centring by hand
+        // with pix.width() used device pixels and drew the icon half a row too high on HiDPI.
+        icon.paint(painter, r, Qt::AlignCenter);
     }
 };
+
+void SharedFilesDialog::setTextColorLocal(const QColor& color)
+{
+    mTextColorLocal = color;
+    if (tree_model) tree_model->setTextColorLocal(color);
+    if (flat_model) flat_model->setTextColorLocal(color);
+}
+
+void SharedFilesDialog::setTextColorDownloading(const QColor& color)
+{
+    mTextColorDownloading = color;
+    if (tree_model) tree_model->setTextColorDownloading(color);
+    if (flat_model) flat_model->setTextColorDownloading(color);
+}
+
+void SharedFilesDialog::setTextColorUploadedFolder(const QColor& color)
+{
+    mTextColorUploadedFolder = color;
+    if (tree_model) tree_model->setTextColorUploadedFolder(color);
+    if (flat_model) flat_model->setTextColorUploadedFolder(color);
+}
+
+void SharedFilesDialog::setTextColorUploadedFile(const QColor& color)
+{
+    mTextColorUploadedFile = color;
+    if (tree_model) tree_model->setTextColorUploadedFile(color);
+    if (flat_model) flat_model->setTextColorUploadedFile(color);
+}
 
 SharedFilesDialog::~SharedFilesDialog()
 {
@@ -215,7 +242,10 @@ SharedFilesDialog::~SharedFilesDialog()
  * Constructor for the base SharedFilesDialog.
  */
 SharedFilesDialog::SharedFilesDialog(bool remote_mode, QWidget *parent)
-  : RsAutoUpdatePage(1000,parent), model(NULL)
+  : RsAutoUpdatePage(1000,parent)
+  , mTextColorLocal(Qt::red), mTextColorDownloading(0, 128, 0)
+  , mTextColorUploadedFolder(Qt::blue), mTextColorUploadedFile(Qt::darkGreen)
+  , model(NULL)
 {
     /* Invoke the Qt Designer generated object setup routine */
     ui.setupUi(this);
@@ -264,6 +294,12 @@ SharedFilesDialog::SharedFilesDialog(bool remote_mode, QWidget *parent)
 
     tree_model = new TreeStyle_RDM(remote_mode);
     flat_model = new FlatStyle_RDM(remote_mode);
+
+    // The stylesheet may already have set the qproperties before the models existed.
+    setTextColorLocal(mTextColorLocal);
+    setTextColorDownloading(mTextColorDownloading);
+    setTextColorUploadedFolder(mTextColorUploadedFolder);
+    setTextColorUploadedFile(mTextColorUploadedFile);
 
     connect(flat_model, SIGNAL(layoutChanged()), this, SLOT(updateDirTreeView()) );
 

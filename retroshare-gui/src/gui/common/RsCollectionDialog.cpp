@@ -22,6 +22,7 @@
 #include "RsCollectionDialog.h"
 
 #include "RsCollection.h"
+#include "gui/settings/rsharesettings.h"
 #include "util/misc.h"
 #include "util/rsdir.h"
 
@@ -37,6 +38,7 @@
 #include <QTextEdit>
 #include <QTreeView>
 #include <QFileDialog>
+#include <QFileInfo>
 
 #define COLUMN_FILE     0
 #define COLUMN_FILEPATH 1
@@ -274,6 +276,30 @@ void RsCollectionDialog::openDestinationDirectoryMenu()
 		contextMnu.addAction(QString::fromUtf8((*it).filename.c_str()), this, SLOT(setDestinationDirectory()))->setData(QString::fromUtf8( (*it).filename.c_str() ) ) ;
 	}
 
+	// Then the directories lately chosen with "Specify...", except the shared ones listed above.
+	QStringList sharedPaths ;
+	for (std::list<SharedDirInfo>::const_iterator it(dirs.begin());it!=dirs.end();++it)
+		sharedPaths << QDir::cleanPath(QString::fromUtf8((*it).filename.c_str())) ;
+
+	bool firstRecent = true ;
+	const QStringList recentDirs = Settings->getRecentDownloadDirectories() ;
+	for (QStringList::const_iterator it(recentDirs.begin());it!=recentDirs.end();++it){
+		if (sharedPaths.contains(QDir::cleanPath(*it))) continue ;
+
+		QFileInfo directory(*it) ;
+		if (!directory.isDir() || !directory.isWritable()) continue ;
+
+		if (firstRecent) {
+			contextMnu.addSeparator() ;
+			firstRecent = false ;
+		}
+
+		contextMnu.addAction(QDir::toNativeSeparators(*it), this, SLOT(setDestinationDirectory()))->setData(*it) ;
+	}
+
+	if (!firstRecent)
+		contextMnu.addSeparator() ;
+
     contextMnu.addAction( FilesDefs::getIconFromQtResourcePath(IMAGE_SEARCH),tr("Specify..."),this,SLOT(chooseDestinationDirectory()));
 
 	contextMnu.exec(QCursor::pos()) ;
@@ -282,6 +308,11 @@ void RsCollectionDialog::openDestinationDirectoryMenu()
 void RsCollectionDialog::setDestinationDirectory()
 {
 	QString dest_dir(qobject_cast<QAction*>(sender())->data().toString()) ;
+
+	// A directory picked again in the recent ones becomes the latest.
+	if(Settings->getRecentDownloadDirectories().contains(dest_dir))
+		Settings->addRecentDownloadDirectory(dest_dir) ;
+
 	ui.downloadFolder_LE->setText(dest_dir) ;
 }
 
@@ -292,6 +323,7 @@ void RsCollectionDialog::chooseDestinationDirectory()
 	if(dest_dir.isNull())
 		return ;
 
+	Settings->addRecentDownloadDirectory(dest_dir) ;
 	ui.downloadFolder_LE->setText(dest_dir) ;
 }
 /**

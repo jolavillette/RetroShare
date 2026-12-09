@@ -18,6 +18,7 @@
  *                                                                             *
  *******************************************************************************/
 
+#include <QApplication>
 #include <QDateTime>
 #include <QRegularExpression>
 #include <QTextDocumentFragment>
@@ -29,6 +30,7 @@
 #include <QMessageBox>
 
 #include "retroshare/rsgxscircles.h"
+#include "retroshare/rsreputations.h"
 
 #include "ui_PostedListWidgetWithModel.h"
 #include "gui/feeds/GxsChannelPostItem.h"
@@ -167,18 +169,49 @@ QSize PostedPostDelegate::sizeHint(const QStyleOptionViewItem&, const QModelInde
 
 	RsPostedPost post = index.data(Qt::UserRole).value<RsPostedPost>() ;
 
+    // The measure below builds a complete post widget and throws it away. The view asks for it at every layout
+    // and for every row it lays out, so the result is kept, with all the things the size depends on.
+
+    if(mCellSizesFont != QApplication::font() || mCellSizes.size() > 5000)
+    {
+        mCellSizes.clear();
+        mCellSizesFont = QApplication::font();
+    }
+
+    CellSizeEntry e;
+    e.mDisplayMode  = (int)mDisplayMode;
+    e.mDisplayFlags = displayFlags(post.mMeta.mMsgId);
+    e.mRedacted     = (rsReputations->overallReputationLevel(post.mMeta.mAuthorId) == RsReputationLevel::LOCALLY_NEGATIVE);
+    e.mIsNew        = IS_MSG_NEW(post.mMeta.mMsgStatus);
+    e.mComments     = post.mComments;
+    e.mImageSize    = post.mImage.mSize;
+    e.mTitle        = post.mMeta.mMsgName;
+    e.mNotes        = post.mNotes;
+
+    auto it = mCellSizes.find(post.mMeta.mMsgId);
+
+    if(it != mCellSizes.end()
+            && it->second.mDisplayMode  == e.mDisplayMode  && it->second.mDisplayFlags == e.mDisplayFlags
+            && it->second.mRedacted     == e.mRedacted     && it->second.mIsNew        == e.mIsNew
+            && it->second.mComments     == e.mComments     && it->second.mImageSize    == e.mImageSize
+            && it->second.mTitle        == e.mTitle        && it->second.mNotes        == e.mNotes)
+        return it->second.mSize;
+
     if(mDisplayMode == BoardPostDisplayWidget_compact::DISPLAY_MODE_COMPACT)
     {
-        BoardPostDisplayWidget_compact w(post,displayFlags(post.mMeta.mMsgId),nullptr);
+        BoardPostDisplayWidget_compact w(post,e.mDisplayFlags,nullptr);
         w.adjustSize();
-        return w.size();
+        e.mSize = w.size();
     }
     else
     {
-        BoardPostDisplayWidget_card w(post,displayFlags(post.mMeta.mMsgId),nullptr);
+        BoardPostDisplayWidget_card w(post,e.mDisplayFlags,nullptr);
         w.adjustSize();
-        return w.size();
+        e.mSize = w.size();
     }
+
+    mCellSizes[post.mMeta.mMsgId] = e;
+    return e.mSize;
 }
 void PostedPostDelegate::expandItem(RsGxsMessageId msgId,bool expanded)
 {
@@ -276,6 +309,8 @@ PostedListWidgetWithModel::PostedListWidgetWithModel(const RsGxsGroupId& postedI
 	/* Invoke the Qt Designer generated object setup routine */
 	ui->setupUi(this);
 
+	mNotifiedMissingMsgId = RsGxsMessageId();
+
     ui->postsTree->setModel(mPostedPostsModel = new RsPostedPostsModel(POSTS_CHUNK_SIZE));
     ui->postsTree->setItemDelegate(mPostedPostsDelegate = new PostedPostDelegate(this));
     ui->postsTree->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);	// prevents bug on w10, since row size depends on widget width
@@ -299,6 +334,7 @@ PostedListWidgetWithModel::PostedListWidgetWithModel(const RsGxsGroupId& postedI
     connect(ui->viewModeButton,SIGNAL(clicked()),this,SLOT(switchDisplayMode()));
 
     connect(mPostedPostsModel,SIGNAL(boardPostsLoaded()),this,SLOT(postPostLoad()));
+    connect(mPostedPostsModel,SIGNAL(displayedPostsChanged()),this,SLOT(displayedPostsChanged()));
 
 	/* Setup UI helper */
 
@@ -309,7 +345,7 @@ PostedListWidgetWithModel::PostedListWidgetWithModel(const RsGxsGroupId& postedI
 	connect(RsGUIEventManager::getInstance(), SIGNAL(settingsChanged()),this, SLOT(settingsChanged()));
 
 	/* add filter actions */
-    ui->postsTree->setPlaceholderText(tr("No posts available in this board"));
+    ui->postsTree->setPlaceholderText(tr("Loading..."));	// the board is loaded right away, see postPostLoad()
     //ui->postsTree->setMinimumWidth(COLUMN_SIZE_FONT_FACTOR_W*QFontMetricsF(font()).height()+1);
 
     connect(ui->postsTree,SIGNAL(sizeChanged(QSize)),this,SLOT(handlePostsTreeSizeChange(QSize)));
@@ -462,14 +498,28 @@ void PostedListWidgetWithModel::handlePostsTreeSizeChange(QSize size)
 
 void PostedListWidgetWithModel::updateShowLabel()
 {
-	if (mPostedPostsModel->rowCount() > 0)
+	// displayedNbPosts() is the requested window: rowCount() lags behind while
+	// the content of a new page is being fetched.
+
+	if (mPostedPostsModel->displayedNbPosts() > 0)
 		whileBlocking(ui->showLabel)->setText(QString::number(mPostedPostsModel->displayedStartPostIndex()+1)
-		                       +" - "+QString::number(mPostedPostsModel->displayedStartPostIndex()+mPostedPostsModel->rowCount()));
+		                       +" - "+QString::number(mPostedPostsModel->displayedStartPostIndex()+mPostedPostsModel->displayedNbPosts()));
 	else
 		whileBlocking(ui->showLabel)->setText(tr("Empty"));
 
 	ui->nextButton->setEnabled(mPostedPostsModel->displayedStartPostIndex() + POSTS_CHUNK_SIZE < mPostedPostsModel->filteredPostsCount());
 	ui->prevButton->setEnabled(mPostedPostsModel->displayedStartPostIndex() > 0);
+}
+
+void PostedListWidgetWithModel::displayedPostsChanged()
+{
+	updateShowLabel();
+
+	// navigate() filters on the post id, which now completes asynchronously:
+	// finish the navigation once the post is displayed.
+
+	if(!mNavigatePendingMsgId.isNull() && mPostedPostsModel->getIndexOfMessage(mNavigatePendingMsgId).isValid())
+		navigate(RsGxsMessageId(mNavigatePendingMsgId));
 }
 
 void PostedListWidgetWithModel::filterItems(QString text)
@@ -617,12 +667,12 @@ void PostedListWidgetWithModel::handleEvent_main_thread(std::shared_ptr<const Rs
 					t->refresh();
 			}
 		}
-			[[clang::fallthrough]];
-		case RsPostedEventCode::NEW_MESSAGE:             [[fallthrough]];
-		case RsPostedEventCode::NEW_POSTED_GROUP:        [[fallthrough]];
-		case RsPostedEventCode::UPDATED_POSTED_GROUP:    [[fallthrough]];
-		case RsPostedEventCode::UPDATED_MESSAGE:         [[fallthrough]];
-		case RsPostedEventCode::BOARD_DELETED:           [[fallthrough]];
+		Q_FALLTHROUGH();
+		case RsPostedEventCode::NEW_MESSAGE:             Q_FALLTHROUGH();
+		case RsPostedEventCode::NEW_POSTED_GROUP:        Q_FALLTHROUGH();
+		case RsPostedEventCode::UPDATED_POSTED_GROUP:    Q_FALLTHROUGH();
+		case RsPostedEventCode::UPDATED_MESSAGE:         Q_FALLTHROUGH();
+		case RsPostedEventCode::BOARD_DELETED:           Q_FALLTHROUGH();
 		case RsPostedEventCode::SYNC_PARAMETERS_UPDATED:
 		{
 			if(e->mPostedGroupId == groupId())
@@ -638,6 +688,10 @@ void PostedListWidgetWithModel::updateGroupData()
 {
 	if(groupId().isNull())
 		return;
+
+	// Only visible while the view has no rows. postPostLoad() puts the
+	// "no posts" text back once the board is loaded.
+	ui->postsTree->setPlaceholderText(tr("Loading..."));
 
 	RsThread::async([this]()
 	{
@@ -681,8 +735,30 @@ void PostedListWidgetWithModel::postPostLoad()
 #endif
 	whileBlocking(ui->filter_LE)->setText(QString()); //Clear it before navigate, as it will update it.
 
+	// If there are no posts, this is what is going to be displayed.
+	ui->postsTree->setPlaceholderText(tr("No posts available in this board"));
+
 	if (!mNavigatePendingMsgId.isNull())
-		navigate(mNavigatePendingMsgId);
+	{
+		if (mPostedPostsModel->hasMessage(mNavigatePendingMsgId))
+		{
+			navigate(mNavigatePendingMsgId);
+		}
+		else if (mNotifiedMissingMsgId != mNavigatePendingMsgId)
+		{
+			mNotifiedMissingMsgId = mNavigatePendingMsgId;
+			if (IS_GROUP_SUBSCRIBED(mGroup.mMeta.mSubscribeFlags))
+			{
+				QMessageBox::information(this, tr("RetroShare"),
+				                         tr("The post is missing. Please try again later. You might want to increase the synchronization period."));
+			}
+			else
+			{
+				QMessageBox::information(this, tr("RetroShare"),
+				                         tr("The post is missing. Since you are not subscribed to this board, please subscribe first and wait for synchronization."));
+			}
+		}
+	}
 #ifdef TO_REMOVE
 	else if( (mLastSelectedPosts.count(groupId()) > 0)
 	         && !mLastSelectedPosts[groupId()].isNull())
@@ -1007,6 +1083,7 @@ void PostedListWidgetWithModel::blank()
 
 bool PostedListWidgetWithModel::navigate(const RsGxsMessageId& msgId)
 {
+	mNotifiedMissingMsgId.clear();
 	ui->filter_LE->setText("ID:" + QString::fromStdString(msgId.toStdString()));
 
 	QModelIndex index = mPostedPostsModel->getIndexOfMessage(msgId);
@@ -1016,6 +1093,7 @@ bool PostedListWidgetWithModel::navigate(const RsGxsMessageId& msgId)
 		std::cerr << "(EE) Cannot navigate to msg " << msgId << " in board " << mGroup.mMeta.mGroupId << ": index unknown. Setting mNavigatePendingMsgId." << std::endl;
 
 		mNavigatePendingMsgId = msgId;    // not found. That means the forum may not be loaded yet. So we keep that post in mind, for after loading.
+
 		return true;                      // we have to return true here, otherwise the caller will intepret the async loading as an error.
 	}
 
@@ -1024,6 +1102,7 @@ bool PostedListWidgetWithModel::navigate(const RsGxsMessageId& msgId)
 	ui->tabWidget->setCurrentIndex(POSTED_TABS_POSTS);
 
 	mNavigatePendingMsgId.clear();
+	mNotifiedMissingMsgId.clear();
 
 	return true;
 }

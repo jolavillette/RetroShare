@@ -594,7 +594,6 @@ HEADERS +=  rshare.h \
             gui/advsearch/guiexprelement.h \
             gui/elastic/graphwidget.h \
             gui/elastic/edge.h \
-            gui/elastic/arrow.h \
             gui/elastic/elnode.h \
             gui/NewsFeed.h \
             gui/feeds/BoardsCommentsItem.h \
@@ -616,6 +615,7 @@ HEADERS +=  rshare.h \
             gui/feeds/NewsFeedUserNotify.h \
             gui/connect/ConnectFriendWizard.h \
             gui/connect/ConnectProgressDialog.h \
+            gui/connect/WelcomeChatServer.h \
             gui/groups/CreateGroup.h \
             gui/GetStartedDialog.h \
             gui/statistics/BWGraph.h \
@@ -948,7 +948,6 @@ SOURCES +=  main.cpp \
             gui/advsearch/guiexprelement.cpp \
             gui/elastic/graphwidget.cpp \
             gui/elastic/edge.cpp \
-            gui/elastic/arrow.cpp \
             gui/elastic/elnode.cpp \
             gui/NewsFeed.cpp \
             gui/feeds/BoardsCommentsItem.cpp \
@@ -971,6 +970,7 @@ SOURCES +=  main.cpp \
             gui/connect/ConnectFriendWizard.cpp \
             gui/connect/ConnectProgressDialog.cpp \
             gui/connect/FriendRecommendDialog.cpp \
+            gui/connect/WelcomeChatServer.cpp \
             gui/groups/CreateGroup.cpp \
             gui/GetStartedDialog.cpp \
             gui/statistics/BandwidthGraphWindow.cpp \

@@ -30,6 +30,7 @@
 #include <retroshare/rspeers.h>
 
 #include <QSortFilterProxyModel>
+#include <QTimer>
 #include <QStandardItemModel>
 
 #include <algorithm>
@@ -67,18 +68,22 @@ GxsIdChooser::GxsIdChooser(QWidget *parent) :
 
 	mDefaultId.clear() ;
 
-	/* Enable sort with own role */
-	QSortFilterProxyModel *proxy = new QSortFilterProxyModel(this);
-	proxy->setSourceModel(model());
-	proxy->setDynamicSortFilter(false);
-	model()->setParent(proxy);
-	setModel(proxy);
-
-	proxy->setSortRole(ROLE_SORT);
+	/* Sort with own role. The combo box's own QStandardItemModel sorts itself: behind a
+	 * proxy model, addItem() stores rows without their text on Qt 6.4. */
+	if (QStandardItemModel *itemModel = qobject_cast<QStandardItemModel*>(model()))
+		itemModel->setSortRole(ROLE_SORT);
 
 	/* Connect signals */
 	connect(this, SIGNAL(currentIndexChanged(int)), this, SLOT(myCurrentIndexChanged(int)));
 	connect(this, SIGNAL(activated(int)), this, SLOT(indexActivated(int)));
+
+    // Identity events come in herds (a sync, or a pass of the identity cleaner, posts hundreds of them):
+    // they are grouped into one reload per second.
+
+    mIdentityEventTimer = new QTimer(this);
+    mIdentityEventTimer->setSingleShot(true);
+    mIdentityEventTimer->setInterval(1000);
+    connect(mIdentityEventTimer, &QTimer::timeout, this, [this]() { updateDisplay(true); update(); });
 
     // also capture identity creation/deletion events so as to update the UI accordingly
 
@@ -95,8 +100,8 @@ void GxsIdChooser::handleEvent_main_thread(std::shared_ptr<const RsEvent> event)
     if(!fe)
         return;
 
-    updateDisplay(true);
-    update(); // Qt flush
+    if(!mIdentityEventTimer->isActive())
+        mIdentityEventTimer->start();
 }
 
 void GxsIdChooser::setFlags(uint32_t flags)
@@ -230,13 +235,14 @@ static void loadPrivateIdsCallback(GxsIdDetailsType type, const RsIdentityDetail
 
     	//std::cerr << "ID=" << details.mId << ", chooser->flags()=" << chooser->flags() << ", flags=" << details.mFlags ;
 
-    	if((chooser->flags() & IDCHOOSER_NON_ANONYMOUS) && !(details.mFlags & RS_IDENTITY_FLAGS_PGP_LINKED))
+    	// Removed at most once: the index would point to the next row after a removal.
+    	const bool hiddenAsAnonymous = (chooser->flags() & IDCHOOSER_NON_ANONYMOUS) && !(details.mFlags & RS_IDENTITY_FLAGS_PGP_LINKED);
+    	if(hiddenAsAnonymous)
         {
             //std::cerr << " - disabling ID - entry = " << index << std::endl;
             chooser->setEntryEnabled(index,false) ;
         }
-
-        if(!chooser->isInConstraintSet(details.mId)) {
+        else if(!chooser->isInConstraintSet(details.mId)) {
             chooser->setEntryEnabled(index,false) ;
             #ifdef IDCHOOSER_DEBUG
             std::cerr << "GxsIdChooser: ID not in constraint set: " << details.mId << std::endl;
@@ -276,6 +282,22 @@ static void loadPrivateIdsCallback(GxsIdDetailsType type, const RsIdentityDetail
     }
 
     chooser->blockSignals(false) ;
+
+	// Only once the details are loaded: while loading, the flags are not known yet.
+	if (type == GXS_ID_DETAILS_TYPE_DONE)
+		chooser->setHiddenAsAnonymous(details.mId, hiddenAsAnonymous);
+}
+
+void GxsIdChooser::setHiddenAsAnonymous(const RsGxsId& id, bool hidden)
+{
+	const size_t before = mHiddenAnonymousIds.size();
+	if (hidden)
+		mHiddenAnonymousIds.insert(id);
+	else
+		mHiddenAnonymousIds.erase(id);
+
+	if (mHiddenAnonymousIds.size() != before)
+		emit hiddenAnonymousCountChanged(hiddenAnonymousCount());
 }
 
 bool GxsIdChooser::isInConstraintSet(const RsGxsId& id) const
@@ -306,6 +328,17 @@ void GxsIdChooser::loadPrivateIds()
 
 	std::list<RsGxsId> ids;
     rsIdentity->getOwnIds(ids);
+
+	// Forget the hidden ids that are no longer ours (deleted identities).
+	const size_t hiddenBefore = mHiddenAnonymousIds.size();
+	for (auto it = mHiddenAnonymousIds.begin(); it != mHiddenAnonymousIds.end(); ) {
+		if (std::find(ids.begin(), ids.end(), *it) == ids.end())
+			it = mHiddenAnonymousIds.erase(it);
+		else
+			++it;
+	}
+	if (mHiddenAnonymousIds.size() != hiddenBefore)
+		emit hiddenAnonymousCountChanged(hiddenAnonymousCount());
 
 	//rsIdentity->getDefaultId(defId);
 	// Prefer to use an application specific default???

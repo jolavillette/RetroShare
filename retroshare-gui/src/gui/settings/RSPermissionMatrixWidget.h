@@ -26,6 +26,7 @@
 #include <QApplication>
 #include <QFrame>
 #include <QColor>
+#include <QPixmap>
 
 #include <stdint.h>
 #include <retroshare/rspeers.h>
@@ -78,6 +79,9 @@ protected slots:
 protected:
     /** Overloaded QWidget::paintEvent() */
     void paintEvent(QPaintEvent *event);
+    void leaveEvent(QEvent *e) override;
+
+    void clearHoveredCell() ;
 
 private:
     bool computeServiceAndPeer(int x,int y,uint32_t& service_id,RsPeerId& peer_id) const ;
@@ -87,6 +91,9 @@ private:
 
     void switchPermission(uint32_t service_id,const RsPeerId& peer_id) ;
     void switchPermission(uint32_t service_id) ;
+
+    // Scales the switch icons to the font height S, when it is not the one they were scaled for.
+    void updateScaledPixmaps(float S) ;
 
     std::vector<RsPeerId> peer_ids ;
     std::vector<uint32_t> service_ids ;
@@ -106,6 +113,11 @@ private:
     QColor brushColor;
 
     bool mHideOffline;
+
+    // The switch icons scaled to the font height, made once instead of at every cell of every paint.
+    QPixmap mSwitchPixmaps[4] ;
+    QPixmap mGlobalSwitchPixmaps[2] ;
+    float mPixmapsFontHeight ;
 
     static const float fROW_SIZE ;
     static const float fCOL_SIZE ;

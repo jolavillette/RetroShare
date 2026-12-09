@@ -3267,7 +3267,7 @@ Warning: In your File-Transfer option, you select allow direct download to No.</
         <location line="+24"/>
         <location line="+31"/>
         <location line="+314"/>
-        <source>This is your own certificate! You would not want to make friend with yourself. Wouldn&apos;t you?</source>
+        <source>This is your own certificate. You cannot add yourself as a friend.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -22349,12 +22349,12 @@ Select the Friends with which you want to Share your Channel.</source>
     <name>SplashScreen</name>
     <message>
         <location filename="../main.cpp" line="+310"/>
-        <source>Load configuration</source>
+        <source>Loading the configuration</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+43"/>
-        <source>Create interface</source>
+        <source>Creating the interface</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

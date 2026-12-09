@@ -24,17 +24,17 @@
 #include <QGraphicsEffect>
 #include <QProgressBar>
 #include <QTimer>
+#include <QElapsedTimer>
 //VOIP
+#include "gui/qtmultimedia_compat.h"
 #include "gui/VOIPNotify.h"
 #include <gui/SpeexProcessor.h>
-#include "services/rsVOIPItems.h"
+#include "interface/rsVOIP.h"
 //retroshare-gui
 #include <gui/chat/ChatWidget.h>
 #include <gui/common/RsButtonOnText.h>
 
 class QToolButton;
-class QAudioInput;
-class QAudioOutput;
 class QVideoInputDevice ;
 class QVideoOutputDevice ;
 class VideoProcessor ;
@@ -71,6 +71,22 @@ public slots:
 	void hangupCallVideo() ;
 
 private slots:
+	void showCameraProblem(const QString& msg);
+	void audioInputCheckTimeOut();
+	void toggleMicMute();
+	void toggleMicMuteFS();
+	void toggleCamera();
+	void toggleCameraFS();
+	// Decline an incoming call (red button while it rings).
+	void declineAudioCall();
+	void declineVideoCall();
+	// Red button: declines a call ringing in, else hangs up.
+	void hangupOrDecline();
+	// Answers a video call with our camera off.
+	void answerWithoutCamera();
+	// Call buttons: start a call, or answer one that rings in.
+	void audioCallButtonClicked();
+	void videoCallButtonClicked();
 	void toggleAudioListen();
 	void toggleAudioListenFS();
 	void toggleAudioCapture();
@@ -87,11 +103,20 @@ private slots:
 	void botMouseLeaveDecline();
 	void timerAudioRingTimeOut();
 	void timerVideoRingTimeOut();
+	void checkTunnelAndAutoCall();
 
 private:
+	RsPeerId getEffectivePeerId(bool allowPopup = false);
+	// Id the VOIP notifications know the correspondent by, without any tunnel
+	// lookup: the friend in a direct chat, the tunnel (virtual peer) in a
+	// distant one.
+	RsPeerId notifyPeerId();
 	void deleteButtonMap(int flags = RS_VOIP_FLAGS_AUDIO_DATA | RS_VOIP_FLAGS_VIDEO_DATA);
 	void addNewVideoButtonMap(const RsPeerId &peer_id);
 	void addNewAudioButtonMap(const RsPeerId &peer_id);
+
+	QTimer* mTunnelWaitTimer;
+	RsChats* mChats; // already exists? no, we use global, that's fine.
 	void replaceFullscreenWidget();
 	void showNormalView();
 
@@ -99,8 +124,8 @@ protected:
 	bool eventFilter(QObject *obj, QEvent *event);
 
 	// Audio input/output
-	QAudioInput* inputAudioDevice;
-	QAudioOutput* outputAudioDevice;
+	RsAudioInput* inputAudioDevice;
+	RsAudioOutput* outputAudioDevice;
 
 	QtSpeex::SpeexInputProcessor* inputAudioProcessor;
 	QtSpeex::SpeexOutputProcessor* outputAudioProcessor;
@@ -151,5 +176,43 @@ protected:
 	int lastTimePlayOccurs;
 
 	VOIPNotify *mVOIPNotify;
+
+private:
+	// Device problems go to the chat as VoIP status lines, once per call start:
+	// a device that cannot be opened, or opens and delivers nothing.
+	void addVoipStatusMessage(const QString& text);
+	// Name of the correspondent for the call messages.
+	QString peerName(const RsPeerId& peer_id = RsPeerId());
+	void checkAudioDevicesAtCallStart();
+	void showAudioInputProblem(const QString& text);
+
+	QTimer *timerAudioInputCheck;
+	qint64 audioInputBytesAtStart;
+	bool audioInputProblemShown;
+	bool audioOutputProblemShown;
+
+	// At rest the window shows the two call buttons; while a call rings or
+	// runs, a call bar replaces them (microphone, camera, full screen,
+	// hang-up). Shows the buttons of the current state.
+	void updateCallButtons();
+	// A video call carries sound: its microphone and speakers start and stop
+	// with it, without an audio ring of their own.
+	void videoCallStarted();
+	void videoCallEnded();
+
+	// Call bar: mute the microphone, turn the camera off, both local, the call
+	// goes on.
+	QToolButton *micMuteButton;
+	QToolButton *micMuteButtonFS;
+	QToolButton *cameraToggleButton;
+	QToolButton *cameraToggleButtonFS;
+	bool audioStartedWithVideo;
+
+	// Shown while a video call rings in, next to the green video button.
+	QToolButton *answerNoCameraButton;
+	bool startWithCameraOff;
+
+	// A call rings at most this long, in or out (see the ring timers).
+	QElapsedTimer ringClock;
 };
 

@@ -24,6 +24,7 @@
 #include <QMenu>
 #include <QDir>
 #include <QMimeData>
+#include <QPointer>
 #include <QTextDocumentFragment>
 
 #include "CreateGxsChannelMsg.h"
@@ -51,7 +52,7 @@
 /** Constructor */
 CreateGxsChannelMsg::CreateGxsChannelMsg(const RsGxsGroupId &cId, RsGxsMessageId existing_post)
 	: QDialog (NULL, Qt::WindowSystemMenuHint | Qt::WindowTitleHint | Qt::WindowMinMaxButtonsHint | Qt::WindowCloseButtonHint),
-      mChannelId(cId) , mOrigPostId(existing_post),mCheckAttachment(true), mAutoMediaThumbNail(false)
+      mChannelId(cId) , mOrigPostId(existing_post),mCheckAttachment(true), mAutoMediaThumbNail(false), mPosting(false)
 {
 	/* Invoke the Qt Designer generated object setup routine */
 	setupUi(this);
@@ -171,6 +172,10 @@ void CreateGxsChannelMsg::changeAspectRatio(int s)
 
 void CreateGxsChannelMsg::reject()
 {
+    // A post on its way is not withdrawn: the window closes once the post is sent.
+    if(mPosting)
+        return;
+
     if(QMessageBox::warning(nullptr,tr("Close this window?"),tr("Do you really want to discard your post?"),QMessageBox::Yes,QMessageBox::No) == QMessageBox::No)
         return;
 
@@ -509,12 +514,11 @@ void CreateGxsChannelMsg::addExtraFile()
 	std::cerr << std::endl;
 #endif
 
-	QStringList files;
-	if (misc::getOpenFileNames(this, RshareSettings::LASTDIR_EXTRAFILE, tr("Add Extra File"), "", files)) {
-		for (QStringList::iterator fileIt = files.begin(); fileIt != files.end(); ++fileIt) {
-			addAttachment((*fileIt).toUtf8().constData());
-		}
-	}
+	misc::openFileNames(this, RshareSettings::LASTDIR_EXTRAFILE, tr("Add Extra File"), "", [this](const QStringList& files)
+	{
+		for (const QString& file: files)
+			addAttachment(file.toUtf8().constData());
+	});
 }
 
 void CreateGxsChannelMsg::addSubject(const QString& text)
@@ -657,7 +661,7 @@ void CreateGxsChannelMsg::checkAttachmentReady()
 		}
 	}
 
-	if (fit == mAttachments.end())
+	if (fit == mAttachments.end() && !mPosting)
 	{
 		postButton->setEnabled(true);
 		cancelButton->setEnabled(true);
@@ -676,6 +680,10 @@ void CreateGxsChannelMsg::cancelMsg()
 	std::cerr << "CreateGxsChannelMsg::cancelMsg() :"
 			  << "Deleting EXTRA attachments" << std::endl;
 #endif
+
+	// The post on its way refers to these files: they stay shared.
+	if(mPosting)
+		return;
 
 	std::cerr << std::endl;
 
@@ -717,12 +725,24 @@ void CreateGxsChannelMsg::updatePreviewText(const QString& s)
 	preview_W->setText(s);
 }
 
+void CreateGxsChannelMsg::setPosting(bool posting)
+{
+	mPosting = posting;
+
+	postButton->setEnabled(!posting);
+	cancelButton->setEnabled(!posting);
+}
+
 void CreateGxsChannelMsg::sendMsg()
 {
 #ifdef DEBUG_CREATE_GXS_MSG
 	std::cerr << "CreateGxsChannelMsg::sendMsg()";
 	std::cerr << std::endl;
 #endif
+
+	// The post button can be enabled again while a post is on its way (checkAttachmentReady, text size).
+	if(mPosting)
+		return;
 
 	/* construct message bits */
 	std::string subject = std::string(misc::removeNewLine(subjectEdit->text()).toUtf8());
@@ -733,7 +753,6 @@ void CreateGxsChannelMsg::sendMsg()
 
 	std::list<RsGxsFile> files;
     std::list<RsGxsFile> missing_files;
-    std::list<RsGxsFile> files_only_extra;
 
     for(auto fit :mAttachments)
         if (!fit->isHidden())
@@ -749,15 +768,40 @@ void CreateGxsChannelMsg::sendMsg()
 
             if (!fit->done() && fit->ready()) // Skips unhashed files.
                     missing_files.push_back(fi);
-
-            FileInfo finfo;
-            bool extra = rsFiles->FileDetails(fi.mHash, RS_FILE_HINTS_EXTRA | RS_FILE_HINTS_SPEC_ONLY, finfo );
-            bool local = rsFiles->FileDetails(fi.mHash, RS_FILE_HINTS_LOCAL | RS_FILE_HINTS_SPEC_ONLY, finfo );
-
-            if(extra && !local)
-                files_only_extra.push_back(fi);
         }
 
+	// Whether a file is shared only as an extra file is asked to the file lists, which can keep the
+	// caller waiting for seconds: off the GUI thread.
+	setPosting(true);
+	QPointer<CreateGxsChannelMsg> self(this);
+
+	RsThread::async([self,subject,msg,files,missing_files]()
+	{
+		std::list<RsGxsFile> files_only_extra;
+
+		for(const RsGxsFile& fi: files)
+		{
+			FileInfo finfo;
+			bool extra = rsFiles->FileDetails(fi.mHash, RS_FILE_HINTS_EXTRA | RS_FILE_HINTS_SPEC_ONLY, finfo );
+			bool local = rsFiles->FileDetails(fi.mHash, RS_FILE_HINTS_LOCAL | RS_FILE_HINTS_SPEC_ONLY, finfo );
+
+			if(extra && !local)
+				files_only_extra.push_back(fi);
+		}
+
+		RsQThreadUtils::postToObject( [self,subject,msg,files,missing_files,files_only_extra]()
+		{
+			if(!self) return;
+
+			self->setPosting(false);
+			self->confirmAndSendMessage(subject, msg, files, missing_files, files_only_extra);
+		}, qApp );
+	});
+}
+
+void CreateGxsChannelMsg::confirmAndSendMessage(const std::string &subject, const std::string &msg, const std::list<RsGxsFile> &files,
+                                                const std::list<RsGxsFile> &missing_files, const std::list<RsGxsFile> &files_only_extra)
+{
     if(!missing_files.empty())
     {
         QString filesstr = "<br/>";
@@ -815,11 +859,34 @@ void CreateGxsChannelMsg::sendMessage(const std::string &subject, const std::str
 			image.copy((uint8_t *) ba.data(), ba.size());
 		}
 
-        std::string error_string;
-        RsGxsMessageId post_id;
+		// createPostV2() waits until the channels service has taken the post, one service tick or more:
+		// off the GUI thread. The window stays open until then, and on an error.
+		setPosting(true);
+		QPointer<CreateGxsChannelMsg> self(this);
+		const RsGxsGroupId channelId = mChannelId;
+		const RsGxsMessageId origPostId = mOrigPostId;
 
-        if(!rsGxsChannels->createPostV2(mChannelId,subject,msg,files,image,mOrigPostId,post_id,error_string))
-            QMessageBox::critical(nullptr,tr("Cannot publish post"),QString::fromStdString(error_string));
+		RsThread::async([self,channelId,subject,msg,files,image,origPostId]()
+		{
+			std::string error_string;
+			RsGxsMessageId post_id;
+			bool ok = rsGxsChannels->createPostV2(channelId,subject,msg,files,image,origPostId,post_id,error_string);
+
+			RsQThreadUtils::postToObject( [self,ok,error_string]()
+			{
+				if(!ok)
+					QMessageBox::critical(nullptr,tr("Cannot publish post"),QString::fromStdString(error_string));
+
+				if(!self) return;
+
+				self->setPosting(false);
+
+				if(ok)
+					self->accept();
+			}, qApp );
+		});
+
+		return;
 	}
 
 	accept();
@@ -827,16 +894,14 @@ void CreateGxsChannelMsg::sendMessage(const std::string &subject, const std::str
 
 void CreateGxsChannelMsg::addThumbnail()
 {
-    QPixmap img = misc::getOpenThumbnailedPicture(this, tr("Load thumbnail picture"), 0,0);	// 0,0 means: no scale.
+    misc::openThumbnailedPicture(this, tr("Load thumbnail picture"), 0,0, [this](const QPixmap& img)	// 0,0 means: no scale.
+    {
+        picture = img;
 
-	if (img.isNull())
-		return;
-
-	picture = img;
-
-	// to show the selected
-	preview_W->setPixmap(picture, aspectRatio_CB->currentIndex()==0);
-	removeButton->show();
+        // to show the selected
+        preview_W->setPixmap(picture, aspectRatio_CB->currentIndex()==0);
+        removeButton->show();
+    });
 }
 
 void CreateGxsChannelMsg::loadOriginalChannelPostInfo()
@@ -845,47 +910,49 @@ void CreateGxsChannelMsg::loadOriginalChannelPostInfo()
 	std::cerr << "CreateGxsChannelMsg::loadChannelPostInfo()";
 	std::cerr << std::endl;
 #endif
-	RsThread::async([this]()
+	// The worker only uses these copies; `self` is checked on the GUI thread.
+	const RsGxsGroupId channelId = mChannelId;
+	const RsGxsMessageId origPostId = mOrigPostId;
+	QPointer<CreateGxsChannelMsg> self(this);
+
+	RsThread::async([self,channelId,origPostId]()
 	{
 		std::vector<RsGxsChannelPost> posts;
 		std::vector<RsGxsComment> comments;
 		std::vector<RsGxsVote> votes;
 
-		if( !rsGxsChannels->getChannelContent(mChannelId,std::set<RsGxsMessageId>({mOrigPostId}),posts,comments,votes) || posts.size() != 1)
+		if( !rsGxsChannels->getChannelContent(channelId,std::set<RsGxsMessageId>({origPostId}),posts,comments,votes) || posts.size() != 1)
 		{
-			std::cerr << "Cannot get channel post data for channel " << mChannelId << " and post " << mOrigPostId << std::endl;
+			std::cerr << "Cannot get channel post data for channel " << channelId << " and post " << origPostId << std::endl;
 			return;
 		}
 
-		RsQThreadUtils::postToObject( [posts,this]()
+		RsQThreadUtils::postToObject( [self,posts]()
 		{
-			/* Here it goes any code you want to be executed on the Qt Gui
-			 * thread, for example to update the data model with new information
-			 * after a blocking call to RetroShare API complete */
+			if(!self) return;
 
             const RsGxsChannelPost& post(posts[0]);
 
-			if(post.mMeta.mGroupId != mChannelId || post.mMeta.mMsgId != mOrigPostId)
+			if(post.mMeta.mGroupId != self->mChannelId || post.mMeta.mMsgId != self->mOrigPostId)
 			{
 				std::cerr << "CreateGxsChannelMsg::loadChannelPostInfo() ERROR INVALID post ID or channel ID" << std::endl;
 				return ;
 			}
 
-			subjectEdit->setText(QString::fromUtf8(post.mMeta.mMsgName.c_str())) ;
-			RichTextEditWidget->setText(QString::fromUtf8(post.mMsg.c_str()));
+			self->subjectEdit->setText(QString::fromUtf8(post.mMeta.mMsgName.c_str())) ;
+			self->RichTextEditWidget->setText(QString::fromUtf8(post.mMsg.c_str()));
 
 			for(std::list<RsGxsFile>::const_iterator it(post.mFiles.begin());it!=post.mFiles.end();++it)
-				addAttachment(it->mHash,it->mName,it->mSize,true,RsPeerId(),true);
+				self->addAttachment(it->mHash,it->mName,it->mSize,true,RsPeerId(),true);
 
 			if(post.mThumbnail.mData != NULL)
 			{
-				GxsIdDetails::loadPixmapFromData(post.mThumbnail.mData,post.mThumbnail.mSize,picture,GxsIdDetails::ORIGINAL);
-				preview_W->setPixmap(picture,true);
-				removeButton->show();
+				GxsIdDetails::loadPixmapFromData(post.mThumbnail.mData,post.mThumbnail.mSize,self->picture,GxsIdDetails::ORIGINAL);
+				self->preview_W->setPixmap(self->picture,true);
+				self->removeButton->show();
 			}
 
-
-		}, this );
+		}, qApp );
 	});
 
 }
@@ -898,26 +965,28 @@ void CreateGxsChannelMsg::loadChannelInfo()
 #endif
 
 
-	RsThread::async([this]()
+	// The worker only uses this copy; `self` is checked on the GUI thread.
+	const RsGxsGroupId channelId = mChannelId;
+	QPointer<CreateGxsChannelMsg> self(this);
+
+	RsThread::async([self,channelId]()
 	{
 		std::vector<RsGxsChannelGroup> groups;
 
-        if( !rsGxsChannels->getChannelsInfo(std::list<RsGxsGroupId>({mChannelId}),groups) || groups.size() != 1)
+        if( !rsGxsChannels->getChannelsInfo(std::list<RsGxsGroupId>({channelId}),groups) || groups.size() != 1)
         {
-            std::cerr << "Cannot get channel group data for channel " << mChannelId << std::endl;
+            std::cerr << "Cannot get channel group data for channel " << channelId << std::endl;
             return;
         }
 
-        RsQThreadUtils::postToObject( [groups,this]()
+        RsQThreadUtils::postToObject( [self,groups]()
 		{
-			/* Here it goes any code you want to be executed on the Qt Gui
-			 * thread, for example to update the data model with new information
-			 * after a blocking call to RetroShare API complete */
+			if(!self) return;
 
 			if (groups.size() == 1)
 			{
 				const RsGroupMetaData& fi = groups.front().mMeta;
-				saveChannelInfo(fi);
+				self->saveChannelInfo(fi);
 			}
 			else
 			{
@@ -925,7 +994,7 @@ void CreateGxsChannelMsg::loadChannelInfo()
 				std::cerr << std::endl;
 			}
 
-		}, this );
+		}, qApp );
 	});
 }
 
