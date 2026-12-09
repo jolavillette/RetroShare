@@ -216,8 +216,16 @@ endif()
 if(DEFINED RS_VERSION_SUFFIX AND NOT (RS_VERSION_SUFFIX STREQUAL ""))
 	set(PROJECT_VERSION_FULL "${PROJECT_VERSION}-${RS_VERSION_SUFFIX}")
 else()
-	include(GetGitRevisionDescription)
-	git_describe_working_tree(PROJECT_VERSION_FULL --dirty --match "v*.*.*")
+	# A source tarball of the super-project (build_scripts/make-source-tarball.sh)
+	# carries the output of git describe in ../Source_Version: read it first, the
+	# tarball may be unpacked inside another git repository (git-buildpackage).
+	if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../Source_Version")
+		file(READ "${CMAKE_CURRENT_SOURCE_DIR}/../Source_Version" PROJECT_VERSION_FULL)
+		string(STRIP "${PROJECT_VERSION_FULL}" PROJECT_VERSION_FULL)
+	else()
+		include(GetGitRevisionDescription)
+		git_describe_working_tree(PROJECT_VERSION_FULL --dirty --match "v*.*.*")
+	endif()
 	if(PROJECT_VERSION_FULL) # AND EXISTS ${PROJECT_SOURCE_DIR}/.git
 		string(SUBSTRING ${PROJECT_VERSION_FULL} 1 -1 PROJECT_VERSION_FULL)
 		string(FIND ${PROJECT_VERSION_FULL}- ${PROJECT_VERSION}- pos)
