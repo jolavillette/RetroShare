@@ -25,6 +25,7 @@
 #include <QMessageBox>
 #include <QMouseEvent>
 #include <QPixmap>
+#include <QPointer>
 #include <QStatusBar>
 #include <QString>
 #include <QUrl>
@@ -38,6 +39,8 @@
 #include "retroshare/rsevents.h"
 #include "util/argstream.h"
 #include "util/qtthreadsutils.h"
+#include <QElapsedTimer>
+#include <QThread>
 
 #if defined(Q_OS_DARWIN)
 #include "gui/common/MacDockIconHandler.h"
@@ -221,6 +224,8 @@ MainWindow::MainWindow(QWidget* parent, Qt::WindowFlags flags)
     m_bStatusLoadDone = false;
     isIdle = false;
     onlineCount = 0;
+    mFriendCountRequestPending = false;
+    mFriendCountRequestAgain = false;
 
     notifyMenu = NULL;
 
@@ -953,8 +958,9 @@ void MainWindow::updateTrayCombine()
     if (notifyMenu)
         notifyMenu->menuAction()->setVisible(visible);
 
-    // update tray icon
-    updateTrayIcon();
+    // Only the overlay of the tray icon follows the new messages: draw it with the last known friend
+    // count, which the FRIEND_LIST events and updateStatus() keep current, without asking the core.
+    showTrayIcon();
 }
 
 void MainWindow::toggleStatusToolTip(bool toggle){
@@ -1030,12 +1036,78 @@ void MainWindow::updateTrayIcon()
 	if(RsAutoUpdatePage::eventsLocked())
 		return ;
 
-    unsigned int friendCount = 0;
-    rsPeers->getPeerCount (&friendCount, &onlineCount, false);
+    requestFriendCount();
+}
+
+void MainWindow::requestFriendCount()
+{
+    // getPeerCount() reads the PGP keyring, whose mutex can be held for a while by the AuthGPG thread:
+    // ask from another thread, and show the result when it comes back.
+    // One thread for all the requests: they come at each status refresh and friend list event, and
+    // creating a thread for each, from the GUI thread, costs a thread creation each time (on Windows it
+    // ends by yielding the processor, which a busy machine may not give back for a second or more).
+    // Started at the first request; stopped when the application quits, before the core is.
+    static QObject* worker = nullptr;
+    if (!worker) {
+        QThread* thread = new QThread;
+        thread->setObjectName("friend count");
+        worker = new QObject;
+        worker->moveToThread(thread);
+        QObject::connect(qApp, &QCoreApplication::aboutToQuit, [thread]()
+        {
+            RsInfo() << "shutdown: stopping the friend count worker";
+            QElapsedTimer clock;
+            clock.start();
+            thread->quit();
+            thread->wait();
+            RsInfo() << "shutdown: friend count worker stopped in " << clock.elapsed() << " ms";
+        });
+        thread->start();
+    }
+
+    if (mFriendCountRequestPending) {
+        mFriendCountRequestAgain = true;
+        return;
+    }
+    mFriendCountRequestPending = true;
+
+    QPointer<MainWindow> self(this);
+
+    QMetaObject::invokeMethod(worker, [self]()
+    {
+        unsigned int friendCount = 0;
+        unsigned int online = 0;
+        rsPeers->getPeerCount (&friendCount, &online, false);
+
+        RsQThreadUtils::postToObject([self, friendCount, online]()
+        {
+            if (!self)
+                return;
+
+            self->mFriendCountRequestPending = false;
+            self->showFriendCount(friendCount, online);
+
+            if (self->mFriendCountRequestAgain) {
+                self->mFriendCountRequestAgain = false;
+                self->requestFriendCount();
+            }
+        }, qApp);
+    }, Qt::QueuedConnection);
+}
+
+void MainWindow::showFriendCount(unsigned int friendCount, unsigned int online)
+{
+    onlineCount = online;
 
     if (peerstatus)
         peerstatus->getPeerStatus(friendCount, onlineCount);
 
+    showTrayIcon();
+}
+
+// Draws the tray icon from the last known online count, with the overlay while there are new messages
+void MainWindow::showTrayIcon()
+{
     QString trayIconResource;
 
     if (onlineCount == 0) {
