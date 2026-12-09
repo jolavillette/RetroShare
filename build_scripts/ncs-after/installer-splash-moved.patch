@@ -1,0 +1,13 @@
+diff --git a/build_scripts/Windows-msys2/installer/retroshare.nsi b/build_scripts/Windows-msys2/installer/retroshare.nsi
+index 6946ab2c38..c81439451b 100644
+--- a/build_scripts/Windows-msys2/installer/retroshare.nsi
++++ b/build_scripts/Windows-msys2/installer/retroshare.nsi
+@@ -388,7 +388,7 @@ Function .onInit
+ 
+   InitPluginsDir
+   Push $R1
+-  File /oname=$PLUGINSDIR\spltmp.bmp "${SOURCEDIR}\retroshare-gui\src\gui\images\logo\logo_splash.png"
++  File /oname=$PLUGINSDIR\spltmp.bmp "${SOURCEDIR}\retroshare-gui\data\images\logo\logo_splash.png"
+   advsplash::show 1200 1000 1000 -1 $PLUGINSDIR\spltmp
+   Pop $R1
+   Pop $R1

@@ -29,8 +29,11 @@ target_sources(${PROJECT_NAME}
 	chat.qrc
 )
 
+# Bubble/src holds the SVG and the script that generate the images of the
+# style, not files the GUI reads.
 install(
 	DIRECTORY Bubble Bubble_Compact
 	DESTINATION "${RS_INSTALL_DATADIR}/stylesheets/"
 	COMPONENT retroshare-gui
+	PATTERN "src" EXCLUDE
 )
