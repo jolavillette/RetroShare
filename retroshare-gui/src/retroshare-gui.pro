@@ -586,7 +586,6 @@ HEADERS +=  rshare.h \
             gui/statusbar/hashingstatus.h \
             gui/statusbar/discstatus.h \
             gui/statusbar/SoundStatus.h \
-            gui/statusbar/OpModeStatus.h \
             gui/statusbar/ToasterDisable.h \
             gui/statusbar/SysTrayStatus.h \
             gui/advsearch/advancedsearchdialog.h \
@@ -932,7 +931,6 @@ SOURCES +=  main.cpp \
             gui/statusbar/hashingstatus.cpp \
             gui/statusbar/discstatus.cpp \
             gui/statusbar/SoundStatus.cpp \
-            gui/statusbar/OpModeStatus.cpp \
             gui/statusbar/ToasterDisable.cpp \
             gui/statusbar/SysTrayStatus.cpp \
             gui/toaster/ToasterItem.cpp \
