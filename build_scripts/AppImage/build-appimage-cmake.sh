@@ -88,12 +88,24 @@ fi
 # the SVG there
 ln -sf usr/share/icons/hicolor/128x128/apps/retroshare.png "$APPDIR/retroshare.png"
 
+# plugins.sha1 next to the GUI lists the plugins as shipped, after linuxdeploy
+# changed them (rpath, strip): RetroShare loads a plugin listed there without
+# asking the user
+if [ -d "$PLUGINS" ] && ls "$PLUGINS"/*.so >/dev/null 2>&1; then
+	( cd "$PLUGINS" && sha1sum *.so ) > "$APPDIR/usr/bin/plugins.sha1"
+fi
+
 echo ">>> linuxdeploy: AppImage"
 # the GUI's desktop entry, named again: given none, linuxdeploy takes the
 # first one in usr/share/applications for the AppImage's name and icon
 export LINUXDEPLOY_OUTPUT_VERSION="${LINUXDEPLOY_OUTPUT_VERSION:-$(git -C "$ROOT" describe --tags --always 2>/dev/null || echo dev)}"
 ( cd "$OUT" && "$LD" --appdir "$APPDIR" --desktop-file "$DESKTOP" "${DEPS_ONLY[@]}" --output appimage > "$OUT/appimage-output.log" 2>&1 ) \
 	|| die "AppImage generation failed, see $OUT/appimage-output.log"
+
+if [ -f "$APPDIR/usr/bin/plugins.sha1" ] &&
+   ! ( cd "$PLUGINS" && sha1sum --quiet -c "$APPDIR/usr/bin/plugins.sha1" ); then
+	die "the AppImage step changed a plugin after plugins.sha1 was written"
+fi
 
 IMAGE="$(ls -1t "$OUT"/*.AppImage | head -1)"
 GLIBC="$(find "$APPDIR" -type f \( -name '*.so*' -o -path '*/bin/*' \) | while read -r f; do objdump -T "$f" 2>/dev/null | grep -oE 'GLIBC_2\.[0-9]+(\.[0-9]+)?'; done | sort -uV | tail -1)"
