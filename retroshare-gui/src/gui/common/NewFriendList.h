@@ -148,6 +148,7 @@ private slots:
 	void peerTreeWidgetCustomPopupMenu();
 	void pastePerson();
 	void connectNode();
+	void toggleNoDialNode();
 	void configureNode();
 	void configureProfile();
 	void chatNode();
