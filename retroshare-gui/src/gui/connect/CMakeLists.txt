@@ -32,6 +32,7 @@ target_sources(${PROJECT_NAME}
 	ConnectFriendWizard.h
 	ConnectProgressDialog.h
 	FriendRecommendDialog.h
+	WelcomeChatServer.h
 	PGPKeyDialog.h
 
 	${PRIVATE_FILESET_SOURCES_FILES}
@@ -40,6 +41,7 @@ target_sources(${PROJECT_NAME}
 	ConnectFriendWizard.cpp
 	ConnectProgressDialog.cpp
 	FriendRecommendDialog.cpp
+	WelcomeChatServer.cpp
 
 	${PRIVATE_FILESET_UI_FILES}
 	ConfCertDialog.ui
