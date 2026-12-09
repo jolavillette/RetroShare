@@ -26,6 +26,7 @@
 #include "chat/ChatLobbyUserNotify.h"
 #include "chat/ChatTabWidget.h"
 #include "chat/CreateLobbyDialog.h"
+#include "chat/DistantRoomsPane.h"
 #include "common/FilesDefs.h"
 #include "common/RSTreeWidgetItem.h"
 #include "common/RSElidedItemDelegate.h"
@@ -245,6 +246,19 @@ ChatLobbyWidget::ChatLobbyWidget(QWidget *parent, Qt::WindowFlags flags)
 	lobbyChanged();
 	showBlankPage(0) ;
 
+	mDistantRooms = new DistantRoomsPane(ui.lobbyTreeWidget, ui.stackedWidget, compareRole, this);
+	if (mDistantRooms->isActive()) {
+		/* the create button offers both kinds of room */
+		QMenu *createMenu = new QMenu(this);
+		createMenu->addAction(tr("Create chat room"), this, SLOT(createChatLobby()));
+		createMenu->addSeparator();
+		mDistantRooms->addCreateActions(*createMenu);
+		QObject::disconnect(ui.createLobbyToolButton, SIGNAL(clicked()), this, SLOT(createChatLobby()));
+		ui.createLobbyToolButton->setMenu(createMenu);
+		ui.createLobbyToolButton->setPopupMode(QToolButton::InstantPopup);
+		ui.createLobbyToolButton->setToolTip(tr("Create a chat room or a distant chat room"));
+	}
+
 	/* add filter actions */
 	ui.filterLineEdit->addFilter(QIcon(), tr("Name"), COLUMN_NAME, tr("Search Name"));
 	ui.filterLineEdit->setCurrentFilter(COLUMN_NAME);
@@ -436,6 +450,11 @@ void ChatLobbyWidget::lobbyTreeWidgetCustomPopupMenu(QPoint)
 	QTreeWidgetItem *item = ui.lobbyTreeWidget->currentItem();
 
 	QMenu contextMnu(this);
+
+	if (mDistantRooms->fillContextMenu(item, contextMnu)) {
+		contextMnu.exec(QCursor::pos());
+		return;
+	}
 
 	if (item && item->type() == TYPE_FOLDER) {
 		QAction *action = contextMnu.addAction(FilesDefs::getIconFromQtResourcePath(IMAGE_CREATE), tr("Create chat room"), this, SLOT(createChatLobby()));
@@ -887,6 +906,9 @@ void ChatLobbyWidget::createChatLobby()
 
 void ChatLobbyWidget::showLobby(QTreeWidgetItem *item)
 {
+	if (mDistantRooms->showItem(item))
+		return;
+
 	if (item == nullptr || item->type() != TYPE_LOBBY) {
 		showBlankPage(0) ;
 		return;
