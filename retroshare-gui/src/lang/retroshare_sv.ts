@@ -23033,12 +23033,12 @@ Välj de kontakter du vill dela kanalen med.</translation>
     <name>SplashScreen</name>
     <message>
         <location filename="../main.cpp" line="+313"/>
-        <source>Load configuration</source>
+        <source>Loading the configuration</source>
         <translation>Läser in konfiguration</translation>
     </message>
     <message>
         <location line="+42"/>
-        <source>Create interface</source>
+        <source>Creating the interface</source>
         <translation>Skapar gränssnitt</translation>
     </message>
 </context>
