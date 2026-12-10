@@ -289,6 +289,14 @@ SearchDialog
 	qproperty-textColorHighSources: rgb(0, 0, 228);
 }
 
+SharedFilesDialog
+{
+	qproperty-textColorLocal: red;
+	qproperty-textColorDownloading: green;
+	qproperty-textColorUploadedFolder: blue;
+	qproperty-textColorUploadedFile: darkGreen;
+}
+
 RSTextBrowser, MimeTextEdit
 {
 	/*qproperty-textColorQuote: rgb(120, 153, 34);*/
