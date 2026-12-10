@@ -111,6 +111,16 @@
             <item row="1" column="1">
              <widget class="GxsIdChooser" name="idChooser"/>
             </item>
+            <item row="2" column="1">
+             <widget class="QLabel" name="idChooserInfoLabel">
+              <property name="text">
+               <string>Your anonymous identities are not listed: this forum only accepts identities signed by a profile (anti-spam).</string>
+              </property>
+              <property name="wordWrap">
+               <bool>true</bool>
+              </property>
+             </widget>
+            </item>
             <item row="0" column="0">
              <widget class="QLabel" name="forumLabel">
               <property name="text">
