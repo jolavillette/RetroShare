@@ -11332,6 +11332,28 @@ new short format</source>
         <source>Home</source>
         <translation>Accueil</translation>
     </message>
+    <message>
+        <source>You need friends to use RetroShare!</source>
+        <translation>Il vous faut des amis pour utiliser RetroShare !</translation>
+    </message>
+    <message>
+        <source>You don&apos;t have friends?</source>
+        <translation>Vous n&apos;avez pas d&apos;amis ?</translation>
+    </message>
+    <message>
+        <source>Join the welcome chat room</source>
+        <translation>Rejoindre le salon de tchat d&apos;accueil</translation>
+    </message>
+    <message>
+        <source>The chat server of %1, run by a third party, can become your friend for a while: RetroShare then joins its chat room, where you can meet people who are also looking for friends.</source>
+        <translation>Le serveur de tchat de %1, tenu par un tiers, peut devenir votre ami pour un temps : RetroShare rejoint alors son salon de tchat, où vous pourrez rencontrer des gens qui cherchent aussi des amis.</translation>
+    </message>
+    <message>
+        <source>Retroshare has no central server: your node only talks to the nodes of your friends.
+Exchange Retroshare IDs with at least one friend to get started.</source>
+        <translation>Retroshare n&apos;a pas de serveur central : votre nœud ne parle qu&apos;aux nœuds de vos amis.
+Échangez vos ID Retroshare avec au moins un ami pour commencer.</translation>
+    </message>
 </context>
 <context>
     <name>IdDetailsDialog</name>
@@ -22791,6 +22813,26 @@ Si vous avez des soucis concernant la connexion via Tor, pensez à lire les logs
         <source>Tor proxy is not enabled</source>
         <translation>Le proxy de Tor n&apos;est pas activé</translation>
     </message>
+    <message>
+        <source>Welcome chat server</source>
+        <translation>Serveur de tchat d&apos;accueil</translation>
+    </message>
+    <message>
+        <source>A welcome chat server is a node run by a third party: it becomes the friend of newcomers for a while and sits in a public chat room where they can meet people.</source>
+        <translation>Un serveur de tchat d&apos;accueil est un nœud tenu par un tiers : il devient pour un temps l&apos;ami des nouveaux venus et se tient dans un salon de tchat public où ils peuvent rencontrer du monde.</translation>
+    </message>
+    <message>
+        <source>Server:</source>
+        <translation>Serveur :</translation>
+    </message>
+    <message>
+        <source>Sends your Retroshare ID to this server, adds the server as a friend, then joins its chat room</source>
+        <translation>Envoie votre ID Retroshare à ce serveur, ajoute le serveur comme ami, puis rejoint son salon de tchat</translation>
+    </message>
+    <message>
+        <source>Join</source>
+        <translation>Rejoindre</translation>
+    </message>
 </context>
 <context>
     <name>ServicePermissionDialog</name>
@@ -25498,6 +25540,121 @@ p, li { white-space: pre-wrap; }
         <location filename="../gui/settings/WebuiPage.h" line="+50"/>
         <source>Webinterface</source>
         <translation>Interface web</translation>
+    </message>
+</context>
+<context>
+    <name>WelcomeChatServer</name>
+    <message>
+        <source>RetroShare will send your Retroshare ID to %1, a chat server run by a third party, and add the server as a friend. Your Retroshare ID contains your IP address, and the server sees it when it connects to you.</source>
+        <translation>RetroShare va envoyer votre ID Retroshare à %1, un serveur de tchat tenu par un tiers, et ajouter le serveur comme ami. Votre ID Retroshare contient votre adresse IP, et le serveur la voit quand il se connecte à vous.</translation>
+    </message>
+    <message>
+        <source>The server is only a temporary friend: it keeps its most recent guests and drops the older ones. Make friends in its chat room before it drops you.</source>
+        <translation>Le serveur n&apos;est qu&apos;un ami temporaire : il garde ses invités les plus récents et retire les plus anciens. Faites-vous des amis dans son salon de tchat avant qu&apos;il ne vous retire.</translation>
+    </message>
+    <message>
+        <source>Welcome chat room</source>
+        <translation>Salon de tchat d&apos;accueil</translation>
+    </message>
+    <message>
+        <source>Join</source>
+        <translation>Rejoindre</translation>
+    </message>
+    <message>
+        <source>Joined on %1. The chat server is in your friend list.</source>
+        <translation>Rejoint le %1. Le serveur de tchat est dans votre liste d&apos;amis.</translation>
+    </message>
+    <message>
+        <source>Joined on %1. The chat server is no longer in your friend list.</source>
+        <translation>Rejoint le %1. Le serveur de tchat n&apos;est plus dans votre liste d&apos;amis.</translation>
+    </message>
+    <message>
+        <source>The welcome chat server cannot be joined from a Tor or I2P node.</source>
+        <translation>Le serveur de tchat d&apos;accueil ne peut pas être rejoint depuis un nœud Tor ou I2P.</translation>
+    </message>
+    <message>
+        <source>Invalid server address: %1</source>
+        <translation>Adresse de serveur invalide : %1</translation>
+    </message>
+    <message>
+        <source>Cannot create your Retroshare ID.</source>
+        <translation>Impossible de créer votre ID Retroshare.</translation>
+    </message>
+    <message>
+        <source>Sending your Retroshare ID to %1...</source>
+        <translation>Envoi de votre ID Retroshare à %1...</translation>
+    </message>
+    <message>
+        <source>The chat server %1 did not answer within %2 seconds. Nothing was changed.</source>
+        <translation>Le serveur de tchat %1 n&apos;a pas répondu en %2 secondes. Rien n&apos;a été modifié.</translation>
+    </message>
+    <message>
+        <source>The chat server %1 sent an answer RetroShare does not understand. Nothing was changed.</source>
+        <translation>Le serveur de tchat %1 a envoyé une réponse que RetroShare ne comprend pas. Rien n&apos;a été modifié.</translation>
+    </message>
+    <message>
+        <source>The chat server %1 is now your friend.</source>
+        <translation>Le serveur de tchat %1 est maintenant votre ami.</translation>
+    </message>
+    <message>
+        <source>Your Retroshare ID is already registered on %1 and the chat server is already your friend.</source>
+        <translation>Votre ID Retroshare est déjà enregistré sur %1 et le serveur de tchat est déjà votre ami.</translation>
+    </message>
+    <message>
+        <source>Your Retroshare ID is already registered on %1. The chat server was added back as a friend.</source>
+        <translation>Votre ID Retroshare est déjà enregistré sur %1. Le serveur de tchat a été ajouté de nouveau comme ami.</translation>
+    </message>
+    <message>
+        <source>Your Retroshare ID was already sent to %1, from this node or from another node of your profile, and the server does not send its ID twice. It forgets its oldest guests after a while: try again later.</source>
+        <translation>Votre ID Retroshare a déjà été envoyé à %1, depuis ce nœud ou depuis un autre nœud de votre profil, et le serveur n&apos;envoie pas son ID deux fois. Il oublie ses invités les plus anciens au bout d&apos;un moment : réessayez plus tard.</translation>
+    </message>
+    <message>
+        <source>The chat server %1 refused your Retroshare ID. Nothing was changed.</source>
+        <translation>Le serveur de tchat %1 a refusé votre ID Retroshare. Rien n&apos;a été modifié.</translation>
+    </message>
+    <message>
+        <source>The chat server %1 answered with an error (HTTP %2). Nothing was changed.</source>
+        <translation>Le serveur de tchat %1 a répondu par une erreur (HTTP %2). Rien n&apos;a été modifié.</translation>
+    </message>
+    <message>
+        <source>Cannot reach the chat server %1: %2. Nothing was changed.</source>
+        <translation>Impossible de joindre le serveur de tchat %1 : %2. Rien n&apos;a été modifié.</translation>
+    </message>
+    <message>
+        <source>The ID sent by the chat server is not valid (error %1). Nothing was changed.</source>
+        <translation>L&apos;ID envoyé par le serveur de tchat n&apos;est pas valide (erreur %1). Rien n&apos;a été modifié.</translation>
+    </message>
+    <message>
+        <source>The chat server sent back your own ID. Nothing was changed.</source>
+        <translation>Le serveur de tchat a renvoyé votre propre ID. Rien n&apos;a été modifié.</translation>
+    </message>
+    <message>
+        <source>Cannot add the chat server as a friend. Nothing was changed.</source>
+        <translation>Impossible d&apos;ajouter le serveur de tchat comme ami. Rien n&apos;a été modifié.</translation>
+    </message>
+    <message>
+        <source>It should connect within a few minutes; RetroShare will then open its chat room.</source>
+        <translation>Il devrait se connecter d&apos;ici quelques minutes ; RetroShare ouvrira alors son salon de tchat.</translation>
+    </message>
+    <message>
+        <source>The chat room of the server did not show up within %1 minutes. It will be in the chat room list once the server is connected.</source>
+        <translation>Le salon de tchat du serveur n&apos;est pas apparu en %1 minutes. Il sera dans la liste des salons de tchat une fois le serveur connecté.</translation>
+    </message>
+    <message>
+        <source>You are in the chat room &quot;%1&quot;.</source>
+        <translation>Vous êtes dans le salon de tchat &quot;%1&quot;.</translation>
+    </message>
+    <message>
+        <source>The chat room &quot;%1&quot; only accepts signed identities, and you have none.</source>
+        <translation>Le salon de tchat &quot;%1&quot; n&apos;accepte que les identités signées, et vous n&apos;en avez aucune.</translation>
+    </message>
+    <message>
+        <source>Join the welcome chat room of %1?</source>
+        <translation>Rejoindre le salon de tchat d&apos;accueil de %1 ?</translation>
+    </message>
+    <message>
+        <source>You joined the chat room &quot;%1&quot;. The server is only a temporary friend: make friends there.</source>
+        <translation>Vous avez rejoint le salon de tchat &quot;%1&quot;. Le serveur n&apos;est qu&apos;un ami temporaire : faites-vous des amis là-bas.</translation>
     </message>
 </context>
 <context>
