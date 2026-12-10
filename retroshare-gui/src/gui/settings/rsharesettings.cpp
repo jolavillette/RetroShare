@@ -1295,6 +1295,22 @@ void RshareSettings::setJsonApiListenAddress(const QString& listenAddress)
 }
 
 #endif // RS_JSONAPI
+
+QStringList RshareSettings::getRecentDownloadDirectories()
+{
+	return valueFromGroup("Transfer", "recentDownloadDirectories", QStringList()).toStringList();
+}
+
+void RshareSettings::addRecentDownloadDirectory(const QString& directory)
+{
+	QStringList directories = getRecentDownloadDirectories();
+	directories.removeAll(directory);
+	directories.prepend(directory);
+	while(directories.size() > 5)
+		directories.removeLast();
+
+	setValueToGroup("Transfer", "recentDownloadDirectories", directories);
+}
        
 int RshareSettings::getDateFormat()
 {
