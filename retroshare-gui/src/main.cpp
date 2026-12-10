@@ -433,6 +433,10 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
 
     conf.main_executable_path = applicationFilePath.toStdString();
 
+    /* Friends see "RetroShare <this version>" followed by " lib " and the
+       libretroshare version (RsInit::sharedVersion()) */
+    conf.appVersion = "RetroShare " + RsApplication::retroshareVersion().toStdString();
+
     int initResult = RsInit::InitRetroShare(conf);
 
     if(initResult == RS_INIT_NO_KEYRING)	// happens when we already have accounts, but no pgp key. This is when switching to the openpgp-sdk version.
