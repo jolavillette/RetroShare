@@ -130,6 +130,7 @@ void ChannelPostDelegate::paint(QPainter * painter, const QStyleOptionViewItem &
     {
         painter->save();
         painter->setClipRect(option.rect);
+        painter->setRenderHint(QPainter::SmoothPixmapTransform, true); // the thumbnail and overlays are drawn scaled
 
         // Constants to match legacy ChannelPostThumbnailView Exactly
         const float THUMBNAIL_OVERSAMPLE_FACTOR = 2.0;
