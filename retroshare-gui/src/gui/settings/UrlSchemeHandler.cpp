@@ -32,7 +32,7 @@
 #	include <QProcess>
 #	include <QSaveFile>
 #	include <QStandardPaths>
-#	include <QTimer>
+#	include <QThreadPool>
 #elif defined(Q_OS_WIN)
 #	include <QRegularExpression>
 #	include <QSettings>
@@ -121,37 +121,40 @@ static bool isPlainPath(const QString& path)
 static void runXdgMime(QObject *context, const QStringList& args,
                        std::function<void(bool started, int exitCode, const QString& out, const QString& err)> done)
 {
-	QProcess *process = new QProcess;
+	// Starting a process makes the calling thread wait until the child runs the
+	// program: on a cold or busy disk, loading the xdg-mime shell script and its
+	// interpreter froze the GUI thread for seconds each time Preferences > General
+	// was shown. xdg-mime is started and waited for on a pool thread, and the
+	// result is handed to the GUI thread. The global pool is waited for when the
+	// application ends.
 	QPointer<QObject> ctx(context);
 
-	QObject::connect(process, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), qApp,
-	                 [process, ctx, done](int exitCode, QProcess::ExitStatus status)
+	QThreadPool::globalInstance()->start([ctx, args, done]()
 	{
-		const QString out = QString::fromLocal8Bit(process->readAllStandardOutput());
-		const QString err = QString::fromLocal8Bit(process->readAllStandardError());
-		process->deleteLater();
+		QProcess process;
+		process.start("xdg-mime", args);
 
-		if(ctx)
-			done(true, status == QProcess::NormalExit ? exitCode : -1, out, err);
+		const bool started = process.waitForStarted(10000);
+		int exitCode = -1;
+		QString out, err;
+
+		if(started)
+		{
+			// xdg-mime is a shell script that may ask the desktop environment:
+			// do not wait forever for it.
+			if(!process.waitForFinished(10000))
+			{
+				process.kill();
+				process.waitForFinished(1000);
+			}
+
+			exitCode = (process.exitStatus() == QProcess::NormalExit) ? process.exitCode() : -1;
+			out = QString::fromLocal8Bit(process.readAllStandardOutput());
+			err = QString::fromLocal8Bit(process.readAllStandardError());
+		}
+
+		deliver(ctx, [done, started, exitCode, out, err]() { done(started, exitCode, out, err); });
 	});
-
-	QObject::connect(process, &QProcess::errorOccurred, qApp, [process, ctx, done](QProcess::ProcessError error)
-	{
-		// A crash or a kill also ends with finished(), handled above.
-		if(error != QProcess::FailedToStart)
-			return;
-
-		process->deleteLater();
-
-		if(ctx)
-			done(false, -1, QString(), QString());
-	});
-
-	// xdg-mime is a shell script that may ask the desktop environment: do not
-	// wait forever for it.
-	QTimer::singleShot(10000, process, [process]() { process->kill(); });
-
-	process->start("xdg-mime", args);
 }
 
 /* The desktop file with this ID, searched in ~/.local/share/applications then
