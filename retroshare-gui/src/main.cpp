@@ -431,11 +431,11 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
 
     // Now start RS login system
 
-    conf.main_executable_path = applicationFilePath.toStdString();
-
     /* Friends see "RetroShare <this version>" followed by " lib " and the
        libretroshare version (RsInit::sharedVersion()) */
     conf.appVersion = "RetroShare " + RsApplication::retroshareVersion().toStdString();
+
+    conf.main_executable_path = applicationFilePath.toStdString();
 
     int initResult = RsInit::InitRetroShare(conf);
 
