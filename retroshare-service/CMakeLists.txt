@@ -95,6 +95,39 @@ list(
 
 add_executable(${PROJECT_NAME} ${RS_SERVICE_SOURCES})
 
+# The version sent to friends: the commit of the super-project. It changes at
+# every commit, so it is not a compile definition (that would only be refreshed
+# when CMake runs again): cmake/RsServiceVersionStamp.cmake writes it at build
+# time into rsserviceversion_build.h, that only retroshare-service.cc includes.
+set(RS_SERVICE_VERSION_BUILD_DIR
+	"${CMAKE_CURRENT_BINARY_DIR}/rsserviceversion_build" )
+set(
+	RS_SERVICE_VERSION_STAMP_COMMAND
+	"${CMAKE_COMMAND}"
+	"-DRS_STAMP_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}"
+	"-DRS_STAMP_TEMPLATE=${CMAKE_CURRENT_SOURCE_DIR}/cmake/rsserviceversion_build.h.in"
+	"-DRS_STAMP_OUTPUT=${RS_SERVICE_VERSION_BUILD_DIR}/rsserviceversion_build.h"
+	"-DGIT_EXECUTABLE=${GIT_EXECUTABLE}"
+	-P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/RsServiceVersionStamp.cmake" )
+
+# Once now, so that the header exists whatever the generator does first
+execute_process(COMMAND ${RS_SERVICE_VERSION_STAMP_COMMAND})
+
+# Then at every build: a target without output is always out of date
+add_custom_target(
+	${PROJECT_NAME}_version_stamp
+	COMMAND ${RS_SERVICE_VERSION_STAMP_COMMAND}
+	BYPRODUCTS "${RS_SERVICE_VERSION_BUILD_DIR}/rsserviceversion_build.h"
+	COMMENT "Checking RetroShare service version"
+	VERBATIM )
+add_dependencies(${PROJECT_NAME} ${PROJECT_NAME}_version_stamp)
+
+target_include_directories(
+	${PROJECT_NAME} PRIVATE "${RS_SERVICE_VERSION_BUILD_DIR}" )
+set_property(
+	SOURCE src/retroshare-service.cc
+	APPEND PROPERTY COMPILE_DEFINITIONS RS_SERVICE_VERSION_BUILD_HEADER )
+
 if(APPLE)
 	target_include_directories(${PROJECT_NAME} PRIVATE "/usr/local/include")
 	target_link_directories(${PROJECT_NAME} PRIVATE "/usr/local/lib")
