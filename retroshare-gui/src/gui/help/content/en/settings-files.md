@@ -97,12 +97,6 @@ The page has two tabs: **Directories** and **Transfer options**.
 - **Safety disk space limit :** in MB, from 50 to 1000. When the free space
   of the disk goes below this limit, RetroShare suspends all the transfers
   and stops saving its configuration files, and a window warns you.
-- **Max. tunnel req. forwarded per second:** how many tunnel requests of
-  other nodes your node forwards per second. Tunnel requests are the small
-  messages by which a node looks for an anonymous route to a file. 20 by
-  default. With a large bandwidth you may raise it to 30 or 40 so that longer
-  tunnels can pass, but these many small packets can slow your own transfers
-  down. If you are not sure, keep the default.
 - **Allow direct download:** whether a file may be downloaded directly from a
   friend that has it, instead of through anonymous tunnels only.
   - **Yes**: from any friend.
