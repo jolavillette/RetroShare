@@ -22,6 +22,7 @@
 #include <QMessageBox>
 #include <QTimer>
 #include <QToolButton>
+#include <QPointer>
 
 #if defined(__GLIBC__)
 #include <malloc.h>
@@ -1400,34 +1401,69 @@ void GxsGroupFrameDialog::updateGroupStatistics(const RsGxsGroupId &groupId)
 
 void GxsGroupFrameDialog::updateGroupStatisticsReal(const RsGxsGroupId &groupId)
 {
-    RsThread::async([this,groupId]()
-    {
-        GxsGroupStatistic stats;
+    /* The events that ask for this come one per new post or read status
+     * change, thousands of them while groups sync. The groups they name are
+     * gathered and one job at a time computes their statistics, in one thread;
+     * the next job takes the groups named while the previous one ran. */
+    mStatsJobPending.insert(groupId);
 
-        if(! getGroupStatistics(groupId, stats))
+    if(!mStatsJobRunning)
+        startGroupStatisticsJob();
+}
+
+void GxsGroupFrameDialog::startGroupStatisticsJob()
+{
+    std::set<RsGxsGroupId> groupIds;
+    groupIds.swap(mStatsJobPending);
+    mStatsJobRunning = true;
+
+    // The worker does not use the dialog, which may be deleted before the job
+    // ends (at shutdown); `self` is checked on the GUI thread.
+    const GroupStatisticsLoader loader = groupStatisticsLoader();
+    QPointer<GxsGroupFrameDialog> self(this);
+
+    RsThread::async([self,loader,groupIds]()
+    {
+        std::vector<std::pair<RsGxsGroupId,GxsGroupStatistic> > allStats;
+
+        for(const RsGxsGroupId& groupId: groupIds)
         {
-            std::cerr << __PRETTY_FUNCTION__ << " failed to collect group statistics for group " << groupId << std::endl;
-            return;
+            GxsGroupStatistic stats;
+
+            if(! loader(groupId, stats))
+            {
+                std::cerr << __PRETTY_FUNCTION__ << " failed to collect group statistics for group " << groupId << std::endl;
+                continue;
+            }
+
+            allStats.push_back(std::make_pair(groupId, stats));
         }
 
-        RsQThreadUtils::postToObject( [this,stats, groupId]()
+        RsQThreadUtils::postToObject( [self,allStats]()
         {
-            /* Here it goes any code you want to be executed on the Qt Gui
-             * thread, for example to update the data model with new information
-             * after a blocking call to RetroShare API complete, note that
-             * Qt::QueuedConnection is important!
-             */
+            GxsGroupFrameDialog *dialog = self.data();
+            if(!dialog)
+                return;
 
-            QTreeWidgetItem *item = ui->groupTreeWidget->getItemFromId(QString::fromStdString(stats.mGrpId.toStdString()));
+            for(const auto& groupStats: allStats)
+            {
+                const GxsGroupStatistic& stats = groupStats.second;
+                QTreeWidgetItem *item = dialog->ui->groupTreeWidget->getItemFromId(QString::fromStdString(stats.mGrpId.toStdString()));
 
-            if (item)
-                // ui->groupTreeWidget->setUnreadCount(item, mCountChildMsgs ? (stats.mNumThreadMsgsUnread + stats.mNumChildMsgsUnread) : stats.mNumThreadMsgsUnread);
-				ui->groupTreeWidget->setCounts(item, mCountChildMsgs ? (stats.mNumThreadMsgsUnread + stats.mNumChildMsgsUnread) : stats.mNumThreadMsgsUnread, stats.mNumMsgs);
+                if (item)
+                    dialog->ui->groupTreeWidget->setCounts(item, dialog->mCountChildMsgs ? (stats.mNumThreadMsgsUnread + stats.mNumChildMsgsUnread) : stats.mNumThreadMsgsUnread, stats.mNumMsgs);
 
-            mCachedGroupStats[groupId] = stats;
+                dialog->mCachedGroupStats[groupStats.first] = stats;
+            }
 
-            getUserNotify()->updateIcon();
+            if(!allStats.empty())
+                dialog->getUserNotify()->updateIcon();
 
-        }, this );
+            dialog->mStatsJobRunning = false;
+
+            if(!dialog->mStatsJobPending.empty())
+                dialog->startGroupStatisticsJob();
+
+        }, qApp );
     });
 }
