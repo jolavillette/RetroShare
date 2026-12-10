@@ -470,6 +470,28 @@ void RsGxsChannelPostsModel::updateSinglePost(const RsGxsChannelPost& post,std::
     bool found = false;
     const auto& new_post_meta(post.mMeta);
 
+    // Two posts are versions of the same post when their version sets meet. A displayed post's
+    // mOlderVersions holds all its known versions and the top of its chain; a post read alone
+    // holds itself and its mOrigMsgId.
+
+    auto same_post = [&post](const RsGxsChannelPost& p) -> bool
+    {
+        std::set<RsGxsMessageId> ids(post.mOlderVersions);
+        ids.insert(post.mMeta.mMsgId);
+
+        if(!post.mMeta.mOrigMsgId.isNull())
+            ids.insert(post.mMeta.mOrigMsgId);
+
+        if(ids.count(p.mMeta.mMsgId) || (!p.mMeta.mOrigMsgId.isNull() && ids.count(p.mMeta.mOrigMsgId)))
+            return true;
+
+        for(const auto& id: p.mOlderVersions)
+            if(ids.count(id))
+                return true;
+
+        return false;
+    };
+
     for(uint32_t j=0;j<mPosts.size();++j)
         if(new_post_meta.mMsgId == mPosts[j].mMeta.mMsgId)	// same post updated
         {
@@ -478,11 +500,13 @@ void RsGxsChannelPostsModel::updateSinglePost(const RsGxsChannelPost& post,std::
 
             auto save_ucc = mPosts[j].mUnreadCommentCount;
             auto save_cc  = mPosts[j].mCommentCount;
+            auto save_versions = mPosts[j].mOlderVersions;
 
             mPosts[j] = post;
 
             mPosts[j].mUnreadCommentCount = save_ucc;
             mPosts[j].mCommentCount = save_cc;
+            mPosts[j].mOlderVersions.insert(save_versions.begin(),save_versions.end());
 
 #ifdef DEBUG_CHANNEL_MODEL
             RsDbg() << "  post is an updated existing post." ;
@@ -490,25 +514,40 @@ void RsGxsChannelPostsModel::updateSinglePost(const RsGxsChannelPost& post,std::
             found=true;
             break;
         }
-        else if( (new_post_meta.mOrigMsgId == mPosts[j].mMeta.mOrigMsgId || new_post_meta.mOrigMsgId == mPosts[j].mMeta.mMsgId)
-                 && mPosts[j].mMeta.mPublishTs < new_post_meta.mPublishTs)	// new post version
+        else if(same_post(mPosts[j]))
         {
+            found=true;
+
+            if(mPosts[j].mMeta.mPublishTs >= new_post_meta.mPublishTs)
+            {
+                // An older version arriving after the one displayed, e.g. when several versions
+                // come in the same sync: the displayed post stays, it only learns the version.
+
+                mPosts[j].mOlderVersions.insert(post.mOlderVersions.begin(),post.mOlderVersions.end());
+                mPosts[j].mOlderVersions.insert(new_post_meta.mMsgId);
+#ifdef DEBUG_CHANNEL_MODEL
+                RsDbg() << "  post is an older version of an existing post." ;
+#endif
+                break;
+            }
+
             added_files.insert(post.mFiles.begin(),post.mFiles.end());
             removed_files.insert(mPosts[j].mFiles.begin(),mPosts[j].mFiles.end());
 
             auto old_post_id = mPosts[j].mMeta.mMsgId;
             auto save_ucc = mPosts[j].mUnreadCommentCount;
             auto save_cc  = mPosts[j].mCommentCount;
+            auto save_versions = mPosts[j].mOlderVersions;
 
             mPosts[j] = post;
 
             mPosts[j].mCommentCount += save_cc;
             mPosts[j].mUnreadCommentCount += save_ucc;
+            mPosts[j].mOlderVersions.insert(save_versions.begin(),save_versions.end());
             mPosts[j].mOlderVersions.insert(old_post_id);
 #ifdef DEBUG_CHANNEL_MODEL
             RsDbg() << "  post is an new version of an existing post." ;
 #endif
-            found=true;
             break;
         }
 
