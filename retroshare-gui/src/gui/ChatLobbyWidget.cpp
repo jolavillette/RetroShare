@@ -448,6 +448,13 @@ static void updateItem(QTreeWidget *treeWidget, QTreeWidgetItem *item, ChatLobby
 		color.setRgbF((color2.redF()+color.redF())/2, (color2.greenF()+color.greenF())/2, (color2.blueF()+color.blueF())/2);
 	}
 
+	// Rooms that refuse anonymous ids are green. The colour is chosen before it is set, because
+	// QTreeWidgetItem::setData() only signals a change when the value differs: setting the plain
+	// colour then the green one would change each signed room twice per column at every refresh,
+	// and each change makes the tree measure the row again through the item delegate.
+	if(lobby_flags & RS_CHAT_LOBBY_FLAGS_PGP_SIGNED)
+		color = QColor(16, 157, 0); // green
+
 	for (int column = 0; column < COLUMN_COUNT; ++column) {
 		item->setData(column, Qt::ForegroundRole, color);
 	}
@@ -457,12 +464,8 @@ static void updateItem(QTreeWidget *treeWidget, QTreeWidgetItem *item, ChatLobby
                      +QObject::tr("Id:")+" "+QString::number(id,16) ;
     
     if(lobby_flags & RS_CHAT_LOBBY_FLAGS_PGP_SIGNED)
-	{
         tooltipstr += QObject::tr("\nSecurity: no anonymous IDs") ;
-		QColor foreground = QColor(16, 157, 0); // green
-		for (int column = 0; column < COLUMN_COUNT; ++column)
-			item->setData(column, Qt::ForegroundRole, foreground);
-	}
+
     item->setToolTip(0,tooltipstr) ;
 }
 
