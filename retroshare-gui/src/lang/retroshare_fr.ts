@@ -23268,13 +23268,88 @@ Sélectionnez les amis avec lesquels vous voulez partager votre chaîne.</transl
     <name>SplashScreen</name>
     <message>
         <location filename="../main.cpp" line="+313"/>
-        <source>Load configuration</source>
+        <source>Loading the configuration</source>
         <translation>Chargement de la configuration</translation>
     </message>
     <message>
         <location line="+42"/>
-        <source>Create interface</source>
+        <source>Creating the interface</source>
         <translation>Création de l&apos;interface</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Starting RetroShare</source>
+        <translation>Démarrage de RetroShare</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Loading the profile</source>
+        <translation>Chargement du profil</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Loading the PGP keyring</source>
+        <translation>Chargement du trousseau PGP</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Reading the profiles</source>
+        <translation>Lecture des profils</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Looking for a saved password</source>
+        <translation>Recherche d&apos;un mot de passe enregistré</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Loading the certificates</source>
+        <translation>Chargement des certificats</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Setting up the network</source>
+        <translation>Mise en place du réseau</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Loading the plugins</source>
+        <translation>Chargement des extensions</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Opening identities and circles</source>
+        <translation>Ouverture des identités et des cercles</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Opening boards</source>
+        <translation>Ouverture des boards</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Opening forums</source>
+        <translation>Ouverture des forums</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Opening channels</source>
+        <translation>Ouverture des chaînes</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Opening mail and chat</source>
+        <translation>Ouverture de la messagerie et du chat</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Opening shared files</source>
+        <translation>Ouverture des fichiers partagés</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Starting the services</source>
+        <translation>Démarrage des services</translation>
     </message>
 </context>
 <context>
