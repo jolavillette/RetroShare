@@ -92,7 +92,6 @@ SettingsPage::SettingsPage(QWidget *parent)
     ui.splitter->restoreState(Settings->valueFromGroup("SettingDialog", "Splitter", QByteArray()).toByteArray());
 
     connect(ui.listWidget, SIGNAL(currentRowChanged(int)), this, SLOT(setNewPage(int)));
-    connect(this, SIGNAL(finished(int)), this, SLOT(dialogFinished(int)));
 
     mFontSizeHandler.registerFontSize(ui.listWidget);
 }
