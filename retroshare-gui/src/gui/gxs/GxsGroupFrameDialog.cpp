@@ -203,6 +203,9 @@ void GxsGroupFrameDialog::showEvent(QShowEvent* /*event*/)
 	{
 		/* Problem: virtual methods cannot be used in constructor */
 
+		// Probe: the group list is only filled once its page has been shown
+		RsInfo() << "GROUP-PAGE first shown: " << metaObject()->className();
+
 		initUi();
 	}
 
