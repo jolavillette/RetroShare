@@ -39,6 +39,22 @@
 #include "GxsCommentDialog.h"
 #include "util/DateTime.h"
 #include "gui/chat/ChatTiming.h"
+#include "retroshare/rsgxschannels.h"
+#include "retroshare/rsposted.h"
+
+#include <QElapsedTimer>
+#include <algorithm>
+#include <vector>
+
+// Probe: size of the image of a channel or a board, 0 for other groups or without image
+static uint32_t probeGroupImageSize(const RsGxsGenericGroupData *g)
+{
+	if (const RsGxsChannelGroup *channel = dynamic_cast<const RsGxsChannelGroup*>(g))
+		return channel->mImage.mSize;
+	if (const RsPostedGroup *board = dynamic_cast<const RsPostedGroup*>(g))
+		return board->mGroupImage.mSize;
+	return 0;
+}
 
 //#define DEBUG_GROUPFRAMEDIALOG
 
@@ -994,13 +1010,39 @@ void GxsGroupFrameDialog::insertGroupsData(const std::list<RsGxsGenericGroupData
 	QList<GroupItemInfo> otherList;
 	std::multimap<uint32_t, GroupItemInfo> popMap;
 
+	// Probe: time of the conversion of each group, split by groups with an image (decoded, or
+	// taken from the dialog's cache when under 0.2 ms) and groups without one (default icon)
+	qint64 probeImageNs = 0, probeSlowImageNs = 0, probePlainNs = 0;
+	int probeImages = 0, probeSlowImages = 0, probePlain = 0;
+	uint64_t probeSlowImageBytes = 0;
+	std::vector<std::pair<qint64, std::string>> probeSlowest;
+	QElapsedTimer probeClock;
+
 	for (auto& g:groupList)
     {
 		/* sort it into Publish (Own), Subscribed, Popular and Other */
 		uint32_t flags = g->mMeta.mSubscribeFlags;
 
 		GroupItemInfo groupItemInfo;
+		probeClock.start();
 		groupInfoToGroupItemInfo(g, groupItemInfo);
+		const qint64 probeNs = probeClock.nsecsElapsed();
+		if (const uint32_t imageSize = probeGroupImageSize(g)) {
+			++probeImages;
+			probeImageNs += probeNs;
+			if (probeNs >= 200000) {
+				++probeSlowImages;
+				probeSlowImageNs += probeNs;
+				probeSlowImageBytes += imageSize;
+			}
+		} else {
+			++probePlain;
+			probePlainNs += probeNs;
+		}
+		probeSlowest.emplace_back(probeNs, g->mMeta.mGroupName);
+		std::sort(probeSlowest.begin(), probeSlowest.end(), [](const std::pair<qint64, std::string>& a, const std::pair<qint64, std::string>& b) { return a.first > b.first; });
+		if (probeSlowest.size() > 3)
+			probeSlowest.pop_back();
 
 		if (IS_GROUP_SUBSCRIBED(flags))
 		{
@@ -1015,6 +1057,17 @@ void GxsGroupFrameDialog::insertGroupsData(const std::list<RsGxsGenericGroupData
         }
 	}
 	timing.lap("group infos");
+	{
+		std::ostringstream probe;
+		probe.setf(std::ios::fixed);
+		probe.precision(2);
+		probe << "group infos: " << probeImages << " with image " << probeImageNs / 1e6 << " ms (" << probeSlowImages
+		      << " over 0.2 ms: " << probeSlowImageNs / 1e6 << " ms, " << probeSlowImageBytes / 1024 << " kB of image data), "
+		      << probePlain << " without " << probePlainNs / 1e6 << " ms; slowest";
+		for (const auto& slow : probeSlowest)
+			probe << " '" << slow.second << "' " << slow.first / 1e6 << " ms";
+		timing.note(probe.str());
+	}
 
 	/* iterate backwards through popMap - take the top 5 or 10% of list */
 	uint32_t popCount = 5;
