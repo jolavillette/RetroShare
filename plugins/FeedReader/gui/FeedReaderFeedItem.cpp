@@ -69,7 +69,7 @@ FeedReaderFeedItem::FeedReaderFeedItem(RsFeedReader *feedReader, FeedReaderNotif
 	ui->msgTitleLabel->setText(QString::fromUtf8(msgInfo.title.c_str()));
 	ui->descriptionLabel->setText(QString::fromUtf8((msgInfo.descriptionTransformed.empty() ? msgInfo.description : msgInfo.descriptionTransformed).c_str()));
 
-	ui->dateTimeLabel->setText(DateTime::formatLongDateTime(msgInfo.pubDate));
+	ui->dateTimeLabel->setText(DateTime::formatDateTime(msgInfo.pubDate));
 
 	/* build menu for link button */
 	mLink = QString::fromUtf8(msgInfo.link.c_str());
