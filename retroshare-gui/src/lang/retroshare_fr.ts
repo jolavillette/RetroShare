@@ -791,32 +791,36 @@ Mais rappelez-vous : Toutes les données *SERONT* perdus quand nous mettrons à 
     <message>
         <location filename="../gui/FileTransfer/BannedFilesDialog.ui" line="+17"/>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;Collaborative file control&lt;/span&gt;: the list below contains files you choose to ban from your &lt;span style=&quot; font-weight:600;&quot;&gt;local&lt;/span&gt; network: you will not forward search results nor data from these files to your friends. This list is securely shared with your friends, unless they uncheck option &amp;quot;Trust my friends for banning unwanted content&amp;quot;. This feature cannot globally hide a file unless a signficant proportion of users in the same network decide to ban it.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation type="unfinished"></translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;Contrôle collaboratif des fichiers&lt;/span&gt; : la liste ci-dessous contient les fichiers que vous choisissez de bannir de votre réseau &lt;span style=&quot; font-weight:600;&quot;&gt;local&lt;/span&gt; : vous ne relayez vers vos amis ni les résultats de recherche ni les données de ces fichiers. Cette liste est transmise de façon sûre à vos amis, sauf s&apos;ils décochent l&apos;option &quot;Trust friend nodes with banned files&quot;. Cette fonction ne peut masquer un fichier dans tout le réseau que si une part importante de ses utilisateurs le bannit.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <location line="+26"/>
         <source>Filename</source>
-        <translation type="unfinished">Nom du fichier</translation>
+        <translation>Nom du fichier</translation>
     </message>
     <message>
         <location line="+5"/>
         <source>Hash</source>
-        <translation type="unfinished">Hash</translation>
+        <translation>Hash</translation>
     </message>
     <message>
         <location line="+5"/>
         <source>Size</source>
-        <translation type="unfinished">Taille</translation>
+        <translation>Taille</translation>
     </message>
     <message>
         <location line="+5"/>
         <source>Banned since...</source>
-        <translation type="unfinished"></translation>
+        <translation>Banni depuis...</translation>
     </message>
     <message>
         <location filename="../gui/FileTransfer/BannedFilesDialog.cpp" line="+64"/>
         <source>Remove</source>
-        <translation type="unfinished"></translation>
+        <translation>Retirer</translation>
+    </message>
+    <message>
+        <source>Banned files</source>
+        <translation>Fichiers bannis</translation>
     </message>
 </context>
 <context>
@@ -21532,7 +21536,7 @@ prevents the message to be forwarded to your friends.</source>
     <message>
         <location line="+3"/>
         <source>Mark as bad</source>
-        <translation type="unfinished"></translation>
+        <translation>Marquer comme indésirable</translation>
     </message>
     <message>
         <location line="+85"/>
@@ -21616,6 +21620,30 @@ prevents the message to be forwarded to your friends.</source>
         <location line="+251"/>
         <source>Collection</source>
         <translation>Collection</translation>
+    </message>
+    <message>
+        <source>Files you marked as bad. Your node does not forward them nor their search results, and your friends receive this list.</source>
+        <translation>Fichiers que vous avez marqués comme indésirables. Votre nœud ne les relaie pas, ni leurs résultats de recherche, et vos amis reçoivent cette liste.</translation>
+    </message>
+    <message>
+        <source>Banned files</source>
+        <translation>Fichiers bannis</translation>
+    </message>
+    <message>
+        <source>Banned files...</source>
+        <translation>Fichiers bannis...</translation>
+    </message>
+    <message>
+        <source>Banned files (%1)</source>
+        <translation>Fichiers bannis (%1)</translation>
+    </message>
+    <message>
+        <source>Do you really want to mark this file as bad?</source>
+        <translation>Voulez-vous vraiment marquer ce fichier comme indésirable ?</translation>
+    </message>
+    <message>
+        <source>Do you really want to mark these %1 files as bad?</source>
+        <translation>Voulez-vous vraiment marquer ces %1 fichiers comme indésirables ?</translation>
     </message>
 </context>
 <context>
