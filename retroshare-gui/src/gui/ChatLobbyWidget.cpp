@@ -516,11 +516,19 @@ void ChatLobbyWidget::lobbyChanged()
 
 static void updateItem(QTreeWidget *treeWidget, QTreeWidgetItem *item, ChatLobbyId id, const std::string &name, const std::string &topic, int count, bool subscribed, bool autoSubscribe,ChatLobbyFlags lobby_flags)
 {
-	item->setText(COLUMN_NAME, QString::fromUtf8(name.c_str()));
-	item->setData(COLUMN_NAME, ROLE_SORT, QString::fromUtf8(name.c_str()));
+	const QString roomName = QString::fromUtf8(name.c_str());
+
 	// Keep the bare name aside: the displayed text gets an unread counter appended by
 	// ChatLobbyWidget::updateUnreadCounters(), which needs to rebuild it from scratch.
-	item->setData(COLUMN_NAME, ROLE_BASE_NAME, QString::fromUtf8(name.c_str()));
+	// The displayed text is only reset when the name itself changes: resetting it at every
+	// refresh, before updateUnreadCounters() puts the counter back, would change each room
+	// with unread messages twice, and each change makes the tree measure the row again.
+	if(item->data(COLUMN_NAME, ROLE_BASE_NAME).toString() != roomName)
+	{
+		item->setText(COLUMN_NAME, roomName);
+		item->setData(COLUMN_NAME, ROLE_BASE_NAME, roomName);
+	}
+	item->setData(COLUMN_NAME, ROLE_SORT, roomName);
 
 	if(topic.empty())
 	{
@@ -865,7 +873,8 @@ void ChatLobbyWidget::updateDisplay()
 	publicSubLobbyItem->setHidden(publicSubLobbyItem->childCount()==0);
 	privateSubLobbyItem->setHidden(privateSubLobbyItem->childCount()==0);
 
-	// re-append the counters, since updateItem() above has reset the room names
+	// refresh the counters: updateItem() above resets the name of a new or renamed room,
+	// and the room counts of the branches may have changed
 	updateUnreadCounters();
 }
 
