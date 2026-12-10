@@ -38,6 +38,7 @@
 #include "retroshare/rsgxsifacetypes.h"
 #include "GxsCommentDialog.h"
 #include "util/DateTime.h"
+#include "gui/chat/ChatTiming.h"
 
 //#define DEBUG_GROUPFRAMEDIALOG
 
@@ -983,6 +984,10 @@ void GxsGroupFrameDialog::insertGroupsData(const std::list<RsGxsGenericGroupData
 
 	mInFill = true;
 
+	// Probe: each step of a refill of the group list, logged when the whole takes 100 ms or more
+	ChatTiming timing("group list insert", -1);
+	timing.note(std::string(metaObject()->className()) + ", " + std::to_string(groupList.size()) + " groups");
+
 	QList<GroupItemInfo> adminList;
 	QList<GroupItemInfo> subList;
 	QList<GroupItemInfo> popList;
@@ -1009,6 +1014,7 @@ void GxsGroupFrameDialog::insertGroupsData(const std::list<RsGxsGenericGroupData
 			popMap.insert(std::make_pair(g->mMeta.mLastPost, groupItemInfo)); /* rate the others by time of last post */
         }
 	}
+	timing.lap("group infos");
 
 	/* iterate backwards through popMap - take the top 5 or 10% of list */
 	uint32_t popCount = 5;
@@ -1025,14 +1031,21 @@ void GxsGroupFrameDialog::insertGroupsData(const std::list<RsGxsGenericGroupData
 			otherList.append(rit->second);
 
 	/* now we can add them in as a tree! */
+	timing.lap("split");
 	ui->groupTreeWidget->fillGroupItems(mYourGroups, adminList);
 	mYourGroups->setText(GTW_COLUMN_POPULARITY, QString::number(mYourGroups->childCount()));
+	timing.lap("fill own");
 	ui->groupTreeWidget->fillGroupItems(mSubscribedGroups, subList);
 	mSubscribedGroups->setText(GTW_COLUMN_POPULARITY, QString::number(mSubscribedGroups->childCount()));
+	timing.lap("fill subscribed");
 	ui->groupTreeWidget->fillGroupItems(mPopularGroups, popList);
 	mPopularGroups->setText(GTW_COLUMN_POPULARITY, QString::number(mPopularGroups->childCount()));
+	timing.lap("fill popular");
 	ui->groupTreeWidget->fillGroupItems(mOtherGroups, otherList);
 	mOtherGroups->setText(GTW_COLUMN_POPULARITY, QString::number(mOtherGroups->childCount()));
+	timing.lap("fill other");
+	timing.note(std::to_string(adminList.size()) + " own, " + std::to_string(subList.size()) + " subscribed, "
+	            + std::to_string(popList.size()) + " popular, " + std::to_string(otherList.size()) + " other");
 
 	mInFill = false;
 
