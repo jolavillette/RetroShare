@@ -1294,9 +1294,18 @@ QStringList RshareSettings::getRecentDownloadDirectories()
 
 void RshareSettings::addRecentDownloadDirectory(const QString& directory)
 {
-	QStringList directories = getRecentDownloadDirectories();
-	directories.removeAll(directory);
-	directories.prepend(directory);
+	if(directory.isEmpty())
+		return;
+
+	// The same directory written another way (a trailing separator, "..") is not kept twice.
+	const QString cleaned = QDir::cleanPath(directory);
+	QStringList directories;
+	directories << cleaned;
+
+	for(const QString& recent: getRecentDownloadDirectories())
+		if(QDir::cleanPath(recent) != cleaned)
+			directories << recent;
+
 	while(directories.size() > 5)
 		directories.removeLast();
 

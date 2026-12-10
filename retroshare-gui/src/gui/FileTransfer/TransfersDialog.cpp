@@ -1350,34 +1350,11 @@ void TransfersDialog::downloadListCustomPopupMenu( QPoint /*point*/ )
 		QMenu *directoryMenu = contextMnu.addMenu(FilesDefs::getIconFromQtResourcePath(IMAGE_OPENFOLDER), tr("Set destination directory")) ;
 		directoryMenu->addAction(specifyDestinationDirectoryAct) ;
 
-		// Now get the list of existing  directories.
-
-		std::list< SharedDirInfo> dirs ;
-		rsFiles->getSharedDirectories( dirs) ;
-
-		for (std::list<SharedDirInfo>::const_iterator it(dirs.begin());it!=dirs.end();++it){
-			// Check for existence of directory name
-			QFile directory( QString::fromUtf8((*it).filename.c_str())) ;
-
-			if (!directory.exists()) continue ;
-			if (!(directory.permissions() & QFile::WriteOwner)) continue ;
-
-			QAction *act = new QAction(QString::fromUtf8((*it).virtualname.c_str()), directoryMenu) ;
-			act->setData(QString::fromUtf8( (*it).filename.c_str() ) ) ;
-			connect(act, SIGNAL(triggered()), this, SLOT(setDestinationDirectory())) ;
-			directoryMenu->addAction( act) ;
-		 }
-
-		// Then the directories lately chosen with "Specify...", except the shared ones listed above.
-		QStringList sharedPaths ;
-		for (std::list<SharedDirInfo>::const_iterator it(dirs.begin());it!=dirs.end();++it)
-			sharedPaths << QDir::cleanPath(QString::fromUtf8((*it).filename.c_str())) ;
-
+		// Then the 5 directories chosen lately as destination, the latest first, those that still exist
+		// and can be written to.
 		bool firstRecent = true ;
 		const QStringList recentDirs = Settings->getRecentDownloadDirectories() ;
 		for (QStringList::const_iterator it(recentDirs.begin());it!=recentDirs.end();++it){
-			if (sharedPaths.contains(QDir::cleanPath(*it))) continue ;
-
 			QFileInfo directory(*it) ;
 			if (!directory.isDir() || !directory.isWritable()) continue ;
 
@@ -1554,10 +1531,8 @@ void TransfersDialog::setDestinationDirectory()
 {
 	std::string dest_dir(qobject_cast<QAction*>(sender())->data().toString().toUtf8().data()) ;
 
-	// A directory picked again in the recent ones becomes the latest.
-	const QString chosen_dir = QString::fromUtf8(dest_dir.c_str()) ;
-	if(Settings->getRecentDownloadDirectories().contains(chosen_dir))
-		Settings->addRecentDownloadDirectory(chosen_dir) ;
+	// The directory chosen becomes the latest of the recent ones.
+	Settings->addRecentDownloadDirectory(QString::fromUtf8(dest_dir.c_str())) ;
 
     std::set<RsFileHash> items ;
 	getDLSelectedItems(&items, NULL);
