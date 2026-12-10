@@ -41,12 +41,6 @@ TransferPage::TransferPage(QWidget * parent, Qt::WindowFlags flags)
     /* Invoke the Qt Designer generated object setup routine */
     ui.setupUi(this);
 
-    int max_tr_low,max_tr_high;
-    rsTurtle->getMaxTRForwardRateLimits(max_tr_low,max_tr_high);
-
-    ui._max_tr_up_per_sec_SB->setMinimum(max_tr_low);
-    ui._max_tr_up_per_sec_SB->setMaximum(max_tr_high);
-
     whileBlocking(ui._trustFriendNodesWithBannedFiles_CB)->setChecked(rsFiles->trustFriendNodesWithBannedFiles());
 
     QObject::connect(ui._queueSize_SB,SIGNAL(valueChanged(int)),this,SLOT(updateQueueSize(int))) ;
@@ -55,7 +49,6 @@ TransferPage::TransferPage(QWidget * parent, Qt::WindowFlags flags)
     QObject::connect(ui._defaultSpeed_CB,SIGNAL(activated(int)),this,SLOT(updateDefaultSpeed(int))) ;
     //QObject::connect(ui._e2e_encryption_CB,SIGNAL(activated(int)),this,SLOT(updateEncryptionPolicy(int))) ;
     QObject::connect(ui._diskSpaceLimit_SB,SIGNAL(valueChanged(int)),this,SLOT(updateDiskSizeLimit(int))) ;
-    QObject::connect(ui._max_tr_up_per_sec_SB, SIGNAL( valueChanged( int ) ), this, SLOT( updateMaxTRUpRate(int) ) );
 	QObject::connect(ui._filePermDirectDL_CB,SIGNAL(activated(int)),this,SLOT(updateFilePermDirectDL(int)));
     QObject::connect(ui._trustFriendNodesWithBannedFiles_CB,SIGNAL(toggled(bool)),this,SLOT(toggleTrustFriendNodesWithBannedFiles(bool))) ;
 
@@ -104,10 +97,6 @@ void TransferPage::updateIgnoreLists()
 void TransferPage::toggleTrustFriendNodesWithBannedFiles(bool b)
 {
     rsFiles->setTrustFriendNodesWithBannedFiles(b);
-}
-void TransferPage::updateMaxTRUpRate(int b)
-{
-    rsTurtle->setMaxTRForwardRate(b) ;
 }
 
 void TransferPage::updateMaxUploadSlots(int b)
@@ -176,7 +165,6 @@ void TransferPage::load()
 #endif
 
     whileBlocking(ui._diskSpaceLimit_SB)->setValue(rsFiles->freeDiskSpaceLimit()) ;
-    whileBlocking(ui._max_tr_up_per_sec_SB)->setValue(rsTurtle->getMaxTRForwardRate()) ;
     whileBlocking(ui._max_up_SB)->setValue(rsFiles->getMaxUploadSlotsPerFriend()) ;
 
 		switch (rsFiles->filePermDirectDL())
