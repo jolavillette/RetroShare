@@ -44,6 +44,7 @@
 // #endif
 
 #include "SoundManager.h"
+#include "gui/chat/ChatTiming.h"
 #include "settings/rsharesettings.h"
 #include "retroshare/rsinit.h"
 #include <retroshare/rsplugin.h>
@@ -81,7 +82,49 @@ void SoundManager::create()
 
 SoundManager::SoundManager() : QObject()
 {
+#if QT_VERSION >= QT_VERSION_CHECK (6, 0, 0)
+	mSoundEffectRelease.setSingleShot(true);
+	mSoundEffectRelease.setInterval(10 * 1000);
+	connect(&mSoundEffectRelease, &QTimer::timeout, this, &SoundManager::releaseIdleSoundEffect);
+
+	/* Probe (bugs.md #130): one line per audio device change notification of Qt Multimedia, to set against
+	 * the steps of registry handles on Windows. A connected QMediaDevices only forwards the notification, it
+	 * lists no devices; connecting starts Qt Multimedia's audio device tracking at startup. */
+	QMediaDevices *devices = new QMediaDevices(this);
+	connect(devices, &QMediaDevices::audioOutputsChanged, this, []() { RsInfo() << "AUDIO-DEVICES audio outputs changed"; });
+	connect(devices, &QMediaDevices::audioInputsChanged, this, []() { RsInfo() << "AUDIO-DEVICES audio inputs changed"; });
+#endif
 }
+
+#if QT_VERSION >= QT_VERSION_CHECK (6, 0, 0)
+/* The sound effect exists only while sounds play, and for ten seconds after the last one. A QSoundEffect
+ * follows the default audio output: at each change notification of the audio devices it lists the outputs
+ * again, on the GUI thread. Windows notifies a change for any property of any audio device, which remote
+ * desktop audio does many times an hour, and each listing waits for the Windows audio service and reads the
+ * registry (GUI stalls of 0.5 to 1.6 s on a busy machine, and registry and event handles that pile up). */
+QSoundEffect *SoundManager::soundEffect()
+{
+	if (!mSoundEffect)
+		mSoundEffect = new QSoundEffect(this);
+
+	mSoundEffectRelease.start();
+	return mSoundEffect;
+}
+
+void SoundManager::releaseIdleSoundEffect()
+{
+	if (!mSoundEffect)
+		return;
+
+	if (mSoundEffect->isPlaying()) {	// a long sound: look again later
+		mSoundEffectRelease.start();
+		return;
+	}
+
+	mSoundEffect->deleteLater();
+	mSoundEffect = nullptr;
+}
+#endif
 
 void SoundManager::soundEvents(SoundEvents &events)
 {
@@ -235,11 +278,15 @@ QString SoundManager::realFilename(const QString &filename)
 
 void SoundManager::play(const QString &event)
 {
+	// Logged with the chat timing it is made in, or alone from 100 ms on (see ChatTiming.h)
+	ChatTiming timing("sound", -1);
 	if (isMute() || !eventEnabled(event)) {
 		return;
 	}
+	timing.lap("enabled");
 
 	QString filename = eventFilename(event);
+	timing.lap("file name");
 	playFile(filename);
 }
 
@@ -249,25 +296,41 @@ void SoundManager::playFile(const QString &filename)
 		return;
 	}
 
+	ChatTiming timing("sound file", -1);
 	QString playFilename = realFilename(filename);
+	timing.lap("real name");
         bool played = false ;
 
 #if QT_VERSION >= QT_VERSION_CHECK (6, 0, 0)
-    if (!QMediaDevices::audioOutputs().isEmpty())
+    const bool hasOutput = !QMediaDevices::audioOutputs().isEmpty();
 #elif QT_VERSION >= QT_VERSION_CHECK (5, 0, 0)
-    if (!QAudioDeviceInfo::availableDevices(QAudio::AudioOutput).isEmpty())
+    const bool hasOutput = !QAudioDeviceInfo::availableDevices(QAudio::AudioOutput).isEmpty();
 #else
-    if (QSound::isAvailable())
+    const bool hasOutput = QSound::isAvailable();
 #endif
+    timing.lap("audio outputs");
+    if (hasOutput)
         {
 #if QT_VERSION >= QT_VERSION_CHECK (6, 0, 0)
         if (soundManager) {
-            soundManager->mSoundEffect.setSource(QUrl::fromLocalFile(playFilename));
-            soundManager->mSoundEffect.play();
+            const bool made = !soundManager->mSoundEffect;
+            QSoundEffect& effect = *soundManager->soundEffect();
+            timing.lap(made ? "new effect" : "kept effect");
+            const QUrl source = QUrl::fromLocalFile(playFilename);
+            static const char* const STATUS[] = { "null", "loading", "ready", "error" };
+            const int status = static_cast<int>(effect.status());
+            timing.note(std::string(effect.source() == source ? "same source" : "new source")
+                        + ", status " + (status >= 0 && status < 4 ? STATUS[status] : "?")
+                        + (effect.isPlaying() ? ", playing" : ""));
+            effect.setSource(source);
+            timing.lap("set source");
+            effect.play();
+            timing.lap("play");
             played = true;
         }
 #else
         QSound::play(playFilename);
+        timing.lap("play");
             played = true ;
 #endif
         }
