@@ -367,6 +367,11 @@ private:
     QSystemTrayIcon *trayIcon;
     QString mLastTrayIconKey;
     unsigned int mTrayIconRefreshTicks;
+    // Tray tooltip last sent, and the data rates it shows (see updateStatus())
+    QString mLastTrayToolTip;
+    float mTrayDownKb = 0;
+    float mTrayUpKb = 0;
+    unsigned int mTrayRatesTicks = 0;
     // Systray balloons are rate-limited; while one is up, later ones are folded into a single summary.
     QTimer *mSystrayMsgTimer;
     QString mPendingSystrayTitle;
