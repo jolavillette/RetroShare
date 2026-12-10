@@ -86,7 +86,10 @@ private:
     void updateAttachmentCount();
 
 	void parseRsFileListAttachments(const std::string &attachList);
+	void confirmAndSendMessage(const std::string &subject, const std::string &msg, const std::list<RsGxsFile> &files,
+	                           const std::list<RsGxsFile> &missing_files, const std::list<RsGxsFile> &files_only_extra);
 	void sendMessage(const std::string &subject, const std::string &msg, const std::list<RsGxsFile> &files);
+	void setPosting(bool posting);
 	bool setThumbNail(const std::string& path, int frame);
 
     RsGxsGroupId mChannelId;
@@ -99,6 +102,7 @@ private:
 
 	bool mCheckAttachment;
 	bool mAutoMediaThumbNail;
+	bool mPosting;	// a post is on its way to the channels service
 
 #ifdef CHANNELS_FRAME_CATCHER
 	framecatcher* fCatcher;
