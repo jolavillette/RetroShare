@@ -90,6 +90,7 @@ GxsGroupFrameDialog::GxsGroupFrameDialog(RsGxsIfaceHelper *ifaceImpl,const QStri
 
 	mShouldUpdateMessageSummaryList = true;
 	mShouldUpdateGroupStatistics = false;
+	mServiceStatsSavePending = false;
     mLastGroupStatisticsUpdateTs=0;
 	mInitialized = false;
 	mDistSyncAllowed = allow_dist_sync;
@@ -158,6 +159,9 @@ GxsGroupFrameDialog::~GxsGroupFrameDialog()
 {
 	// save settings
 	processSettings(false);
+
+	if(mServiceStatsSavePending)
+		saveServiceStatistics();
 
 	delete(ui);
 }
@@ -1309,16 +1313,14 @@ void GxsGroupFrameDialog::getServiceStatistics(GxsServiceStatistic& stats) const
         }
 
         // Also save the service statistics in conf file, so that we can display it right away at start.
+        // The values are only written when the page is destroyed, at exit: every write makes Qt save
+        // the whole settings file on the GUI thread, which waits for the disk (0.7 to 5.5 s measured on
+        // busy rotating disks, for these counters alone), and this function is called about twice a
+        // second with new counts while the groups load. After a crash the counts of the previous clean
+        // exit are shown at start, until the real ones are computed.
 
-        Settings->beginGroup(mSettingsName);
-        Settings->setValue("NumMsgs",            stats.mNumMsgs            );
-        Settings->setValue("NumGrps",            stats.mNumGrps            );
-        Settings->setValue("SizeOfMessages",     stats.mSizeOfMsgs         );
-        Settings->setValue("NumThreadMsgsNew",   stats.mNumThreadMsgsNew   );
-        Settings->setValue("NumThreadMsgsUnread",stats.mNumThreadMsgsUnread);
-        Settings->setValue("NumChildMsgsNew",    stats.mNumChildMsgsNew    );
-        Settings->setValue("NumChildMsgsUnread", stats.mNumChildMsgsUnread );
-        Settings->endGroup();
+        mServiceStatsToSave = stats;
+        mServiceStatsSavePending = true;
     }
     else	// Get statistics from settings if no cache is already present: allows to display at start.
     {
@@ -1334,6 +1336,23 @@ void GxsGroupFrameDialog::getServiceStatistics(GxsServiceStatistic& stats) const
 
         Settings->endGroup();
     }
+}
+
+void GxsGroupFrameDialog::saveServiceStatistics()
+{
+    mServiceStatsSavePending = false;
+
+    const GxsServiceStatistic& stats(mServiceStatsToSave);
+
+    Settings->beginGroup(mSettingsName);
+    Settings->setValue("NumMsgs",            stats.mNumMsgs            );
+    Settings->setValue("NumGrps",            stats.mNumGrps            );
+    Settings->setValue("SizeOfMessages",     stats.mSizeOfMsgs         );
+    Settings->setValue("NumThreadMsgsNew",   stats.mNumThreadMsgsNew   );
+    Settings->setValue("NumThreadMsgsUnread",stats.mNumThreadMsgsUnread);
+    Settings->setValue("NumChildMsgsNew",    stats.mNumChildMsgsNew    );
+    Settings->setValue("NumChildMsgsUnread", stats.mNumChildMsgsUnread );
+    Settings->endGroup();
 }
 
 TurtleRequestId GxsGroupFrameDialog::distantSearch(const QString& search_string)   // this should be overloaded in the child class
