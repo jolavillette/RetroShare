@@ -556,6 +556,47 @@ void RsHtml::embedHtml(QTextDocument *textDocument, QDomDocument& doc, QDomEleme
 }
 
 
+/* Gives element and all its descendants the colour as an inline style, which
+ * wins over class rules, and drops the color attribute of <font>. */
+static void setTextColor(QDomElement &element, const QString &color)
+{
+	QStringList declarations;
+	foreach (const QString &declaration, element.attribute("style").split(';')) {
+		if (declaration.trimmed().isEmpty()
+		    || declaration.section(':', 0, 0).trimmed().compare("color", Qt::CaseInsensitive) == 0) {
+			continue;
+		}
+		declarations << declaration.trimmed();
+	}
+	declarations << "color:" + color;
+	element.setAttribute("style", declarations.join(";") + ";");
+
+	if (element.tagName().compare("font", Qt::CaseInsensitive) == 0) {
+		element.removeAttribute("color");
+	}
+
+	for (QDomElement child = element.firstChildElement(); !child.isNull(); child = child.nextSiblingElement()) {
+		setTextColor(child, color);
+	}
+}
+
+/* QTextEdit saves a link as <a href><span style="color:..."> with the link
+ * colour of the author's palette, and that colour wins over the reader's
+ * palette: pure blue links from a light theme are nearly invisible on a dark
+ * one. Every link of the text takes the given colour instead. */
+static void colorLinks(QDomElement &element, const QString &color)
+{
+	for (QDomElement child = element.firstChildElement(); !child.isNull(); child = child.nextSiblingElement()) {
+		if (child.tagName().compare("a", Qt::CaseInsensitive) == 0
+		    && child.hasAttribute("href")
+		    && !child.attribute("href").startsWith("hidden:")) {
+			setTextColor(child, color);
+		} else {
+			colorLinks(child, color);
+		}
+	}
+}
+
 /**
  * Save space and tab out of bracket that XML loose.
  *
@@ -669,6 +710,12 @@ QString RsHtml::formatText(QTextDocument *textDocument, const QString &text, ulo
 	if (flag & RSHTML_FORMATTEXT_EMBED_LINKS) {
 		EmbedInHtmlAhref defEmbedAhref;
 		embedHtml(textDocument, doc, body, defEmbedAhref, flag);
+
+		QString linkColor = QApplication::palette().color(QPalette::Link).name();
+		if (flag & RSHTML_FORMATTEXT_FIX_COLORS) {
+			RsHtml::findBestColor(linkColor, backgroundColor, desiredContrast);
+		}
+		colorLinks(body, linkColor);
 	}
 
 	formattedText = doc.toString(-1);  // -1 removes any annoying carriage return misinterpreted by QTextEdit
