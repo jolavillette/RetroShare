@@ -494,9 +494,9 @@ void FeedReaderMessageWidget::updateMsgItem(QTreeWidgetItem *item, FeedMsgInfo &
 
 	/* if the message is on same date show only time */
 	if (qdatetime.daysTo(QDateTime::currentDateTime()) == 0) {
-		item->setData(COLUMN_MSG_PUBDATE, Qt::DisplayRole, qdatetime.time());
+		item->setText(COLUMN_MSG_PUBDATE, DateTime::formatTime(qdatetime.time()));
 	} else {
-		item->setData(COLUMN_MSG_PUBDATE, Qt::DisplayRole, qdatetime);
+		item->setText(COLUMN_MSG_PUBDATE, DateTime::formatDateTime(qdatetime));
 	}
 	item->setData(COLUMN_MSG_PUBDATE, ROLE_MSG_SORT, QString("%1_%2_%3").arg(qdatetime.toString("yyyyMMdd_hhmmss"), title, QString::fromStdString(info.msgId)));
 
