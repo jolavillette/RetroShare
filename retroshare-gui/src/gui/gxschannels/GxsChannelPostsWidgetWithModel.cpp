@@ -420,6 +420,8 @@ void ChannelPostFilesDelegate::paint(QPainter * painter, const QStyleOptionViewI
             painter->drawText(option.rect,Qt::AlignLeft,QString("[No data]"));
         break;
     }
+
+    painter->restore(); // drops the clip rect of this cell, set after the first save()
 }
 
 QSize ChannelPostFilesDelegate::sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const
