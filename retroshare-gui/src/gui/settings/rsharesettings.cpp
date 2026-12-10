@@ -1209,6 +1209,31 @@ void RshareSettings::setJsonApiAuthTokens(const QStringList& authTokens)
 	setValueToGroup("JsonApi", "authTokens", authTokens);
 }
 #endif // RS_JSONAPI
+
+QStringList RshareSettings::getRecentDownloadDirectories()
+{
+	return valueFromGroup("Transfer", "recentDownloadDirectories", QStringList()).toStringList();
+}
+
+void RshareSettings::addRecentDownloadDirectory(const QString& directory)
+{
+	if(directory.isEmpty())
+		return;
+
+	// The same directory written another way (a trailing separator, "..") is not kept twice.
+	const QString cleaned = QDir::cleanPath(directory);
+	QStringList directories;
+	directories << cleaned;
+
+	for(const QString& recent: getRecentDownloadDirectories())
+		if(QDir::cleanPath(recent) != cleaned)
+			directories << recent;
+
+	while(directories.size() > 5)
+		directories.removeLast();
+
+	setValueToGroup("Transfer", "recentDownloadDirectories", directories);
+}
        
 int RshareSettings::getDateFormat()
 {

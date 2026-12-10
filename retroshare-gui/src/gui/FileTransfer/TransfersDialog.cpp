@@ -1415,23 +1415,24 @@ void TransfersDialog::downloadListCustomPopupMenu( QPoint /*point*/ )
 		QMenu *directoryMenu = contextMnu.addMenu(FilesDefs::getIconFromQtResourcePath(IMAGE_OPENFOLDER), tr("Set destination directory")) ;
 		directoryMenu->addAction(specifyDestinationDirectoryAct) ;
 
-		// Now get the list of existing  directories.
+		// Then the 5 directories chosen lately as destination, the latest first, those that still exist
+		// and can be written to.
+		bool firstRecent = true ;
+		const QStringList recentDirs = Settings->getRecentDownloadDirectories() ;
+		for (QStringList::const_iterator it(recentDirs.begin());it!=recentDirs.end();++it){
+			QFileInfo directory(*it) ;
+			if (!directory.isDir() || !directory.isWritable()) continue ;
 
-		std::list< SharedDirInfo> dirs ;
-		rsFiles->getSharedDirectories( dirs) ;
+			if (firstRecent) {
+				directoryMenu->addSeparator() ;
+				firstRecent = false ;
+			}
 
-		for (std::list<SharedDirInfo>::const_iterator it(dirs.begin());it!=dirs.end();++it){
-			// Check for existence of directory name
-			QFile directory( QString::fromUtf8((*it).filename.c_str())) ;
-
-			if (!directory.exists()) continue ;
-			if (!(directory.permissions() & QFile::WriteOwner)) continue ;
-
-			QAction *act = new QAction(QString::fromUtf8((*it).virtualname.c_str()), directoryMenu) ;
-			act->setData(QString::fromUtf8( (*it).filename.c_str() ) ) ;
+			QAction *act = new QAction(QDir::toNativeSeparators(*it), directoryMenu) ;
+			act->setData(*it) ;
 			connect(act, SIGNAL(triggered()), this, SLOT(setDestinationDirectory())) ;
 			directoryMenu->addAction( act) ;
-		 }
+		}
 	 }
 
 	if (atLeastOne_Paused)
@@ -1580,6 +1581,8 @@ void TransfersDialog::chooseDestinationDirectory()
 	if(dest_dir.isNull())
 		return ;
 
+	Settings->addRecentDownloadDirectory(dest_dir) ;
+
     std::set<RsFileHash> items ;
 	getDLSelectedItems(&items, NULL);
 
@@ -1592,6 +1595,9 @@ void TransfersDialog::chooseDestinationDirectory()
 void TransfersDialog::setDestinationDirectory()
 {
 	std::string dest_dir(qobject_cast<QAction*>(sender())->data().toString().toUtf8().data()) ;
+
+	// The directory chosen becomes the latest of the recent ones.
+	Settings->addRecentDownloadDirectory(QString::fromUtf8(dest_dir.c_str())) ;
 
     std::set<RsFileHash> items ;
 	getDLSelectedItems(&items, NULL);
