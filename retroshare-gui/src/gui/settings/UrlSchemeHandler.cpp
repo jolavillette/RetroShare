@@ -32,7 +32,7 @@
 #	include <QProcess>
 #	include <QSaveFile>
 #	include <QStandardPaths>
-#	include <QTimer>
+#	include <QThreadPool>
 #elif defined(Q_OS_WIN)
 #	include <QRegularExpression>
 #	include <QSettings>
@@ -44,8 +44,13 @@
 
 #define URL_SCHEME "retroshare"
 
-/* The program that this profile registered last. */
+/* The program that last had the links with this profile: registered with it, or
+ * started with it while registered. */
 #define LAST_PROGRAM_KEY "UrlSchemeRegisteredProgram"
+
+/* The programs started with this profile, the latest ones. */
+#define STARTED_PROGRAMS_KEY "UrlSchemeStartedPrograms"
+#define STARTED_PROGRAMS_MAX 20
 
 namespace UrlSchemeHandler
 {
@@ -116,37 +121,40 @@ static bool isPlainPath(const QString& path)
 static void runXdgMime(QObject *context, const QStringList& args,
                        std::function<void(bool started, int exitCode, const QString& out, const QString& err)> done)
 {
-	QProcess *process = new QProcess;
+	// Starting a process makes the calling thread wait until the child runs the
+	// program: on a cold or busy disk, loading the xdg-mime shell script and its
+	// interpreter froze the GUI thread for seconds each time Preferences > General
+	// was shown. xdg-mime is started and waited for on a pool thread, and the
+	// result is handed to the GUI thread. The global pool is waited for when the
+	// application ends.
 	QPointer<QObject> ctx(context);
 
-	QObject::connect(process, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), qApp,
-	                 [process, ctx, done](int exitCode, QProcess::ExitStatus status)
+	QThreadPool::globalInstance()->start([ctx, args, done]()
 	{
-		const QString out = QString::fromLocal8Bit(process->readAllStandardOutput());
-		const QString err = QString::fromLocal8Bit(process->readAllStandardError());
-		process->deleteLater();
+		QProcess process;
+		process.start("xdg-mime", args);
 
-		if(ctx)
-			done(true, status == QProcess::NormalExit ? exitCode : -1, out, err);
+		const bool started = process.waitForStarted(10000);
+		int exitCode = -1;
+		QString out, err;
+
+		if(started)
+		{
+			// xdg-mime is a shell script that may ask the desktop environment:
+			// do not wait forever for it.
+			if(!process.waitForFinished(10000))
+			{
+				process.kill();
+				process.waitForFinished(1000);
+			}
+
+			exitCode = (process.exitStatus() == QProcess::NormalExit) ? process.exitCode() : -1;
+			out = QString::fromLocal8Bit(process.readAllStandardOutput());
+			err = QString::fromLocal8Bit(process.readAllStandardError());
+		}
+
+		deliver(ctx, [done, started, exitCode, out, err]() { done(started, exitCode, out, err); });
 	});
-
-	QObject::connect(process, &QProcess::errorOccurred, qApp, [process, ctx, done](QProcess::ProcessError error)
-	{
-		// A crash or a kill also ends with finished(), handled above.
-		if(error != QProcess::FailedToStart)
-			return;
-
-		process->deleteLater();
-
-		if(ctx)
-			done(false, -1, QString(), QString());
-	});
-
-	// xdg-mime is a shell script that may ask the desktop environment: do not
-	// wait forever for it.
-	QTimer::singleShot(10000, process, [process]() { process->kill(); });
-
-	process->start("xdg-mime", args);
 }
 
 /* The desktop file with this ID, searched in ~/.local/share/applications then
@@ -262,29 +270,41 @@ static QString firstExecArgument(const QString& exec)
 	return arg.replace("%%", "%");
 }
 
-/* True when the list of the user names this desktop file for the links, or names
- * none. xdg-mime passes over a name whose file is gone, other programs do not. */
+/* True when the lists of the user name this desktop file for the links: the list of
+ * the desktop, then the common one. xdg-mime passes over a name whose file is gone,
+ * and finds a program that no list names; other programs do not. */
 static bool isFirstChoice(const QString& desktopId)
 {
-	QFile file(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/mimeapps.list");
-
-	if(!file.open(QIODevice::ReadOnly | QIODevice::Text))
-		return true;
-
 	const QString key = QString(MIME_TYPE) + "=";
-	bool inDefaults = false;
+	QStringList names;
 
-	while(!file.atEnd())
+	for(const QString& desktop : qEnvironmentVariable("XDG_CURRENT_DESKTOP").toLower().split(':'))
+		if(!desktop.isEmpty() && !desktop.contains('/'))
+			names.append(desktop + "-mimeapps.list");
+
+	names.append("mimeapps.list");
+
+	for(const QString& name : names)
 	{
-		const QString line = QString::fromUtf8(file.readLine()).trimmed();
+		QFile file(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/" + name);
 
-		if(line.startsWith('['))
-			inDefaults = (line == "[Default Applications]");
-		else if(inDefaults && line.startsWith(key))
-			return line.mid(key.size()).section(';', 0, 0).trimmed() == desktopId;
+		if(!file.open(QIODevice::ReadOnly | QIODevice::Text))
+			continue;
+
+		bool inDefaults = false;
+
+		while(!file.atEnd())
+		{
+			const QString line = QString::fromUtf8(file.readLine()).trimmed();
+
+			if(line.startsWith('['))
+				inDefaults = (line == "[Default Applications]");
+			else if(inDefaults && line.startsWith(key))
+				return line.mid(key.size()).section(';', 0, 0).trimmed() == desktopId;
+		}
 	}
 
-	return true;
+	return false;
 }
 
 /* The program of the registration made for the user, empty if there is none.
@@ -695,8 +715,30 @@ static void renew()
 	});
 }
 
+/* True the first time that this program is started with this profile. */
+static bool isFirstStart()
+{
+	const QString program = thisProgram();
+	QStringList started = Settings->value(STARTED_PROGRAMS_KEY, QStringList()).toStringList();
+
+	if(!started.isEmpty() && started.last() == program)
+		return false;
+
+	const bool first = (started.removeAll(program) == 0);
+
+	started.append(program);
+
+	while(started.size() > STARTED_PROGRAMS_MAX)
+		started.removeFirst();
+
+	Settings->setValue(STARTED_PROGRAMS_KEY, started);
+
+	return first;
+}
+
 void renewAtStartup()
 {
+	const bool first = isFirstStart();
 	const QString last = Settings->value(LAST_PROGRAM_KEY, QString()).toString();
 
 #if defined(Q_OS_LINUX) || defined(Q_OS_WIN)
@@ -725,8 +767,14 @@ void renewAtStartup()
 
 	const bool gone = !QFileInfo(program).isFile();
 
-	if(!gone && !sameFile(program, last))
+	if(!gone && (!first || !sameFile(program, last)))
 		return;
+
+#	if defined(Q_OS_LINUX)
+	// xdg-mime also answers "none" when it fails, or cannot see the program.
+	if(gone && !isFirstChoice(DESKTOP_FILE_ID))
+		return;
+#	endif
 
 	query(qApp, [gone, program](const State& state)
 	{
@@ -735,7 +783,11 @@ void renewAtStartup()
 			renew();
 	});
 #else
-	if(last.isEmpty() || sameFile(last, thisProgram()))
+	if(!first || last.isEmpty() || sameFile(last, thisProgram()))
+		return;
+
+	// Started from a disk image, or from a copy that macOS made: this path does not last.
+	if(thisProgram().startsWith("/Volumes/") || thisProgram().contains("/AppTranslocation/"))
 		return;
 
 	query(qApp, [last](const State& state)

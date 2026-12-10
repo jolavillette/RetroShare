@@ -87,10 +87,13 @@ namespace UrlSchemeHandler
 	 * none: without one there is nothing to do, so a registration that the user
 	 * removed does not come back. It is made again for this RetroShare
 	 *   - when its program does not exist any more and no other opens the links;
-	 *   - when it names the program that this profile registered before, as after
-	 *     an update of the AppImage whose old file was kept.
-	 * Never takes the links from another program. On Linux it also writes again
-	 * the desktop file of this program in a form that every desktop starts. */
+	 *   - when it names the RetroShare that this profile used before, at the first
+	 *     start of this one with this profile: an update whose old file was kept.
+	 *     A second RetroShare is no different from an update, and takes the links
+	 *     once. A later start never does, so that a choice made in either is kept.
+	 * Never takes the links from a program that is not a RetroShare. On Linux it
+	 * also writes again the desktop file of this program in a form that every
+	 * desktop starts. */
 	void renewAtStartup();
 }
 
