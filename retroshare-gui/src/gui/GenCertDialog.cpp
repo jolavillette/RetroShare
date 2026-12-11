@@ -35,6 +35,7 @@
 #include "gui/settings/rsharesettings.h"
 #include "util/misc.h"
 #include "gui/common/FilesDefs.h"
+#include "gui/connect/FirstStartGuide.h"
 
 #include "retroshare/rstor.h"
 #include "retroshare/rsidentity.h"
@@ -203,6 +204,23 @@ GenCertDialog::GenCertDialog(bool onlyGenerateIdentity, QWidget *parent)
 	initKeyList();
     setupState();
 	updateCheckLabels();
+
+	/* The connection assistant, a step by step guide from here to the welcome
+	 * chat room: on its own for the first profile of this RetroShare, and from
+	 * its button at the end of the node type row. */
+	if(!mOnlyGenerateIdentity)
+	{
+#ifndef RS_ONLYHIDDENNODE
+		QPushButton *guideButton = new QPushButton(tr("Get connected"), this);
+		guideButton->setObjectName("guideButton");
+		guideButton->setToolTip(tr("Shows, step by step, how to create your profile and make the welcome chat "
+		                           "server your first friend"));
+		guideButton->setAutoDefault(false);
+		ui.horizontalLayout->addWidget(guideButton);
+		connect(guideButton, &QPushButton::clicked, this, [this]() { FirstStartGuide::startProfileSteps(this, true); });
+#endif
+		FirstStartGuide::startProfileSteps(this);
+	}
 }
 
 GenCertDialog::~GenCertDialog()
