@@ -35,6 +35,7 @@
 #include "gui/settings/rsharesettings.h"
 #include "util/misc.h"
 #include "gui/common/FilesDefs.h"
+#include "gui/connect/FirstStartGuide.h"
 
 #include "retroshare/rstor.h"
 #include "retroshare/rsidentity.h"
@@ -203,6 +204,11 @@ GenCertDialog::GenCertDialog(bool onlyGenerateIdentity, QWidget *parent)
 	initKeyList();
     setupState();
 	updateCheckLabels();
+
+	/* The first profile of this RetroShare: a step by step guide, from here
+	 * to the welcome chat room. */
+	if(!mOnlyGenerateIdentity)
+		FirstStartGuide::startProfileSteps(this);
 }
 
 GenCertDialog::~GenCertDialog()
