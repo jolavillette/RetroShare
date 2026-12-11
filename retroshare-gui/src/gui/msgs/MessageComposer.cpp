@@ -37,6 +37,8 @@
 #include <QTextStream>
 #include <QScrollBar>
 #include <QActionGroup>
+#include <QCoreApplication>
+#include <QThread>
 
 #include <algorithm>
 
@@ -62,6 +64,7 @@
 #include "gui/connect/ConfCertDialog.h"
 #include "gui/Identity/IdDetailsDialog.h"
 #include "gui/gxs/GxsIdDetails.h"
+
 #include "util/misc.h"
 #include "util/DateTime.h"
 #include "util/HandleRichText.h"
@@ -663,37 +666,69 @@ void MessageComposer::recommendFriend(const std::set <RsPeerId> &sslIds, const R
     /* window will destroy itself! */
 }
 
+// The thread the friend request messages are prepared on, one for all of them. Creating a thread per
+// connection attempt from the GUI thread ends, on Windows, by yielding the processor, which a busy machine
+// may not give back for most of a second (morkitu, just after a start). Started at the first attempt;
+// stopped when the application quits, before the core is. A request still queued then is dropped: the
+// next attempt of that node makes it.
+static QObject *connectAttemptWorker()
+{
+    static QObject *worker = nullptr;
+    if (!worker)
+    {
+        QThread *thread = new QThread;
+        thread->setObjectName("friend requests");
+        worker = new QObject;
+        worker->moveToThread(thread);
+        QObject::connect(qApp, &QCoreApplication::aboutToQuit, [thread]()
+        {
+            thread->quit();
+            thread->wait();
+        });
+        thread->start();
+    }
+    return worker;
+}
+
 void MessageComposer::addConnectAttemptMsg(const RsPgpId &gpgId, const RsPeerId &sslId, const QString &/*sslName*/)
 {
     if (gpgId.isNull())
         return;
 
-    // PGPId+SslId are always here.  But if the peer is not a friend the SSL id cannot be used.
-    // (todo) If the PGP id doesn't get us a PGP key from the keyring, we need to create a short invite
+    // The request message is prepared on a worker thread: building the certificate link, reading the summaries
+    // of the whole inbox to look for an existing request and storing the message took half a second on the GUI
+    // thread of a slow machine, at every connection attempt. The worker takes the attempts one at a time, so
+    // two attempts of the same profile cannot both find the inbox without a request.
 
-    RetroShareLink link = RetroShareLink::createUnknownSslCertificate(sslId, gpgId);
+    QMetaObject::invokeMethod(connectAttemptWorker(), [gpgId, sslId]()
+    {
+        // PGPId+SslId are always here.  But if the peer is not a friend the SSL id cannot be used.
+        // (todo) If the PGP id doesn't get us a PGP key from the keyring, we need to create a short invite
 
-    if (!link.valid())
-        return;
+        RetroShareLink link = RetroShareLink::createUnknownSslCertificate(sslId, gpgId);
 
-    QString title = QString("%1 %2").arg(link.name(), tr("wants to be friends with you on RetroShare"));
-
-    /* search for an exisiting message in the inbox */
-    std::list<MsgInfoSummary> msgList;
-    std::list<MsgInfoSummary>::const_iterator it;
-
-    rsMail->getMessageSummaries(Rs::Mail::BoxName::BOX_INBOX,msgList);
-
-    // do not re-add an existing request.
-    // note: the test with name() is very unsecure. We should use the ID instead.
-
-    for(it = msgList.begin(); it != msgList.end(); ++it)
-        if((it->msgflags & RS_MSG_USER_REQUEST) && it->title == title.toUtf8().constData())
+        if (!link.valid())
             return;
 
-    /* create a message */
-    QString msgText = tr("Hi %1,<br><br>%2 wants to be friends with you on RetroShare.<br><br>Respond now:<br>%3<br><br>Thanks,<br>The RetroShare Team").arg(QString::fromUtf8(rsPeers->getGPGName(rsPeers->getGPGOwnId()).c_str()), link.name(), link.toHtml());
-    rsMail->SystemMessage(title.toUtf8().constData(), msgText.toUtf8().constData(), RS_MSG_USER_REQUEST);
+        QString title = QString("%1 %2").arg(link.name(), MessageComposer::tr("wants to be friends with you on RetroShare"));
+
+        /* search for an exisiting message in the inbox */
+        std::list<MsgInfoSummary> msgList;
+        std::list<MsgInfoSummary>::const_iterator it;
+
+        rsMail->getMessageSummaries(Rs::Mail::BoxName::BOX_INBOX,msgList);
+
+        // do not re-add an existing request.
+        // note: the test with name() is very unsecure. We should use the ID instead.
+
+        for(it = msgList.begin(); it != msgList.end(); ++it)
+            if((it->msgflags & RS_MSG_USER_REQUEST) && it->title == title.toUtf8().constData())
+                return;
+
+        /* create a message */
+        QString msgText = MessageComposer::tr("Hi %1,<br><br>%2 wants to be friends with you on RetroShare.<br><br>Respond now:<br>%3<br><br>Thanks,<br>The RetroShare Team").arg(QString::fromUtf8(rsPeers->getGPGName(rsPeers->getGPGOwnId()).c_str()), link.name(), link.toHtml());
+        rsMail->SystemMessage(title.toUtf8().constData(), msgText.toUtf8().constData(), RS_MSG_USER_REQUEST);
+    }, Qt::QueuedConnection);
 }
 
 void MessageComposer::closeEvent (QCloseEvent * event)
