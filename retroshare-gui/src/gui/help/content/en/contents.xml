@@ -29,6 +29,7 @@
   <Topic id="home" name="Home" html="home.md"/>
   <Topic id="network" name="Network" html="network.md">
     <Topic id="details" name="Friend details" html="network-details.md"/>
+    <Topic id="phones" name="Phones among your friends" html="network-phones.md"/>
   </Topic>
   <Topic id="people" name="People" html="people.md"/>
   <Topic id="chats" name="Chats" html="chats.md"/>
