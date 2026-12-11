@@ -33,6 +33,7 @@
 #include "gui/msgs/MessageComposer.h"
 #include "gui/connect/ConnectFriendWizard.h"
 #include "gui/connect/ConfCertDialog.h"
+#include "gui/connect/FirstStartGuide.h"
 #include "gui/connect/WelcomeChatServer.h"
 #include "retroshare/rspeers.h"
 #include <gui/QuickStartWizard.h>
@@ -142,6 +143,7 @@ HomePage::HomePage(QWidget *parent) :
 
     // The "You need friends" title and the welcome chat server box follow the friend list.
     connect(ui->welcomeJoinButton, &QPushButton::clicked, this, &HomePage::joinWelcomeChatServer);
+    connect(ui->welcomeGuideButton, &QPushButton::clicked, this, []() { FirstStartGuide::startRoomSteps(); });
     connect(WelcomeChatServer::instance(), &WelcomeChatServer::statusChanged, this, [this](const QString& status)
     {
         mWelcomeStatus = status;
@@ -483,9 +485,11 @@ void HomePage::updateWelcomeBox()
 
     ui->friendsTitleLabel->setVisible(noFriend);
 
-    /* Shown to a node with no friend, and kept for the rest of the session once
-     * a join was started, so that its progress stays in sight. */
-    ui->welcomeFrame->setVisible(!RsAccounts::isHiddenNode() && (noFriend || !mWelcomeStatus.isEmpty()));
+    /* Shown to every node but a Tor or I2P one, which the server does not
+     * take: newcomers find their first friends there, others meet new people,
+     * and the step by step guide starts from its button. */
+    ui->welcomeFrame->setVisible(!RsAccounts::isHiddenNode());
+    ui->welcomeTitleLabel->setText(noFriend ? tr("You don't have friends?") : tr("Meet new people"));
     ui->welcomeTextLabel->setText(tr("The chat server of %1, run by a third party, can become your friend for a while: "
                                      "RetroShare then joins its chat room, where you can meet people who are also "
                                      "looking for friends.").arg(WelcomeChatServer::serverHost(WelcomeChatServer::serverUrl())));
