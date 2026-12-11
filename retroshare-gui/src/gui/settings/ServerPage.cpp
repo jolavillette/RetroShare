@@ -21,6 +21,7 @@
 #include "ServerPage.h"
 
 #include "gui/MainWindow.h"
+#include "gui/connect/WelcomeChatServer.h"
 #include "rshare.h"
 #include "rsharesettings.h"
 #include "util/i2pcommon.h"
@@ -109,6 +110,7 @@ ServerPage::ServerPage(QWidget * parent, Qt::WindowFlags flags)
   {
       ui.tabWidget->removeTab(TAB_RELAYS) ;		// remove relays. Not useful in Tor mode.
       ui.tabWidget->removeTab(TAB_IP_FILTERS) ;	// remove IP filters. Not useful in Tor mode.
+      ui.welcomeServerBox->hide() ;				// the welcome chat servers are plain IP nodes.
 
       if(RsAccounts::isTorAuto())
 	  {
@@ -288,6 +290,14 @@ ServerPage::ServerPage(QWidget * parent, Qt::WindowFlags flags)
 
     connect(ui.totalDownloadRate,SIGNAL(valueChanged(int)),this,SLOT(saveRates()));
     connect(ui.totalUploadRate,  SIGNAL(valueChanged(int)),this,SLOT(saveRates()));
+
+    // welcome chat server
+    ui.welcomeServerAddress->setText(WelcomeChatServer::serverUrl());
+    ui.welcomeServerAddress->setPlaceholderText(WelcomeChatServer::defaultServerUrl());
+    connect(ui.welcomeServerAddress, &QLineEdit::editingFinished, this, &ServerPage::saveWelcomeServer);
+    connect(ui.welcomeServerJoin_PB, &QPushButton::clicked, this, &ServerPage::joinWelcomeServer);
+    connect(WelcomeChatServer::instance(), &WelcomeChatServer::statusChanged, this, &ServerPage::updateWelcomeServerStatus);
+    updateWelcomeServerStatus();
 
 	//Relay Tab
 	QObject::connect(ui.noFriendSpinBox,SIGNAL(valueChanged(int)),this,SLOT(updateRelayOptions()));
@@ -2100,6 +2110,28 @@ void ServerPage::updateInProxyIndicatorResult(bool success)
     }
     // delete movie
     delete ui.iconlabel_service_incoming->movie();
+}
+
+void ServerPage::saveWelcomeServer()
+{
+    WelcomeChatServer::setServerUrl(ui.welcomeServerAddress->text());
+    ui.welcomeServerAddress->setText(WelcomeChatServer::serverUrl());
+}
+
+void ServerPage::joinWelcomeServer()
+{
+    saveWelcomeServer();
+    WelcomeChatServer::confirmAndJoin(this);
+    updateWelcomeServerStatus();
+}
+
+void ServerPage::updateWelcomeServerStatus()
+{
+    const QString status = WelcomeChatServer::instance()->status();
+
+    ui.welcomeServerStatus->setText(status);
+    ui.welcomeServerStatus->setVisible(!status.isEmpty());
+    ui.welcomeServerJoin_PB->setEnabled(!WelcomeChatServer::instance()->isBusy());
 }
 
 void ServerPage::handleNetworkReply(QNetworkReply *reply)
