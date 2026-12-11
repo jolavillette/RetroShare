@@ -119,6 +119,8 @@ list(
 	src/gui/connect/ConnectProgressDialog.cpp 
 	src/gui/connect/FriendRecommendDialog.cpp 
 	src/gui/connect/WelcomeChatServer.cpp 
+	src/gui/connect/FirstStartGuide.cpp 
+	src/gui/common/GuidedTour.cpp 
 
 	src/gui/msgs/MessagesDialog.cpp 
 	src/gui/msgs/MessageComposer.cpp 
@@ -702,6 +704,8 @@ list(
 	src/gui/connect/ConnectFriendWizard.h 
 	src/gui/connect/ConnectProgressDialog.h 
 	src/gui/connect/WelcomeChatServer.h 
+	src/gui/connect/FirstStartGuide.h 
+	src/gui/common/GuidedTour.h 
 
 	src/gui/groups/CreateGroup.h 
 	)

@@ -32,6 +32,7 @@
 #include "gui/msgs/MessageComposer.h"
 #include "gui/connect/ConnectFriendWizard.h"
 #include "gui/connect/ConfCertDialog.h"
+#include "gui/connect/FirstStartGuide.h"
 #include "gui/connect/WelcomeChatServer.h"
 #include "retroshare/rspeers.h"
 #include <gui/QuickStartWizard.h>
@@ -141,6 +142,7 @@ HomePage::HomePage(QWidget *parent) :
 
     // The "You need friends" title and the welcome chat server box follow the friend list.
     connect(ui->welcomeJoinButton, &QPushButton::clicked, this, &HomePage::joinWelcomeChatServer);
+    connect(ui->welcomeGuideButton, &QPushButton::clicked, this, []() { FirstStartGuide::startRoomSteps(); });
     connect(WelcomeChatServer::instance(), &WelcomeChatServer::statusChanged, this, [this](const QString& status)
     {
         mWelcomeStatus = status;
