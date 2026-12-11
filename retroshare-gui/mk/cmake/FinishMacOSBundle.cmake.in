@@ -142,6 +142,21 @@ foreach(binary IN LISTS bundle_files)
 	endforeach()
 endforeach()
 
+# plugins.sha1 in Contents/Resources lists the plugins as shipped, after the
+# changes above: libretroshare loads a plugin listed there without asking the
+# user. Written before the signature, which seals it.
+file(GLOB plugins "${app}/@RS_MACOS_BUNDLE_PLUGIN_SUBDIR@/*.dylib")
+if(plugins)
+	set(manifest "")
+	foreach(plugin IN LISTS plugins)
+		file(SHA1 "${plugin}" hash)
+		get_filename_component(name "${plugin}" NAME)
+		string(APPEND manifest "${hash}  ${name}\n")
+	endforeach()
+	file(WRITE "${app}/Contents/Resources/plugins.sha1" "${manifest}")
+	message(STATUS "plugins.sha1 written in the bundle")
+endif()
+
 message(STATUS "codesign (@RS_MACOS_CODESIGN_IDENTITY@): ${app}")
 execute_process(
 	COMMAND codesign --force --deep --sign "@RS_MACOS_CODESIGN_IDENTITY@" "${app}"
