@@ -534,6 +534,16 @@
          </widget>
         </item>
         <item>
+         <widget class="QPushButton" name="welcomeGuideButton">
+          <property name="toolTip">
+           <string>Shows, step by step, how to join the welcome chat room</string>
+          </property>
+          <property name="text">
+           <string>Step by step guide</string>
+          </property>
+         </widget>
+        </item>
+        <item>
          <spacer name="welcomeSpacerRight">
           <property name="orientation">
            <enum>Qt::Horizontal</enum>
