@@ -27,6 +27,7 @@
 #include <QRawFont>
 #include <QTextBlock>
 #include <QTextDocument>
+#include <QTextImageFormat>
 #include <QTextLayout>
 
 #include "retroshare/rsgxscircles.h"
@@ -1021,7 +1022,26 @@ static std::string fontsUsed(QTextDocument *doc)
     std::string s;
     for(const auto& g : glyphs)
         s += (s.empty() ? "" : "; ") + g.first.toStdString() + " " + std::to_string(g.second) + " glyphs";
-    return s;
+    return s.empty() ? "none (no text glyph)" : s;
+}
+
+// The images of a text: their count and the length of their sources (an
+// embedded image is a data URI holding the whole picture).
+static std::string imagesIn(QTextDocument *doc)
+{
+    int count = 0;
+    size_t sourceLength = 0;
+    for(QTextBlock block = doc->begin(); block.isValid(); block = block.next())
+        for(QTextBlock::iterator it = block.begin(); !it.atEnd(); ++it)
+        {
+            const QTextCharFormat format = it.fragment().charFormat();
+            if(format.isImageFormat())
+            {
+                ++count;
+                sourceLength += format.toImageFormat().name().size();
+            }
+        }
+    return std::to_string(count) + " images (" + std::to_string(sourceLength) + " characters of sources)";
 }
 
 void GxsChannelPostsWidgetWithModel::showPostDetails()
@@ -1096,7 +1116,7 @@ void GxsChannelPostsWidgetWithModel::showPostDetails()
                 + " characters, " + std::to_string(ui->postDetails_TE->document()->blockCount()) + " blocks, widget font "
                 + ui->postDetails_TE->font().family().toStdString();
         if(layoutMs >= ChatTiming::MIN_MS)
-            note += ", fonts used: " + fontsUsed(ui->postDetails_TE->document());
+            note += ", " + imagesIn(ui->postDetails_TE->document()) + ", fonts used: " + fontsUsed(ui->postDetails_TE->document());
         timing.note(note);
     }
 
