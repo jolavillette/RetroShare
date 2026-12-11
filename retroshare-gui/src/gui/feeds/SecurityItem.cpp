@@ -54,6 +54,14 @@ SecurityItem::SecurityItem(FeedHolder *parent, uint32_t feedId, const RsPgpId &g
 	chatButton->hide();
 	removeFriendButton->setEnabled(false);
 	removeFriendButton->hide();
+	banButton->hide();
+	banButton->setToolTip(tr("Ignore this profile: it is added to the Ignored Users list and its connection attempts are no longer "
+	                         "shown here. It leaves the list if you make it a friend. You can manage the list in Preferences -> Notify."));
+    
+    QPalette pal = banButton->palette();
+    pal.setColor(QPalette::ButtonText, Qt::red);
+    banButton->setPalette(pal);
+
 	peerDetailsButton->setEnabled(false);
 	friendRequesttoolButton->hide();
 	requestLabel->hide();
@@ -68,6 +76,7 @@ SecurityItem::SecurityItem(FeedHolder *parent, uint32_t feedId, const RsPgpId &g
 	//connect( quickmsgButton, SIGNAL( clicked( ) ), this, SLOT( sendMsg() ) );
 
 	connect( removeFriendButton, SIGNAL(clicked()), this, SLOT(removeFriend()));
+	connect( banButton, SIGNAL(clicked()), this, SLOT(banUser()));
 	connect( peerDetailsButton, SIGNAL(clicked()), this, SLOT(peerDetails()));
 	connect( friendRequesttoolButton, SIGNAL(clicked()), this, SLOT(friendRequest()));
 
@@ -244,6 +253,7 @@ void SecurityItem::updateItem()
 
 			removeFriendButton->setEnabled(false);
 			removeFriendButton->hide();
+			banButton->setVisible(!mGpgId.isNull()); // nothing to ignore without a PGP id
 			peerDetailsButton->setEnabled(false);
 			
             if(mType == RsFeedTypeFlags::RS_FEED_ITEM_SEC_BAD_CERTIFICATE)
@@ -314,6 +324,7 @@ void SecurityItem::updateItem()
 			requestLabel->hide();
 			removeFriendButton->setEnabled(true);
 			removeFriendButton->show();
+			banButton->hide();
 		}
 		else
 		{
@@ -330,6 +341,7 @@ void SecurityItem::updateItem()
 			}
 			removeFriendButton->setEnabled(false);
 			removeFriendButton->hide();
+			banButton->setVisible(!mGpgId.isNull()); // nothing to ignore without a PGP id
 		}
 
 		//quickmsgButton->show();
@@ -383,6 +395,40 @@ void SecurityItem::removeFriend()
 		rsPeers->removeFriend(mGpgId);
 	}
 }
+
+void SecurityItem::banUser()
+{
+    if (mGpgId.isNull())
+        return;
+
+    // Confirmation dialog
+    QMessageBox::StandardButton reply;
+    reply = QMessageBox::question(this, tr("Ignore User"), tr("Are you sure you want to ignore this user? They will be added to the Ignored Users list and you will not receive further notifications from them. If they are a friend, they are also removed from your friends. You can manage the list in Preferences -> Notify."),
+                                  QMessageBox::Yes|QMessageBox::No);
+    if (reply == QMessageBox::Yes) {
+        // Keep the profile name when the key is known: the list stays readable
+        // if the key later leaves the keyring.
+        std::string name;
+        RsPeerDetails details;
+        if (rsPeers->getGPGDetails(mGpgId, details))
+            name = details.name;
+
+        rsPeers->addToIgnoreList(mGpgId, name);
+        rsPeers->removeFriend(mGpgId);
+
+        // Every item of this profile is now handled: remove them from the feed,
+        // this one last.
+        QList<SecurityItem*> others;
+        for (SecurityItem *item : window()->findChildren<SecurityItem*>())
+            if (item != this && item->mFeedHolder == mFeedHolder && item->mGpgId == mGpgId)
+                others << item;
+        for (SecurityItem *item : others)
+            item->removeItem();
+
+        removeItem();
+    }
+}
+
 void SecurityItem::friendRequest()
 {
 #ifdef DEBUG_ITEM
