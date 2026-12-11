@@ -36,6 +36,9 @@
 #include "gui/common/UserNotify.h"
 #include "gui/RsGUIEventManager.h"
 #include "util/qtthreadsutils.h"
+#include <QCoreApplication>
+#include <QThread>
+#include <atomic>
 #include "retroshare/rsgxsifacetypes.h"
 #include "GxsCommentDialog.h"
 #include "util/DateTime.h"
@@ -1263,6 +1266,34 @@ void GxsGroupFrameDialog::updateGroupStatisticsReal(const RsGxsGroupId &groupId)
         startGroupStatisticsJob();
 }
 
+// Set when the application quits: a job still running stops between groups.
+static std::atomic<bool> sGroupStatisticsStopping(false);
+
+// The thread the group statistics jobs run on, one for all the channel, board
+// and forum dialogs. Creating a thread per job from the GUI thread ends, on
+// Windows, by yielding the processor, which a busy machine may not give back
+// for most of a second. Started at the first job; stopped when the
+// application quits, before the core is.
+static QObject *groupStatisticsWorker()
+{
+    static QObject *worker = nullptr;
+    if (!worker)
+    {
+        QThread *thread = new QThread;
+        thread->setObjectName("group stats");
+        worker = new QObject;
+        worker->moveToThread(thread);
+        QObject::connect(qApp, &QCoreApplication::aboutToQuit, [thread]()
+        {
+            sGroupStatisticsStopping = true;
+            thread->quit();
+            thread->wait();
+        });
+        thread->start();
+    }
+    return worker;
+}
+
 void GxsGroupFrameDialog::startGroupStatisticsJob()
 {
     std::set<RsGxsGroupId> groupIds;
@@ -1274,12 +1305,15 @@ void GxsGroupFrameDialog::startGroupStatisticsJob()
     const GroupStatisticsLoader loader = groupStatisticsLoader();
     QPointer<GxsGroupFrameDialog> self(this);
 
-    RsThread::async([self,loader,groupIds]()
+    QMetaObject::invokeMethod(groupStatisticsWorker(), [self,loader,groupIds]()
     {
         std::vector<std::pair<RsGxsGroupId,GxsGroupStatistic> > allStats;
 
         for(const RsGxsGroupId& groupId: groupIds)
         {
+            if(sGroupStatisticsStopping)
+                return;
+
             GxsGroupStatistic stats;
 
             if(! loader(groupId, stats))
@@ -1317,5 +1351,5 @@ void GxsGroupFrameDialog::startGroupStatisticsJob()
                 dialog->startGroupStatisticsJob();
 
         }, qApp );
-    });
+    }, Qt::QueuedConnection);
 }
