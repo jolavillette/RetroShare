@@ -7350,6 +7350,14 @@ et l&apos;utiliser au moyen du bouton d&apos;importation afin de le charger</tra
         <source>Missing PGP certificate</source>
         <translation>Certificat PGP manquant</translation>
     </message>
+    <message>
+        <source>Step by step guide</source>
+        <translation>Guide pas à pas</translation>
+    </message>
+    <message>
+        <source>Shows, step by step, how to create your profile and join the welcome chat room</source>
+        <translation>Montre, pas à pas, comment créer votre profil et rejoindre le salon de tchat d&apos;accueil</translation>
+    </message>
 </context>
 <context>
     <name>GeneralPage</name>
