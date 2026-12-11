@@ -303,21 +303,49 @@ void FriendSelectionWidget::loadIdentities()
 		}
 
         auto ids = new std::vector<RsGxsGroupId>();
+        auto prepared = new std::map<RsGxsId,PreparedGxsId>();
 
         for(auto& meta: ids_meta)
+        {
             ids->push_back(meta.mGroupId);
 
-        RsQThreadUtils::postToObject( [ids, this]()
+            // The details and the decoded avatar of each identity are got here, off the GUI thread:
+            // decoding the avatars of a few thousand identities there took over a second.
+            PreparedGxsId p;
+            if(!rsIdentity->getIdDetails(RsGxsId(meta.mGroupId), p.details))
+                continue;	// not in the identity cache yet: left out of the list, until the next load
+
+            if(p.details.mAvatar.mSize > 0 && p.avatar.loadFromData(p.details.mAvatar.mData, p.details.mAvatar.mSize))
+                p.avatar = p.avatar.scaled(64, 64, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+
+            p.details.mAvatar.clear();
+            prepared->emplace(RsGxsId(meta.mGroupId), std::move(p));
+        }
+
+        RsQThreadUtils::postToObject( [ids, prepared, this]()
 		{
 			// We do that is the GUI thread. Dont try it on another thread!
 			gxsIds = *ids;
+			mPreparedGxsIds.swap(*prepared);
 			/* TODO: To furter optimize away a copy gxsIds could be a unique_ptr
 			 * too */
 			fillList();
 
             delete ids;
+            delete prepared;
 		}, this );
 	});
+}
+
+QIcon FriendSelectionWidget::avatarIcon(const PreparedGxsId& p)
+{
+	if(!p.avatar.isNull() && p.details.mReputation.mOverallReputationLevel != RsReputationLevel::LOCALLY_NEGATIVE)
+		return QIcon(QPixmap::fromImage(p.avatar));
+
+	// the banned icon, or the default one: the avatar data is gone, nothing is decoded
+	QList<QIcon> icons;
+	GxsIdDetails::getIcons(p.details, icons, GxsIdDetails::ICON_TYPE_AVATAR);
+	return icons.front();
 }
 
 void FriendSelectionWidget::secured_fillList()
@@ -655,13 +683,12 @@ void FriendSelectionWidget::secured_fillList()
 				// add equal too, its no problem
 				filledIds.push_back((*gxsIt).toStdString());
 
-				RsIdentityDetails detail;
-				if (!rsIdentity->getIdDetails(RsGxsId(*gxsIt), detail)) 
+				auto pit = mPreparedGxsIds.find(RsGxsId(*gxsIt));
+				if (pit == mPreparedGxsIds.end())
 					continue; /* BAD */
-					
-                QList<QIcon> icons ;
-                GxsIdDetails::getIcons(detail,icons,GxsIdDetails::ICON_TYPE_AVATAR) ;
-                QIcon identicon = icons.front() ;
+
+				const RsIdentityDetails& detail(pit->second.details);
+				QIcon identicon = avatarIcon(pit->second);
 
 				// make a widget per friend
 				gxsItem = new RSTreeWidgetItem(mCompareRole, IDTYPE_GXS);
@@ -711,16 +738,15 @@ void FriendSelectionWidget::secured_fillList()
 				// add equal too, its no problem
 				filledIds.push_back((*gxsIt).toStdString());
 
-				RsIdentityDetails detail;
-				if (!rsIdentity->getIdDetails(RsGxsId(*gxsIt), detail)) 
+				auto pit = mPreparedGxsIds.find(RsGxsId(*gxsIt));
+				if (pit == mPreparedGxsIds.end())
 					continue; /* BAD */
-					
-                QList<QIcon> icons ;
-                GxsIdDetails::getIcons(detail,icons,GxsIdDetails::ICON_TYPE_AVATAR) ;
-                QIcon identicon = icons.front() ;
-                
+
+				const RsIdentityDetails& detail(pit->second.details);
+
         if(detail.mFlags & RS_IDENTITY_FLAGS_IS_A_CONTACT)
         {      
+          QIcon identicon = avatarIcon(pit->second);
 
           // make a widget per friend
           gxsItem = new RSTreeWidgetItem(mCompareRole, IDTYPE_GXS);
