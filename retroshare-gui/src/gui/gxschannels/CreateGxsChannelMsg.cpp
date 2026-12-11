@@ -24,6 +24,7 @@
 #include <QMenu>
 #include <QDir>
 #include <QMimeData>
+#include <QPointer>
 #include <QTextDocumentFragment>
 
 #include "CreateGxsChannelMsg.h"
@@ -51,7 +52,7 @@
 /** Constructor */
 CreateGxsChannelMsg::CreateGxsChannelMsg(const RsGxsGroupId &cId, RsGxsMessageId existing_post)
 	: QDialog (NULL, Qt::WindowSystemMenuHint | Qt::WindowTitleHint | Qt::WindowMinMaxButtonsHint | Qt::WindowCloseButtonHint),
-      mChannelId(cId) , mOrigPostId(existing_post),mCheckAttachment(true), mAutoMediaThumbNail(false)
+      mChannelId(cId) , mOrigPostId(existing_post),mCheckAttachment(true), mAutoMediaThumbNail(false), mPosting(false)
 {
 	/* Invoke the Qt Designer generated object setup routine */
 	setupUi(this);
@@ -171,6 +172,10 @@ void CreateGxsChannelMsg::changeAspectRatio(int s)
 
 void CreateGxsChannelMsg::reject()
 {
+    // A post on its way is not withdrawn: the window closes once the post is sent.
+    if(mPosting)
+        return;
+
     if(QMessageBox::warning(nullptr,tr("Close this window?"),tr("Do you really want to discard your post?"),QMessageBox::Yes,QMessageBox::No) == QMessageBox::No)
         return;
 
@@ -657,7 +662,7 @@ void CreateGxsChannelMsg::checkAttachmentReady()
 		}
 	}
 
-	if (fit == mAttachments.end())
+	if (fit == mAttachments.end() && !mPosting)
 	{
 		postButton->setEnabled(true);
 		cancelButton->setEnabled(true);
@@ -676,6 +681,10 @@ void CreateGxsChannelMsg::cancelMsg()
 	std::cerr << "CreateGxsChannelMsg::cancelMsg() :"
 			  << "Deleting EXTRA attachments" << std::endl;
 #endif
+
+	// The post on its way refers to these files: they stay shared.
+	if(mPosting)
+		return;
 
 	std::cerr << std::endl;
 
@@ -717,12 +726,24 @@ void CreateGxsChannelMsg::updatePreviewText(const QString& s)
 	preview_W->setText(s);
 }
 
+void CreateGxsChannelMsg::setPosting(bool posting)
+{
+	mPosting = posting;
+
+	postButton->setEnabled(!posting);
+	cancelButton->setEnabled(!posting);
+}
+
 void CreateGxsChannelMsg::sendMsg()
 {
 #ifdef DEBUG_CREATE_GXS_MSG
 	std::cerr << "CreateGxsChannelMsg::sendMsg()";
 	std::cerr << std::endl;
 #endif
+
+	// The post button can be enabled again while a post is on its way (checkAttachmentReady, text size).
+	if(mPosting)
+		return;
 
 	/* construct message bits */
 	std::string subject = std::string(misc::removeNewLine(subjectEdit->text()).toUtf8());
@@ -733,7 +754,6 @@ void CreateGxsChannelMsg::sendMsg()
 
 	std::list<RsGxsFile> files;
     std::list<RsGxsFile> missing_files;
-    std::list<RsGxsFile> files_only_extra;
 
     for(auto fit :mAttachments)
         if (!fit->isHidden())
@@ -749,15 +769,40 @@ void CreateGxsChannelMsg::sendMsg()
 
             if (!fit->done() && fit->ready()) // Skips unhashed files.
                     missing_files.push_back(fi);
-
-            FileInfo finfo;
-            bool extra = rsFiles->FileDetails(fi.mHash, RS_FILE_HINTS_EXTRA | RS_FILE_HINTS_SPEC_ONLY, finfo );
-            bool local = rsFiles->FileDetails(fi.mHash, RS_FILE_HINTS_LOCAL | RS_FILE_HINTS_SPEC_ONLY, finfo );
-
-            if(extra && !local)
-                files_only_extra.push_back(fi);
         }
 
+	// Whether a file is shared only as an extra file is asked to the file lists, which can keep the
+	// caller waiting for seconds: off the GUI thread.
+	setPosting(true);
+	QPointer<CreateGxsChannelMsg> self(this);
+
+	RsThread::async([self,subject,msg,files,missing_files]()
+	{
+		std::list<RsGxsFile> files_only_extra;
+
+		for(const RsGxsFile& fi: files)
+		{
+			FileInfo finfo;
+			bool extra = rsFiles->FileDetails(fi.mHash, RS_FILE_HINTS_EXTRA | RS_FILE_HINTS_SPEC_ONLY, finfo );
+			bool local = rsFiles->FileDetails(fi.mHash, RS_FILE_HINTS_LOCAL | RS_FILE_HINTS_SPEC_ONLY, finfo );
+
+			if(extra && !local)
+				files_only_extra.push_back(fi);
+		}
+
+		RsQThreadUtils::postToObject( [self,subject,msg,files,missing_files,files_only_extra]()
+		{
+			if(!self) return;
+
+			self->setPosting(false);
+			self->confirmAndSendMessage(subject, msg, files, missing_files, files_only_extra);
+		}, qApp );
+	});
+}
+
+void CreateGxsChannelMsg::confirmAndSendMessage(const std::string &subject, const std::string &msg, const std::list<RsGxsFile> &files,
+                                                const std::list<RsGxsFile> &missing_files, const std::list<RsGxsFile> &files_only_extra)
+{
     if(!missing_files.empty())
     {
         QString filesstr = "<br/>";
@@ -815,14 +860,34 @@ void CreateGxsChannelMsg::sendMessage(const std::string &subject, const std::str
 			image.copy((uint8_t *) ba.data(), ba.size());
 		}
 
-        std::string error_string;
-        RsGxsMessageId post_id;
+		// createPostV2() waits until the channels service has taken the post, one service tick or more:
+		// off the GUI thread. The window stays open until then, and on an error.
+		setPosting(true);
+		QPointer<CreateGxsChannelMsg> self(this);
+		const RsGxsGroupId channelId = mChannelId;
+		const RsGxsMessageId origPostId = mOrigPostId;
 
-        if(!rsGxsChannels->createPostV2(mChannelId,subject,msg,files,image,mOrigPostId,post_id,error_string)) {
-            QMessageBox::critical(nullptr,tr("Cannot publish post"),QString::fromStdString(error_string));
-            // Don't close on error
-            return;
-        }
+		RsThread::async([self,channelId,subject,msg,files,image,origPostId]()
+		{
+			std::string error_string;
+			RsGxsMessageId post_id;
+			bool ok = rsGxsChannels->createPostV2(channelId,subject,msg,files,image,origPostId,post_id,error_string);
+
+			RsQThreadUtils::postToObject( [self,ok,error_string]()
+			{
+				if(!ok)
+					QMessageBox::critical(nullptr,tr("Cannot publish post"),QString::fromStdString(error_string));
+
+				if(!self) return;
+
+				self->setPosting(false);
+
+				if(ok)
+					self->accept();
+			}, qApp );
+		});
+
+		return;
 	}
 
 	accept();
