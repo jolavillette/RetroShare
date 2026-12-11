@@ -19,10 +19,15 @@
  *******************************************************************************/
 
 #include <QDateTime>
+#include <QGlyphRun>
 #include <QMenu>
 #include <QSignalMapper>
 #include <QPainter>
 #include <QMessageBox>
+#include <QRawFont>
+#include <QTextBlock>
+#include <QTextDocument>
+#include <QTextLayout>
 
 #include "retroshare/rsgxscircles.h"
 
@@ -51,6 +56,7 @@
 #include "GxsChannelPostThumbnail.h"
 
 #include <algorithm>
+#include <map>
 
 #define ROLE_PUBLISH FEED_TREEWIDGET_SORTROLE
 
@@ -991,8 +997,26 @@ void GxsChannelPostsWidgetWithModel::handleEvent_main_thread(std::shared_ptr<con
     }
 }
 
+// The fonts a laid out text is drawn with, and the glyph count of each: a font
+// other than the widget's is a fallback for characters the widget's font lacks.
+static std::string fontsUsed(QTextDocument *doc)
+{
+    std::map<QString, int> glyphs;
+    for(QTextBlock block = doc->begin(); block.isValid(); block = block.next())
+        if(QTextLayout *layout = block.layout())
+            for(const QGlyphRun& run : layout->glyphRuns())
+                glyphs[run.rawFont().familyName()] += run.glyphIndexes().size();
+
+    std::string s;
+    for(const auto& g : glyphs)
+        s += (s.empty() ? "" : "; ") + g.first.toStdString() + " " + std::to_string(g.second) + " glyphs";
+    return s;
+}
+
 void GxsChannelPostsWidgetWithModel::showPostDetails()
 {
+    ChatTiming timing("channel post details", -1);
+
     QModelIndex index = ui->postsTree->selectionModel()->currentIndex();
     RsGxsChannelPost post = index.data(Qt::UserRole).value<RsGxsChannelPost>() ;
 #ifdef DEBUG_CHANNEL_POSTS_WIDGET
@@ -1030,17 +1054,36 @@ void GxsChannelPostsWidgetWithModel::showPostDetails()
         files.push_back(ChannelPostFileInfo(file,post.mMeta.mPublishTs));
 
     mChannelPostFilesModel->setFiles(files);
+    timing.lap("files");
 
     auto all_msgs_versions(post.mOlderVersions);
     all_msgs_versions.insert(post.mMeta.mMsgId);
 
     ui->commentsDialog->commentLoad(post.mMeta.mGroupId, all_msgs_versions, post.mMeta.mMsgId,true);
+    timing.lap("comments asked");
 
 #ifdef DEBUG_CHANNEL_POSTS_WIDGET
     RsDbg() << "Showing details about selected index : "<< index.row() << "," << index.column() ;
 #endif
 
-    ui->postDetails_TE->setText(RsHtml().formatText(NULL, QString::fromUtf8(post.mMsg.c_str()), /* RSHTML_FORMATTEXT_EMBED_SMILEYS |*/ RSHTML_FORMATTEXT_EMBED_LINKS));
+    const QString postText = RsHtml().formatText(NULL, QString::fromUtf8(post.mMsg.c_str()), /* RSHTML_FORMATTEXT_EMBED_SMILEYS |*/ RSHTML_FORMATTEXT_EMBED_LINKS);
+    timing.lap("text formatted");
+
+    QElapsedTimer textClock;
+    textClock.start();
+    ui->postDetails_TE->setText(postText);
+    timing.lap("text laid out");
+    {
+        // the rank of the post in the run tells a first showing from later ones
+        static int shownPosts = 0;
+        std::string note = "post " + std::to_string(++shownPosts) + " shown in this run, text of "
+                + std::to_string(post.mMsg.size()) + " bytes, html of " + std::to_string(postText.size())
+                + " characters, " + std::to_string(ui->postDetails_TE->document()->blockCount()) + " blocks, widget font "
+                + ui->postDetails_TE->font().family().toStdString();
+        if(textClock.elapsed() >= ChatTiming::MIN_MS)
+            note += ", fonts used: " + fontsUsed(ui->postDetails_TE->document());
+        timing.note(note);
+    }
 
     QPixmap postImage;
 
@@ -1060,6 +1103,7 @@ void GxsChannelPostsWidgetWithModel::showPostDetails()
 
     ui->postTime_LB->setText(DateTime::formatDateTime(post.mMeta.mPublishTs));
     ui->postTime_LB->setFixedWidth(W);
+    timing.lap("logo, name and date");
 
     //ui->channelPostFiles_TV->resizeColumnToContents(RsGxsChannelPostFilesModel::COLUMN_FILES_FILE);
     //ui->channelPostFiles_TV->resizeColumnToContents(RsGxsChannelPostFilesModel::COLUMN_FILES_SIZE);
@@ -1080,8 +1124,10 @@ void GxsChannelPostsWidgetWithModel::showPostDetails()
             //rsGxsChannels->setMessageReadStatus(postId, true) ;
         //} );
     }
+    timing.lap("read status");
 
     updateDAll_PB();
+    timing.lap("download button");
 }
 
 void GxsChannelPostsWidgetWithModel::updateCommentsCount(int n)
