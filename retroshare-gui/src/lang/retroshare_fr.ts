@@ -6226,6 +6226,10 @@ et utiliser le bouton d&apos;importation pour la charger</translation>
         <source>The chat room is open in &quot;Chats&quot;. Say hello: type a message in this field and press Enter. To make friends, exchange Retroshare IDs with the people you meet and add theirs on the Home page (&quot;Did you receive a Retroshare ID from a friend?&quot;): the chat server is only a temporary friend, it drops its oldest guests.</source>
         <translation>Le salon de tchat est ouvert dans « Tchats ». Dites bonjour : tapez un message dans ce champ et appuyez sur Entrée. Pour vous faire des amis, échangez des ID Retroshare avec les personnes que vous rencontrez et ajoutez les leurs depuis la page Accueil (« Did you receive a Retroshare ID from a friend? ») : le serveur de tchat n&apos;est qu&apos;un ami temporaire, il retire ses plus anciens invités.</translation>
     </message>
+    <message>
+        <source>RetroShare is creating your profile and your node: the window says how it goes, then the main window opens.</source>
+        <translation>RetroShare crée votre profil et votre emplacement : la fenêtre indique où il en est, puis la fenêtre principale s&apos;ouvre.</translation>
+    </message>
 </context>
 <context>
     <name>FlatStyle_RDM</name>
