@@ -534,6 +534,16 @@
          </widget>
         </item>
         <item>
+         <widget class="QPushButton" name="welcomeGuideButton">
+          <property name="toolTip">
+           <string>Shows, step by step, how to make the welcome chat server your friend and join its chat room</string>
+          </property>
+          <property name="text">
+           <string>Get connected</string>
+          </property>
+         </widget>
+        </item>
+        <item>
          <spacer name="welcomeSpacerRight">
           <property name="orientation">
            <enum>Qt::Horizontal</enum>
