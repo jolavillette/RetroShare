@@ -92,6 +92,9 @@ CreateCircleDialog::CreateCircleDialog()
 #endif
         
 	ui.treeWidget_IdList->setColumnHidden(RSCIRCLEID_COL_KEYID,true); // no need to show this. the tooltip will do it.
+	// All rows have the same height: without this the first paint measures every row of a list of thousands
+	// of identities, laying out each nickname (fallback fonts included).
+	ui.treeWidget_IdList->setUniformRowHeights(true);
     ui.circleComboBox->loadCircles(RsGxsCircleId());
     ui.circleComboBox->hide();
 
@@ -807,15 +810,53 @@ void CreateCircleDialog::loadIdentities()
 			return;
 		}
 
-        RsQThreadUtils::postToObject( [id_groups, this]()
+		// Everything that does not need the GUI thread is done here: the avatars are decoded (and
+		// scaled to the size GxsIdDetails::SMALL gives them), the signing node and the tooltip are
+		// read. Done in fillIdentitiesList(), that took seconds for a list of thousands of identities.
+		auto identities = new std::vector<PreparedIdentity>();
+		identities->reserve(id_groups->size());
+
+		for(const auto& idGroup: *id_groups)
+		{
+			PreparedIdentity p;
+			p.id = RsGxsId(idGroup.mMeta.mGroupId);
+			p.keyId = QString::fromStdString(idGroup.mMeta.mGroupId.toStdString());
+			p.nickname = QString::fromUtf8(idGroup.mMeta.mGroupName.c_str());
+			p.isSigned = !idGroup.mPgpId.isNull();
+			p.isSignedByFriendNode = p.isSigned && rsPeers->isPgpFriend(idGroup.mPgpId);
+
+			if(idGroup.mImage.mSize > 0 && p.avatar.loadFromData(idGroup.mImage.mData, idGroup.mImage.mSize))
+				p.avatar = p.avatar.scaled(32, 32, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+
+			if(p.isSigned)
+			{
+				RsPeerDetails details;
+
+				if(rsPeers->getGPGDetails(idGroup.mPgpId, details))
+					p.idtype = QString::fromUtf8(details.name.c_str());
+				else
+					p.idtype = tr("[Unknown]");
+			}
+
+			RsIdentityDetails det;
+
+			if(rsIdentity->getIdDetails(p.id, det))
+				p.tooltip = GxsIdDetails::getComment(det);
+
+			identities->push_back(std::move(p));
+		}
+
+		delete id_groups;
+
+        RsQThreadUtils::postToObject( [identities, this]()
 		{
 			/* Here it goes any code you want to be executed on the Qt Gui
 			 * thread, for example to update the data model with new information
 			 * after a blocking call to RetroShare API complete */
 
-			fillIdentitiesList(*id_groups);
+			fillIdentitiesList(*identities);
 
-            delete id_groups;
+            delete identities;
 
             std::cerr << "Identities finished loading." << std::endl;
             mIdentitiesLoading = false;
@@ -831,7 +872,7 @@ void CreateCircleDialog::loadIdentities()
 
 }
 
-void CreateCircleDialog::fillIdentitiesList(const std::vector<RsGxsIdGroup>& id_groups)
+void CreateCircleDialog::fillIdentitiesList(const std::vector<PreparedIdentity>& identities)
 {
 	QTreeWidget *tree = ui.treeWidget_IdList;
 	tree->clear();
@@ -840,68 +881,52 @@ void CreateCircleDialog::fillIdentitiesList(const std::vector<RsGxsIdGroup>& id_
 	bool acceptOnlySignedIdentities = ui.radioButton_ListAllPGP->isChecked();
 	bool acceptOnlyIdentitiesSignedByFriend = ui.radioButton_ListFriendPGP->isChecked();
 
-	for(const auto& idGroup:id_groups)
+	// The items are added in one go and sorted once: with sorting on, each item added alone was put
+	// in its place in the whole list.
+	const bool sortingEnabled = tree->isSortingEnabled();
+	tree->setSortingEnabled(false);
+
+	QList<QTreeWidgetItem*> items;
+
+	for(const PreparedIdentity& p: identities)
 	{
-        //usleep(20*1000);
-
-		bool isSigned = !idGroup.mPgpId.isNull();
-		bool isSignedByFriendNode = isSigned && rsPeers->isPgpFriend(idGroup.mPgpId);
-
 		/* do filtering */
 
-		if(!(acceptAll ||(acceptOnlySignedIdentities && isSigned) ||(acceptOnlyIdentitiesSignedByFriend && isSignedByFriendNode)))
+		if(!(acceptAll ||(acceptOnlySignedIdentities && p.isSigned) ||(acceptOnlyIdentitiesSignedByFriend && p.isSignedByFriendNode)))
 		{
 #ifdef DEBUG_CREATE_CIRCLE_DIALOG 
-			std::cerr << "CreateCircleDialog::insertIdentities() Skipping ID: " << data.mMeta.mGroupId;
+			std::cerr << "CreateCircleDialog::insertIdentities() Skipping ID: " << p.id;
 			std::cerr << std::endl;
 #endif
 			continue;
 		}
 
-		QString  keyId = QString::fromStdString(idGroup.mMeta.mGroupId.toStdString());
-		QString  nickname = QString::fromUtf8(idGroup.mMeta.mGroupName.c_str());
-		QString  idtype ;
-
-		QPixmap pixmap ;
-
-		if(idGroup.mImage.mSize == 0 || !GxsIdDetails::loadPixmapFromData(idGroup.mImage.mData, idGroup.mImage.mSize, pixmap, GxsIdDetails::SMALL))
-			pixmap = GxsIdDetails::makeDefaultIcon(RsGxsId(idGroup.mMeta.mGroupId),GxsIdDetails::SMALL) ;
-
-		if (!idGroup.mPgpId.isNull())
-		{
-			RsPeerDetails details;
-
-			if(rsPeers->getGPGDetails(idGroup.mPgpId, details))
-				idtype = QString::fromUtf8(details.name.c_str());
-            else
-				idtype = tr("[Unknown]");
-		}
+		const QPixmap pixmap = p.avatar.isNull() ? GxsIdDetails::makeDefaultIcon(p.id, GxsIdDetails::SMALL) : QPixmap::fromImage(p.avatar);
 
 		QTreeWidgetItem *item = new QTreeWidgetItem();
-		item->setText(RSCIRCLEID_COL_NICKNAME, nickname);
+		item->setText(RSCIRCLEID_COL_NICKNAME, p.nickname);
 		item->setIcon(RSCIRCLEID_COL_NICKNAME, QIcon(pixmap));
-		item->setText(RSCIRCLEID_COL_KEYID, keyId);
-		item->setText(RSCIRCLEID_COL_IDTYPE, idtype);
-		tree->addTopLevelItem(item);
+		item->setText(RSCIRCLEID_COL_KEYID, p.keyId);
+		item->setText(RSCIRCLEID_COL_IDTYPE, p.idtype);
 
-        RsIdentityDetails det;
+		if(!p.tooltip.isEmpty())
+			item->setToolTip(RSCIRCLEID_COL_NICKNAME, p.tooltip);
 
-        if(rsIdentity->getIdDetails(RsGxsId(idGroup.mMeta.mGroupId),det))
-			item->setToolTip(RSCIRCLEID_COL_NICKNAME,GxsIdDetails::getComment(det));
+		items.append(item);
 
 		// External Circle.
 		if (mIsExistingCircle)
 		{
 			// check if its in the circle.
 
-			// We use an explicit cast
-			//
-
-			if ( mCircleGroup.mInvitedMembers.find(RsGxsId(idGroup.mMeta.mGroupId)) != mCircleGroup.mInvitedMembers.end())  /* found it */
-				addMember(keyId, idtype, nickname, QIcon(pixmap));
+			if ( mCircleGroup.mInvitedMembers.find(p.id) != mCircleGroup.mInvitedMembers.end())  /* found it */
+				addMember(p.keyId, p.idtype, p.nickname, QIcon(pixmap));
 
 		}
 	}
+
+	tree->addTopLevelItems(items);
+	tree->setSortingEnabled(sortingEnabled);
 }
 
 void CreateCircleDialog::idTypeChanged()
