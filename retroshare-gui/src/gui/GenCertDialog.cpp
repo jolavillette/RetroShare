@@ -205,15 +205,16 @@ GenCertDialog::GenCertDialog(bool onlyGenerateIdentity, QWidget *parent)
     setupState();
 	updateCheckLabels();
 
-	/* A step by step guide, from here to the welcome chat room: on its own for
-	 * the first profile of this RetroShare, and from its button at the end of
-	 * the node type row. */
+	/* The connection assistant, a step by step guide from here to the welcome
+	 * chat room: on its own for the first profile of this RetroShare, and from
+	 * its button at the end of the node type row. */
 	if(!mOnlyGenerateIdentity)
 	{
 #ifndef RS_ONLYHIDDENNODE
-		QPushButton *guideButton = new QPushButton(tr("Step by step guide"), this);
+		QPushButton *guideButton = new QPushButton(tr("Get connected"), this);
 		guideButton->setObjectName("guideButton");
-		guideButton->setToolTip(tr("Shows, step by step, how to create your profile and join the welcome chat room"));
+		guideButton->setToolTip(tr("Shows, step by step, how to create your profile and make the welcome chat "
+		                           "server your first friend"));
 		guideButton->setAutoDefault(false);
 		ui.horizontalLayout->addWidget(guideButton);
 		connect(guideButton, &QPushButton::clicked, this, [this]() { FirstStartGuide::startProfileSteps(this, true); });

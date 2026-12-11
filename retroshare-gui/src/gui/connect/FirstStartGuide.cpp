@@ -113,35 +113,37 @@ void FirstStartGuide::startProfileSteps(QDialog *dialog, bool asked)
 	GuidedTour *tour = new GuidedTour(dialog, 1, PROFILE_STEPS + ROOM_STEPS);
 	GuidedTour::Step step;
 
-	step.title = tr("Welcome to RetroShare");
-	step.text = tr("This guide takes you step by step from your new profile to the welcome chat room of %1, "
-	               "where you can meet people.").arg(host)
+	step.title = tr("Get connected");
+	step.text = tr("Retroshare has no central server: your node only talks to the nodes of your friends. This "
+	               "assistant helps you create your profile, then makes the welcome chat server of %1 your first "
+	               "friend and takes you into its chat room, where you can meet people and exchange Retroshare "
+	               "IDs.").arg(host)
 	            + "\n\n"
 	            + tr("Next and Previous move from step to step, Restart goes back to the first step and Close "
-	                 "leaves the guide.");
+	                 "leaves the assistant.");
 	tour->addStep(step);
 
 	step = GuidedTour::Step();
-	step.title = tr("Your name");
-	step.text = tr("Type a name here, at least 3 characters. Your friends will see it; it does not have to be "
-	               "your real name.");
+	step.title = tr("Profile name");
+	step.text = tr("Type the name of your profile in the \"Username\" field, at least 3 characters. Your friends see "
+	               "it, and it is also your name in chat rooms; it does not have to be your real name.");
 	step.target = "name_input";
 	step.done = nameOk;
 	step.note = [nameOk, then](int) { return then(nameOk()); };
 	tour->addStep(step);
 
 	step = GuidedTour::Step();
-	step.title = tr("Your password");
-	step.text = tr("Choose a password and type it here, at least 3 characters. RetroShare asks for it at each "
-	               "start, and nobody can recover it if you forget it: keep it somewhere safe.");
+	step.title = tr("Password");
+	step.text = tr("Type a password in the \"Password\" field, at least 3 characters. It protects the keys of your "
+	               "profile: RetroShare asks for it at each start, and nobody can recover it if you forget it.");
 	step.target = "password_input";
 	step.done = passwordOk;
 	step.note = [passwordOk, then](int) { return then(passwordOk()); };
 	tour->addStep(step);
 
 	step = GuidedTour::Step();
-	step.title = tr("The password again");
-	step.text = tr("Type the same password once more, to rule out a typing mistake.");
+	step.title = tr("Password again");
+	step.text = tr("Type the same password in the \"Password again\" field, to rule out a typing mistake.");
 	step.target = "password2_input";
 	step.done = passwordsOk;
 	step.note = [password, password2, passwordsOk, then](int)
@@ -153,9 +155,9 @@ void FirstStartGuide::startProfileSteps(QDialog *dialog, bool asked)
 	tour->addStep(step);
 
 	step = GuidedTour::Step();
-	step.title = tr("Move your mouse");
-	step.text = tr("Move your mouse around until this bar reaches %1%. RetroShare uses your moves to make the "
-	               "keys of your profile.").arg(ENTROPY_NEEDED);
+	step.title = tr("Random data");
+	step.text = tr("Move your mouse around until this bar reaches %1%: RetroShare uses the moves as random data "
+	               "to create the keys of your profile.").arg(ENTROPY_NEEDED);
 	step.target = "entropy_bar";
 	step.done = [entropy]() { return entropy->value() >= ENTROPY_NEEDED; };
 	step.autoAdvance = true;
@@ -163,15 +165,16 @@ void FirstStartGuide::startProfileSteps(QDialog *dialog, bool asked)
 	tour->addStep(step);
 
 	step = GuidedTour::Step();
-	step.title = tr("Create your profile");
-	step.text = tr("Click this button. Making the profile takes a few seconds; then RetroShare opens its main "
-	               "window, and this guide goes on there.");
+	step.title = tr("Create the profile");
+	step.text = tr("Click \"Go!\". RetroShare creates your profile and your node, which takes a few seconds, then "
+	               "opens its main window, where the assistant goes on.");
 	step.target = "genButton";
 	step.hideNext = true;
 	step.note = [create](int)
 	{
 		return create->isVisible() ? QString()
-		                           : tr("The button shows up once every field is right: go back with Previous.");
+		                           : tr("The \"Go!\" button shows up once every field has a green tick and the bar "
+		                                "reaches %1%: go back with Previous.").arg(ENTROPY_NEEDED);
 	};
 	tour->addStep(step);
 
@@ -215,17 +218,16 @@ void FirstStartGuide::startRoomSteps(bool afterProfile)
 
 	if(noFriend)
 	{
-		step.title = afterProfile ? tr("Your profile is ready") : tr("Find your first friends");
-		step.text = tr("RetroShare only talks to your friends, and you have none yet. The chat server of %1, run by "
-		               "a third party, can be your friend for a while: in its chat room you can meet people and swap "
-		               "Retroshare IDs with them.").arg(host);
+		step.title = afterProfile ? tr("Your profile is ready") : tr("Get connected");
+		step.text = tr("Your node has no friend yet, so it cannot talk to anyone. The welcome chat server of %1, run "
+		               "by a third party, can be your first friend for a while: in its chat room you can meet people "
+		               "and exchange Retroshare IDs with them.").arg(host);
 	}
 	else
 	{
 		step.title = tr("Meet new people");
-		step.text = tr("RetroShare only talks to your friends. The chat server of %1, run by a third party, can be "
-		               "your friend for a while: in its chat room you can meet other people and swap Retroshare IDs "
-		               "with them.").arg(host);
+		step.text = tr("The welcome chat server of %1, run by a third party, can be your friend for a while: in its "
+		               "chat room you can meet new people and exchange Retroshare IDs with them.").arg(host);
 	}
 	step.enter = showHome;
 	tour->addStep(step);
@@ -236,8 +238,8 @@ void FirstStartGuide::startRoomSteps(bool afterProfile)
 
 	step = GuidedTour::Step();
 	step.title = tr("Join the welcome chat room");
-	step.text = tr("Click this button. A window then tells you what is sent to %1: read it, then click Join "
-	               "in it.").arg(host);
+	step.text = tr("Click \"Join the welcome chat room\". A window then says what is sent to %1: your Retroshare ID, "
+	               "which contains your IP address. Read it, then click \"Join\".").arg(host);
 	step.target = "welcomeJoinButton";
 	step.enter = [server, joinsAtEntry, showHome]()
 	{
@@ -248,14 +250,16 @@ void FirstStartGuide::startRoomSteps(bool afterProfile)
 	step.autoAdvance = true;
 	step.note = [server](int)
 	{
-		return server->isServerFriend() ? tr("Already done: the chat server is your friend. Click Next.") : QString();
+		return server->isServerFriend() ? tr("Already done: the chat server is in your friends. Click Next.")
+		                                : QString();
 	};
 	tour->addStep(step);
 
 	step = GuidedTour::Step();
-	step.title = tr("Sending your Retroshare ID");
-	step.text = tr("RetroShare sends your Retroshare ID to %1 and adds the server as a friend. The answer "
-	               "usually comes within seconds.").arg(host);
+	step.title = tr("Exchanging Retroshare IDs");
+	step.text = tr("RetroShare sends your Retroshare ID to %1. The server adds you as a friend and answers with "
+	               "its own Retroshare ID, and RetroShare adds the chat server as a friend. It takes a few "
+	               "seconds.").arg(host);
 	step.dim = false;
 	step.done = [server]() { return !server->isBusy() && server->isServerFriend(); };
 	step.autoAdvance = true;
@@ -269,9 +273,10 @@ void FirstStartGuide::startRoomSteps(bool afterProfile)
 	tour->addStep(step);
 
 	step = GuidedTour::Step();
-	step.title = tr("Waiting for the server");
-	step.text = tr("The chat server is your friend now. It connects to you by itself, usually within a minute, "
-	               "sometimes after a few minutes.");
+	step.title = tr("Connecting to the chat server");
+	step.text = tr("The chat server is in your friends. Your node and the server now connect to each other, "
+	               "usually within a minute, sometimes after a few minutes; the server then counts as connected in "
+	               "\"Friends\", at the bottom of the window.");
 	step.dim = false;
 	step.done = [server]() { return server->isServerConnected(); };
 	step.autoAdvance = true;
@@ -281,15 +286,15 @@ void FirstStartGuide::startRoomSteps(bool afterProfile)
 		if(seconds < LONG_WAIT_S)
 			return tr("Waiting: %1:%2").arg(seconds / 60).arg(seconds % 60, 2, 10, QChar('0'));
 
-		return tr("Still waiting after %1 minutes. You can close this guide: RetroShare keeps trying, and it "
-		          "opens the chat room by itself once the server is connected.").arg(seconds / 60);
+		return tr("Still not connected after %1 minutes. You can close the assistant: RetroShare keeps trying, "
+		          "and once the server is connected its chat room shows in \"Chats\".").arg(seconds / 60);
 	};
 	tour->addStep(step);
 
 	step = GuidedTour::Step();
 	step.title = tr("Joining the chat room");
-	step.text = tr("The server is connected. RetroShare now looks for its chat room and joins it with your "
-	               "identity.");
+	step.text = tr("The chat server is connected. RetroShare asks it for its public chat rooms and joins the one "
+	               "it is in, with your default identity for chat rooms.");
 	step.dim = false;
 	step.enter = [server]() { server->findRoom(); };
 	step.done = [server]() { return server->state() == WelcomeChatServer::State::InRoom; };
@@ -303,8 +308,10 @@ void FirstStartGuide::startRoomSteps(bool afterProfile)
 
 	step = GuidedTour::Step();
 	step.title = tr("You are in the welcome chat room");
-	step.text = tr("Say hello: type a message here and press Enter. Ask the people you meet for their Retroshare "
-	               "ID and add them as friends: the chat server only stays your friend for a while.");
+	step.text = tr("The chat room is open in \"Chats\". Say hello: type a message in this field and press Enter. To "
+	               "make friends, exchange Retroshare IDs with the people you meet and add theirs on the Home page "
+	               "(\"Did you receive a Retroshare ID from a friend?\"): the chat server is only a temporary friend, it "
+	               "drops its oldest guests.");
 	step.dim = false;
 	step.enter = [server]()
 	{

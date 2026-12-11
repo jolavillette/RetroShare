@@ -536,10 +536,10 @@
         <item>
          <widget class="QPushButton" name="welcomeGuideButton">
           <property name="toolTip">
-           <string>Shows, step by step, how to join the welcome chat room</string>
+           <string>Shows, step by step, how to make the welcome chat server your friend and join its chat room</string>
           </property>
           <property name="text">
-           <string>Step by step guide</string>
+           <string>Get connected</string>
           </property>
          </widget>
         </item>
