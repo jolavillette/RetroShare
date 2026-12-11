@@ -27,5 +27,14 @@ class RsUrlHandler
 {
 	public:
 		static bool openUrl(const QUrl& url) ;
+
+		/**
+		 * Hands a URL to the system, without going through the URL handlers set
+		 * with QDesktopServices::setUrlHandler(). On Windows ShellExecute runs on
+		 * a short-lived thread and this returns at once; elsewhere it calls
+		 * QDesktopServices::openUrl(), so it must be called from inside the
+		 * handler of the URL's scheme (or for a scheme without handler).
+		 */
+		static void launchWithSystem(const QUrl& url) ;
 };
 
