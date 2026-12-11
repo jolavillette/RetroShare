@@ -162,6 +162,9 @@ private:
 
     Ui::ServerPage ui;
 
+    /** "Serve the phones of my friends", when libretroshare has MobileLink */
+    QCheckBox *mServePhonesCB = nullptr;
+
     QNetworkAccessManager *manager ;
 	int mOngoingConnectivityCheck;
 
