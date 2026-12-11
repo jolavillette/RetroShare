@@ -32,6 +32,7 @@
 
 class voipGraphSource ;
 class QVideoInputDevice ;
+class ThreadedAudioInput ;
 class RSComboBox ;
 
 class voipGraph: public RSGraphWidget
@@ -55,7 +56,7 @@ class VOIPConfigPanel : public ConfigPage
 
 	private:
 		Ui::AudioInput ui;
-		RsAudioInput* inputAudioDevice;
+		ThreadedAudioInput* inputAudioDevice;
 		QtSpeex::SpeexInputProcessor* inputAudioProcessor;
 		QVideoInputDevice *videoInput ;
 		VideoProcessor *videoProcessor ;
