@@ -27,6 +27,7 @@
 #include "util/qtthreadsutils.h"
 #include "util/rsthreads.h"
 #include "rsharesettings.h"
+#include "gui/settings/ResetSyncButton.h"
 
 ForumPage::ForumPage(QWidget * parent, Qt::WindowFlags flags)
     : ConfigPage(parent, flags)
@@ -36,6 +37,11 @@ ForumPage::ForumPage(QWidget * parent, Qt::WindowFlags flags)
 
 	/* Initialize GroupFrameSettingsWidget */
 	ui.groupFrameSettingsWidget->setOpenAllInNewTabText(tr("Open each forum in a new tab"));
+
+#ifdef RS_GXS_RESET_SYNCHRONIZATION
+	addResetSyncButton(this, QCoreApplication::translate("ResetSyncButton", "forums"),
+	                   []() { if (rsGxsForums) rsGxsForums->resetSynchronization(); });
+#endif
 
     connect(ui.setMsgToReadOnActivate,SIGNAL(toggled(bool)),this,SLOT(updateMsgReadOnActivate())) ;
 	connect(ui.expandNewMessages  , SIGNAL(toggled(bool)), this, SLOT( updateExpandNewMessages()));
