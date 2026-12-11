@@ -219,6 +219,7 @@ ServerPage::ServerPage(QWidget * parent, Qt::WindowFlags flags)
     rsTurtle->getMaxTRForwardRateLimits(maxTRLow, maxTRHigh);
     ui.maxRelayedTRPerFriend_SB->setRange(maxTRLow, maxTRHigh);
     connect( ui.cleanKnownIPs_PB, SIGNAL( clicked() ), this, SLOT( clearKnownAddressList() ) );
+    connect( ui.cleanOldIPs_PB, SIGNAL( clicked() ), this, SLOT( cleanOldAddresses() ) );
     connect( ui.testIncoming_PB, SIGNAL( clicked() ), this, SLOT( saveAndTestInProxy() ) );
 
 #ifdef SERVER_DEBUG
@@ -368,6 +369,14 @@ void ServerPage::addIpRangeToWhiteList()
 void ServerPage::clearKnownAddressList()
 {
     rsPeers->resetOwnExternalAddressList() ;
+
+    load() ;
+}
+
+void ServerPage::cleanOldAddresses()
+{
+    int removed = rsPeers->cleanAllAddressHistories();
+    ui.addressCleanResult_LB->setText(tr("%n address(es) removed", "", removed));
 
     load() ;
 }
@@ -1281,6 +1290,8 @@ void ServerPage::loadHiddenNode()
 
 	ui.ipAddressLabel->hide();
 	ui.cleanKnownIPs_PB->hide();
+	ui.cleanOldIPs_PB->hide();
+	ui.addressCleanResult_LB->hide();
 
 	ui.ipAddressList->hide();
 	ui.allowIpDeterminationCB->hide();
