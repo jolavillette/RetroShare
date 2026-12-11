@@ -168,10 +168,17 @@ void FirstStartGuide::startProfileSteps(QDialog *dialog, bool asked)
 	step.title = tr("Create the profile");
 	step.text = tr("Click \"Go!\". RetroShare creates your profile and your node, which takes a few seconds, then "
 	               "opens its main window, where the assistant goes on.");
-	step.target = "genButton";
+	/* Once the profile is being made, the dialog hides its fields and shows
+	 * what it does above a busy bar: point at that bar then. */
+	auto creating = [password]() { return !password->isVisible(); };
+	step.findTarget = [create, entropy, creating]() -> QWidget* { return creating() ? static_cast<QWidget*>(entropy) : create; };
 	step.hideNext = true;
-	step.note = [create](int)
+	step.note = [create, creating](int)
 	{
+		if(creating())
+			return tr("RetroShare is creating your profile and your node: the window says how it goes, then the "
+			          "main window opens.");
+
 		return create->isVisible() ? QString()
 		                           : tr("The \"Go!\" button shows up once every field has a green tick and the bar "
 		                                "reaches %1%: go back with Previous.").arg(ENTROPY_NEEDED);
