@@ -118,18 +118,23 @@ GuidedTour::GuidedTour(QWidget *window, int firstNumber, int total)
     : QObject(window), mWindow(window), mIndex(0), mFirstNumber(firstNumber), mTotal(total),
       mTargetShown(false), mWasDone(false), mFinished(false)
 {
+	/* The bubble has colours of its own, like a tool tip: a theme may give
+	 * widgets no background at all (the ":default" style sheet), and its text
+	 * colour may be meant for another background. Set on the overlay, these
+	 * rules win over those of the application. */
 	mOverlay = new GuidedTourOverlay(window);
 	mOverlay->setStyleSheet(
 	        "QWidget#GuidedTourOverlay { background: transparent; }"
-	        "QFrame#GuidedTourBubble { border: 2px solid palette(highlight); border-radius: 8px; }"
-	        "QFrame#GuidedTourBubble QLabel { border: none; background: transparent; }");
+	        "QFrame#GuidedTourBubble { background-color: #FFFFFF; border: 2px solid #3DAEE9; border-radius: 8px; }"
+	        "QFrame#GuidedTourBubble QLabel { border: none; background: transparent; color: #19232D; }"
+	        "QFrame#GuidedTourBubble QLabel#GuidedTourCounter { color: #5C6B77; }");
 	mOverlay->hide();
 
 	mBubble = new QFrame(mOverlay);
 	mBubble->setObjectName("GuidedTourBubble");
-	mBubble->setAutoFillBackground(true);	// themes without a style sheet
 
 	mCounterLabel = new QLabel(mBubble);
+	mCounterLabel->setObjectName("GuidedTourCounter");
 	mTitleLabel = new QLabel(mBubble);
 	QFont titleFont = mTitleLabel->font();
 	titleFont.setBold(true);
