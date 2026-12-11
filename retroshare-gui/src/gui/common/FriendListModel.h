@@ -63,11 +63,12 @@ public:
 	};
 	struct HierarchicalNodeInformation
 	{
-        HierarchicalNodeInformation() : last_update_ts(0) {}
+        HierarchicalNodeInformation() : last_update_ts(0), is_phone(false) {}
         virtual ~HierarchicalNodeInformation() {}
 
         rstime_t last_update_ts;
         RsNodeDetails node_info;
+        bool is_phone;	// the node said it is a phone (MobileLink)
 	};
 
 	enum Columns {
