@@ -31,7 +31,6 @@
 #include <gui/audiodevicehelper.h>
 #include <util/rsdebug.h>
 #include "interface/rsVOIP.h"
-#include "services/RsTurtleVOIPBridge.h"
 #include "VOIPChatWidgetHolder.h"
 #include "VideoProcessor.h"
 #include "QVideoDevice.h"
@@ -433,8 +432,7 @@ VOIPChatWidgetHolder::~VOIPChatWidgetHolder()
 
     // The chat window is closing: VOIP leaves the distant chat's tunnel, so
     // that the tunnel closes once the chat has left it too.
-    if (rsTurtleBridge)
-        rsTurtleBridge->releaseChat(mChatWidget->getChatId());
+    rsVOIP->releaseDistantChat(mChatWidget->getChatId());
 }
 
 void VOIPChatWidgetHolder::deleteButtonMap(int flags)
@@ -1588,15 +1586,8 @@ RsPeerId VOIPChatWidgetHolder::getEffectivePeerId(bool /*allowPopup*/)
         return cid.toPeerId();
     }
     
-    RsDbg() << "DISTANT_VOIP: This is a DISTANT ANONYMOUS CHAT. Preparing to query Turtle Bridge...";
-
-    if (rsTurtleBridge == NULL) {
-        RsDbg() << "DISTANT_VOIP: CRITICAL ERROR! Global rsTurtleBridge pointer is NULL! Cannot tunnel!";
-        return RsPeerId();
-    }
-    
-    RsDbg() << "DISTANT_VOIP: Handing over resolution to rsTurtleBridge->getOrCreateTunnelForChat()...";
-    RsPeerId res = rsTurtleBridge->getOrCreateTunnelForChat(cid);
+    RsDbg() << "DISTANT_VOIP: This is a DISTANT ANONYMOUS CHAT. Asking the VOIP service for its tunnel...";
+    RsPeerId res = rsVOIP->getDistantCallPeer(cid);
     
     if (res.isNull()) {
         RsDbg() << "DISTANT_VOIP: The Bridge returned NULL (Tunnel is not ready or currently searching).";
