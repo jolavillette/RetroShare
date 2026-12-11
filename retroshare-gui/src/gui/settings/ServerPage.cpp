@@ -534,6 +534,7 @@ void ServerPage::load()
         rsConfig->GetMaxDataRates(dlrate, ulrate);
         whileBlocking(ui.totalDownloadRate)->setValue(dlrate);
         whileBlocking(ui.totalUploadRate)->setValue(ulrate);
+        showTemporaryRates();
 
         toggleUPnP();
 
@@ -1157,6 +1158,21 @@ void ServerPage::saveAddresses()
     load();
 }
 
+/** The rate fields hold the saved limits; a temporary limit set from the status bar is shown after them. */
+void ServerPage::showTemporaryRates()
+{
+    int tempDownKb = 0, tempUpKb = 0;
+    rsConfig->getTemporaryMaxDataRates(tempDownKb, tempUpKb);
+
+    const auto suffix = [this](int temporaryKb)
+    {
+        return temporaryKb > 0 ? tr("kB/s  (temporary limit in use: %1 kB/s)").arg(temporaryKb) : tr("kB/s");
+    };
+
+    ui.totalDownloadRate->setSuffix(suffix(tempDownKb));
+    ui.totalUploadRate->setSuffix(suffix(tempUpKb));
+}
+
 void ServerPage::saveRates()
 {
     rsConfig->SetMaxDataRates( ui.totalDownloadRate->value(), ui.totalUploadRate->value() );
@@ -1248,6 +1264,7 @@ void ServerPage::loadHiddenNode()
     rsConfig->GetMaxDataRates(dlrate, ulrate);
     whileBlocking(ui.totalDownloadRate)->setValue(dlrate);
     whileBlocking(ui.totalUploadRate)->setValue(ulrate);
+    showTemporaryRates();
 
     // Addresses.
     ui.localAddress->setEnabled(false);
