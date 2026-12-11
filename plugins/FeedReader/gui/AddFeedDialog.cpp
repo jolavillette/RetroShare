@@ -19,7 +19,6 @@
  *******************************************************************************/
 
 #include <QMessageBox>
-#include <QDateTime>
 #include <QPushButton>
 
 #include "AddFeedDialog.h"
@@ -340,8 +339,11 @@ bool AddFeedDialog::fillFeed(uint32_t feedId)
 
 		ui->useStandardUpdateInterval->setChecked(feedInfo.flag.standardUpdateInterval);
 		ui->updateIntervalSpinBox->setValue(feedInfo.updateInterval / 60);
-		QDateTime dateTime = DateTime::DateTimeFromTime_t(feedInfo.lastUpdate);
-		ui->lastUpdate->setText(dateTime.toString());
+		if (feedInfo.lastUpdate) {
+			ui->lastUpdate->setText(DateTime::formatDateTime(feedInfo.lastUpdate));
+		} else {
+			ui->lastUpdate->setText(tr("Never"));
+		}
 
 		ui->useStandardStorageTimeCheckBox->setChecked(feedInfo.flag.standardStorageTime);
 		ui->storageTimeSpinBox->setValue(feedInfo.storageTime / (60 * 60 *24));
