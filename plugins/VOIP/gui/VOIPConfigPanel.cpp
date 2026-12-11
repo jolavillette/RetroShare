@@ -219,8 +219,10 @@ void VOIPConfigPanel::startAudioInput()
     inputAudioProcessor = new QtSpeex::SpeexInputProcessor();
     inputAudioProcessor->open(QIODevice::WriteOnly | QIODevice::Unbuffered);
 
-    inputAudioDevice = AudioDeviceHelper::createInputDevice(qcbAudioInput->currentData().toString());
-    inputAudioDevice->start(inputAudioProcessor);
+    // Opening the microphone can take a second: it is opened on its own thread
+    // and its sound is written into the processor here.
+    inputAudioDevice = new ThreadedAudioInput(inputAudioProcessor, this);
+    inputAudioDevice->start(qcbAudioInput->currentData().toString());
 
     connect(inputAudioProcessor, SIGNAL(networkPacketReady()), this, SLOT(emptyBuffer()));
 }
@@ -228,8 +230,7 @@ void VOIPConfigPanel::startAudioInput()
 void VOIPConfigPanel::stopAudioInput()
 {
     if (inputAudioDevice) {
-        inputAudioDevice->stop();
-        delete inputAudioDevice ;
+        delete inputAudioDevice ;	// closes the microphone on its own thread
         inputAudioDevice = nullptr ;
     }
     if(inputAudioProcessor)
