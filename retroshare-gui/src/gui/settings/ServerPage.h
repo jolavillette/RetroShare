@@ -101,6 +101,11 @@ private slots:
     void clearKnownAddressList() ;
     void cleanOldAddresses() ;
     void handleNetworkReply(QNetworkReply *reply);
+
+    // welcome chat server
+    void saveWelcomeServer();
+    void joinWelcomeServer();
+    void updateWelcomeServerStatus();
     void updateInProxyIndicator();
 
 	// i2p SAMv3
