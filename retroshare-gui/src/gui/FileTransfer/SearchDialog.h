@@ -21,6 +21,8 @@
 #ifndef _SEARCHDIALOG_H
 #define _SEARCHDIALOG_H
 
+#include <QHash>
+
 #include "retroshare/rstypes.h"
 #include "retroshare/rsevents.h"
 #include "ui_SearchDialog.h"
@@ -121,7 +123,15 @@ private:
 /** render the results to the tree widget display */
     void initSearchResult(const QString& txt,qulonglong searchId, int fileType, bool advanced) ;
     void resultsToTree(const QString& txt,qulonglong searchId, const std::list<DirDetails>&);
-    void insertFile(qulonglong searchId,const FileDetail &file, int searchType = ANONYMOUS_SEARCH) ;
+
+    /** Results inserted together, from one search: the results already shown are looked up by hash, and the
+     *  count of the search's results is updated once, at the end */
+    struct ResultBatch
+    {
+        QMultiHash<QString, QTreeWidgetItem*> itemsByHash; ///< top level items by the text of their hash column
+        int newResults = 0;
+    };
+    void insertFile(qulonglong searchId,const FileDetail &file, int searchType = ANONYMOUS_SEARCH, ResultBatch *batch = nullptr) ;
     void insertDirectory(const QString &txt, qulonglong searchId, const DirDetails &dir, QTreeWidgetItem *item);
     void insertDirectory(const QString &txt, qulonglong searchId, const DirDetails &dir);
     void setIconAndType(QTreeWidgetItem *item, const QString& filename);
