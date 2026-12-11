@@ -36,6 +36,7 @@
 #include "gui/common/GuidedTour.h"
 
 #include "retroshare/rsinit.h"
+#include "retroshare/rspeers.h"
 
 static const int PROFILE_STEPS = 6;
 static const int ROOM_STEPS = 6;
@@ -192,14 +193,27 @@ void FirstStartGuide::startRoomSteps(bool afterProfile)
 	/* By the page: showWindow(MainWindow::Home) does not switch to it. */
 	auto showHome = []() { MainWindow::showWindow(MainWindow::getPage(MainWindow::Home)); };
 
+	std::list<RsPeerId> friends;
+	const bool noFriend = rsPeers->getFriendList(friends) && friends.empty();
+
 	GuidedTour *tour = afterProfile ? new GuidedTour(window, PROFILE_STEPS + 1, PROFILE_STEPS + ROOM_STEPS)
 	                                : new GuidedTour(window);
 	GuidedTour::Step step;
 
-	step.title = afterProfile ? tr("Your profile is ready") : tr("Find your first friends");
-	step.text = tr("RetroShare only talks to your friends, and you have none yet. The chat server of %1, run by "
-	               "a third party, can be your friend for a while: in its chat room you can meet people and swap "
-	               "Retroshare IDs with them.").arg(host);
+	if(noFriend)
+	{
+		step.title = afterProfile ? tr("Your profile is ready") : tr("Find your first friends");
+		step.text = tr("RetroShare only talks to your friends, and you have none yet. The chat server of %1, run by "
+		               "a third party, can be your friend for a while: in its chat room you can meet people and swap "
+		               "Retroshare IDs with them.").arg(host);
+	}
+	else
+	{
+		step.title = tr("Meet new people");
+		step.text = tr("RetroShare only talks to your friends. The chat server of %1, run by a third party, can be "
+		               "your friend for a while: in its chat room you can meet other people and swap Retroshare IDs "
+		               "with them.").arg(host);
+	}
 	step.enter = showHome;
 	tour->addStep(step);
 
