@@ -57,6 +57,7 @@
 
 #include <algorithm>
 #include <map>
+#include <set>
 
 #define ROLE_PUBLISH FEED_TREEWIDGET_SORTROLE
 
@@ -1016,6 +1017,8 @@ static std::string fontsUsed(QTextDocument *doc)
 void GxsChannelPostsWidgetWithModel::showPostDetails()
 {
     ChatTiming timing("channel post details", -1);
+    QElapsedTimer postClock;
+    postClock.start();
 
     QModelIndex index = ui->postsTree->selectionModel()->currentIndex();
     RsGxsChannelPost post = index.data(Qt::UserRole).value<RsGxsChannelPost>() ;
@@ -1072,15 +1075,17 @@ void GxsChannelPostsWidgetWithModel::showPostDetails()
     QElapsedTimer textClock;
     textClock.start();
     ui->postDetails_TE->setText(postText);
+    const qint64 layoutMs = textClock.elapsed();
     timing.lap("text laid out");
+    const std::string shortId = post.mMeta.mMsgId.toStdString().substr(0, 8);
     {
         // the rank of the post in the run tells a first showing from later ones
         static int shownPosts = 0;
-        std::string note = "post " + std::to_string(++shownPosts) + " shown in this run, text of "
+        std::string note = "post " + shortId + ", " + std::to_string(++shownPosts) + " shown in this run, text of "
                 + std::to_string(post.mMsg.size()) + " bytes, html of " + std::to_string(postText.size())
                 + " characters, " + std::to_string(ui->postDetails_TE->document()->blockCount()) + " blocks, widget font "
                 + ui->postDetails_TE->font().family().toStdString();
-        if(textClock.elapsed() >= ChatTiming::MIN_MS)
+        if(layoutMs >= ChatTiming::MIN_MS)
             note += ", fonts used: " + fontsUsed(ui->postDetails_TE->document());
         timing.note(note);
     }
@@ -1128,6 +1133,16 @@ void GxsChannelPostsWidgetWithModel::showPostDetails()
 
     updateDAll_PB();
     timing.lap("download button");
+
+    // A post whose showing was logged gives one line at each later showing,
+    // fast or slow, to tell a cost paid once in the run from one paid each time.
+    static std::set<RsGxsMessageId> loggedPosts;
+    const qint64 totalMs = postClock.elapsed();
+    if(loggedPosts.count(post.mMeta.mMsgId))
+        RsWarn() << "CHAT-TIMING channel post " << shortId << " shown again: " << totalMs
+                 << " ms, text laid out in " << layoutMs << " ms";
+    else if(totalMs >= ChatTiming::MIN_MS)
+        loggedPosts.insert(post.mMeta.mMsgId);
 }
 
 void GxsChannelPostsWidgetWithModel::updateCommentsCount(int n)
