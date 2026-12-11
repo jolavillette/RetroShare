@@ -195,13 +195,6 @@ public:
 	/** Set whether to run RetroShare on system boot. */
 	void setRunRetroshareOnBoot(bool run, bool minimized);
 
-	/** Returns true if the user can set retroshare as protocol */
-	bool canSetRetroShareProtocol();
-	/** Returns true if retroshare:// is registered as protocol */
-	bool getRetroShareProtocol();
-	/** Register retroshare:// as protocol */
-	bool setRetroShareProtocol(bool value, QString &error);
-
 	/** Returns true if this instance have to run Local Server*/
 	bool getUseLocalServer();
 	/** Sets whether to run Local Server */
