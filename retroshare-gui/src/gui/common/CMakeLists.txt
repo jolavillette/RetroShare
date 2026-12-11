@@ -46,6 +46,7 @@ target_sources(${PROJECT_NAME}
 	GroupFlagsWidget.h
 	GroupSelectionBox.h
 	GroupTreeWidget.h
+	GuidedTour.h
 	HashBox.h
 	HeaderFrame.h
 	LineEditClear.h
@@ -121,6 +122,7 @@ target_sources(${PROJECT_NAME}
 	PopularityDefs.cpp
 	RsBanListDefs.cpp
 	GroupTreeWidget.cpp
+	GuidedTour.cpp
 	RSTreeView.cpp
 	AvatarWidget.cpp
 	FriendListModel.cpp
