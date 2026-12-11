@@ -37,8 +37,9 @@ class FirstStartGuide
 public:
 	/** Guides through the profile creation dialog when it makes the first
 	 *  profile of this RetroShare, then goes on in the main window unless the
-	 *  user closed the guide. Does nothing for a further profile. */
-	static void startProfileSteps(QDialog *dialog);
+	 *  user closed the guide. For a further profile only when @p asked (the
+	 *  button of the dialog). Does nothing while the guide runs there. */
+	static void startProfileSteps(QDialog *dialog, bool asked = false);
 
 	/** In the main window: from the welcome chat room offer of the Home page
 	 *  to the chat room. @p afterProfile numbers the steps after those of the

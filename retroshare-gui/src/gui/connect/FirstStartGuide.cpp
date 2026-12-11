@@ -53,6 +53,7 @@ static const int ENTROPY_NEEDED = 20;
 static const int LONG_WAIT_S = 5 * 60;
 
 static bool sProfileGuideClosed = false;
+static QPointer<GuidedTour> sProfileGuide;
 static QPointer<GuidedTour> sRoomGuide;
 
 static void continueInMainWindow()
@@ -78,14 +79,18 @@ static void continueInMainWindow()
 	timer->start(MAIN_WINDOW_CHECK_MS);
 }
 
-void FirstStartGuide::startProfileSteps(QDialog *dialog)
+void FirstStartGuide::startProfileSteps(QDialog *dialog, bool asked)
 {
 #ifdef RS_ONLYHIDDENNODE
 	/* Such a node cannot join the welcome chat server. */
 	Q_UNUSED(dialog)
+	Q_UNUSED(asked)
 #else
+	if(sProfileGuide && sProfileGuide->window() == dialog)
+		return;
+
 	std::list<RsPeerId> accounts;
-	if(RsAccounts::GetAccountIds(accounts) && !accounts.empty())
+	if(!asked && RsAccounts::GetAccountIds(accounts) && !accounts.empty())
 		return;
 
 	QLineEdit *name = dialog->findChild<QLineEdit*>("name_input");
@@ -171,13 +176,21 @@ void FirstStartGuide::startProfileSteps(QDialog *dialog)
 	tour->addStep(step);
 
 	/* The last step has no Next: the guide only ends here when it is closed. */
+	sProfileGuideClosed = false;
 	QObject::connect(tour, &GuidedTour::finished, qApp, [](bool) { sProfileGuideClosed = true; });
-	QObject::connect(dialog, &QDialog::accepted, qApp, []()
-	{
-		if(!sProfileGuideClosed)
-			continueInMainWindow();
-	});
 
+	/* Once per dialog, however many times its button started the guide. */
+	if(!dialog->property("firstStartGuideFollows").toBool())
+	{
+		dialog->setProperty("firstStartGuideFollows", true);
+		QObject::connect(dialog, &QDialog::accepted, qApp, []()
+		{
+			if(!sProfileGuideClosed)
+				continueInMainWindow();
+		});
+	}
+
+	sProfileGuide = tour;
 	tour->start();
 #endif
 }
