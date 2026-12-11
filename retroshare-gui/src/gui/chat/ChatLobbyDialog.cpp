@@ -788,8 +788,9 @@ void ChatLobbyDialog::addChatMsg(const ChatMessage& msg)
         // Same rule as the toaster: no systray balloon for our own messages or while the room is on screen.
         if(msg.incoming && !ui.chatWidget->isActive())
         {
-            // This is a trick to translate HTML into text.
-            QTextEdit editor;
+            // The message as plain text, through a text document: no text edit widget to build and destroy
+            // for each message received while the room is not on screen.
+            QTextDocument editor;
             editor.setHtml(message);
             QString notifyMsg = name + ": " + editor.toPlainText();
             chatTiming.lap("systray text");
