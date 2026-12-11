@@ -61,6 +61,12 @@
 
 #define ROLE_PUBLISH FEED_TREEWIDGET_SORTROLE
 
+// Probe: calls of the post and file delegates, read by the timings of the models
+int gProbeChannelPostSizeHints = 0;
+int gProbeChannelPostPaints = 0;
+int gProbeChannelFileSizeHints = 0;
+int gProbeChannelFilePaints = 0;
+
 /****
  * #define DEBUG_CHANNEL
  ***/
@@ -125,6 +131,7 @@ void ChannelPostDelegate::setAspectRatio(ChannelPostThumbnailView::AspectRatio r
 }
 void ChannelPostDelegate::paint(QPainter * painter, const QStyleOptionViewItem & option, const QModelIndex & index) const
 {
+    ++gProbeChannelPostPaints;
     // prepare
     painter->save();
     painter->setClipRect(option.rect);
@@ -297,6 +304,7 @@ void ChannelPostDelegate::paint(QPainter * painter, const QStyleOptionViewItem &
 
 QSize ChannelPostDelegate::sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const
 {
+    ++gProbeChannelPostSizeHints;
     QFontMetricsF fm(option.font);
     float font_height = fm.height();
 
@@ -381,6 +389,7 @@ void ChannelPostFilesDelegate::updateEditorGeometry(QWidget *editor, const QStyl
 
 void ChannelPostFilesDelegate::paint(QPainter * painter, const QStyleOptionViewItem & option, const QModelIndex & index) const
 {
+    ++gProbeChannelFilePaints;
     ChannelPostFileInfo file = index.data(Qt::UserRole).value<ChannelPostFileInfo>() ;
 
     // prepare
@@ -431,6 +440,7 @@ void ChannelPostFilesDelegate::paint(QPainter * painter, const QStyleOptionViewI
 
 QSize ChannelPostFilesDelegate::sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const
 {
+    ++gProbeChannelFileSizeHints;
     ChannelPostFileInfo file = index.data(Qt::UserRole).value<ChannelPostFileInfo>() ;
 
     QFontMetricsF fm(option.font);

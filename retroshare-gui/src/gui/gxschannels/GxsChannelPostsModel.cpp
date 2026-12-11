@@ -35,6 +35,10 @@
 #include "util/DateTime.h"
 #include "gui/chat/ChatTiming.h"
 
+// Probe: calls of the post delegate (GxsChannelPostsWidgetWithModel.cpp)
+extern int gProbeChannelPostSizeHints;
+extern int gProbeChannelPostPaints;
+
 #include "GxsChannelPostsModel.h"
 #include "GxsChannelPostFilesModel.h"
 
@@ -569,8 +573,12 @@ void RsGxsChannelPostsModel::setPosts(const RsGxsChannelGroup& group, std::vecto
 	}
 	timing.lap("rows inserted");
 
+	const int sizeHints0 = gProbeChannelPostSizeHints;
+	const int paints0 = gProbeChannelPostPaints;
 	postMods();
 	timing.lap("layout changed");
+	timing.note("in layout changed: " + std::to_string(gProbeChannelPostSizeHints - sizeHints0) + " post size hints, "
+	            + std::to_string(gProbeChannelPostPaints - paints0) + " post paints");
 
 	emit channelPostsLoaded();
 	timing.lap("posts loaded slots");
