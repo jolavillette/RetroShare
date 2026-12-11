@@ -6222,6 +6222,14 @@ et utiliser le bouton d&apos;importation pour la charger</translation>
         <source>Say hello: type a message here and press Enter. Ask the people you meet for their Retroshare ID and add them as friends: the chat server only stays your friend for a while.</source>
         <translation>Dites bonjour : tapez un message ici et appuyez sur Entrée. Demandez leur ID Retroshare aux personnes que vous rencontrez et ajoutez-les comme amis : le serveur de tchat ne reste votre ami que pour un temps.</translation>
     </message>
+    <message>
+        <source>Meet new people</source>
+        <translation>Rencontrer du monde</translation>
+    </message>
+    <message>
+        <source>RetroShare only talks to your friends. The chat server of %1, run by a third party, can be your friend for a while: in its chat room you can meet other people and swap Retroshare IDs with them.</source>
+        <translation>RetroShare ne parle qu&apos;à vos amis. Le serveur de tchat de %1, tenu par un tiers, peut être votre ami pour un temps : dans son salon de tchat, vous pourrez rencontrer d&apos;autres personnes et échanger vos ID Retroshare.</translation>
+    </message>
 </context>
 <context>
     <name>FlatStyle_RDM</name>
@@ -11377,6 +11385,10 @@ Exchange Retroshare IDs with at least one friend to get started.</source>
     <message>
         <source>Step by step guide</source>
         <translation>Guide pas à pas</translation>
+    </message>
+    <message>
+        <source>Meet new people</source>
+        <translation>Rencontrer du monde</translation>
     </message>
 </context>
 <context>
