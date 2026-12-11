@@ -22,6 +22,7 @@
 #include "RsCollectionDialog.h"
 
 #include "RsCollection.h"
+#include "gui/settings/rsharesettings.h"
 #include "util/misc.h"
 #include "util/rsdir.h"
 
@@ -37,6 +38,7 @@
 #include <QTextEdit>
 #include <QTreeView>
 #include <QFileDialog>
+#include <QFileInfo>
 
 #define COLUMN_FILE     0
 #define COLUMN_FILEPATH 1
@@ -258,23 +260,23 @@ void RsCollectionDialog::openDestinationDirectoryMenu()
 {
 	QMenu contextMnu( this );
 
-	// pop a menu with existing entries and also a custom entry
-	// Now get the list of existing  directories.
-
-	std::list< SharedDirInfo> dirs ;
-	rsFiles->getSharedDirectories( dirs) ;
-
-	for (std::list<SharedDirInfo>::const_iterator it(dirs.begin());it!=dirs.end();++it){
-		// Check for existence of directory name
-		QFile directory( QString::fromUtf8((*it).filename.c_str())) ;
-
-		if (!directory.exists()) continue ;
-		if (!(directory.permissions() & QFile::WriteOwner)) continue ;
-
-		contextMnu.addAction(QString::fromUtf8((*it).filename.c_str()), this, SLOT(setDestinationDirectory()))->setData(QString::fromUtf8( (*it).filename.c_str() ) ) ;
-	}
-
+	// "Specify...", then the 5 directories chosen lately as destination, the latest first, those that
+	// still exist and can be written to.
     contextMnu.addAction( FilesDefs::getIconFromQtResourcePath(IMAGE_SEARCH),tr("Specify..."),this,SLOT(chooseDestinationDirectory()));
+
+	bool firstRecent = true ;
+	const QStringList recentDirs = Settings->getRecentDownloadDirectories() ;
+	for (QStringList::const_iterator it(recentDirs.begin());it!=recentDirs.end();++it){
+		QFileInfo directory(*it) ;
+		if (!directory.isDir() || !directory.isWritable()) continue ;
+
+		if (firstRecent) {
+			contextMnu.addSeparator() ;
+			firstRecent = false ;
+		}
+
+		contextMnu.addAction(QDir::toNativeSeparators(*it), this, SLOT(setDestinationDirectory()))->setData(*it) ;
+	}
 
 	contextMnu.exec(QCursor::pos()) ;
 }
@@ -282,6 +284,10 @@ void RsCollectionDialog::openDestinationDirectoryMenu()
 void RsCollectionDialog::setDestinationDirectory()
 {
 	QString dest_dir(qobject_cast<QAction*>(sender())->data().toString()) ;
+
+	// The directory chosen becomes the latest of the recent ones.
+	Settings->addRecentDownloadDirectory(dest_dir) ;
+
 	ui.downloadFolder_LE->setText(dest_dir) ;
 }
 
@@ -292,6 +298,7 @@ void RsCollectionDialog::chooseDestinationDirectory()
 	if(dest_dir.isNull())
 		return ;
 
+	Settings->addRecentDownloadDirectory(dest_dir) ;
 	ui.downloadFolder_LE->setText(dest_dir) ;
 }
 /**
