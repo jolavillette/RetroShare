@@ -624,7 +624,12 @@ bool RsApplication::loadCertificate(const RsPeerId &accountId, bool autoLogin)
 	std::string lockFile;
     RsInit::LoadCertificateStatus retVal = RsInit::LockAndLoadCertificates(autoLogin, lockFile);
 
-    switch (retVal)
+    return reportLoadCertificateStatus(retVal, lockFile);
+}
+
+bool RsApplication::reportLoadCertificateStatus(RsInit::LoadCertificateStatus status, const std::string& lockFile)
+{
+    switch (status)
     {
     case RsInit::OK:
         break;
@@ -655,7 +660,7 @@ bool RsApplication::loadCertificate(const RsPeerId &accountId, bool autoLogin)
         //										QObject::tr("Login Failure"),
         //										QObject::tr("Maybe password is wrong") );
         return false;
-    default: std::cerr << "RsApplication::loadCertificate() unexpected switch value " << retVal << std::endl;
+    default: std::cerr << "RsApplication::loadCertificate() unexpected switch value " << status << std::endl;
         return false;
     }
 
