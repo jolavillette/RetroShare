@@ -6097,6 +6097,145 @@ et utiliser le bouton d&apos;importation pour la charger</translation>
     </message>
 </context>
 <context>
+    <name>FirstStartGuide</name>
+    <message>
+        <source>Then click Next, or press Enter.</source>
+        <translation>Cliquez ensuite sur Suivant, ou appuyez sur Entrée.</translation>
+    </message>
+    <message>
+        <source>Welcome to RetroShare</source>
+        <translation>Bienvenue dans RetroShare</translation>
+    </message>
+    <message>
+        <source>This guide takes you step by step from your new profile to the welcome chat room of %1, where you can meet people.</source>
+        <translation>Ce guide vous mène pas à pas de votre nouveau profil jusqu&apos;au salon de tchat d&apos;accueil de %1, où vous pourrez rencontrer du monde.</translation>
+    </message>
+    <message>
+        <source>Next and Previous move from step to step, Restart goes back to the first step and Close leaves the guide.</source>
+        <translation>Suivant et Précédent passent d&apos;une étape à l&apos;autre, Recommencer revient à la première étape et Fermer quitte le guide.</translation>
+    </message>
+    <message>
+        <source>Your name</source>
+        <translation>Votre nom</translation>
+    </message>
+    <message>
+        <source>Type a name here, at least 3 characters. Your friends will see it; it does not have to be your real name.</source>
+        <translation>Tapez un nom ici, d&apos;au moins 3 caractères. Vos amis le verront ; ce n&apos;est pas forcément votre vrai nom.</translation>
+    </message>
+    <message>
+        <source>Your password</source>
+        <translation>Votre mot de passe</translation>
+    </message>
+    <message>
+        <source>Choose a password and type it here, at least 3 characters. RetroShare asks for it at each start, and nobody can recover it if you forget it: keep it somewhere safe.</source>
+        <translation>Choisissez un mot de passe et tapez-le ici, d&apos;au moins 3 caractères. RetroShare le demande à chaque démarrage, et personne ne peut le retrouver si vous l&apos;oubliez : gardez-le en lieu sûr.</translation>
+    </message>
+    <message>
+        <source>The password again</source>
+        <translation>Encore le mot de passe</translation>
+    </message>
+    <message>
+        <source>Type the same password once more, to rule out a typing mistake.</source>
+        <translation>Tapez le même mot de passe une seconde fois, pour écarter une faute de frappe.</translation>
+    </message>
+    <message>
+        <source>The two passwords are not the same yet.</source>
+        <translation>Les deux mots de passe ne sont pas encore identiques.</translation>
+    </message>
+    <message>
+        <source>Move your mouse</source>
+        <translation>Bougez votre souris</translation>
+    </message>
+    <message>
+        <source>Move your mouse around until this bar reaches %1%. RetroShare uses your moves to make the keys of your profile.</source>
+        <translation>Bougez votre souris jusqu&apos;à ce que cette barre atteigne %1 %. RetroShare se sert de vos mouvements pour fabriquer les clés de votre profil.</translation>
+    </message>
+    <message>
+        <source>Create your profile</source>
+        <translation>Créez votre profil</translation>
+    </message>
+    <message>
+        <source>Click this button. Making the profile takes a few seconds; then RetroShare opens its main window, and this guide goes on there.</source>
+        <translation>Cliquez sur ce bouton. La création du profil prend quelques secondes ; RetroShare ouvre ensuite sa fenêtre principale, et ce guide continue là.</translation>
+    </message>
+    <message>
+        <source>The button shows up once every field is right: go back with Previous.</source>
+        <translation>Le bouton apparaît quand tous les champs sont corrects : revenez en arrière avec Précédent.</translation>
+    </message>
+    <message>
+        <source>Your profile is ready</source>
+        <translation>Votre profil est prêt</translation>
+    </message>
+    <message>
+        <source>Find your first friends</source>
+        <translation>Trouvez vos premiers amis</translation>
+    </message>
+    <message>
+        <source>RetroShare only talks to your friends, and you have none yet. The chat server of %1, run by a third party, can be your friend for a while: in its chat room you can meet people and swap Retroshare IDs with them.</source>
+        <translation>RetroShare ne parle qu&apos;à vos amis, et vous n&apos;en avez pas encore. Le serveur de tchat de %1, tenu par un tiers, peut être votre ami pour un temps : dans son salon de tchat, vous pourrez rencontrer du monde et échanger vos ID Retroshare.</translation>
+    </message>
+    <message>
+        <source>Join the welcome chat room</source>
+        <translation>Rejoignez le salon de tchat d&apos;accueil</translation>
+    </message>
+    <message>
+        <source>Click this button. A window then tells you what is sent to %1: read it, then click Join in it.</source>
+        <translation>Cliquez sur ce bouton. Une fenêtre vous dit alors ce qui est envoyé à %1 : lisez-la, puis cliquez sur Rejoindre dans cette fenêtre.</translation>
+    </message>
+    <message>
+        <source>Already done: the chat server is your friend. Click Next.</source>
+        <translation>Déjà fait : le serveur de tchat est votre ami. Cliquez sur Suivant.</translation>
+    </message>
+    <message>
+        <source>Sending your Retroshare ID</source>
+        <translation>Envoi de votre ID Retroshare</translation>
+    </message>
+    <message>
+        <source>RetroShare sends your Retroshare ID to %1 and adds the server as a friend. The answer usually comes within seconds.</source>
+        <translation>RetroShare envoie votre ID Retroshare à %1 et ajoute le serveur comme ami. La réponse arrive en général en quelques secondes.</translation>
+    </message>
+    <message>
+        <source>Waiting for the server</source>
+        <translation>En attente du serveur</translation>
+    </message>
+    <message>
+        <source>The chat server is your friend now. It connects to you by itself, usually within a minute, sometimes after a few minutes.</source>
+        <translation>Le serveur de tchat est maintenant votre ami. Il se connecte à vous de lui-même, en général en moins d&apos;une minute, parfois au bout de quelques minutes.</translation>
+    </message>
+    <message>
+        <source>Waiting: %1:%2</source>
+        <translation>Attente : %1:%2</translation>
+    </message>
+    <message>
+        <source>Still waiting after %1 minutes. You can close this guide: RetroShare keeps trying, and it opens the chat room by itself once the server is connected.</source>
+        <translation>Toujours en attente après %1 minutes. Vous pouvez fermer ce guide : RetroShare continue d&apos;essayer, et il ouvre le salon de tchat de lui-même dès que le serveur est connecté.</translation>
+    </message>
+    <message>
+        <source>Joining the chat room</source>
+        <translation>Entrée dans le salon de tchat</translation>
+    </message>
+    <message>
+        <source>The server is connected. RetroShare now looks for its chat room and joins it with your identity.</source>
+        <translation>Le serveur est connecté. RetroShare cherche maintenant son salon de tchat et y entre avec votre identité.</translation>
+    </message>
+    <message>
+        <source>You are in the welcome chat room</source>
+        <translation>Vous êtes dans le salon de tchat d&apos;accueil</translation>
+    </message>
+    <message>
+        <source>Say hello: type a message here and press Enter. Ask the people you meet for their Retroshare ID and add them as friends: the chat server only stays your friend for a while.</source>
+        <translation>Dites bonjour : tapez un message ici et appuyez sur Entrée. Demandez leur ID Retroshare aux personnes que vous rencontrez et ajoutez-les comme amis : le serveur de tchat ne reste votre ami que pour un temps.</translation>
+    </message>
+    <message>
+        <source>Meet new people</source>
+        <translation>Rencontrer du monde</translation>
+    </message>
+    <message>
+        <source>RetroShare only talks to your friends. The chat server of %1, run by a third party, can be your friend for a while: in its chat room you can meet other people and swap Retroshare IDs with them.</source>
+        <translation>RetroShare ne parle qu&apos;à vos amis. Le serveur de tchat de %1, tenu par un tiers, peut être votre ami pour un temps : dans son salon de tchat, vous pourrez rencontrer d&apos;autres personnes et échanger vos ID Retroshare.</translation>
+    </message>
+</context>
+<context>
     <name>FlatStyle_RDM</name>
     <message>
         <location filename="../gui/RemoteDirModel.cpp" line="+978"/>
@@ -7215,6 +7354,14 @@ et l&apos;utiliser au moyen du bouton d&apos;importation afin de le charger</tra
         <source>Missing PGP certificate</source>
         <translation>Certificat PGP manquant</translation>
     </message>
+    <message>
+        <source>Step by step guide</source>
+        <translation>Guide pas à pas</translation>
+    </message>
+    <message>
+        <source>Shows, step by step, how to create your profile and join the welcome chat room</source>
+        <translation>Montre, pas à pas, comment créer votre profil et rejoindre le salon de tchat d&apos;accueil</translation>
+    </message>
 </context>
 <context>
     <name>GeneralPage</name>
@@ -8189,6 +8336,33 @@ p, li { white-space: pre-wrap; }
         <location line="+1"/>
         <source>is in range</source>
         <translation>dans l&apos;intervalle</translation>
+    </message>
+</context>
+<context>
+    <name>GuidedTour</name>
+    <message>
+        <source>Close</source>
+        <translation>Fermer</translation>
+    </message>
+    <message>
+        <source>Restart</source>
+        <translation>Recommencer</translation>
+    </message>
+    <message>
+        <source>Previous</source>
+        <translation>Précédent</translation>
+    </message>
+    <message>
+        <source>Next</source>
+        <translation>Suivant</translation>
+    </message>
+    <message>
+        <source>Step %1 of %2</source>
+        <translation>Étape %1 sur %2</translation>
+    </message>
+    <message>
+        <source>Finish</source>
+        <translation>Terminer</translation>
     </message>
 </context>
 <context>
@@ -11366,6 +11540,18 @@ new short format</source>
 Exchange Retroshare IDs with at least one friend to get started.</source>
         <translation>Retroshare n&apos;a pas de serveur central : votre nœud ne parle qu&apos;aux nœuds de vos amis.
 Échangez vos ID Retroshare avec au moins un ami pour commencer.</translation>
+    </message>
+    <message>
+        <source>Shows, step by step, how to join the welcome chat room</source>
+        <translation>Montre, pas à pas, comment rejoindre le salon de tchat d&apos;accueil</translation>
+    </message>
+    <message>
+        <source>Step by step guide</source>
+        <translation>Guide pas à pas</translation>
+    </message>
+    <message>
+        <source>Meet new people</source>
+        <translation>Rencontrer du monde</translation>
     </message>
 </context>
 <context>
