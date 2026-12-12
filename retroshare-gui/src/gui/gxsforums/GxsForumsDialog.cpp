@@ -27,6 +27,7 @@
 #include "gui/gxs/GxsGroupShareKey.h"
 #include "util/misc.h"
 #include "util/qtthreadsutils.h"
+#include "gui/gxs/GxsSyncNowButton.h"
 
 class GxsForumGroupInfoData : public RsUserdata
 {
@@ -50,6 +51,8 @@ GxsForumsDialog::GxsForumsDialog(QWidget *parent) :
     mUpdateTimer = new QTimer(this);
     mUpdateTimer->setSingleShot(true);
     connect(mUpdateTimer, SIGNAL(timeout()), this, SLOT(timerUpdate()));
+
+    addGxsSyncNowButton(this);
 }
 
 void GxsForumsDialog::handleEvent_main_thread(std::shared_ptr<const RsEvent> event)
