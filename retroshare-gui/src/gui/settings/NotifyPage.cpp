@@ -55,6 +55,11 @@ NotifyPage::NotifyPage(QWidget * parent, Qt::WindowFlags flags)
     connect(ui.ignoredTreeWidget, &QTreeWidget::currentItemChanged, this,
             [this](QTreeWidgetItem *current, QTreeWidgetItem*) { ui.removeIgnoredButton->setEnabled(current != nullptr); });
 
+    connect(ui.addNoDialButton, SIGNAL(clicked()), this, SLOT(addNoDialNode()));
+    connect(ui.removeNoDialButton, SIGNAL(clicked()), this, SLOT(removeNoDialNode()));
+    connect(ui.noDialTreeWidget, &QTreeWidget::currentItemChanged, this,
+            [this](QTreeWidgetItem *current, QTreeWidgetItem*) { ui.removeNoDialButton->setEnabled(current != nullptr); });
+
 	ui.notify_Blogs->hide();
 
 	QFont font = ui.notify_Peers->font(); // use font from existing checkbox
@@ -403,6 +408,7 @@ void NotifyPage::load()
 	notifyToggled() ;
 
 	loadIgnoredUsers();
+	loadNoDialNodes();
 }
 
 void NotifyPage::loadIgnoredUsers()
@@ -481,6 +487,7 @@ void NotifyPage::testToaster()
 void NotifyPage::showEvent(QShowEvent *event)
 {
     loadIgnoredUsers();
+    loadNoDialNodes();
     ConfigPage::showEvent(event);
 }
 
@@ -513,6 +520,59 @@ void NotifyPage::addIgnoredUser()
     
     // Refresh list
     loadIgnoredUsers();
+}
+
+void NotifyPage::loadNoDialNodes()
+{
+    ui.noDialTreeWidget->clear();
+
+    std::set<RsPeerId> ids;
+    if(rsPeers)
+        rsPeers->getNoDialList(ids);
+
+    for(const RsPeerId& id : ids)
+    {
+        QTreeWidgetItem* item = new QTreeWidgetItem(ui.noDialTreeWidget);
+
+        RsPeerDetails details;
+        if(rsPeers->getPeerDetails(id, details))
+        {
+            item->setText(0, QString::fromUtf8(details.name.c_str()));
+            item->setText(1, QString::fromUtf8(details.location.c_str()));
+        }
+        else
+            item->setText(0, tr("No longer a friend"));
+
+        item->setText(2, QString::fromStdString(id.toStdString()));
+    }
+
+    ui.removeNoDialButton->setEnabled(ui.noDialTreeWidget->currentItem() != nullptr);
+}
+
+void NotifyPage::addNoDialNode()
+{
+    std::set<RsPeerId> ids = FriendSelectionDialog::selectFriends_SSL(this, tr("Stop calling nodes"),
+                                 tr("Select the nodes RetroShare should no longer try to connect to"),
+                                 FriendSelectionWidget::MODUS_MULTI, FriendSelectionWidget::SHOW_GPG | FriendSelectionWidget::SHOW_SSL);
+
+    if(!rsPeers)
+        return;
+
+    for(const RsPeerId& id : ids)
+        rsPeers->addToNoDialList(id);
+
+    loadNoDialNodes();
+}
+
+void NotifyPage::removeNoDialNode()
+{
+    QTreeWidgetItem* item = ui.noDialTreeWidget->currentItem();
+    if(!item)
+        return;
+
+    if(rsPeers)
+        rsPeers->removeFromNoDialList(RsPeerId(item->text(2).toStdString()));
+    delete item;
 }
 
 void NotifyPage::removeIgnoredUser()
