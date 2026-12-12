@@ -48,6 +48,23 @@
 #include "retroshare/rsgxsifacetypes.h"
 #include "GxsCommentDialog.h"
 #include "util/DateTime.h"
+#include "gui/chat/ChatTiming.h"
+#include "retroshare/rsgxschannels.h"
+#include "retroshare/rsposted.h"
+
+#include <QElapsedTimer>
+#include <algorithm>
+#include <vector>
+
+// Probe: size of the image of a channel or a board, 0 for other groups or without image
+static uint32_t probeGroupImageSize(const RsGxsGenericGroupData *g)
+{
+	if (const RsGxsChannelGroup *channel = dynamic_cast<const RsGxsChannelGroup*>(g))
+		return channel->mImage.mSize;
+	if (const RsPostedGroup *board = dynamic_cast<const RsPostedGroup*>(g))
+		return board->mGroupImage.mSize;
+	return 0;
+}
 
 //#define DEBUG_GROUPFRAMEDIALOG
 
@@ -211,6 +228,9 @@ void GxsGroupFrameDialog::showEvent(QShowEvent* /*event*/)
 	if (!mInitialized )
 	{
 		/* Problem: virtual methods cannot be used in constructor */
+
+		// Probe: the group list is only filled once its page has been shown
+		RsInfo() << "GROUP-PAGE first shown: " << metaObject()->className();
 
 		initUi();
 	}
@@ -1052,11 +1072,23 @@ void GxsGroupFrameDialog::insertGroupsData(const std::list<RsGxsGenericGroupData
 
 	mInFill = true;
 
+	// Probe: each step of a refill of the group list, logged when the whole takes 100 ms or more
+	ChatTiming timing("group list insert", -1);
+	timing.note(std::string(metaObject()->className()) + ", " + std::to_string(groupList.size()) + " groups");
+
 	QList<GroupItemInfo> adminList;
 	QList<GroupItemInfo> subList;
 	QList<GroupItemInfo> popList;
 	QList<GroupItemInfo> otherList;
 	std::multimap<uint32_t, GroupItemInfo> popMap;
+
+	// Probe: time of the conversion of each group, split by groups with an image (decoded, or
+	// taken from the dialog's cache when under 0.2 ms) and groups without one (default icon)
+	qint64 probeImageNs = 0, probeSlowImageNs = 0, probePlainNs = 0;
+	int probeImages = 0, probeSlowImages = 0, probePlain = 0;
+	uint64_t probeSlowImageBytes = 0;
+	std::vector<std::pair<qint64, std::string>> probeSlowest;
+	QElapsedTimer probeClock;
 
 	for (auto& g:groupList)
     {
@@ -1064,7 +1096,25 @@ void GxsGroupFrameDialog::insertGroupsData(const std::list<RsGxsGenericGroupData
 		uint32_t flags = g->mMeta.mSubscribeFlags;
 
 		GroupItemInfo groupItemInfo;
+		probeClock.start();
 		groupInfoToGroupItemInfo(g, groupItemInfo);
+		const qint64 probeNs = probeClock.nsecsElapsed();
+		if (const uint32_t imageSize = probeGroupImageSize(g)) {
+			++probeImages;
+			probeImageNs += probeNs;
+			if (probeNs >= 200000) {
+				++probeSlowImages;
+				probeSlowImageNs += probeNs;
+				probeSlowImageBytes += imageSize;
+			}
+		} else {
+			++probePlain;
+			probePlainNs += probeNs;
+		}
+		probeSlowest.emplace_back(probeNs, g->mMeta.mGroupName);
+		std::sort(probeSlowest.begin(), probeSlowest.end(), [](const std::pair<qint64, std::string>& a, const std::pair<qint64, std::string>& b) { return a.first > b.first; });
+		if (probeSlowest.size() > 3)
+			probeSlowest.pop_back();
 
 		if (IS_GROUP_SUBSCRIBED(flags))
 		{
@@ -1077,6 +1127,18 @@ void GxsGroupFrameDialog::insertGroupsData(const std::list<RsGxsGenericGroupData
         {
 			popMap.insert(std::make_pair(g->mMeta.mLastPost, groupItemInfo)); /* rate the others by time of last post */
         }
+	}
+	timing.lap("group infos");
+	{
+		std::ostringstream probe;
+		probe.setf(std::ios::fixed);
+		probe.precision(2);
+		probe << "group infos: " << probeImages << " with image " << probeImageNs / 1e6 << " ms (" << probeSlowImages
+		      << " over 0.2 ms: " << probeSlowImageNs / 1e6 << " ms, " << probeSlowImageBytes / 1024 << " kB of image data), "
+		      << probePlain << " without " << probePlainNs / 1e6 << " ms; slowest";
+		for (const auto& slow : probeSlowest)
+			probe << " '" << slow.second << "' " << slow.first / 1e6 << " ms";
+		timing.note(probe.str());
 	}
 
 	/* iterate backwards through popMap - take the top 5 or 10% of list */
@@ -1094,14 +1156,21 @@ void GxsGroupFrameDialog::insertGroupsData(const std::list<RsGxsGenericGroupData
 			otherList.append(rit->second);
 
 	/* now we can add them in as a tree! */
+	timing.lap("split");
 	ui->groupTreeWidget->fillGroupItems(mYourGroups, adminList);
 	mYourGroups->setText(GTW_COLUMN_POPULARITY, QString::number(mYourGroups->childCount()));
+	timing.lap("fill own");
 	ui->groupTreeWidget->fillGroupItems(mSubscribedGroups, subList);
 	mSubscribedGroups->setText(GTW_COLUMN_POPULARITY, QString::number(mSubscribedGroups->childCount()));
+	timing.lap("fill subscribed");
 	ui->groupTreeWidget->fillGroupItems(mPopularGroups, popList);
 	mPopularGroups->setText(GTW_COLUMN_POPULARITY, QString::number(mPopularGroups->childCount()));
+	timing.lap("fill popular");
 	ui->groupTreeWidget->fillGroupItems(mOtherGroups, otherList);
 	mOtherGroups->setText(GTW_COLUMN_POPULARITY, QString::number(mOtherGroups->childCount()));
+	timing.lap("fill other");
+	timing.note(std::to_string(adminList.size()) + " own, " + std::to_string(subList.size()) + " subscribed, "
+	            + std::to_string(popList.size()) + " popular, " + std::to_string(otherList.size()) + " other");
 
 	mInFill = false;
 
