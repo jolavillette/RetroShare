@@ -23,12 +23,22 @@
 
 #include <QTextEdit>
 
+#include <functional>
+
 class RSTextEdit : public QTextEdit
 {
 	Q_OBJECT
 
 public:
 	RSTextEdit(QWidget *parent = 0);
+
+	/** Pasted rich text keeps its text colours, made readable against this editor's
+	 *  background with at least the contrast ratio that minimumContrast returns (as the
+	 *  chat does for the messages it shows); its background colours are dropped, and text
+	 *  without a colour takes the colour being typed. Also, once the editor is emptied,
+	 *  the format of the deleted text no longer stays at the cursor.
+	 *  Off by default; an empty function turns it off. */
+	void setPastedColorsContrast(const std::function<qreal()>& minimumContrast);
 
 #if QT_VERSION < 0x050200
 	void setPlaceholderText(const QString &text);
@@ -38,8 +48,13 @@ protected:
 #if QT_VERSION < 0x050200
 	virtual void paintEvent(QPaintEvent *event);
 #endif
+	virtual void insertFromMimeData(const QMimeData *source) override;
+
+private slots:
+	void resetFormatWhenEmpty();
 
 private:
+	std::function<qreal()> mPastedColorsContrast;
 #if QT_VERSION < 0x050200
 	QString mPlaceholderText;
 #endif
