@@ -212,6 +212,12 @@ ServerPage::ServerPage(QWidget * parent, Qt::WindowFlags flags)
 
     connect( ui.netModeComboBox, SIGNAL( activated(int) ), this, SLOT( toggleUPnP() ) );
     connect( ui.allowIpDeterminationCB, SIGNAL( toggled(bool) ), this, SLOT( toggleIpDetermination(bool) ) );
+    connect( ui.relayForOthersCB, SIGNAL( toggled(bool) ), this, SLOT( toggleRelayForOthers(bool) ) );
+    connect( ui.maxRelayedTRPerFriend_SB, SIGNAL( valueChanged(int) ), this, SLOT( updateMaxRelayedTRPerFriend(int) ) );
+
+    int maxTRLow, maxTRHigh;
+    rsTurtle->getMaxTRForwardRateLimits(maxTRLow, maxTRHigh);
+    ui.maxRelayedTRPerFriend_SB->setRange(maxTRLow, maxTRHigh);
     connect( ui.cleanKnownIPs_PB, SIGNAL( clicked() ), this, SLOT( clearKnownAddressList() ) );
     connect( ui.testIncoming_PB, SIGNAL( clicked() ), this, SLOT( saveAndTestInProxy() ) );
 
@@ -372,6 +378,39 @@ void ServerPage::toggleIpDetermination(bool b)
     ui.IPServersLV->setEnabled(b) ;
 }
 
+void ServerPage::toggleRelayForOthers(bool b)
+{
+    rsTurtle->setTunnelRequestForwarding(b) ;
+    rsTurtle->setSearchRequestForwarding(b) ;
+
+    ui.maxRelayedTRPerFriend_SB->setEnabled(b) ;
+    updateTunnelRelayStats() ;
+}
+
+void ServerPage::updateMaxRelayedTRPerFriend(int perSecond)
+{
+    rsTurtle->setMaxTRForwardRate(perSecond) ;
+    updateTunnelRelayStats() ;
+}
+
+/** Live values of the relay of tunnel requests, under its setting. */
+void ServerPage::updateTunnelRelayStats()
+{
+    if(!rsTurtle->tunnelRequestForwarding())
+    {
+        ui.tunnelRelayStatsLabel->setText(tr("Your node relays no tunnel request of other nodes.")) ;
+        return ;
+    }
+
+    TurtleTrafficStatisticsInfo info ;
+    rsTurtle->getTrafficStatistics(info) ;
+
+    ui.tunnelRelayStatsLabel->setText(tr("Budget: %1 per second  |  Received: %2 per second  |  Relayed: %3 %")
+                                      .arg(info.tr_relay_budget, 0, 'f', 0)
+                                      .arg(info.tr_received, 0, 'f', 2)
+                                      .arg(100.0f * info.tr_relayed_fraction, 0, 'f', 2)) ;
+}
+
 void ServerPage::toggleTunnelConnection(bool b)
 {
         std::cerr << "ServerPage::toggleTunnelConnection() set tunnel to : " << b << std::endl;
@@ -465,6 +504,12 @@ void ServerPage::load()
 
     loadCommon();
     updateStatus();
+
+    // One switch for both: checked only when the node relays tunnel requests and searches.
+    whileBlocking(ui.relayForOthersCB)->setChecked(rsTurtle->tunnelRequestForwarding() && rsTurtle->searchRequestForwarding());
+    whileBlocking(ui.maxRelayedTRPerFriend_SB)->setValue(rsTurtle->getMaxTRForwardRate());
+    ui.maxRelayedTRPerFriend_SB->setEnabled(rsTurtle->tunnelRequestForwarding());
+    updateTunnelRelayStats();
 
     if (mIsHiddenNode)
     {
@@ -957,6 +1002,8 @@ void ServerPage::updateStatus()
 
     if(!isVisible())
         return ;
+
+    updateTunnelRelayStats() ;
 
     loadFilteredIps() ;
 
