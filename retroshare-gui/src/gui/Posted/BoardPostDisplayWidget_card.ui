@@ -340,7 +340,7 @@
           <item>
            <layout class="QHBoxLayout" name="pictureLabelLayout">
             <item>
-             <widget class="QLabel" name="pictureLabel">
+             <widget class="ClickableLabel" name="pictureLabel">
               <property name="text">
                <string>PictureLabel</string>
               </property>
@@ -474,6 +474,11 @@
    <class>GxsIdLabel</class>
    <extends>QLabel</extends>
    <header>gui/gxs/GxsIdLabel.h</header>
+  </customwidget>
+  <customwidget>
+   <class>ClickableLabel</class>
+   <extends>QLabel</extends>
+   <header>util/ClickableLabel.h</header>
   </customwidget>
  </customwidgets>
  <resources>
