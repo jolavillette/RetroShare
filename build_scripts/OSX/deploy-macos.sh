@@ -199,6 +199,16 @@ if command -v macdeployqt &> /dev/null; then
         codesign --force --deep --sign - "$TARGET_APP"
     fi
 
+    # plugins.sha1 lists the plugins as shipped, after macdeployqt and codesign
+    # changed them: RetroShare loads a plugin listed there without asking. The
+    # bundle is signed again to seal the new file.
+    echo ">>> Writing plugins.sha1..."
+    (cd "$APP_RESOURCES" && find . -maxdepth 2 -type f -name "*.dylib" -exec shasum -a 1 {} + > plugins.sha1)
+    [ -s "$APP_RESOURCES/plugins.sha1" ] || rm -f "$APP_RESOURCES/plugins.sha1"
+    if command -v codesign &> /dev/null; then
+        codesign --force --sign - "$TARGET_APP"
+    fi
+
     echo ">>> Creating dmg archive using hdiutil..."
     DMG_FILE="${BUILD_DIR}/${ARCHIVE_BASE}.dmg"
     rm -f "$DMG_FILE"
