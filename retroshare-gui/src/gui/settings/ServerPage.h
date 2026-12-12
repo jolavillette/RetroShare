@@ -91,6 +91,7 @@ private slots:
     // server
     void saveAddresses();
     void saveRates();
+    void showTemporaryRates();
     void toggleUPnP();
     void toggleIpDetermination(bool) ;
     void toggleTunnelConnection(bool) ;
