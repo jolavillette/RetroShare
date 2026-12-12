@@ -24,6 +24,7 @@
 #include "MainWindow.h"
 #include "HomePage.h"
 #include "Identity/IdDialog.h"
+#include "Identity/IdLinkFetch.h"
 #include "chat/ChatDialog.h"
 #include "common/PeerDefs.h"
 #include "common/RsCollectionDialog.h"
@@ -950,12 +951,8 @@ void RetroShareLink::check()
 		break;
 
 		case TYPE_IDENTITY:
-			if(_name.isEmpty())
-				_valid = false ;
-
-			if(_radix_group_data.isEmpty())
-				_valid = false ;
-
+			// The name and the identity data are optional: an identity named by its id
+			// only is asked to the friends.
 			if(_hash.isEmpty())
 				_valid = false ;
 		break ;
@@ -1183,7 +1180,8 @@ QString RetroShareLink::toString() const
 			url.setHost(HOST_IDENTITY) ;
 			urlQuery.addQueryItem(IDENTITY_ID,_hash) ;
 			urlQuery.addQueryItem(IDENTITY_NAME,encodeItem(_name)) ;
-			urlQuery.addQueryItem(IDENTITY_GROUP,encodeItem(_radix_group_data)) ;
+			if(!_radix_group_data.isEmpty())
+				urlQuery.addQueryItem(IDENTITY_GROUP,encodeItem(_radix_group_data)) ;
 		break ;
 
 		case TYPE_FILE_TREE:
@@ -1874,12 +1872,8 @@ static void processList(const QStringList &list, const QString &textSingular, co
 			break;
 
 			case TYPE_IDENTITY:
-			{
-				if(rsIdentity->deserialiseIdentityFromMemory(link.radixGroupData().toStdString()))
-					QMessageBox::information(nullptr,QObject::tr("Identity added to People"),QObject::tr("The identity was added to people. You can now chat with it, send messages to it, etc.")) ;
-				else
-					QMessageBox::warning(nullptr,QObject::tr("Identity cannot be added to People"),QObject::tr("The identity was not added to people. Some error occured. The link is probably corrupted.")) ;
-			}
+				// Shown in People at once, or once added or sent by the friends: IdLinkFetch tells the user.
+				IdLinkFetch::open(RsGxsId(link.hash().toStdString()), link.name(), link.radixGroupData());
 			break;
 
 		case TYPE_FILE_TREE:
