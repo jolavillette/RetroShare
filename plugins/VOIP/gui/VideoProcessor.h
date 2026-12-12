@@ -21,6 +21,7 @@
 #pragma once
 
 #include <stdint.h>
+#include <memory>
 #include <QImage>
 #include "interface/rsVOIP.h"
 
@@ -98,9 +99,11 @@ class FFmpegVideo: public VideoCodec
 {
 public:
     enum Kind { KIND_MPEG4 = 0, KIND_H264 = 1 } ;
+    enum Role { DECODER = 0, ENCODER = 1 } ;
 
     // header_codec_id: codec id written in the 4-byte header of each encoded packet.
-    FFmpegVideo(Kind kind, uint16_t header_codec_id) ;
+    // role: open the encoder (up to half a second for libx264) or the decoder.
+    FFmpegVideo(Kind kind, uint16_t header_codec_id, Role role) ;
     ~FFmpegVideo() ;
 
     bool canEncode() const { return encoding_codec != NULL ; }
@@ -111,6 +114,8 @@ public:
     virtual bool decodeData(const RsVOIPDataChunk& chunk,QImage& image) ;
 
 private:
+    void initEncoder() ;
+    void initDecoder() ;
     bool openEncoder(int64_t bitrate_bits_per_sec) ;
     bool allocEncodingFrame() ;	// (re)allocates encoding_frame_buffer at _width x _height
     bool isLibx264() const ;
@@ -219,8 +224,18 @@ class VideoProcessor
 // =====================================================================================
 
 	    JPEGVideo    _jpeg_video_codec ;
-            FFmpegVideo  _mpeg_video_codec ;
+            FFmpegVideo  _mpeg_video_codec ;	// decoders
             FFmpegVideo  _h264_video_codec ;
+
+            // The FFmpeg encoders. Opening libx264 takes up to half a second, so
+            // the first processImage() opens them on a pool thread; the frames
+            // given before they are ready are not encoded.
+            struct Encoders ;
+            struct EncoderSlot ;
+            std::shared_ptr<EncoderSlot> _encoder_slot ;	// filled by the pool thread
+            std::unique_ptr<Encoders> _encoders ;	// taken from the slot, then used here only
+            bool encodersReady() ;
+            void chooseEncodingCodec() ;
 
             uint16_t _encoding_current_codec ;
             bool _peer_decodes_h264 ;
