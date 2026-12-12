@@ -108,6 +108,11 @@ CreateGxsForumMsg::CreateGxsForumMsg(const RsGxsGroupId &fId, const RsGxsMessage
 	connect(ui->attachPictureButton, SIGNAL(clicked()), this, SLOT(addPicture()));
 	connect(ui->forumMessage, SIGNAL(textChanged()), this, SLOT(checkLength()));
 	connect(ui->generateCheckBox, SIGNAL(toggled(bool)), ui->generateSpinBox, SLOT(setEnabled(bool)));
+	// Says why the forum's anti-spam left identities out of the "Post as" list.
+	ui->idChooserInfoLabel->setVisible(ui->idChooser->hiddenAnonymousCount() > 0);
+	connect(ui->idChooser, &GxsIdChooser::hiddenAnonymousCountChanged, this, [this](int count) {
+		ui->idChooserInfoLabel->setVisible(count > 0);
+	});
 
 	setAcceptDrops(true);
 	ui->hashBox->setDropWidget(this);
