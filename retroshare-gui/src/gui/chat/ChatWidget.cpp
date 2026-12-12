@@ -284,6 +284,9 @@ ChatWidget::ChatWidget(QWidget *parent)
 	ui->textBrowser->installEventFilter(this);
 	ui->textBrowser->viewport()->installEventFilter(this);
 	ui->chatTextEdit->installEventFilter(this);
+	// Text pasted from elsewhere must not bring colours that are unreadable on the
+	// receiver's (or our own) theme, nor leave them at the cursor once deleted.
+	ui->chatTextEdit->setDropPastedColors(true);
 	//ui->textBrowser->setMouseTracking(true);
 	//ui->chatTextEdit->setMouseTracking(true);
 
