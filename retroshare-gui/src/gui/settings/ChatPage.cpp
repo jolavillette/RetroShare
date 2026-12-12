@@ -511,7 +511,7 @@ ChatPage::load()
 		 QString tt ;
 		 tt +=        tr("Name :")+" " + QString::fromUtf8(detail.name.c_str()) ;
 		 tt += "\n" + tr("PGP id :")+" " + QString::fromStdString(invites[i].destination_pgp_id.toStdString()) ;
-		 tt += "\n" + tr("Valid until :")+" " + DateTime::DateTimeFromTime_t(invites[i].time_of_validity).toString() ;
+		 tt += "\n" + tr("Valid until :")+" " + DateTime::formatDateTime(invites[i].time_of_validity) ;
 
 		 item->setData(Qt::UserRole,QString::fromStdString(invites[i].pid.toStdString())) ;
 		 item->setToolTip(tt) ;
