@@ -427,16 +427,18 @@ private:
 
 int RsHtml::indexInWithValidation(const QRegExp &rx, const QString &text, EmbedInHtml &embedInfos, int pos)
 {
-	int index = rx.indexIn(text, pos);
-	if(index == -1 || embedInfos.myType != Img) return index;
+	if(embedInfos.myType != Img) return rx.indexIn(text, pos);
 
 	const EmbedInHtmlImg& embedImg = static_cast<const EmbedInHtmlImg&>(embedInfos);
 
+	/* The generic rules also match text that is not a smiley, "(2853)" or
+	 * ":word:". Such a match is skipped by searching again from just after
+	 * where it starts: a search from anywhere before that finds it again. */
+	int index;
 	while((index = rx.indexIn(text, pos)) != -1) {
 		if(embedImg.smileys.contains(rx.cap(0).trimmed()))
 			return index;
-		else
-			++pos;
+		pos = index + 1;
 	}
 	return -1;
 }
