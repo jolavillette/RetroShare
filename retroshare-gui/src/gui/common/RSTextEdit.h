@@ -30,6 +30,12 @@ class RSTextEdit : public QTextEdit
 public:
 	RSTextEdit(QWidget *parent = 0);
 
+	/** Pasted rich text loses its text and background colours: it takes the colour
+	 *  of the text being typed, as typed text does. Also, once the editor is emptied,
+	 *  the format of the deleted text no longer stays at the cursor. For editors whose
+	 *  text is shown with the reader's own colours (chat). Off by default. */
+	void setDropPastedColors(bool drop);
+
 #if QT_VERSION < 0x050200
 	void setPlaceholderText(const QString &text);
 #endif
@@ -38,8 +44,13 @@ protected:
 #if QT_VERSION < 0x050200
 	virtual void paintEvent(QPaintEvent *event);
 #endif
+	virtual void insertFromMimeData(const QMimeData *source) override;
+
+private slots:
+	void resetFormatWhenEmpty();
 
 private:
+	bool mDropPastedColors;
 #if QT_VERSION < 0x050200
 	QString mPlaceholderText;
 #endif
