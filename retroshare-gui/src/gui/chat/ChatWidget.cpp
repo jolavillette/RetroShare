@@ -253,9 +253,9 @@ ChatWidget::ChatWidget(QWidget *parent)
 	ui->textBrowser->installEventFilter(this);
 	ui->textBrowser->viewport()->installEventFilter(this);
 	ui->chatTextEdit->installEventFilter(this);
-	// Text pasted from elsewhere must not bring colours that are unreadable on the
-	// receiver's (or our own) theme, nor leave them at the cursor once deleted.
-	ui->chatTextEdit->setDropPastedColors(true);
+	// Text pasted from elsewhere keeps its colours, made readable with the same minimum
+	// contrast as the messages shown, and does not leave its format at the cursor once deleted.
+	ui->chatTextEdit->setPastedColorsContrast([]() { return Settings->valueFromGroup("Chat", "MinimumContrast", 4.5).toDouble(); });
 	//ui->textBrowser->setMouseTracking(true);
 	//ui->chatTextEdit->setMouseTracking(true);
 

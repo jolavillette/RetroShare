@@ -18,7 +18,6 @@
  *                                                                             *
  *******************************************************************************/
 
-#include <QApplication>
 #include <QMimeData>
 #include <QPainter>
 #include <QTextBlock>
@@ -31,20 +30,22 @@
 #include <vector>
 
 #include "RSTextEdit.h"
+#include "util/HandleRichText.h"
 
 RSTextEdit::RSTextEdit(QWidget *parent)
-    : QTextEdit(parent), mDropPastedColors(false)
+    : QTextEdit(parent)
 {
 }
 
-void RSTextEdit::setDropPastedColors(bool drop)
+void RSTextEdit::setPastedColorsContrast(const std::function<qreal()>& minimumContrast)
 {
-	if (mDropPastedColors == drop)
+	const bool wasOn = bool(mPastedColorsContrast);
+	mPastedColorsContrast = minimumContrast;
+
+	if (bool(mPastedColorsContrast) == wasOn)
 		return;
 
-	mDropPastedColors = drop;
-
-	if (drop)
+	if (mPastedColorsContrast)
 		connect(this, &QTextEdit::textChanged, this, &RSTextEdit::resetFormatWhenEmpty);
 	else
 		disconnect(this, &QTextEdit::textChanged, this, &RSTextEdit::resetFormatWhenEmpty);
@@ -58,10 +59,11 @@ void RSTextEdit::resetFormatWhenEmpty()
 		setCurrentCharFormat(QTextCharFormat());
 }
 
-/* Removes the text and background colours of a document: frames, table cells, blocks and
- * characters. Links take the palette's link colour, other text takes textBrush (none: the
- * editor's own text colour). */
-static void dropColors(QTextDocument& doc, const QBrush& textBrush)
+/* Makes the colours of a document readable on background: text colours are brought to at least
+ * minimumContrast against it (hue kept, lightness changed), text without a colour takes textBrush
+ * (none: the editor's own text colour), background colours of frames, table cells, blocks and
+ * characters are removed. */
+static void makeColorsReadable(QTextDocument& doc, const QColor& background, qreal minimumContrast, const QBrush& textBrush)
 {
 	std::vector<QTextFrame*> frames(1, doc.rootFrame());
 
@@ -91,14 +93,15 @@ static void dropColors(QTextDocument& doc, const QBrush& textBrush)
 		frames.insert(frames.end(), children.begin(), children.end());
 	}
 
-	auto clean = [&textBrush](QTextCharFormat format) {
+	auto clean = [&](QTextCharFormat format) {
 		format.clearBackground();
-		if (format.isAnchor())
-			format.setForeground(QApplication::palette().link());
-		else if (textBrush.style() != Qt::NoBrush)
+		if (format.hasProperty(QTextFormat::ForegroundBrush)) {
+			QString colorName = format.foreground().color().name();
+			RsHtml::findBestColor(colorName, background, minimumContrast);
+			format.setForeground(QColor(colorName));
+		} else if (textBrush.style() != Qt::NoBrush) {
 			format.setForeground(textBrush);
-		else
-			format.clearForeground();
+		}
 		return format;
 	};
 
@@ -141,7 +144,7 @@ void RSTextEdit::insertFromMimeData(const QMimeData *source)
 {
 	QString html;
 
-	if (mDropPastedColors && source != nullptr && acceptRichText()) {
+	if (mPastedColorsContrast && source != nullptr && acceptRichText()) {
 		// Same choice of flavour as QTextEdit
 		if (source->hasFormat("application/x-qrichtext"))
 			html = QString::fromUtf8(source->data("application/x-qrichtext"));
@@ -155,12 +158,14 @@ void RSTextEdit::insertFromMimeData(const QMimeData *source)
 	}
 
 	// Colours copied from another program or another theme (black text from a light page,
-	// a dark background) are unreadable here: the text keeps its other formats only.
+	// a dark background) can be unreadable here: they are made readable, as the chat does
+	// for the messages it shows.
 	QTextDocument doc;
 	doc.setHtml(html);
 
 	const QTextCharFormat typing = currentCharFormat();
-	dropColors(doc, typing.hasProperty(QTextFormat::ForegroundBrush) ? typing.foreground() : QBrush());
+	makeColorsReadable(doc, palette().base().color(), mPastedColorsContrast(),
+	                   typing.hasProperty(QTextFormat::ForegroundBrush) ? typing.foreground() : QBrush());
 
 	QTextCursor cursor = textCursor();
 	cursor.insertFragment(QTextDocumentFragment(&doc));
