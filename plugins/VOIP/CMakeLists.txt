@@ -63,8 +63,6 @@ set(CMAKE_AUTOUIC ON)
 set(VOIP_SOURCES
 	VOIPPlugin.cpp
 	gui/VOIPConfigPanel.cpp
-	services/p3VOIP.cc
-	services/rsVOIPItems.cc
 	gui/AudioStats.cpp
 	gui/AudioWizard.cpp
 	gui/SpeexProcessor.cpp
@@ -142,7 +140,6 @@ add_library(VOIP MODULE
 target_include_directories(VOIP PRIVATE
 	${CMAKE_CURRENT_SOURCE_DIR}
 	${CMAKE_CURRENT_SOURCE_DIR}/gui
-	${CMAKE_CURRENT_SOURCE_DIR}/services
 	${CMAKE_CURRENT_SOURCE_DIR}/interface
 )
 
