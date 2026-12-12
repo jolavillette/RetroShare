@@ -95,7 +95,7 @@ protected slots:
     void handleLobbyHistoryEvent(const RsChatLobbyEvent* ev);
     void readChatLobbyInvites();
 	void showLobby(QTreeWidgetItem *lobby_item) ;
-	void showBlankPage(ChatLobbyId id, bool subscribed = false) ;
+	void showBlankPage(ChatLobbyId id, bool subscribed = false, bool hostedElsewhere = false) ;
     void unsubscribeChatLobby(ChatLobbyId id) ;
     void createIdentityAndSubscribe();
     void subscribeChatLobbyAs() ;
