@@ -7325,6 +7325,21 @@ et l&apos;utiliser au moyen du bouton d&apos;importation afin de le charger</tra
         <translation>Votre version de RetroShare a la connexion automatique désactivée.</translation>
     </message>
     <message>
+        <location line="+1"/>
+        <source>Forget the saved password</source>
+        <translation>Oublier le mot de passe enregistré</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>RetroShare starts this node without asking for its password, because Remember Password was ticked in the login window. This button erases the saved password: RetroShare will ask for it at the next start. To save it again, tick Remember Password in the login window.</source>
+        <translation>RetroShare démarre ce nœud sans demander son mot de passe, parce que « Mémoriser le mot de passe » a été coché dans la fenêtre de connexion. Ce bouton efface le mot de passe enregistré : RetroShare le demandera au prochain démarrage. Pour l&apos;enregistrer à nouveau, cochez « Mémoriser le mot de passe » dans la fenêtre de connexion.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>No password is saved: RetroShare asks for the password of this node at each start. To save it, tick Remember Password in the login window.</source>
+        <translation>Aucun mot de passe n&apos;est enregistré : RetroShare demande le mot de passe de ce nœud à chaque démarrage. Pour l&apos;enregistrer, cochez « Mémoriser le mot de passe » dans la fenêtre de connexion.</translation>
+    </message>
+    <message>
         <location line="+8"/>
         <source>No Qt-compatible system tray was found on this system.</source>
         <translation type="unfinished"></translation>
