@@ -23,6 +23,7 @@
 #include <QInputDialog>
 #include <QMenu>
 #include <QMessageBox>
+#include <QTimer>
 #include <QWidgetAction>
 #include <QActionGroup>
 #include <QTimer>
@@ -628,21 +629,7 @@ void ChatLobbyDialog::init(const ChatId &/*id*/, const QString &/*title*/)
 
     ChatDialog::init(ChatId(lobbyId), title);
 
-    RsGxsId gxs_id;
-    rsChats->getIdentityForChatLobby(lobbyId, gxs_id);
-
-    RsIdentityDetails details ;
-
-    // This lets the backend some time to load our own identity in cache.
-    // It will only loop for at most 1 second the first time.
-
-    for(int i=0;i<3;++i)
-        if(rsIdentity->getIdDetails(gxs_id,details))
-            break ;
-        else
-            rstime::rs_usleep(1000*300) ;
-
-    ui.chatWidget->setName(QString::fromUtf8(details.mNickname.c_str()));
+    setOwnName(OWN_NAME_ATTEMPTS);
     //ui.chatWidget->addToolsAction(ui.actionChangeNickname);
     ui.chatWidget->setDefaultExtraFileFlags(RS_FILE_REQ_ANONYMOUS_ROUTING);
 
@@ -656,6 +643,25 @@ void ChatLobbyDialog::init(const ChatId &/*id*/, const QString &/*title*/)
 
     // load settings
     processSettings(true);
+}
+
+/* Shows the nickname of the identity used in this room. Right after the start that identity
+ * may not be in the identity cache yet: asking for it starts its loading, and a timer asks
+ * again later instead of making the GUI thread wait. */
+void ChatLobbyDialog::setOwnName(int attemptsLeft)
+{
+    RsGxsId gxs_id;
+    rsChats->getIdentityForChatLobby(lobbyId, gxs_id);
+
+    RsIdentityDetails details;
+
+    if(!rsIdentity->getIdDetails(gxs_id, details) && attemptsLeft > 1)
+    {
+        QTimer::singleShot(OWN_NAME_RETRY_MS, this, [this, attemptsLeft]() { setOwnName(attemptsLeft - 1); });
+        return;
+    }
+
+    ui.chatWidget->setName(QString::fromUtf8(details.mNickname.c_str()));
 }
 
 /** Destructor. */
