@@ -61,11 +61,9 @@ GeneralPage::GeneralPage(QWidget * parent, Qt::WindowFlags flags) :
     ui.useLocalServer->setVisible(false);
 #endif
 
-#ifdef RS_AUTOLOGIN
-	ui.autoLogin->setToolTip(tr("For security reasons the usage of auto-login is discouraged, you can enable it but you are on your own!"));
-#else // RS_AUTOLOGIN
-	ui.autoLogin->setEnabled(false);
-	ui.autoLogin->setToolTip(tr("Your RetroShare build has auto-login disabled."));
+#ifndef RS_AUTOLOGIN
+	ui.forgetPassword->setEnabled(false);
+	ui.forgetPassword->setToolTip(tr("Your RetroShare build has auto-login disabled."));
 #endif // RS_AUTOLOGIN
 
     ui.checkCloseToTray->setChecked(false) ; // default should be false because some systems to not support this.
@@ -83,7 +81,7 @@ GeneralPage::GeneralPage(QWidget * parent, Qt::WindowFlags flags) :
     connect(ui.checkStartMinimized,                         SIGNAL(toggled(bool)),     this,SLOT(updateStartMinimized())) ;
     connect(ui.checkQuit,                                   SIGNAL(toggled(bool)),     this,SLOT(updateDoQuit())) ;
     connect(ui.checkCloseToTray,                            SIGNAL(toggled(bool)),     this,SLOT(updateCloseToTray())) ;
-    connect(ui.autoLogin,                                   SIGNAL(toggled(bool)),     this,SLOT(updateAutoLogin())) ;
+    connect(ui.forgetPassword,                              SIGNAL(clicked()),         this,SLOT(forgetPassword())) ;
     connect(ui.chkRunRetroshareAtSystemStartup,             SIGNAL(toggled(bool)),     this,SLOT(updateRunRSOnBoot())) ;
     connect(ui.chkRunRetroshareAtSystemStartupMinimized,    SIGNAL(toggled(bool)),     this,SLOT(updateRunRSOnBoot())) ;
     //connect(ui.runStartWizard_PB,                           SIGNAL(clicked()),         this,SLOT(runStartWizard())) ;
@@ -164,7 +162,33 @@ void GeneralPage::updateMaxTimeBeforeIdle(){ Settings->setMaxTimeBeforeIdle(ui.i
 void GeneralPage::updateStartMinimized()   { Settings->setStartMinimized(ui.checkStartMinimized->isChecked()); }
 void GeneralPage::updateDoQuit()           { Settings->setValue("doQuit", ui.checkQuit->isChecked()); }
 void GeneralPage::updateCloseToTray()      { Settings->setCloseToTray(ui.checkCloseToTray->isChecked()); }
-void GeneralPage::updateAutoLogin()        { RsInit::setAutoLogin(ui.autoLogin->isChecked());}
+
+// The password is saved at login only, with Remember Password in the login
+// window: this page can only erase it. Erased at once, and marked so that it
+// is not kept when RetroShare closes.
+void GeneralPage::forgetPassword()
+{
+#ifdef RS_AUTOLOGIN
+	RsInit::setAutoLogin(false);
+	RsInit::RsClearAutoLogin();
+#endif // RS_AUTOLOGIN
+
+	updateForgetPassword();
+}
+
+void GeneralPage::updateForgetPassword()
+{
+#ifdef RS_AUTOLOGIN
+	bool saved = RsInit::getAutoLogin();
+
+	ui.forgetPassword->setEnabled(saved);
+
+	if(saved)
+		ui.forgetPassword->setToolTip(tr("RetroShare starts this node without asking for its password, because Remember Password was ticked in the login window. This button erases the saved password: RetroShare will ask for it at the next start. To save it again, tick Remember Password in the login window."));
+	else
+		ui.forgetPassword->setToolTip(tr("No password is saved: RetroShare asks for the password of this node at each start. To save it, tick Remember Password in the login window."));
+#endif // RS_AUTOLOGIN
+}
 void GeneralPage::updateRunRSOnBoot()
 {
 #ifdef Q_OS_WIN
@@ -295,7 +319,7 @@ void GeneralPage::load()
 
   whileBlocking(ui.checkQuit)->setChecked(Settings->value("doQuit", false).toBool());
   whileBlocking(ui.checkCloseToTray)->setChecked(Settings->getCloseToTray());
-  whileBlocking(ui.autoLogin)->setChecked(RsInit::getAutoLogin());
+  updateForgetPassword();
   whileBlocking(ui.useLocalServer)->setChecked(Settings->getUseLocalServer());
 
   whileBlocking(ui.idleSpinBox)->setValue(Settings->getMaxTimeBeforeIdle());
