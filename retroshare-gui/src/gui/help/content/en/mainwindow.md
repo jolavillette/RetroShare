@@ -195,9 +195,10 @@ From left to right:
   nodes and their friends.
 - **Down** and **Up**: your current download and upload speed in kB/s, each
   followed in brackets by the total amount since RetroShare started. The
-  arrows of the icon light up when data flows.
-- **Operating mode** (hidden by default): a list that changes the behaviour
-  of your node in one click, see below.
+  arrows of the icon light up when data flows. A right click opens a menu
+  with the **Download limit** and the **Upload limit**: they are the limits
+  of [Network](settings-network.md), changed without opening the
+  preferences.
 - **Sound**: a loudspeaker button. Click it to mute or restore all the sounds
   of RetroShare (tooltips **Sound is on, click to turn it off** and **Sound is
   off, click to turn it on**).
@@ -210,23 +211,6 @@ From left to right:
 A click on the **NAT** or the **DHT** indicator opens the
 [Statistics](statistics.md) window. A click on the rates opens the Bandwidth
 Graph.
-
-### Operating mode
-
-- **Normal Mode**: everything is on.
-- **No Anon D/L**: turns anonymous tunnels off. Your node no longer downloads
-  anonymously and no longer relays the tunnels of others; transfers with your
-  direct friends still work.
-- **Gaming Mode**: limits RetroShare to a quarter of the speed limits you have
-  set, to leave the connection to another program.
-- **Low Traffic**: limits RetroShare to a tenth of your speed limits and turns
-  anonymous tunnels off.
-
-The first time you choose **No Anon D/L** or **Low Traffic**, a warning
-titled **Turtle routing disabled!** reminds you that without tunnels you
-cannot download files anonymously nor use distant chat, and that mail is
-slower. The mode is kept when RetroShare restarts: do not forget that you
-changed it.
 
 ## Toasters
 
