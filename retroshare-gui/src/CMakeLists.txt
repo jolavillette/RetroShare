@@ -231,7 +231,6 @@ list(
 	src/gui/statusbar/hashingstatus.cpp 
 	src/gui/statusbar/discstatus.cpp 
 	src/gui/statusbar/SoundStatus.cpp 
-	src/gui/statusbar/OpModeStatus.cpp 
 	src/gui/statusbar/ToasterDisable.cpp 
 	src/gui/statusbar/SysTrayStatus.cpp 
 
@@ -682,7 +681,6 @@ list(
 	src/gui/statusbar/hashingstatus.h 
 	src/gui/statusbar/discstatus.h 
 	src/gui/statusbar/SoundStatus.h 
-	src/gui/statusbar/OpModeStatus.h 
 	src/gui/statusbar/ToasterDisable.h 
 	src/gui/statusbar/SysTrayStatus.h 
 
