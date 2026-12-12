@@ -103,10 +103,10 @@
         </property>
        </widget>
       </item>
-      <item row="2" column="0">
-       <widget class="QCheckBox" name="autoLogin">
+      <item row="2" column="0" alignment="Qt::AlignLeft">
+       <widget class="QPushButton" name="forgetPassword">
         <property name="text">
-         <string>Auto Login</string>
+         <string>Forget the saved password</string>
         </property>
        </widget>
       </item>
