@@ -138,6 +138,7 @@ void ChannelPostDelegate::paint(QPainter * painter, const QStyleOptionViewItem &
     // prepare
     painter->save();
     painter->setClipRect(option.rect);
+    painter->setRenderHint(QPainter::SmoothPixmapTransform, true);
 
     RsGxsChannelPost post = index.data(Qt::UserRole).value<RsGxsChannelPost>() ;
 
@@ -1120,7 +1121,7 @@ void GxsChannelPostsWidgetWithModel::showPostDetails()
     RsDbg() << "Showing details about selected index : "<< index.row() << "," << index.column() ;
 #endif
 
-    const QString postText = RsHtml().formatText(NULL, QString::fromUtf8(post.mMsg.c_str()), /* RSHTML_FORMATTEXT_EMBED_SMILEYS |*/ RSHTML_FORMATTEXT_EMBED_LINKS);
+    const QString postText = RsHtml().formatText(NULL, QString::fromUtf8(post.mMsg.c_str()), /* RSHTML_FORMATTEXT_EMBED_SMILEYS |*/ RSHTML_FORMATTEXT_EMBED_LINKS | RSHTML_FORMATTEXT_SPLIT_LONG_PARAGRAPHS);
     timing.lap("text formatted");
 
     QElapsedTimer textClock;
