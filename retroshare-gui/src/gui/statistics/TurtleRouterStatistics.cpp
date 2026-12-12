@@ -347,6 +347,9 @@ void TurtleRouterStatisticsWidget::updateTunnelStatistics(const std::vector<std:
 
 	painter.drawText(ox+2*cellx,oy+celly,tr("TR Forward probabilities")+"\t: " + prob_string ) ; 
 	oy += celly ;
+	painter.drawText(ox+2*cellx,oy+celly,tr("TR relay budget")+"\t: " + tr("%1 per second").arg(info.tr_relay_budget,0,'f',0) ) ; oy += celly ;
+	painter.drawText(ox+2*cellx,oy+celly,tr("TR received to relay")+"\t: " + tr("%1 per second").arg(info.tr_received,0,'f',2) ) ; oy += celly ;
+	painter.drawText(ox+2*cellx,oy+celly,tr("TR relayed")+"\t: " + QString::number(100.0f*info.tr_relayed_fraction,'f',2) + " %" ) ; oy += celly ;
 	oy += celly ;
 
 	// update the pixmap
