@@ -20133,6 +20133,48 @@ p, li { white-space: pre-wrap; }
     </message>
 </context>
 <context>
+    <name>ResetSyncButton</name>
+    <message>
+        <location filename="../gui/settings/ResetSyncButton.h" line="+0"/>
+        <source>Reset sync with friends</source>
+        <translation>Réinitialiser la synchro avec les amis</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Ask the friends online again for all their %1 and posts</source>
+        <translation>Redemander aux amis connectés tous leurs %1 et leurs messages</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Reset the sync of the %1 with your friends?
+
+Your friends online send their whole lists of %1 and posts again, and what this node lacks comes. It uses more traffic than a usual sync.</source>
+        <translation>Réinitialiser la synchro des %1 avec vos amis ?
+
+Vos amis connectés renvoient toute leur liste de %1 et de messages, et ce qui manque à ce nœud arrive. Cela consomme plus de trafic qu&apos;une synchro habituelle.</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>The friends online were asked for all their %1.</source>
+        <translation>Les amis connectés ont été interrogés sur tous leurs %1.</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>forums</source>
+        <translation>forums</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>channels</source>
+        <translation>chaînes</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>boards</source>
+        <translation>tableaux</translation>
+    </message>
+</context>
+<context>
     <name>RetroshareDirModel</name>
     <message>
         <location filename="../gui/RemoteDirModel.cpp" line="-668"/>
