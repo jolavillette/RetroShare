@@ -19,10 +19,18 @@
  *******************************************************************************/
 
 #include <QDateTime>
+#include <QGlyphRun>
 #include <QMenu>
 #include <QSignalMapper>
 #include <QPainter>
 #include <QMessageBox>
+#include <QRawFont>
+#include <QTextBlock>
+#include <QTextDocument>
+#include <QBuffer>
+#include <QImageReader>
+#include <QTextImageFormat>
+#include <QTextLayout>
 
 #include "retroshare/rsgxscircles.h"
 
@@ -42,6 +50,7 @@
 #include "util/qtthreadsutils.h"
 #include "gui/common/FilesDefs.h"
 #include "util/RsQtVersion.h"
+#include "gui/chat/ChatTiming.h"
 
 #include "GxsChannelPostsWidgetWithModel.h"
 #include "GxsChannelPostsModel.h"
@@ -50,8 +59,16 @@
 #include "GxsChannelPostThumbnail.h"
 
 #include <algorithm>
+#include <map>
+#include <set>
 
 #define ROLE_PUBLISH FEED_TREEWIDGET_SORTROLE
+
+// Probe: calls of the post and file delegates, read by the timings of the models
+int gProbeChannelPostSizeHints = 0;
+int gProbeChannelPostPaints = 0;
+int gProbeChannelFileSizeHints = 0;
+int gProbeChannelFilePaints = 0;
 
 /****
  * #define DEBUG_CHANNEL
@@ -117,6 +134,7 @@ void ChannelPostDelegate::setAspectRatio(ChannelPostThumbnailView::AspectRatio r
 }
 void ChannelPostDelegate::paint(QPainter * painter, const QStyleOptionViewItem & option, const QModelIndex & index) const
 {
+    ++gProbeChannelPostPaints;
     // prepare
     painter->save();
     painter->setClipRect(option.rect);
@@ -290,6 +308,7 @@ void ChannelPostDelegate::paint(QPainter * painter, const QStyleOptionViewItem &
 
 QSize ChannelPostDelegate::sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const
 {
+    ++gProbeChannelPostSizeHints;
     QFontMetricsF fm(option.font);
     float font_height = fm.height();
 
@@ -374,6 +393,7 @@ void ChannelPostFilesDelegate::updateEditorGeometry(QWidget *editor, const QStyl
 
 void ChannelPostFilesDelegate::paint(QPainter * painter, const QStyleOptionViewItem & option, const QModelIndex & index) const
 {
+    ++gProbeChannelFilePaints;
     ChannelPostFileInfo file = index.data(Qt::UserRole).value<ChannelPostFileInfo>() ;
 
     // prepare
@@ -426,6 +446,7 @@ void ChannelPostFilesDelegate::paint(QPainter * painter, const QStyleOptionViewI
 
 QSize ChannelPostFilesDelegate::sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const
 {
+    ++gProbeChannelFileSizeHints;
     ChannelPostFileInfo file = index.data(Qt::UserRole).value<ChannelPostFileInfo>() ;
 
     QFontMetricsF fm(option.font);
@@ -1002,8 +1023,66 @@ void GxsChannelPostsWidgetWithModel::handleEvent_main_thread(std::shared_ptr<con
     }
 }
 
+// The fonts a laid out text is drawn with, and the glyph count of each: a font
+// other than the widget's is a fallback for characters the widget's font lacks.
+static std::string fontsUsed(QTextDocument *doc)
+{
+    std::map<QString, int> glyphs;
+    for(QTextBlock block = doc->begin(); block.isValid(); block = block.next())
+        if(QTextLayout *layout = block.layout())
+            for(const QGlyphRun& run : layout->glyphRuns())
+                glyphs[run.rawFont().familyName()] += run.glyphIndexes().size();
+
+    std::string s;
+    for(const auto& g : glyphs)
+        s += (s.empty() ? "" : "; ") + g.first.toStdString() + " " + std::to_string(g.second) + " glyphs";
+    return s.empty() ? "none (no text glyph)" : s;
+}
+
+// The images of a text: their count and the length of their sources (an
+// embedded image is a data URI holding the whole picture), and for each
+// embedded one its format, pixel size and data size, read from its header
+// only (no decoding), and the size the text asks for it (0 = natural size).
+static std::string imagesIn(QTextDocument *doc)
+{
+    int count = 0;
+    size_t sourceLength = 0;
+    std::string details;
+    for(QTextBlock block = doc->begin(); block.isValid(); block = block.next())
+        for(QTextBlock::iterator it = block.begin(); !it.atEnd(); ++it)
+        {
+            const QTextCharFormat format = it.fragment().charFormat();
+            if(!format.isImageFormat())
+                continue;
+
+            const QTextImageFormat image = format.toImageFormat();
+            const QString name = image.name();
+            ++count;
+            sourceLength += name.size();
+
+            const int comma = name.indexOf(',');
+            if(!name.startsWith("data:") || comma < 0 || count > 3)
+                continue;
+
+            QByteArray data = QByteArray::fromBase64(name.mid(comma + 1).toLatin1());
+            QBuffer buffer(&data);
+            buffer.open(QIODevice::ReadOnly);
+            QImageReader reader(&buffer);
+            const QSize size = reader.size();
+            details += "; image " + std::to_string(count) + " " + reader.format().toStdString() + " "
+                    + std::to_string(size.width()) + "x" + std::to_string(size.height()) + " px, "
+                    + std::to_string(data.size()) + " bytes, shown at " + std::to_string(int(image.width())) + "x"
+                    + std::to_string(int(image.height()));
+        }
+    return std::to_string(count) + " images (" + std::to_string(sourceLength) + " characters of sources" + details + ")";
+}
+
 void GxsChannelPostsWidgetWithModel::showPostDetails()
 {
+    ChatTiming timing("channel post details", -1);
+    QElapsedTimer postClock;
+    postClock.start();
+
     QModelIndex index = ui->postsTree->selectionModel()->currentIndex();
     RsGxsChannelPost post = index.data(Qt::UserRole).value<RsGxsChannelPost>() ;
 #ifdef DEBUG_CHANNEL_POSTS_WIDGET
@@ -1041,17 +1120,39 @@ void GxsChannelPostsWidgetWithModel::showPostDetails()
         files.push_back(ChannelPostFileInfo(file,post.mMeta.mPublishTs));
 
     mChannelPostFilesModel->setFiles(files);
+    timing.lap("files");
 
     auto all_msgs_versions(post.mOlderVersions);
     all_msgs_versions.insert(post.mMeta.mMsgId);
 
     ui->commentsDialog->commentLoad(post.mMeta.mGroupId, all_msgs_versions, post.mMeta.mMsgId,true);
+    timing.lap("comments asked");
 
 #ifdef DEBUG_CHANNEL_POSTS_WIDGET
     RsDbg() << "Showing details about selected index : "<< index.row() << "," << index.column() ;
 #endif
 
-    ui->postDetails_TE->setText(RsHtml().formatText(NULL, QString::fromUtf8(post.mMsg.c_str()), /* RSHTML_FORMATTEXT_EMBED_SMILEYS |*/ RSHTML_FORMATTEXT_EMBED_LINKS));
+    const QString postText = RsHtml().formatText(NULL, QString::fromUtf8(post.mMsg.c_str()), /* RSHTML_FORMATTEXT_EMBED_SMILEYS |*/ RSHTML_FORMATTEXT_EMBED_LINKS);
+    timing.lap("text formatted");
+
+    QElapsedTimer textClock;
+    textClock.start();
+    ui->postDetails_TE->setText(postText);
+    const qint64 layoutMs = textClock.elapsed();
+    timing.lap("text laid out");
+    const std::string shortId = post.mMeta.mMsgId.toStdString().substr(0, 8);
+    {
+        // the rank of the post in the run tells a first showing from later ones
+        static int shownPosts = 0;
+        std::string note = "post " + shortId + ", " + std::to_string(++shownPosts) + " shown in this run, text of "
+                + std::to_string(post.mMsg.size()) + " bytes, html of " + std::to_string(postText.size())
+                + " characters, " + std::to_string(ui->postDetails_TE->document()->blockCount()) + " blocks, widget font "
+                + ui->postDetails_TE->font().family().toStdString();
+        if(layoutMs >= ChatTiming::MIN_MS)
+            note += ", " + imagesIn(ui->postDetails_TE->document()) + ", view width "
+                    + std::to_string(ui->postDetails_TE->viewport()->width()) + ", fonts used: " + fontsUsed(ui->postDetails_TE->document());
+        timing.note(note);
+    }
 
     QPixmap postImage;
 
@@ -1071,6 +1172,7 @@ void GxsChannelPostsWidgetWithModel::showPostDetails()
 
     ui->postTime_LB->setText(DateTime::formatDateTime(post.mMeta.mPublishTs));
     ui->postTime_LB->setFixedWidth(W);
+    timing.lap("logo, name and date");
 
     //ui->channelPostFiles_TV->resizeColumnToContents(RsGxsChannelPostFilesModel::COLUMN_FILES_FILE);
     //ui->channelPostFiles_TV->resizeColumnToContents(RsGxsChannelPostFilesModel::COLUMN_FILES_SIZE);
@@ -1091,8 +1193,20 @@ void GxsChannelPostsWidgetWithModel::showPostDetails()
             //rsGxsChannels->setMessageReadStatus(postId, true) ;
         //} );
     }
+    timing.lap("read status");
 
     updateDAll_PB();
+    timing.lap("download button");
+
+    // A post whose showing was logged gives one line at each later showing,
+    // fast or slow, to tell a cost paid once in the run from one paid each time.
+    static std::set<RsGxsMessageId> loggedPosts;
+    const qint64 totalMs = postClock.elapsed();
+    if(loggedPosts.count(post.mMeta.mMsgId))
+        RsWarn() << "CHAT-TIMING channel post " << shortId << " shown again: " << totalMs
+                 << " ms, text laid out in " << layoutMs << " ms";
+    else if(totalMs >= ChatTiming::MIN_MS)
+        loggedPosts.insert(post.mMeta.mMsgId);
 }
 
 void GxsChannelPostsWidgetWithModel::updateCommentsCount(int n)
@@ -1164,12 +1278,15 @@ void GxsChannelPostsWidgetWithModel::postChannelPostLoad()
 #ifdef DEBUG_CHANNEL_POSTS_WIDGET
     std::cerr << "Post channel load..." << std::endl;
 #endif
+    ChatTiming timing("channel post load", -1);
 
     mGroup = mChannelPostsModel->getChannelGroup();
     insertChannelDetails(mGroup);
+    timing.lap("channel details");
 
     emit groupDataLoaded();
     emit groupChanged(this);
+    timing.lap("group signals");
 
     if (!mNavigatePendingMsgId.isNull())
     {
@@ -1214,20 +1331,26 @@ void GxsChannelPostsWidgetWithModel::postChannelPostLoad()
     }
     else
         std::cerr << "No pre-selected channel post." << std::endl;
+    timing.lap("selection");
 
     std::list<ChannelPostFileInfo> files;
 
     mChannelPostsModel->getFilesList(files);
+    timing.note(std::to_string(mChannelPostsModel->getNumberOfPosts()) + " posts, " + std::to_string(files.size()) + " files");
+    timing.lap("files list");
     mChannelFilesModel->setFiles(files);
+    timing.lap("files model");
 
     ui->channelFiles_TV->setAutoSelect(true);
     ui->channelFiles_TV->sortByColumn(ui->channelFiles_TV->header()->sortIndicatorSection()
                                       ,ui->channelFiles_TV->header()->sortIndicatorOrder());
+    timing.lap("files sort");
 
     // if there's no posts, this is what's going to be displayed.
     ui->postsTree->setPlaceholderText(tr("No posts available in this channel."));
 
     ui->infoPosts->setText(QString::number(mChannelPostsModel->getNumberOfPosts()) + " / " + QString::number(mGroup.mMeta.mVisibleMsgCount));
+    timing.lap("post count");
 
     // now compute aspect ratio for posts. We do that by looking at the 5 latest posts and compute the best aspect ratio for them.
 
@@ -1246,9 +1369,12 @@ void GxsChannelPostsWidgetWithModel::postChannelPostLoad()
             best = i;
 
     mChannelPostsDelegate->setAspectRatio(static_cast<ChannelPostThumbnailView::AspectRatio>(best));
+    timing.lap("aspect ratio of the latest posts");
     handlePostsTreeSizeChange(ui->postsTree->size(),true); // force the update
+    timing.lap("tree size");
 
     updateZoomFactor(0);
+    timing.lap("zoom");
 }
 
 void GxsChannelPostsWidgetWithModel::updateDisplay(bool update_group_data,bool update_posts)
@@ -1378,6 +1504,9 @@ void GxsChannelPostsWidgetWithModel::createMsg()
 
 void GxsChannelPostsWidgetWithModel::insertChannelDetails(const RsGxsChannelGroup &group)
 {
+    ChatTiming timing("channel details", -1);
+    timing.note("logo of " + std::to_string(group.mImage.mSize) + " bytes, description of " + std::to_string(group.mDescription.size()) + " bytes");
+
     // save selection if needed
 
     /* IMAGE */
@@ -1396,6 +1525,7 @@ void GxsChannelPostsWidgetWithModel::insertChannelDetails(const RsGxsChannelGrou
     int lh = ui->logoLabel->height();
     if (lh <= 0) lh = 64; // Fallback if layout not yet processed
     ui->logoLabel->setFixedSize(QSize(lh*chanImage.width()/(float)chanImage.height(),lh)); // make the logo have the same aspect ratio than the original image
+    timing.lap("name and logo");
 
     ui->postButton->setEnabled(bool(group.mMeta.mSubscribeFlags & GXS_SERV::GROUP_SUBSCRIBE_PUBLISH));
 
@@ -1458,6 +1588,7 @@ void GxsChannelPostsWidgetWithModel::insertChannelDetails(const RsGxsChannelGrou
         sync_string += " (Warning: will not allow posts to sync)";
 
     ui->infoSyncTimeLabel->setText(sync_string);
+    timing.lap("subscription, counts and sync period");
 
 
     QString formatDescription = QString::fromUtf8(group.mDescription.c_str());
@@ -1470,8 +1601,10 @@ void GxsChannelPostsWidgetWithModel::insertChannelDetails(const RsGxsChannelGrou
     }
 
     formatDescription = RsHtml().formatText(NULL, formatDescription, formatFlag);
+    timing.lap("description formatted");
 
     ui->infoDescription->setText(formatDescription);
+    timing.lap("description shown");
 
     ui->infoAdministrator->setId(group.mMeta.mAuthorId) ;
 
@@ -1512,6 +1645,7 @@ void GxsChannelPostsWidgetWithModel::insertChannelDetails(const RsGxsChannelGrou
     }
 
     ui->infoDistribution->setText(distrib_string);
+    timing.lap("administrator, dates and distribution");
 #ifdef TODO
     ui->infoWidget->show();
     ui->feedWidget->hide();
@@ -1524,6 +1658,7 @@ void GxsChannelPostsWidgetWithModel::insertChannelDetails(const RsGxsChannelGrou
     setSubscribeButtonText(group.mMeta.mGroupId,group.mMeta.mSubscribeFlags, group.mMeta.mPop);
 
     showPostDetails();
+    timing.lap("post details");
 }
 void GxsChannelPostsWidgetWithModel::showChannelFilesContextMenu(QPoint p)
 {
