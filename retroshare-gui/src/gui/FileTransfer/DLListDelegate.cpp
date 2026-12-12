@@ -24,7 +24,6 @@
 #include <QStyleOptionProgressBar>
 #include <QProgressBar>
 #include <QApplication>
-#include <QDateTime>
 #include <limits>
 #include <math.h>
 
@@ -263,8 +262,7 @@ void DLListDelegate::paint(QPainter * painter, const QStyleOptionViewItem & opti
             break;
         qi64Value = index.data().value<qint64>();
         if (qi64Value < std::numeric_limits<qint64>::max()){
-            QDateTime qdtLastDL = DateTime::DateTimeFromTime_t(qi64Value);
-            painter->drawText(option.rect, Qt::AlignCenter, qdtLastDL.toString("yyyy-MM-dd_hh:mm:ss"));
+            painter->drawText(option.rect, Qt::AlignCenter, DateTime::formatDateTime(qi64Value));
         } else {
             painter->drawText(option.rect, Qt::AlignCenter, tr("File Never Seen"));
         }
