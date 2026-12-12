@@ -27,6 +27,8 @@
 #include <QRawFont>
 #include <QTextBlock>
 #include <QTextDocument>
+#include <QBuffer>
+#include <QImageReader>
 #include <QTextImageFormat>
 #include <QTextLayout>
 
@@ -1026,22 +1028,41 @@ static std::string fontsUsed(QTextDocument *doc)
 }
 
 // The images of a text: their count and the length of their sources (an
-// embedded image is a data URI holding the whole picture).
+// embedded image is a data URI holding the whole picture), and for each
+// embedded one its format, pixel size and data size, read from its header
+// only (no decoding), and the size the text asks for it (0 = natural size).
 static std::string imagesIn(QTextDocument *doc)
 {
     int count = 0;
     size_t sourceLength = 0;
+    std::string details;
     for(QTextBlock block = doc->begin(); block.isValid(); block = block.next())
         for(QTextBlock::iterator it = block.begin(); !it.atEnd(); ++it)
         {
             const QTextCharFormat format = it.fragment().charFormat();
-            if(format.isImageFormat())
-            {
-                ++count;
-                sourceLength += format.toImageFormat().name().size();
-            }
+            if(!format.isImageFormat())
+                continue;
+
+            const QTextImageFormat image = format.toImageFormat();
+            const QString name = image.name();
+            ++count;
+            sourceLength += name.size();
+
+            const int comma = name.indexOf(',');
+            if(!name.startsWith("data:") || comma < 0 || count > 3)
+                continue;
+
+            QByteArray data = QByteArray::fromBase64(name.mid(comma + 1).toLatin1());
+            QBuffer buffer(&data);
+            buffer.open(QIODevice::ReadOnly);
+            QImageReader reader(&buffer);
+            const QSize size = reader.size();
+            details += "; image " + std::to_string(count) + " " + reader.format().toStdString() + " "
+                    + std::to_string(size.width()) + "x" + std::to_string(size.height()) + " px, "
+                    + std::to_string(data.size()) + " bytes, shown at " + std::to_string(int(image.width())) + "x"
+                    + std::to_string(int(image.height()));
         }
-    return std::to_string(count) + " images (" + std::to_string(sourceLength) + " characters of sources)";
+    return std::to_string(count) + " images (" + std::to_string(sourceLength) + " characters of sources" + details + ")";
 }
 
 void GxsChannelPostsWidgetWithModel::showPostDetails()
@@ -1116,7 +1137,8 @@ void GxsChannelPostsWidgetWithModel::showPostDetails()
                 + " characters, " + std::to_string(ui->postDetails_TE->document()->blockCount()) + " blocks, widget font "
                 + ui->postDetails_TE->font().family().toStdString();
         if(layoutMs >= ChatTiming::MIN_MS)
-            note += ", " + imagesIn(ui->postDetails_TE->document()) + ", fonts used: " + fontsUsed(ui->postDetails_TE->document());
+            note += ", " + imagesIn(ui->postDetails_TE->document()) + ", view width "
+                    + std::to_string(ui->postDetails_TE->viewport()->width()) + ", fonts used: " + fontsUsed(ui->postDetails_TE->document());
         timing.note(note);
     }
 
