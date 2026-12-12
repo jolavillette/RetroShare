@@ -20879,6 +20879,11 @@ Si vous pensez qu&apos;il est correct, supprimez la ligne correspondante du fich
         <source> (Not yet validated)</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <location line="+0"/>
+        <source>%1 (phone)</source>
+        <translation>%1 (téléphone)</translation>
+    </message>
 </context>
 <context>
     <name>RsGxsForumModel</name>
