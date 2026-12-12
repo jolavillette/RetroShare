@@ -2147,8 +2147,8 @@ void IdDialog::modifyReputation()
 
 void IdDialog::navigate(const RsGxsId& gxs_id)
 {
+#ifdef ID_DEBUG
     mIdListModel->debug_dump();
-#ifndef ID_DEBUG
 	std::cerr << "IdDialog::navigate to " << gxs_id.toStdString() << std::endl;
 #endif
 
@@ -2162,11 +2162,15 @@ void IdDialog::navigate(const RsGxsId& gxs_id)
         RsErr() << "Invalid index found for identity " << gxs_id << std::endl;
         return;
     }
+#ifdef ID_DEBUG
     std::cerr << "Obtained index " << indx << ": id of that index is " << mIdListModel->getIdentity(indx) << std::endl;
+#endif
 
     QModelIndex proxy_indx = mProxyModel->mapFromSource(indx);
 
+#ifdef ID_DEBUG
     std::cerr << "Obtained proxy index " << proxy_indx << std::endl;
+#endif
 
 	// in order to do this, we just select the correct ID in the ID list
     Q_ASSERT(ui->idTreeWidget->model() == mProxyModel);
@@ -2176,17 +2180,21 @@ void IdDialog::navigate(const RsGxsId& gxs_id)
         std::cerr << "Cannot find item with ID " << gxs_id << " in ID list." << std::endl;
         return;
     }
+#ifdef ID_DEBUG
     std::cerr << "Row hidden? " << ui->idTreeWidget->isRowHidden(proxy_indx.row(),proxy_indx.parent()) << std::endl;
 
     {
         auto ii = mProxyModel->mapToSource(proxy_indx);
         std::cerr << "Remapping index to source: " << ii << std::endl;
     }
+#endif
     ui->idTreeWidget->selectionModel()->select(proxy_indx,QItemSelectionModel::Current|QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+#ifdef ID_DEBUG
     {
         auto lst = ui->idTreeWidget->selectionModel()->selectedIndexes();
         std::cerr << "Just after calling select(), the selected index list has size " << lst.size() << std::endl;
     }
+#endif
     ui->idTreeWidget->scrollTo(proxy_indx);//May change if model reloaded
     ui->idTreeWidget->setFocus();
     ui->rightTabWidget->setCurrentWidget(ui->personTab);
