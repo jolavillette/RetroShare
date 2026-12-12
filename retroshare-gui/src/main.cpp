@@ -66,6 +66,7 @@ CrashStackTrace gCrashStackTrace;
 #include "util/rsdebug.h"
 #include "retroshare/rsinit.h"
 #include "util/RsQtVersion.h"
+#include "util/qtthreadsutils.h"
 
 #ifdef MESSENGER_WINDOW
 #include "gui/MessengerWindow.h"
@@ -88,6 +89,9 @@ CrashStackTrace gCrashStackTrace;
 #ifdef SIGFPE_DEBUG
 #include <fenv.h>
 #endif
+
+#include <QDialog>
+#include <QPointer>
 
 #if QT_VERSION >= QT_VERSION_CHECK (5, 0, 0)
 #ifdef WINDOWS_SYS
@@ -957,6 +961,39 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
     // jsonapi is started before node ID selection in retroshare-service.
 
 #ifdef RS_JSONAPI
+    /* A JSON API client asking RetroShare to quit (/rsControl/rsGlobalShutDown)
+     * leaves the event loop, so the shutdown below runs once, on this thread.
+     * exit() and not quit(): with Qt 6 quit() asks every window to close first
+     * and gives up when one refuses, which the main window does.
+     * The modal dialogs are closed first, as cancelled: exit() ends the event
+     * loops of Qt, not the loop of a native dialog (a file dialog on Windows),
+     * which would keep the GUI thread, and the shutdown, until the user closes
+     * it. done() and not reject(): some dialogs ask before they are rejected.
+     * The log line gives the time the request waited for the GUI thread: a
+     * frozen GUI thread holds it, and the stop happens when the thread is back. */
+    RsControl::instance()->setShutdownRequestHandler([]()
+    {
+        const auto requested = std::chrono::steady_clock::now();
+        RsQThreadUtils::postToObject([requested]()
+        {
+            QList<QPointer<QDialog> > dialogs;
+            foreach (QWidget *widget, QApplication::topLevelWidgets())
+                if (QDialog *dialog = qobject_cast<QDialog*>(widget))
+                    if (dialog->isVisible() && dialog->isModal())
+                        dialogs.append(dialog);
+
+            RsInfo() << "shutdown: request handled on the GUI thread "
+                     << std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - requested).count()
+                     << " ms after it came, " << dialogs.size() << " modal dialog(s) to close";
+
+            foreach (const QPointer<QDialog> &dialog, dialogs)
+                if (dialog)
+                    dialog->done(QDialog::Rejected);
+
+            qApp->exit(0);
+        });
+    });
+
 #ifdef RS_WEBUI
     conf.enableWebUI = Settings->getWebinterfaceEnabled();
 
