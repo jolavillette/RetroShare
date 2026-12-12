@@ -78,6 +78,9 @@ private:
 private slots:
     void applyDialog();
     void loadInvitePage();
+    void removeSelectedAddresses();
+    void cleanAddresses();
+    void updateAddressButtons();
 
     void showHelpDialog();
     /** Called when a child window requests the given help <b>topic</b>. */
