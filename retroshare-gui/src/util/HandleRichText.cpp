@@ -337,6 +337,115 @@ void RsHtml::replaceAnchorWithImg(QDomDocument &doc, QDomElement &element, QText
 	element.appendChild(img);
 }
 
+// A paragraph is split when it holds at least this many <br> as direct children.
+static const int MIN_LINE_BREAKS_TO_SPLIT = 50;
+
+// The style attribute with the declarations added at its end, where they win.
+static QString withStyle(QString style, const QString &added)
+{
+	style = style.trimmed();
+	while (style.endsWith(';'))
+		style = style.left(style.size() - 1).trimmed();
+
+	return style.isEmpty() ? added : style + "; " + added;
+}
+
+// Makes the paragraph an empty line, written the way Qt writes one, when it
+// shows nothing (no text but blanks, no image): Qt drops a paragraph holding
+// only empty elements, and the line would be lost.
+static void keepEmptyLine(QDomDocument &doc, QDomElement &paragraph)
+{
+	if (!paragraph.text().trimmed().isEmpty() || !paragraph.elementsByTagName("img").isEmpty())
+		return;
+
+	while (paragraph.hasChildNodes())
+		paragraph.removeChild(paragraph.firstChild());
+
+	paragraph.setAttribute("style", withStyle(paragraph.attribute("style"), "-qt-paragraph-type:empty"));
+	paragraph.appendChild(doc.createElement("br"));
+}
+
+// See RsHtml::splitLongParagraphs(). Returns true when a paragraph was split.
+static bool splitLongParagraphs(QDomDocument &doc, QDomElement &currentElement)
+{
+	bool split = false;
+
+	for (QDomNode node = currentElement.firstChild(); !node.isNull(); node = node.nextSibling()) {
+		if (!node.isElement())
+			continue;
+
+		QDomElement element = node.toElement();
+		if (element.tagName().toLower() != "p") {
+			split = splitLongParagraphs(doc, element) || split;
+			continue;
+		}
+
+		int breaks = 0;
+		for (QDomNode child = element.firstChild(); !child.isNull(); child = child.nextSibling())
+			if (child.isElement() && child.toElement().tagName().toLower() == "br")
+				++breaks;
+
+		if (breaks < MIN_LINE_BREAKS_TO_SPLIT)
+			continue;
+
+		// Each line goes into a copy of the paragraph inserted before it; the
+		// paragraph itself keeps the last line. The first part keeps the top
+		// margin of the paragraph, the last one its bottom margin.
+		const QString style = element.attribute("style");
+		bool first = true;
+
+		while (true) {
+			QDomNode lineBreak = element.firstChild();
+			while (!lineBreak.isNull() && !(lineBreak.isElement() && lineBreak.toElement().tagName().toLower() == "br"))
+				lineBreak = lineBreak.nextSibling();
+
+			if (lineBreak.isNull())
+				break;
+
+			QDomElement part = element.cloneNode(false).toElement();
+			part.setAttribute("style", withStyle(style, first ? "margin-bottom:0px" : "margin-top:0px; margin-bottom:0px"));
+			first = false;
+
+			while (element.firstChild() != lineBreak)
+				part.appendChild(element.firstChild());	// moves it
+			element.removeChild(lineBreak);
+
+			keepEmptyLine(doc, part);
+			currentElement.insertBefore(part, element);
+		}
+
+		element.setAttribute("style", withStyle(style, "margin-top:0px"));
+		keepEmptyLine(doc, element);
+		split = true;
+	}
+
+	return split;
+}
+
+QString RsHtml::splitLongParagraphs(const QString &html)
+{
+	if (html.count(QLatin1String("<br"), Qt::CaseInsensitive) < MIN_LINE_BREAKS_TO_SPLIT)
+		return html;
+
+	QDomDocument doc;
+	if (!doc.setContent(html)) {
+		// Not XML (HTML entities, unclosed tags): Qt reads it and writes it as
+		// XML. This document is never shown, so it is not laid out.
+		QTextDocument textDoc;
+		textDoc.setHtml(html);
+		QString xml = textDoc.toHtml();
+		xml.remove(0, xml.indexOf("<"));
+		if (!doc.setContent(xml))
+			return html;
+	}
+
+	QDomElement root = doc.documentElement();
+	if (!::splitLongParagraphs(doc, root))
+		return html;
+
+	return doc.toString(-1);
+}
+
 void RsHtml::filterEmbeddedImages(QDomDocument &doc, QDomElement &currentElement)
 {
 	QDomNodeList children = currentElement.childNodes();
@@ -662,6 +771,8 @@ QString RsHtml::formatText(QTextDocument *textDocument, const QString &text, ulo
 	}
 
 	QDomElement body = doc.documentElement();
+	if (flag & RSHTML_FORMATTEXT_SPLIT_LONG_PARAGRAPHS)
+		::splitLongParagraphs(doc, body);
 	filterEmbeddedImages(doc, body);	// This should be first, becuse it should not overwrite embedded custom smileys
 	if (flag & RSHTML_FORMATTEXT_EMBED_SMILEYS) {
 		embedHtml(textDocument, doc, body, defEmbedImg, flag);
