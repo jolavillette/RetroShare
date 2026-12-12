@@ -767,6 +767,81 @@ These values don't take into account the Relays.</string>
            </item>
           </layout>
          </item>
+         <item>
+          <layout class="QGridLayout" name="addressMaxAgesGLayout">
+          <item row="0" column="0">
+           <widget class="QLabel" name="ownAddressMaxAge_LB">
+            <property name="toolTip">
+             <string>Your addresses not seen for that long are removed from your list, which is sent to all your friends. Your current addresses, and the ones still on a network interface of this computer, always stay. 'never': no age limit.</string>
+            </property>
+            <property name="text">
+             <string>Forget my addresses not seen for</string>
+            </property>
+           </widget>
+          </item>
+          <item row="0" column="1">
+           <widget class="QSpinBox" name="ownAddressMaxAge_SB">
+            <property name="toolTip">
+             <string>Your addresses not seen for that long are removed from your list, which is sent to all your friends. Your current addresses, and the ones still on a network interface of this computer, always stay. 'never': no age limit.</string>
+            </property>
+            <property name="keyboardTracking">
+             <bool>false</bool>
+            </property>
+            <property name="specialValueText">
+             <string>never</string>
+            </property>
+            <property name="suffix">
+             <string> days</string>
+            </property>
+            <property name="maximum">
+             <number>3650</number>
+            </property>
+           </widget>
+          </item>
+          <item row="1" column="0">
+           <widget class="QLabel" name="friendAddressMaxAge_LB">
+            <property name="toolTip">
+             <string>The addresses of your friend nodes not seen for that long are removed. Their current addresses always stay, and they send their addresses again when they connect. 'never': no age limit.</string>
+            </property>
+            <property name="text">
+             <string>Forget my friends' addresses not seen for</string>
+            </property>
+           </widget>
+          </item>
+          <item row="1" column="1">
+           <widget class="QSpinBox" name="friendAddressMaxAge_SB">
+            <property name="toolTip">
+             <string>The addresses of your friend nodes not seen for that long are removed. Their current addresses always stay, and they send their addresses again when they connect. 'never': no age limit.</string>
+            </property>
+            <property name="keyboardTracking">
+             <bool>false</bool>
+            </property>
+            <property name="specialValueText">
+             <string>never</string>
+            </property>
+            <property name="suffix">
+             <string> days</string>
+            </property>
+            <property name="maximum">
+             <number>3650</number>
+            </property>
+           </widget>
+          </item>
+          <item row="0" column="2">
+           <spacer name="addressMaxAgesHSpacer">
+            <property name="orientation">
+             <enum>Qt::Horizontal</enum>
+            </property>
+            <property name="sizeHint" stdset="0">
+             <size>
+              <width>40</width>
+              <height>20</height>
+             </size>
+            </property>
+           </spacer>
+          </item>
+          </layout>
+         </item>
         </layout>
        </item>
        <item row="3" column="0">
