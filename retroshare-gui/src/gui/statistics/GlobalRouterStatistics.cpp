@@ -268,7 +268,9 @@ void GlobalRouterStatisticsWidget::updateContent()
     setFixedHeight(maxHeight);
 
     QPainter painter(&tmppixmap);
-    painter.begin(this);
+    // The painter draws on the pixmap, with the font and text colour of the widget
+    painter.setFont(font());
+    painter.setPen(palette().color(foregroundRole()));
     painter.setPen(QColor::fromRgb(0,0,0)) ;
 
     QFont times_f(font());//"Times") ;
