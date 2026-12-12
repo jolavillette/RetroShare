@@ -23,20 +23,27 @@
       <item>
        <widget class="QLabel" name="updateIntervalLabel">
         <property name="text">
-         <string>Interval in minutes (0 = manual)</string>
+         <string>Interval (0 = manual)</string>
         </property>
        </widget>
       </item>
       <item>
        <widget class="QSpinBox" name="updateIntervalSpinBox">
-        <property name="maximumSize">
-         <size>
-          <width>50</width>
-          <height>16777215</height>
-         </size>
+        <property name="sizePolicy">
+         <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
+          <horstretch>0</horstretch>
+          <verstretch>0</verstretch>
+         </sizepolicy>
         </property>
-        <property name="maximum">
-         <number>999999999</number>
+       </widget>
+      </item>
+      <item>
+       <widget class="QComboBox" name="updateIntervalUnitComboBox">
+        <property name="sizePolicy">
+         <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
+          <horstretch>0</horstretch>
+          <verstretch>0</verstretch>
+         </sizepolicy>
         </property>
        </widget>
       </item>
@@ -58,14 +65,11 @@
       </item>
       <item>
        <widget class="QSpinBox" name="storageTimeSpinBox">
-        <property name="maximumSize">
-         <size>
-          <width>50</width>
-          <height>16777215</height>
-         </size>
-        </property>
-        <property name="maximum">
-         <number>999999999</number>
+        <property name="sizePolicy">
+         <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
+          <horstretch>0</horstretch>
+          <verstretch>0</verstretch>
+         </sizepolicy>
         </property>
        </widget>
       </item>
