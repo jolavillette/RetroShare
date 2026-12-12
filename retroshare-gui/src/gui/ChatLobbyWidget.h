@@ -39,6 +39,7 @@
 #define CHAT_LOBBY_PRIVACY_LEVEL_PRIVATE 2
 
 class RSTreeWidgetItemCompareRole;
+class DistantRoomsPane;
 class ChatTabWidget ;
 class ChatDialog ;
 class ChatLobbyDialog ;
@@ -125,6 +126,7 @@ private:
 	void updateUnreadCounters();
 
 	RSTreeWidgetItemCompareRole *compareRole;
+	DistantRoomsPane *mDistantRooms;	/// the "Distant rooms" folder and pages
 	QTreeWidgetItem *privateLobbyItem;
 	QTreeWidgetItem *publicLobbyItem;
     QTreeWidgetItem *privateSubLobbyItem;
