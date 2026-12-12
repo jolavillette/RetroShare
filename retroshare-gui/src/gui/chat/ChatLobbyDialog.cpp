@@ -19,6 +19,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.       *
  *                                                                             *
  *******************************************************************************/
+#include "gui/chat/ChatTiming.h"
 #include <QInputDialog>
 #include <QMenu>
 #include <QMessageBox>
@@ -757,12 +758,16 @@ void ChatLobbyDialog::changeNickname()
  */
 void ChatLobbyDialog::addChatMsg(const ChatMessage& msg)
 {
+    ChatTiming chatTiming("room message", static_cast<int>(msg.msg.size()));
     QDateTime sendTime = DateTime::DateTimeFromTime_t(msg.sendTime);
     QDateTime recvTime = DateTime::DateTimeFromTime_t(msg.recvTime);
     QString message = QString::fromUtf8(msg.msg.c_str());
     RsGxsId gxs_id = msg.lobby_peer_gxs_id ;
+    chatTiming.lap("times");
+    const bool muted = isParticipantMuted(gxs_id);
+    chatTiming.lap("muted");
 
-    if(!isParticipantMuted(gxs_id))
+    if(!muted)
     {
         // We could change addChatMsg to display the peers icon, passing a ChatId
 
@@ -773,9 +778,12 @@ void ChatLobbyDialog::addChatMsg(const ChatMessage& msg)
             name = QString::fromUtf8(details.mNickname.c_str()) ;
         else
             name = QString::fromUtf8(msg.peer_alternate_nickname.c_str()) + " (" + QString::fromStdString(gxs_id.toStdString()) + ")" ;
+        chatTiming.lap("identity");
 
         ui.chatWidget->addChatMsg(msg.incoming, name, gxs_id, sendTime, recvTime, message, ChatWidget::MSGTYPE_NORMAL);
+        chatTiming.lap("chat widget");
         emit messageReceived(msg.incoming, id(), sendTime, name, message) ;
+        chatTiming.lap("messageReceived");
 
         // Same rule as the toaster: no systray balloon for our own messages or while the room is on screen.
         if(msg.incoming && !ui.chatWidget->isActive())
@@ -784,6 +792,7 @@ void ChatLobbyDialog::addChatMsg(const ChatMessage& msg)
             QTextEdit editor;
             editor.setHtml(message);
             QString notifyMsg = name + ": " + editor.toPlainText();
+            chatTiming.lap("systray text");
 
             if(notifyMsg.length() > 30)
                 MainWindow::displayLobbySystrayMsg(tr("Room chat") + ": " + _lobby_name, notifyMsg.left(30) + QString("..."));
@@ -792,16 +801,20 @@ void ChatLobbyDialog::addChatMsg(const ChatMessage& msg)
         }
     }
 
+    chatTiming.lap("systray balloon");
 	// also update peer list.
 
 	time_t now = time(NULL);
 
    QList<QTreeWidgetItem*>  qlFoundParticipants=ui.participantsList->findItems(QString::fromStdString(gxs_id.toStdString()),Qt::MatchExactly,COLUMN_ID);
     if (qlFoundParticipants.count()!=0) qlFoundParticipants.at(0)->setText(COLUMN_ACTIVITY,QString::number(now));
+    chatTiming.lap("activity");
 
 	if (now > lastUpdateListTime) {
 		lastUpdateListTime = now;
 		updateParticipantsList();
+		chatTiming.lap("participants list");
+		chatTiming.note(std::to_string(ui.participantsList->topLevelItemCount()) + " participants");
 	}
 }
 
