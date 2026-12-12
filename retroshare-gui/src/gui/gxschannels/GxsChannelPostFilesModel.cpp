@@ -23,6 +23,10 @@
 #include <QModelIndex>
 #include <QIcon>
 
+#include <map>
+#include <memory>
+#include <utility>
+
 #include "gui/common/FilesDefs.h"
 #include "util/qtthreadsutils.h"
 #include "util/HandleRichText.h"
@@ -334,7 +338,8 @@ void RsGxsChannelPostFilesModel::setFilter(const QStringList& strings, uint32_t&
 class compareOperator
 {
 public:
-    compareOperator(int column,Qt::SortOrder order): col(column),ord(order) {}
+    compareOperator(int column,Qt::SortOrder order):
+        col(column),ord(order),stateKeys(std::make_shared<std::map<RsFileHash,StateKey> >()) {}
 
 	bool operator()(const ChannelPostFileInfo& f1,const ChannelPostFileInfo& f2) const
 	{
@@ -346,29 +351,42 @@ public:
 		case RsGxsChannelPostFilesModel::COLUMN_FILES_DATE: return (ord==Qt::AscendingOrder)?(f1.mPublishTime<f2.mPublishTime):(f1.mPublishTime>f2.mPublishTime);
 		case RsGxsChannelPostFilesModel::COLUMN_FILES_FILE:
 		{
-			FileInfo fi1,fi2;
-            bool r1 = rsFiles->FileDetails(f1.mHash,RS_FILE_HINTS_DOWNLOAD,fi1);
-            bool r2 = rsFiles->FileDetails(f2.mHash,RS_FILE_HINTS_DOWNLOAD,fi2);
+			const StateKey& k1(stateKey(f1));
+			const StateKey& k2(stateKey(f2));
 
-            if(r1 && r2)
-                return (ord==Qt::AscendingOrder)?(fi1.transfered<fi2.transfered):(fi1.transfered>fi2.transfered);
-            else
-            {
-                FileInfo fitmp;
-
-                if(!r1 && rsFiles->alreadyHaveFile(f1.mHash,fitmp)) fi1.downloadStatus = FT_STATE_COMPLETE;
-                if(!r2 && rsFiles->alreadyHaveFile(f2.mHash,fitmp)) fi2.downloadStatus = FT_STATE_COMPLETE;
-
-                return (ord==Qt::AscendingOrder)?(fi1.downloadStatus<fi2.downloadStatus):(fi1.downloadStatus>fi2.downloadStatus);
-            }
+			return (ord==Qt::AscendingOrder)?(k1<k2):(k2<k1);
 		}
 		}
 
 	}
 
 private:
+	// Download state, then bytes received. Read through rsFiles once per file
+	// and per sort: std::sort compares about 21000 times for 2000 files, and
+	// reading both files at each comparison took 100 ms. The copies of the
+	// operator made by std::sort share the keys.
+	typedef std::pair<uint32_t,uint64_t> StateKey;
+
+	const StateKey& stateKey(const ChannelPostFileInfo& f) const
+	{
+		auto it = stateKeys->find(f.mHash);
+		if(it != stateKeys->end())
+			return it->second;
+
+		FileInfo fi;
+		StateKey key(FT_STATE_FAILED,0);	// not downloaded
+
+		if(rsFiles->FileDetails(f.mHash,RS_FILE_HINTS_DOWNLOAD,fi))
+			key = StateKey(fi.downloadStatus,fi.transfered);
+		else if(rsFiles->alreadyHaveFile(f.mHash,fi))
+			key = StateKey(FT_STATE_COMPLETE,f.mSize);
+
+		return stateKeys->emplace(f.mHash,key).first->second;
+	}
+
 	int col;
 	Qt::SortOrder ord;
+	std::shared_ptr<std::map<RsFileHash,StateKey> > stateKeys;
 };
 
 void RsGxsChannelPostFilesModel::sort(int column, Qt::SortOrder order)
