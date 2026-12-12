@@ -20,6 +20,8 @@
 !insertmacro LANG_STRING Section_Plugin_VOIP_Desc "安装语音插件"
 !insertmacro LANG_STRING Section_AutoStart "Auto Startup"
 !insertmacro LANG_STRING Section_AutoStart_Desc "Auto-Run at startup."
+!insertmacro LANG_STRING Section_Firewall "在 Windows 防火墙中允许 ${APPNAME}"
+!insertmacro LANG_STRING Section_Firewall_Desc "允许好友的连接和局域网发现，仅限专用网络和域网络（不包括公用网络）。卸载时会删除该规则。"
 !insertmacro LANG_STRING Page_InstallMode "安装模式"
 !insertmacro LANG_STRING Page_InstallMode_Desc "Choose how you want to install ${APPNAME}."
 !insertmacro LANG_STRING Page_InstallMode_Standard "&Standard installation"
