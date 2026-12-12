@@ -24,6 +24,7 @@
 #include "gui/statistics/BandwidthGraphWindow.h"
 #include "gui/common/FilesDefs.h"
 #include "util/misc.h"
+#include "util/DateTime.h"
 #include "retroshare-gui/RsAutoUpdatePage.h"
 #include "retroshare/rsconfig.h"
 
@@ -46,9 +47,6 @@
 #define DEFAULT_DIRECTION       DefaultDirection
 
 #define ADD_TO_FILTER(f,v,b)  (f = ((b) ? ((f) | (v)) : ((f) & ~(v))))
-
-/* Define the format used for displaying the date and time */
-#define DATETIME_FMT  "MMM dd hh:mm:ss"
 
 /* Images used in the graph style drop-down */
 #define IMG_AREA_GRAPH    ":/images/16x16/graph-area.png"
@@ -186,7 +184,7 @@ BandwidthGraph::loadSettings()
 void BandwidthGraph::reset()
 {
   /* Set to current time */
-  ui.displayTime_LB->setText(tr("Since:") + " " +  QDateTime::currentDateTime() .toString(DATETIME_FMT));
+  ui.displayTime_LB->setText(tr("Since:") + " " + DateTime::formatDateTime(QDateTime::currentDateTime()));
   /* Reset the graph */
   ui.frmGraph->resetGraph();
 }
