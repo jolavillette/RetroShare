@@ -23,6 +23,8 @@
 
 #include "ui_GenCertDialog.h"
 
+#include <functional>
+
 class QMouseEvent ;
 
 class GenCertDialog : public QDialog
@@ -36,6 +38,10 @@ public:
 	virtual ~GenCertDialog() ;
 	virtual void mouseMoveEvent(QMouseEvent *e) ;
 	QString getGXSNickname() {return mGXSNickname;}
+
+	/** Ignored while the profile is being made. */
+	void reject() override;
+
 private slots:
 	void genPerson();
 	bool importIdentity();
@@ -49,6 +55,15 @@ private slots:
 private:
 	void initKeyList();
 
+	/** Hides the fields and buttons once the profile is being made. */
+	void hideInputs();
+	/** Shows @p text with a busy bar in place of the fields. */
+	void showProgress(const QString& text);
+	/** Runs @p work on a thread of its own while the dialog shows @p text and
+	 *  keeps repainting: making keys takes seconds, and a window that does
+	 *  not answer looks like a crash. */
+	void runWithProgress(const QString& text, const std::function<void()>& work);
+
 	/** Qt Designer generated object */
 	Ui::GenCertDialog ui;
 
@@ -60,6 +75,7 @@ private:
 	QString mGXSNickname;
 
 	QTimer *entropy_timer ;
+	bool mCreating = false;
 };
 
 #endif
