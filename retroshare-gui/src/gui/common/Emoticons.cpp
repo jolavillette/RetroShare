@@ -35,6 +35,7 @@
 
 #include <iostream>
 #include <math.h>
+#include <memory>
 
 #include "rshare.h"
 #include "Emoticons.h"
@@ -52,6 +53,13 @@ static QHash<QString, QString> tooltipcache;
 static QHash<QString, QPixmap> iconcache;
 QStringList Emoticons::recentSmileys;
 int Emoticons::lastTabIndex = 0; // Initialize to 0 (the first tab)
+
+/* How a smiley button looks when focused or hovered. Set once on the popup: a
+ * style sheet set on each button is parsed and applied for that button alone,
+ * hundreds of times at each opening. */
+static const char SMILEY_BUTTON_STYLE[] =
+        "QPushButton:focus { border: 2px solid #ffaa00; background: rgba(255,170,0,0.2); }"
+        "QPushButton:hover { border: 2px solid #0099cc; }";
 
 void Emoticons::load()
 {
@@ -178,6 +186,7 @@ void Emoticons::showSmileyWidget(QWidget *parent, QWidget *button, const char *s
     QWidget *smWidget = new QWidget(parent, Qt::Popup);
     smWidget->setAttribute(Qt::WA_DeleteOnClose);
     smWidget->setWindowTitle("Emoticons");
+    smWidget->setStyleSheet(SMILEY_BUTTON_STYLE);
 
     QVBoxLayout *mainLayout = new QVBoxLayout(smWidget);
     mainLayout->setContentsMargins(0, 0, 0, 0);
@@ -189,7 +198,8 @@ void Emoticons::showSmileyWidget(QWidget *parent, QWidget *button, const char *s
     smTab->setMinimumHeight(560);
     mainLayout->addWidget(smTab);
 
-    QList<QPushButton*> allButtons;
+    // Every button made so far, for the search: the group tabs are filled when first needed
+    std::shared_ptr<QList<QPushButton*>> allButtons = std::make_shared<QList<QPushButton*>>();
     const int buttonWidth = QFontMetricsF(smWidget->font()).height() * 2.6;
     const int buttonHeight = QFontMetricsF(smWidget->font()).height() * 2.6;
 
@@ -228,8 +238,6 @@ void Emoticons::showSmileyWidget(QWidget *parent, QWidget *button, const char *s
             btn->setToolTip(code);
             btn->setFlat(true);
             btn->setAutoDefault(true); // This is key for the Enter key to trigger a click
-            btn->setStyleSheet("QPushButton:focus { border: 2px solid #ffaa00; background: rgba(255,170,0,0.2); }"
-                               "QPushButton:hover { border: 2px solid #0099cc; }");
 
             // CALCULATE POSITION: 
             // We fill from the last row upwards
@@ -238,7 +246,7 @@ void Emoticons::showSmileyWidget(QWidget *parent, QWidget *button, const char *s
             
             // This places the first item (most recent) at the bottom-left
             recentLayout->addWidget(btn, (totalRows - 1) - currentRow, currentCol);
-            allButtons.append(btn);
+            allButtons->append(btn);
 
             QObject::connect(btn, SIGNAL(clicked()), parent, slotAddMethod);
             QObject::connect(btn, &QPushButton::clicked, [code, smTab]() { 
@@ -254,28 +262,21 @@ void Emoticons::showSmileyWidget(QWidget *parent, QWidget *button, const char *s
     }
 
     // STANDARD TABS
-    QVectorIterator<QString> grp(grpOrdered);
-    while(grp.hasNext())
+    /* The buttons of a group are made when its tab is first shown, or when a
+     * search needs them: the popup is built again at each opening, and making
+     * the hundreds of buttons of the tabs nobody looks at took most of the time
+     * it takes to open. */
+    auto fillGroupTab = [=](int index)
     {
-        QString groupName = grp.next();
+        QScrollArea *scrollArea = qobject_cast<QScrollArea*>(smTab->widget(index));
+        if (!scrollArea || scrollArea->widget()) {
+            return; // the recent tab, or a group tab already filled
+        }
+        const QString groupName = scrollArea->property("smileyGroup").toString();
         QHash<QString, QString> group = Smileys.value(groupName).second;
-
-        // Create the Scroll Area
-        QScrollArea *scrollArea = new QScrollArea();
-        scrollArea->setWidgetResizable(true);
-        scrollArea->setFrameShape(QFrame::NoFrame);
-        scrollArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff); // Usually only vertical is needed
 
         // Create the container widget that will hold the grid
         QWidget *tabGrpWidget = new QWidget();
-        
-        // Add the scroll area to the tab instead of the raw widget
-        smTab->addTab(scrollArea, groupName.right(4).toLower() == ".png" ? 
-                      FilesDefs::getIconFromQtResourcePath(groupName) : QIcon(), 
-                      groupName.right(4).toLower() == ".png" ? "" : groupName);
-
-        scrollArea->setWidget(tabGrpWidget);
-
         QGridLayout *tabGLayout = new QGridLayout(tabGrpWidget);
         tabGLayout->setContentsMargins(0,0,0,0);
         tabGLayout->setSpacing(2);
@@ -293,14 +294,12 @@ void Emoticons::showSmileyWidget(QWidget *parent, QWidget *button, const char *s
             btn->setToolTip(key);
             btn->setFlat(true);
             btn->setAutoDefault(true); // This is key for the Enter key to trigger a click
-            btn->setStyleSheet("QPushButton:focus { border: 2px solid #ffaa00; background: rgba(255,170,0,0.2); }"
-                           "QPushButton:hover { border: 2px solid #0099cc; }");            
             auto sp = btn->sizePolicy();
             sp.setRetainSizeWhenHidden(true);
             btn->setSizePolicy(sp);
 
             tabGLayout->addWidget(btn, col, lin);
-            allButtons.append(btn);
+            allButtons->append(btn);
 
             if(++lin >= countPerLine) { lin = 0; ++col; }
 
@@ -308,8 +307,28 @@ void Emoticons::showSmileyWidget(QWidget *parent, QWidget *button, const char *s
             // Capture the 'key' (code) to update history when clicked
             QObject::connect(btn, &QPushButton::clicked, [key]() { Emoticons::addRecentSmiley(key); });
             QObject::connect(btn, &QPushButton::clicked, [smTab]() { Emoticons::lastTabIndex = smTab->currentIndex(); });
-            QObject::connect(btn, SIGNAL(clicked()), smWidget, SLOT(close()));            
+            QObject::connect(btn, SIGNAL(clicked()), smWidget, SLOT(close()));
         }
+
+        scrollArea->setWidget(tabGrpWidget);
+    };
+
+    QVectorIterator<QString> grp(grpOrdered);
+    while(grp.hasNext())
+    {
+        QString groupName = grp.next();
+
+        // Create the Scroll Area, filled by fillGroupTab()
+        QScrollArea *scrollArea = new QScrollArea();
+        scrollArea->setWidgetResizable(true);
+        scrollArea->setFrameShape(QFrame::NoFrame);
+        scrollArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff); // Usually only vertical is needed
+        scrollArea->setProperty("smileyGroup", groupName);
+
+        // Add the scroll area to the tab instead of the raw widget
+        smTab->addTab(scrollArea, groupName.right(4).toLower() == ".png" ? 
+                      FilesDefs::getIconFromQtResourcePath(groupName) : QIcon(), 
+                      groupName.right(4).toLower() == ".png" ? "" : groupName);
     }
 
     // SEARCH FEATURE
@@ -317,8 +336,12 @@ void Emoticons::showSmileyWidget(QWidget *parent, QWidget *button, const char *s
     searchEdit->setPlaceholderText("Search emoticons...");
     mainLayout->addWidget(searchEdit);
 
-    QObject::connect(searchEdit, &QLineEdit::textChanged, [allButtons](const QString &text) {
-        for(QPushButton *btn : allButtons) {
+    QObject::connect(searchEdit, &QLineEdit::textChanged, [allButtons, smTab, fillGroupTab](const QString &text) {
+        // The search looks through every group
+        for(int i = 0; i < smTab->count(); ++i) {
+            fillGroupTab(i);
+        }
+        for(QPushButton *btn : *allButtons) {
             bool match = btn->toolTip().contains(text, Qt::CaseInsensitive);
             btn->setVisible(match);
             btn->setEnabled(match);
@@ -329,6 +352,8 @@ void Emoticons::showSmileyWidget(QWidget *parent, QWidget *button, const char *s
     if (lastTabIndex >= 0 && lastTabIndex < smTab->count()) {
         smTab->setCurrentIndex(lastTabIndex);
     }
+    fillGroupTab(smTab->currentIndex());
+    QObject::connect(smTab, &QTabWidget::currentChanged, fillGroupTab);
 
 	//Get left up pos of button
 	QPoint butTopLeft = button->mapToGlobal(QPoint(0,0));
