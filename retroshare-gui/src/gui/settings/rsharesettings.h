@@ -412,6 +412,11 @@ public:
 	// (jsonapi.cfg), and are managed through rsJsonApi.
 #endif // ifdef RS_JSONAPI
 
+	/** Directories lately chosen as the destination of a download, the latest first. */
+	QStringList getRecentDownloadDirectories();
+	/** Puts a directory first in that list, which keeps the 5 latest. */
+	void addRecentDownloadDirectory(const QString& directory);
+
 protected:
 	/** Default constructor. */
 	RshareSettings();
