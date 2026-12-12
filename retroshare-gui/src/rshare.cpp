@@ -67,6 +67,8 @@ QStringList RsApplication::_files;           /**< List of files passed by argume
 
 Log RsApplication::log_output;                     /**< Logs debugging messages to file or stdout. */
 RsGUIConfigOptions RsApplication::options;
+/** Lowest level log_output writes, Off while it is closed (unless -d is given) */
+static Log::LogLevel sGuiLogLevel = Log::Off;
 QDateTime          RsApplication::mStartupTime;
 QLocalServer*      RsApplication::localServer;
 
@@ -74,7 +76,7 @@ QLocalServer*      RsApplication::localServer;
  * emits a QtFatalMsg, we will write the message to the log and then abort().
  */
 #if QT_VERSION >= QT_VERSION_CHECK (5, 0, 0)
-void qt_msg_handler(QtMsgType type, const QMessageLogContext &, const QString &msg)
+void qt_msg_handler(QtMsgType type, const QMessageLogContext &context, const QString &msg)
 #else
 void qt_msg_handler(QtMsgType type, const char *msg)
 #endif
@@ -94,9 +96,31 @@ void qt_msg_handler(QtMsgType type, const char *msg)
       break;
 #if QT_VERSION >= QT_VERSION_CHECK (5, 5, 0)
     case QtInfoMsg:
+      rInfo(QString("QtInfoMsg: %1").arg(msg));
       break;
 #endif
   }
+
+  /* Warnings and errors the GUI log does not take go to stderr, as Qt's own
+   * handler would write them */
+  const Log::LogLevel guiLevel = type == QtWarningMsg  ? Log::Notice
+                               : type == QtCriticalMsg ? Log::Warn
+                               : type == QtFatalMsg    ? Log::Error
+                               :                         Log::Off;
+  if (guiLevel != Log::Off && guiLevel < sGuiLogLevel) {
+#if QT_VERSION >= QT_VERSION_CHECK (5, 0, 0)
+    const std::string category(context.category ? context.category : "");
+#else
+    const std::string category;
+#endif
+    const std::string where(category.empty() || category == "default" ? "" : " (" + category + ")");
+    const std::string text(QString(msg).toStdString());
+    if (type == QtWarningMsg)
+      RsWarn() << "Qt warning" << where << ": " << text;
+    else
+      RsErr() << (type == QtFatalMsg ? "Qt fatal error" : "Qt error") << where << ": " << text;
+  }
+
   if (type == QtFatalMsg) {
     rError("Fatal Qt error. Aborting.");
     abort();
@@ -168,6 +192,10 @@ RsApplication::RsApplication(const RsGUIConfigOptions& conf)
             log_output.open(stdout);
 
         log_output.setLogLevel(Log::stringToLogLevel(options.logLevel));
+    }
+    {
+        const Log::LogLevel level = Log::stringToLogLevel(options.logLevel);
+        sGuiLogLevel = (log_output.isOpen() && level < Log::Off) ? level : Log::Off;
     }
 
     /** Initialize support for language translations. */
