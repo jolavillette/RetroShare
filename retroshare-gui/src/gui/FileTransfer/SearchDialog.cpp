@@ -427,41 +427,73 @@ void SearchDialog::download()
 {
 	/* should also be able to handle multi-selection  */
 	QList<QTreeWidgetItem*> itemsForDownload = ui.searchResultWidget->selectedItems() ;
-	int numdls = itemsForDownload.size() ;
-	bool attemptDownloadLocal = false ;
+	std::vector<FileToDownload> files ;
 
-	for (int i = 0; i < numdls; ++i) {
-		QTreeWidgetItem *item = itemsForDownload.at(i) ;
-		 //  call the download
-		// *
-		if (item->text(SR_HASH_COL).isEmpty()) { // we have a folder
-			downloadDirectory(item, tr("")) ;
-		} else {
-			std::cerr << "SearchDialog::download() Calling File Request" << std::endl ;
-			std::list<RsPeerId> srcIds ;
-
-			RsFileHash hash( item->text(SR_HASH_COL).toStdString()) ;
-			getSourceFriendsForHash( hash, srcIds) ;
-
-			if(!rsFiles -> FileRequest( (item->text(SR_NAME_COL)).toUtf8().constData()
-			                            , hash, (item->text(SR_SIZE_COL)).toULongLong()
-			                            , "", RS_FILE_REQ_ANONYMOUS_ROUTING, srcIds)) {
-				attemptDownloadLocal = true;
-			 } else {
-				std::cout << "isuing file request from search dialog: -"
-				          << (item->text(SR_NAME_COL)).toStdString()
-				          << "-" << hash << "-" << (item->text(SR_SIZE_COL)).toULongLong() << "-ids=" ;
-				for(std::list<RsPeerId>::const_iterator it(srcIds.begin()); it!=srcIds.end(); ++it)
-					std::cout << *it << "-" << std::endl;
-
-				QColor foreground = textColorDownloading();
-				for (int j = 0; j < item->columnCount(); ++j)
-					item->setData(j, Qt::ForegroundRole, foreground );
-			}
-		}
+	for (QTreeWidgetItem *item: itemsForDownload)
+	{
+		if (item->text(SR_HASH_COL).isEmpty()) // we have a folder
+			collectDirectoryFiles(item, tr(""), files) ;
+		else
+			files.push_back(FileToDownload{ item->text(SR_NAME_COL).toUtf8().constData(),
+			                                RsFileHash(item->text(SR_HASH_COL).toStdString()),
+			                                item->text(SR_SIZE_COL).toULongLong(), "", true }) ;
 	}
-	if (attemptDownloadLocal)
-		QMessageBox::information(this, tr("Download Notice"), tr("Skipping Local Files")) ;
+
+	requestFiles(files) ;
+}
+
+// Looking for the sources of a file and asking for it both look its hash up in every friend's file list:
+// seconds when the lists are large or swapped out. So the requests run off the GUI thread, and only the
+// answer comes back to it. It goes to qApp, which outlives the requests: this dialog may be gone by then.
+
+void SearchDialog::requestFiles(const std::vector<FileToDownload>& files)
+{
+	if(files.empty())
+		return ;
+
+	QPointer<SearchDialog> self(this);
+
+	RsThread::async([self,files]()
+	{
+		std::vector<RsFileHash> requested ;
+		bool skippedLocalFiles = false ;
+
+		for(const FileToDownload& file: files)
+		{
+			std::list<RsPeerId> srcIds ;
+			getSourceFriendsForHash(file.hash, srcIds) ;
+
+			bool ok = rsFiles->FileRequest(file.name, file.hash, file.size, file.destination, RS_FILE_REQ_ANONYMOUS_ROUTING, srcIds) ;
+
+			std::cout << "issuing file request from search dialog: -" << file.name << "-" << file.hash << "-" << file.size << "-ids=" ;
+			for(const RsPeerId& id: srcIds)
+				std::cout << id << "-" ;
+			std::cout << std::endl ;
+
+			if(!file.selected)
+				continue ;
+
+			if(ok)
+				requested.push_back(file.hash) ;
+			else
+				skippedLocalFiles = true ;
+		}
+
+		RsQThreadUtils::postToObject([self,requested,skippedLocalFiles]()
+		{
+			if(!self) return ;
+
+			QColor foreground = self->textColorDownloading() ;
+
+			for(const RsFileHash& hash: requested)
+				for(QTreeWidgetItem *item: self->ui.searchResultWidget->findItems(QString::fromStdString(hash.toStdString()), Qt::MatchExactly | Qt::MatchRecursive, SR_HASH_COL))
+					for (int j = 0; j < item->columnCount(); ++j)
+						item->setData(j, Qt::ForegroundRole, foreground );
+
+			if (skippedLocalFiles)
+				QMessageBox::information(self, tr("Download Notice"), tr("Skipping Local Files")) ;
+		}, qApp) ;
+	});
 }
 
 void SearchDialog::ban()
@@ -628,34 +660,18 @@ void SearchDialog::collOpen()
         QMessageBox::information(nullptr,tr("Error open RsCollection file"),RsCollection::errorString(err));
 }
 
-void SearchDialog::downloadDirectory(const QTreeWidgetItem *item, const QString &base)
+void SearchDialog::collectDirectoryFiles(const QTreeWidgetItem *item, const QString &base, std::vector<FileToDownload>& files)
 {
 	if (!item->childCount()) 
 	{
-        std::list<RsPeerId> srcIds;
-
 		QString path = QString::fromStdString(rsFiles->getDownloadDirectory())
                                                 + "/" + base + "/";
 		QString cleanPath = QDir::cleanPath(path);
 
-        RsFileHash hash ( item->text(SR_HASH_COL).toStdString());
-
-		getSourceFriendsForHash(hash,srcIds) ;
-
-		rsFiles->FileRequest(item->text(SR_NAME_COL).toUtf8().constData(),
-				hash,
-				item->text(SR_SIZE_COL).toULongLong(),
-				cleanPath.toUtf8().constData(),RS_FILE_REQ_ANONYMOUS_ROUTING, srcIds);
-
-		std::cout << "SearchDialog::downloadDirectory(): "\
-				"issuing file request from search dialog: -"
-			<< (item->text(SR_NAME_COL)).toStdString()
-			<< "-" << hash
-			<< "-" << (item->text(SR_SIZE_COL)).toULongLong()
-			<< "-ids=" ;
-        for(std::list<RsPeerId>::const_iterator it(srcIds.begin());
-				it!=srcIds.end();++it)
-			std::cout << *it << "-" << std::endl ;
+		files.push_back(FileToDownload{ item->text(SR_NAME_COL).toUtf8().constData(),
+		                                RsFileHash(item->text(SR_HASH_COL).toStdString()),
+		                                item->text(SR_SIZE_COL).toULongLong(),
+		                                cleanPath.toUtf8().constData(), false }) ;
 	} else {
 		QDir dwlDir(QString::fromStdString(rsFiles->getDownloadDirectory()));
 		QString path;
@@ -667,7 +683,7 @@ void SearchDialog::downloadDirectory(const QTreeWidgetItem *item, const QString 
 
 		// create this folder in download path
 		if (!dwlDir.mkpath(cleanPath)) {
-			std::cerr << "SearchDialog::downloadDirectory() - can't create "
+			std::cerr << "SearchDialog::collectDirectoryFiles() - can't create "
 				<< cleanPath.toStdString() << " directory" << std::endl;
 			return;
 		}
@@ -675,7 +691,7 @@ void SearchDialog::downloadDirectory(const QTreeWidgetItem *item, const QString 
 		// recursive call for every child - file or folder
 		for (int i = 0, cnt = item->childCount(); i < cnt; ++i) {
 			QTreeWidgetItem *child = item->child(i);
-			downloadDirectory(child, path);
+			collectDirectoryFiles(child, path, files);
 		}
 	}
 }
