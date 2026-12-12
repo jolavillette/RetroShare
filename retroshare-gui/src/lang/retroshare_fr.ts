@@ -20041,6 +20041,16 @@ p, li { white-space: pre-wrap; }
         <source>Document source</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <location filename="../gui/common/RSTextBrowser.cpp" line="+0"/>
+        <source>Image</source>
+        <translation>Image</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Show image at full size</source>
+        <translation>Afficher l&apos;image en taille réelle</translation>
+    </message>
 </context>
 <context>
     <name>RSTreeWidget</name>
