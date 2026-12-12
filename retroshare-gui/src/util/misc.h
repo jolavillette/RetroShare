@@ -24,12 +24,14 @@
 
 #include "gui/settings/rsharesettings.h"
 
+#include <QCoreApplication>
 #include <QFileDialog>
 #include <QLayout>
 #include <QObject>
 #include <QPair>
 #include <QThread>
 
+#include <functional>
 #include <stdexcept>
 
 /*  Miscellaneaous functions that can be useful */
@@ -106,6 +108,13 @@ class misc : public QObject
 
     static bool isPreviewable(QString extension);
 
+    // Random and Streaming write far into an empty partial file. Where the partials directory is on
+    // a filesystem without sparse files (Windows: FAT32, exFAT), the whole file is then allocated at
+    // once, which can freeze the application for a while. Asks the user in that case only (never when
+    // the filesystem is unknown); returns
+    // true when the strategy can be used.
+    static bool confirmFarWriteChunkStrategy(QWidget *parent, const QString& partialsDirectory);
+
 	 static QString fingerPrintStyleSplit(const QString& in) ;
 
     // return qBittorrent config path
@@ -171,6 +180,22 @@ class misc : public QObject
                                  , const QString &caption, const QString &filter
                                  , QStringList &files, QFileDialog::Options options = QFileDialog::Options());
 
+    // Same as getOpenFileNames(), getOpenFileName() and getOpenThumbnailedPicture(), without waiting for the dialog.
+    // The dialog is window modal to `parent`, which owns it. `done` runs on the GUI thread once
+    // files are picked, never when the dialog is cancelled or `parent` is gone. The functions above
+    // run the native Windows dialog on the GUI thread, which waits for the shell; these ones let Qt
+    // run it in a thread of its own.
+    static void openFileNames(QWidget *parent, RshareSettings::enumLastDir type
+                              , const QString &caption, const QString &filter
+                              , const std::function<void(const QStringList&)>& done
+                              , QFileDialog::Options options = QFileDialog::Options());
+    static void openFileName(QWidget *parent, RshareSettings::enumLastDir type
+                             , const QString &caption, const QString &filter
+                             , const std::function<void(const QString&)>& done
+                             , QFileDialog::Options options = QFileDialog::Options());
+    static void openThumbnailedPicture(QWidget *parent, const QString &caption, int width, int height
+                                       , const std::function<void(const QPixmap&)>& done);
+
     static bool getSaveFileName(QWidget *parent, RshareSettings::enumLastDir type
                                 , const QString &caption , const QString &filter
                                 , QString &file, QString *selectedFilter = NULL
@@ -187,6 +212,10 @@ class misc : public QObject
 
 	//Clear QLayout
 	static void clearLayout(QLayout *layout);
+
+	/** Every file dialog of the program, also those of Qt's static functions and of the plugins, tells a file's type
+	 * and icon from its name, without reading the file. */
+	static void useFileTypesFromNames(QCoreApplication* app);
 
 	static QSizeF getFontSizeFactor(const QString &group, const qreal defaultFactor = 1.0);
 	static QSizeF getFontSizeFactor() {return getFontSizeFactor("Main");}

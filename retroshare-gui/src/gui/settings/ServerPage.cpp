@@ -21,6 +21,7 @@
 #include "ServerPage.h"
 
 #include "gui/MainWindow.h"
+#include "gui/connect/WelcomeChatServer.h"
 #include "rshare.h"
 #include "rsharesettings.h"
 #include "util/i2pcommon.h"
@@ -36,8 +37,16 @@
 #include "retroshare/rsinit.h"
 #include "retroshare/rspeers.h"
 #include "retroshare/rsturtle.h"
+#include "retroshare/rstor.h"
 
 #include <QCheckBox>
+#include <QDir>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QLineEdit>
+#include <QPushButton>
 #include <QMovie>
 #include <QMenu>
 #include <QNetworkProxy>
@@ -46,6 +55,14 @@
 #include <QNetworkAccessManager>
 #include <QTcpSocket>
 #include <QTimer>
+
+/* MobileLink (phones among the friends) exists in some libretroshare builds
+ * only: the setting shows when its header is there. */
+#if __has_include("retroshare/rsmobilelink.h")
+#include "retroshare/rsmobilelink.h"
+#include <QLabel>
+#define RS_GUI_MOBILE_LINK
+#endif
 
 #ifdef RS_USE_I2P_SAM3
 #include <libsam3.h>
@@ -98,6 +115,7 @@ ServerPage::ServerPage(QWidget * parent, Qt::WindowFlags flags)
   {
       ui.tabWidget->removeTab(TAB_RELAYS) ;		// remove relays. Not useful in Tor mode.
       ui.tabWidget->removeTab(TAB_IP_FILTERS) ;	// remove IP filters. Not useful in Tor mode.
+      ui.welcomeServerBox->hide() ;				// the welcome chat servers are plain IP nodes.
 
       if(RsAccounts::isTorAuto())
 	  {
@@ -128,6 +146,8 @@ ServerPage::ServerPage(QWidget * parent, Qt::WindowFlags flags)
 		  ui.hiddenpage_inHeader->setText(tr("Tor has been automatically configured by Retroshare. You shouldn't need to change anything here.")) ;
 
 		  ui.hiddenServiceTab->removeTab(TAB_HIDDEN_SERVICE_I2P);	// warning: the order of operation here is very important.
+
+		  setUpTorExecutableElements();
       }
   }
   else
@@ -158,6 +178,44 @@ ServerPage::ServerPage(QWidget * parent, Qt::WindowFlags flags)
 
     std::list<std::string> ip_servers ;
     rsPeers->getIPServersList(ip_servers) ;
+
+#ifdef RS_GUI_MOBILE_LINK
+    /* Phones among the friends: at the end of the tab, above the spacer that
+     * closes it. */
+    if (rsMobileLink) {
+        mServePhonesCB = new QCheckBox(tr("Serve the phones of my friends"), this);
+        mServePhonesCB->setChecked(rsMobileLink->getServePhones());
+        QLabel *servePhonesHelp = new QLabel(tr(
+            "Friends who use RetroShare on a phone save battery and data when "
+            "your node is their base. If you uncheck this, your node is no "
+            "longer their base: their app shows it with a battery warning."), this);
+        servePhonesHelp->setWordWrap(true);
+
+        QGridLayout *grid = ui.tabNetConfGLayout;
+        int row = grid->rowCount();
+        QLayoutItem *spacer = nullptr;
+        for (int i = 0; i < grid->count(); ++i) {
+            int r, c, rowSpan, columnSpan;
+            grid->getItemPosition(i, &r, &c, &rowSpan, &columnSpan);
+            if (r == grid->rowCount() - 1 && grid->itemAt(i)->spacerItem()) {
+                spacer = grid->takeAt(i);
+                row = r;
+                break;
+            }
+        }
+        grid->addWidget(mServePhonesCB, row, 0);
+        grid->addWidget(servePhonesHelp, row + 1, 0);
+        if (spacer) {
+            grid->addItem(spacer, row + 2, 0);
+        }
+
+        connect(mServePhonesCB, &QCheckBox::toggled, this, [](bool serve) {
+            if (rsMobileLink) {
+                rsMobileLink->setServePhones(serve);
+            }
+        });
+    }
+#endif
 
     for(std::list<std::string>::const_iterator it(ip_servers.begin());it!=ip_servers.end();++it)
         ui.IPServersLV->addItem(QString::fromStdString(*it)) ;
@@ -207,7 +265,16 @@ ServerPage::ServerPage(QWidget * parent, Qt::WindowFlags flags)
 
     connect( ui.netModeComboBox, SIGNAL( activated(int) ), this, SLOT( toggleUPnP() ) );
     connect( ui.allowIpDeterminationCB, SIGNAL( toggled(bool) ), this, SLOT( toggleIpDetermination(bool) ) );
+    connect( ui.relayForOthersCB, SIGNAL( toggled(bool) ), this, SLOT( toggleRelayForOthers(bool) ) );
+    connect( ui.maxRelayedTRPerFriend_SB, SIGNAL( valueChanged(int) ), this, SLOT( updateMaxRelayedTRPerFriend(int) ) );
+
+    int maxTRLow, maxTRHigh;
+    rsTurtle->getMaxTRForwardRateLimits(maxTRLow, maxTRHigh);
+    ui.maxRelayedTRPerFriend_SB->setRange(maxTRLow, maxTRHigh);
     connect( ui.cleanKnownIPs_PB, SIGNAL( clicked() ), this, SLOT( clearKnownAddressList() ) );
+    connect( ui.cleanOldIPs_PB, SIGNAL( clicked() ), this, SLOT( cleanOldAddresses() ) );
+    connect( ui.ownAddressMaxAge_SB, QOverload<int>::of(&QSpinBox::valueChanged), this, &ServerPage::saveAddressMaxAges );
+    connect( ui.friendAddressMaxAge_SB, QOverload<int>::of(&QSpinBox::valueChanged), this, &ServerPage::saveAddressMaxAges );
     connect( ui.testIncoming_PB, SIGNAL( clicked() ), this, SLOT( saveAndTestInProxy() ) );
 
 #ifdef SERVER_DEBUG
@@ -230,6 +297,14 @@ ServerPage::ServerPage(QWidget * parent, Qt::WindowFlags flags)
 
     connect(ui.totalDownloadRate,SIGNAL(valueChanged(int)),this,SLOT(saveRates()));
     connect(ui.totalUploadRate,  SIGNAL(valueChanged(int)),this,SLOT(saveRates()));
+
+    // welcome chat server
+    ui.welcomeServerAddress->setText(WelcomeChatServer::serverUrl());
+    ui.welcomeServerAddress->setPlaceholderText(WelcomeChatServer::defaultServerUrl());
+    connect(ui.welcomeServerAddress, &QLineEdit::editingFinished, this, &ServerPage::saveWelcomeServer);
+    connect(ui.welcomeServerJoin_PB, &QPushButton::clicked, this, &ServerPage::joinWelcomeServer);
+    connect(WelcomeChatServer::instance(), &WelcomeChatServer::statusChanged, this, &ServerPage::updateWelcomeServerStatus);
+    updateWelcomeServerStatus();
 
 	//Relay Tab
 	QObject::connect(ui.noFriendSpinBox,SIGNAL(valueChanged(int)),this,SLOT(updateRelayOptions()));
@@ -361,10 +436,59 @@ void ServerPage::clearKnownAddressList()
     load() ;
 }
 
+void ServerPage::cleanOldAddresses()
+{
+    int removed = rsPeers->cleanAllAddressHistories();
+    ui.addressCleanResult_LB->setText(tr("%n address(es) removed", "", removed));
+
+    load() ;
+}
+
+void ServerPage::saveAddressMaxAges()
+{
+    // Applied at once by the node, which drops the entries older than the new limits
+    rsPeers->setAddressMaxAges(ui.ownAddressMaxAge_SB->value(), ui.friendAddressMaxAge_SB->value());
+
+    load() ;
+}
+
 void ServerPage::toggleIpDetermination(bool b)
 {
     rsPeers->allowServerIPDetermination(b) ;
     ui.IPServersLV->setEnabled(b) ;
+}
+
+void ServerPage::toggleRelayForOthers(bool b)
+{
+    rsTurtle->setTunnelRequestForwarding(b) ;
+    rsTurtle->setSearchRequestForwarding(b) ;
+
+    ui.maxRelayedTRPerFriend_SB->setEnabled(b) ;
+    updateTunnelRelayStats() ;
+}
+
+void ServerPage::updateMaxRelayedTRPerFriend(int perSecond)
+{
+    rsTurtle->setMaxTRForwardRate(perSecond) ;
+    updateTunnelRelayStats() ;
+}
+
+/** Live values of the relay of tunnel requests, under its setting. */
+void ServerPage::updateTunnelRelayStats()
+{
+    if(!rsTurtle->tunnelRequestForwarding())
+    {
+        ui.tunnelRelayStatsLabel->setText(tr("Your node relays no tunnel request of other nodes.")) ;
+        return ;
+    }
+
+    TurtleTrafficStatisticsInfo info ;
+    rsTurtle->getTrafficStatistics(info) ;
+
+    ui.tunnelRelayStatsLabel->setText(tr("Budget: %1 per second  |  Received: %2 per second  |  Relayed: %3 %")
+                                      .arg(info.tr_relay_budget, 0, 'f', 0)
+                                      .arg(info.tr_received, 0, 'f', 2)
+                                      .arg(100.0f * info.tr_relayed_fraction, 0, 'f', 2)) ;
 }
 
 void ServerPage::toggleTunnelConnection(bool b)
@@ -373,12 +497,85 @@ void ServerPage::toggleTunnelConnection(bool b)
         //rsPeers->allowTunnelConnection(b) ;
 }
 
+/** Auto-Tor nodes: choice of the tor executable, and its version state */
+void ServerPage::setUpTorExecutableElements()
+{
+	QHBoxLayout *exeLayout = new QHBoxLayout;
+
+	exeLayout->addWidget(new QLabel(tr("Tor executable")));
+
+	mTorExecutable_LE = new QLineEdit;
+	mTorExecutable_LE->setText(Settings->getTorExecutablePath());
+	mTorExecutable_LE->setPlaceholderText(QDir::toNativeSeparators(QString::fromStdString(RsTor::torExecutablePath())));
+	mTorExecutable_LE->setToolTip(tr("<html><p>Tor program run by this node. Leave empty to use the Tor bundled with RetroShare, or else the one installed on your system.</p>"
+	                                 "<p>Set it when the bundled Tor is too old. Takes effect at the next start.</p></html>"));
+	exeLayout->addWidget(mTorExecutable_LE);
+
+	QPushButton *browse = new QPushButton(tr("Browse..."));
+	exeLayout->addWidget(browse);
+
+	mTorVersion_LB = new QLabel;
+	mTorVersion_LB->setWordWrap(true);
+
+	// Right after the proxy address grid.
+	ui.hiddenServiceTabManualVLayout->insertLayout(2, exeLayout);
+	ui.hiddenServiceTabManualVLayout->insertWidget(3, mTorVersion_LB);
+
+	connect(mTorExecutable_LE, &QLineEdit::editingFinished, this, [this]()
+	{
+		Settings->setTorExecutablePath(QDir::fromNativeSeparators(mTorExecutable_LE->text().trimmed()));
+	});
+
+	connect(browse, &QPushButton::clicked, this, [this]()
+	{
+		QString current = mTorExecutable_LE->text().trimmed();
+		if(current.isEmpty())
+			current = mTorExecutable_LE->placeholderText();
+
+		QString path = QFileDialog::getOpenFileName(this, tr("Select the Tor executable"),
+		                                            current.isEmpty() ? QString() : QFileInfo(current).absolutePath());
+		if(path.isEmpty())
+			return;
+
+		mTorExecutable_LE->setText(QDir::toNativeSeparators(path));
+		Settings->setTorExecutablePath(path);
+	});
+
+	updateTorVersionLabel();
+}
+
+void ServerPage::updateTorVersionLabel()
+{
+	if(!mTorVersion_LB)
+		return;
+
+	std::string warning = RsTor::torVersionWarning();
+	std::string version = RsTor::torVersion();
+
+	if(!warning.empty())
+	{
+		mTorVersion_LB->setStyleSheet("QLabel { color: red; }");
+		mTorVersion_LB->setText(QString::fromStdString(warning) + " " + tr("Choose another Tor executable above, then restart RetroShare."));
+	}
+	else
+	{
+		mTorVersion_LB->setStyleSheet(QString());
+		mTorVersion_LB->setText(version.empty() ? tr("Tor version: unknown") : tr("Tor version: %1").arg(QString::fromStdString(version)));
+	}
+}
+
 /** Loads the settings for this page */
 void ServerPage::load()
 {
 #ifdef SERVER_DEBUG
     std::cerr << "ServerPage::load() called";
     std::cerr << std::endl;
+#endif
+
+#ifdef RS_GUI_MOBILE_LINK
+    if (mServePhonesCB && rsMobileLink) {
+        whileBlocking(mServePhonesCB)->setChecked(rsMobileLink->getServePhones());
+    }
 #endif
 
     /* load up configuration from rsPeers */
@@ -393,6 +590,12 @@ void ServerPage::load()
 
     loadCommon();
     updateStatus();
+
+    // One switch for both: checked only when the node relays tunnel requests and searches.
+    whileBlocking(ui.relayForOthersCB)->setChecked(rsTurtle->tunnelRequestForwarding() && rsTurtle->searchRequestForwarding());
+    whileBlocking(ui.maxRelayedTRPerFriend_SB)->setValue(rsTurtle->getMaxTRForwardRate());
+    ui.maxRelayedTRPerFriend_SB->setEnabled(rsTurtle->tunnelRequestForwarding());
+    updateTunnelRelayStats();
 
     if (mIsHiddenNode)
     {
@@ -462,6 +665,7 @@ void ServerPage::load()
         rsConfig->GetMaxDataRates(dlrate, ulrate);
         whileBlocking(ui.totalDownloadRate)->setValue(dlrate);
         whileBlocking(ui.totalUploadRate)->setValue(ulrate);
+        showTemporaryRates();
 
         toggleUPnP();
 
@@ -480,6 +684,11 @@ void ServerPage::load()
         detail.ipAddressList.sort();
         for(std::list<std::string>::const_iterator it(detail.ipAddressList.begin());it!=detail.ipAddressList.end();++it)
             whileBlocking(ui.ipAddressList)->addItem(QString::fromStdString(*it));
+
+        uint32_t ownAddressMaxAge = 0, friendAddressMaxAge = 0;
+        rsPeers->getAddressMaxAges(ownAddressMaxAge, friendAddressMaxAge);
+        whileBlocking(ui.ownAddressMaxAge_SB)->setValue(ownAddressMaxAge);
+        whileBlocking(ui.friendAddressMaxAge_SB)->setValue(friendAddressMaxAge);
 
         /* HIDDEN PAGE SETTINGS - only Proxy (outgoing) */
         std::string proxyaddr;
@@ -885,6 +1094,8 @@ void ServerPage::updateStatus()
     if(!isVisible())
         return ;
 
+    updateTunnelRelayStats() ;
+
     loadFilteredIps() ;
 
 	updateStatusSam();
@@ -1085,6 +1296,21 @@ void ServerPage::saveAddresses()
     load();
 }
 
+/** The rate fields hold the saved limits; a temporary limit set from the status bar is shown after them. */
+void ServerPage::showTemporaryRates()
+{
+    int tempDownKb = 0, tempUpKb = 0;
+    rsConfig->getTemporaryMaxDataRates(tempDownKb, tempUpKb);
+
+    const auto suffix = [this](int temporaryKb)
+    {
+        return temporaryKb > 0 ? tr("kB/s  (temporary limit in use: %1 kB/s)").arg(temporaryKb) : tr("kB/s");
+    };
+
+    ui.totalDownloadRate->setSuffix(suffix(tempDownKb));
+    ui.totalUploadRate->setSuffix(suffix(tempUpKb));
+}
+
 void ServerPage::saveRates()
 {
     rsConfig->SetMaxDataRates( ui.totalDownloadRate->value(), ui.totalUploadRate->value() );
@@ -1146,6 +1372,12 @@ void ServerPage::loadHiddenNode()
 
 	ui.ipAddressLabel->hide();
 	ui.cleanKnownIPs_PB->hide();
+	ui.cleanOldIPs_PB->hide();
+	ui.addressCleanResult_LB->hide();
+	ui.ownAddressMaxAge_LB->hide();
+	ui.ownAddressMaxAge_SB->hide();
+	ui.friendAddressMaxAge_LB->hide();
+	ui.friendAddressMaxAge_SB->hide();
 
 	ui.ipAddressList->hide();
 	ui.allowIpDeterminationCB->hide();
@@ -1176,6 +1408,7 @@ void ServerPage::loadHiddenNode()
     rsConfig->GetMaxDataRates(dlrate, ulrate);
     whileBlocking(ui.totalDownloadRate)->setValue(dlrate);
     whileBlocking(ui.totalUploadRate)->setValue(ulrate);
+    showTemporaryRates();
 
     // Addresses.
     ui.localAddress->setEnabled(false);
@@ -1275,6 +1508,8 @@ void ServerPage::loadHiddenNode()
 /** Loads the settings for this page */
 void ServerPage::updateStatusHiddenNode()
 {
+	updateTorVersionLabel();	// the Tor network may condemn our tor at any new consensus
+
 #ifdef SERVER_DEBUG
     std::cerr << "ServerPage::updateStatusHiddenNode() called";
     std::cerr << std::endl;
@@ -1931,6 +2166,28 @@ void ServerPage::updateInProxyIndicatorResult(bool success)
     }
     // delete movie
     delete ui.iconlabel_service_incoming->movie();
+}
+
+void ServerPage::saveWelcomeServer()
+{
+    WelcomeChatServer::setServerUrl(ui.welcomeServerAddress->text());
+    ui.welcomeServerAddress->setText(WelcomeChatServer::serverUrl());
+}
+
+void ServerPage::joinWelcomeServer()
+{
+    saveWelcomeServer();
+    WelcomeChatServer::confirmAndJoin(this);
+    updateWelcomeServerStatus();
+}
+
+void ServerPage::updateWelcomeServerStatus()
+{
+    const QString status = WelcomeChatServer::instance()->status();
+
+    ui.welcomeServerStatus->setText(status);
+    ui.welcomeServerStatus->setVisible(!status.isEmpty());
+    ui.welcomeServerJoin_PB->setEnabled(!WelcomeChatServer::instance()->isBusy());
 }
 
 void ServerPage::handleNetworkReply(QNetworkReply *reply)

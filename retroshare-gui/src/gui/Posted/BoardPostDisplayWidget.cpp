@@ -18,6 +18,7 @@
  *                                                                             *
  *******************************************************************************/
 
+#include <QApplication>
 #include <QDateTime>
 #include <QMenu>
 #include <QStyle>
@@ -169,12 +170,12 @@ void BoardPostDisplayWidgetBase::baseSetup()
     QObject::connect(voteDownButton(), SIGNAL(clicked()), this, SLOT(makeDownVote()));
     QObject::connect(readButton(), SIGNAL(clicked()), this, SLOT(readToggled()));
 
-    QAction *CopyLinkAction = new QAction(QIcon(""),tr("Copy RetroShare Link"), this);
-    connect(CopyLinkAction, SIGNAL(triggered()), this, SLOT(handleCopyLinkClicked()));
-
     readButton()->setChecked(false);
 
 #ifdef TO_REMOVE
+    QAction *CopyLinkAction = new QAction(QIcon(""),tr("Copy RetroShare Link"), this);
+    connect(CopyLinkAction, SIGNAL(triggered()), this, SLOT(handleCopyLinkClicked()));
+
     QMenu *menu = new QMenu();
     menu->addAction(CopyLinkAction);
     menu->addSeparator();
@@ -237,7 +238,7 @@ void BoardPostDisplayWidgetBase::baseSetup()
         {
             QString siteurl = url.toEncoded();
 
-            label->setStyleSheet("text-decoration: underline; color:#2255AA;");
+            label->setStyleSheet("text-decoration: underline; color:" + QApplication::palette().color(QPalette::Link).name() + ";");
             label->setCursor(QCursor(Qt::PointingHandCursor));
             label->setToolTip(siteurl);
 
@@ -280,6 +281,13 @@ void BoardPostDisplayWidgetBase::baseSetup()
     emit sizeChanged(this);
 #endif
 }
+void BoardPostDisplayWidgetBase::viewPicture()
+{
+    // PostedListWidgetWithModel catches to show the PhotoView with the full list.
+    emit showGalleryRequest(mPost.mMeta.mMsgId);
+    emit thumbnailOpenned(); // Keep this for legacy compatibility
+}
+
 #ifdef TO_REMOVE
 void BoardPostDisplayWidgetBase::handleShareButtonClicked()
 {
@@ -390,11 +398,6 @@ void BoardPostDisplayWidget_compact::setup()
 #endif
 }
 
-void BoardPostDisplayWidget_compact::viewPicture() {
-    // PostedListWidgetWithModel catches to show the PhotoView with the full list.
-    emit showGalleryRequest(mPost.mMeta.mMsgId);
-    emit thumbnailOpenned(); // Keep this for legacy compatibility
-}
 
 QToolButton    *BoardPostDisplayWidget_compact::voteUpButton()   { return ui->voteUpButton; }
 QToolButton    *BoardPostDisplayWidget_compact::commentButton()  { return ui->commentButton; }
@@ -429,6 +432,11 @@ BoardPostDisplayWidget_card::~BoardPostDisplayWidget_card()
 
 void BoardPostDisplayWidget_card::setup()
 {
+    // A click on the picture opens the gallery (see baseSetup()). No hover
+    // frame: it would shrink the scaled picture under the mouse.
+    ui->pictureLabel->setUseStyleSheet(false);
+    ui->pictureLabel->setCursor(Qt::PointingHandCursor);
+
     baseSetup();
 
     RsReputationLevel overall_reputation = rsReputations->overallReputationLevel(mPost.mMeta.mAuthorId);

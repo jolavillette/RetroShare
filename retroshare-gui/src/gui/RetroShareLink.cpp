@@ -24,6 +24,7 @@
 #include "MainWindow.h"
 #include "HomePage.h"
 #include "Identity/IdDialog.h"
+#include "Identity/IdLinkFetch.h"
 #include "chat/ChatDialog.h"
 #include "common/PeerDefs.h"
 #include "common/RsCollectionDialog.h"
@@ -32,6 +33,7 @@
 #include "connect/ConnectFriendWizard.h"
 #include "connect/PGPKeyDialog.h"
 #include "FileTransfer/SearchDialog.h"
+#include "gxs/GxsLinkFetch.h"
 #include "gxschannels/GxsChannelDialog.h"
 #include "gxsforums/GxsForumsDialog.h"
 #ifdef RS_USE_WIRE
@@ -49,6 +51,7 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QDesktopServices>
+#include <QHash>
 #include <QIcon>
 #include <QMessageBox>
 #include <QMimeData>
@@ -60,9 +63,58 @@
 #endif
 
 #include <iostream>
+#include <mutex>
 #include <time.h>
 
 //#define DEBUG_RSLINK 1
+
+namespace {
+
+// What title() and niceName() show of a certificate link. Reading a certificate
+// loads its PGP key in RNP, which costs tens of ms when its pages were paged out;
+// a chat message display asks for both texts and every redisplay asks again, so
+// each certificate is read once and the fields are kept.
+struct CertLinkDetails
+{
+	bool valid = false;
+	uint32_t errorCode = 0;
+	QString gpgId;
+	QString sslId;
+	QString name;
+	QString location;
+};
+
+CertLinkDetails certLinkDetails(const QString& radix)
+{
+	static std::mutex cacheMtx;
+	static QHash<QString, CertLinkDetails> cache;
+
+	{
+		std::lock_guard<std::mutex> lock(cacheMtx);
+		auto it = cache.constFind(radix);
+		if(it != cache.constEnd())
+			return it.value();
+	}
+
+	CertLinkDetails d;
+	RsPeerDetails details;
+	d.valid = rsPeers->loadDetailsFromStringCert(radix.toStdString(), details, d.errorCode);
+	if(d.valid)
+	{
+		d.gpgId = QString::fromStdString(details.gpg_id.toStdString());
+		d.sslId = QString::fromStdString(details.id.toStdString());
+		d.name = QString::fromUtf8(details.name.c_str());
+		d.location = QString::fromUtf8(details.location.c_str());
+	}
+
+	std::lock_guard<std::mutex> lock(cacheMtx);
+	if(cache.size() >= 64)
+		cache.clear();
+	cache.insert(radix, d);
+	return d;
+}
+
+}
 
 #define HOST_FILE        "file"
 #define HOST_PERSON      "person"
@@ -899,12 +951,8 @@ void RetroShareLink::check()
 		break;
 
 		case TYPE_IDENTITY:
-			if(_name.isEmpty())
-				_valid = false ;
-
-			if(_radix_group_data.isEmpty())
-				_valid = false ;
-
+			// The name and the identity data are optional: an identity named by its id
+			// only is asked to the friends.
 			if(_hash.isEmpty())
 				_valid = false ;
 		break ;
@@ -971,14 +1019,13 @@ QString RetroShareLink::title() const
 
 		case TYPE_CERTIFICATE:
 		{
-			RsPeerDetails details ;
-			uint32_t error_code ;
+			const CertLinkDetails details = certLinkDetails(_radix);
 
-			if(!rsPeers->loadDetailsFromStringCert(_radix.toStdString(),details,error_code))
-				return QObject::tr("This cert is malformed. Error code:")+" "+QString::number(error_code) ;
+			if(!details.valid)
+				return QObject::tr("This cert is malformed. Error code:")+" "+QString::number(details.errorCode) ;
 			else
 				return QObject::tr("Click to add this RetroShare cert to your PGP keyring\nand open the Make Friend Wizard.\n")
-				    + QString("PGP Id =")+" " + QString::fromStdString(details.gpg_id.toStdString()) + QString("\nSSLId =")+" "+QString::fromStdString(details.id.toStdString());
+				    + QString("PGP Id =")+" " + details.gpgId + QString("\nSSLId =")+" "+details.sslId;
 		}
 
 		case TYPE_EXTRAFILE:
@@ -1133,7 +1180,8 @@ QString RetroShareLink::toString() const
 			url.setHost(HOST_IDENTITY) ;
 			urlQuery.addQueryItem(IDENTITY_ID,_hash) ;
 			urlQuery.addQueryItem(IDENTITY_NAME,encodeItem(_name)) ;
-			urlQuery.addQueryItem(IDENTITY_GROUP,encodeItem(_radix_group_data)) ;
+			if(!_radix_group_data.isEmpty())
+				urlQuery.addQueryItem(IDENTITY_GROUP,encodeItem(_radix_group_data)) ;
 		break ;
 
 		case TYPE_FILE_TREE:
@@ -1192,13 +1240,12 @@ QString RetroShareLink::niceName() const
 
 	if(type() == TYPE_CERTIFICATE)
 	{
-		RsPeerDetails details ;
-		uint32_t error_code ;
+		const CertLinkDetails details = certLinkDetails(_radix);
 
-		if(!rsPeers->loadDetailsFromStringCert(_radix.toStdString(),details,error_code))
-			return QObject::tr("This cert is malformed. Error code:")+" "+QString::number(error_code) ;
+		if(!details.valid)
+			return QObject::tr("This cert is malformed. Error code:")+" "+QString::number(details.errorCode) ;
 		else
-			return QObject::tr("RetroShare Certificate (%1, @%2)").arg(QString::fromUtf8(details.name.c_str()), QString::fromUtf8(details.location.c_str()));	// should add SSL id there
+			return QObject::tr("RetroShare Certificate (%1, @%2)").arg(details.name, details.location);	// should add SSL id there
 	}
 
 	if(type() == TYPE_PUBLIC_MSG) {
@@ -1535,24 +1582,13 @@ static void processList(const QStringList &list, const QString &textSingular, co
 				std::cerr << " RetroShareLink::process ForumRequest : name : " << link.name().toStdString() << ". id : " << link.hash().toStdString() << ". msgId : " << link.msgId().toStdString() << std::endl;
 #endif
 
-				MainWindow::showWindow(MainWindow::Forums);
-				GxsForumsDialog *forumsDialog = dynamic_cast<GxsForumsDialog*>(MainWindow::getPage(MainWindow::Forums));
-				if (!forumsDialog) {
-					return false;
-				}
-
-				if (forumsDialog->navigate(RsGxsGroupId(link.id().toStdString()), RsGxsMessageId(link.msgId().toStdString()))) {
-					if (link.msgId().isEmpty()) {
-						forumFound.append(link.name());
-					} else {
-						forumMsgFound.append(link.name());
-					}
+				// Opened at once, or once the friends online sent it: GxsLinkFetch tells the user.
+				GxsLinkFetch::open({GxsLinkFetch::Kind::Forum, RsGxsGroupId(link.id().toStdString()),
+				                    RsGxsMessageId(link.msgId().toStdString()), link.name()});
+				if (link.msgId().isEmpty()) {
+					forumFound.append(link.name());
 				} else {
-					if (link.msgId().isEmpty()) {
-						forumUnknown.append(link.name());
-					} else {
-						forumMsgUnknown.append(link.name());
-					}
+					forumMsgFound.append(link.name());
 				}
 			}
 			break;
@@ -1563,24 +1599,12 @@ static void processList(const QStringList &list, const QString &textSingular, co
 				std::cerr << " RetroShareLink::process ChannelRequest : name : " << link.name().toStdString() << ". id : " << link.hash().toStdString() << ". msgId : " << link.msgId().toStdString() << std::endl;
 #endif
 
-				MainWindow::showWindow(MainWindow::Channels);
-				GxsChannelDialog *channelDialog = dynamic_cast<GxsChannelDialog*>(MainWindow::getPage(MainWindow::Channels));
-				if (!channelDialog) {
-					return false;
-				}
-
-				if (channelDialog->navigate(RsGxsGroupId(link.id().toStdString()), RsGxsMessageId(link.msgId().toStdString()))) {
-					if (link.msgId().isEmpty()) {
-						channelFound.append(link.name());
-					} else {
-						channelMsgFound.append(link.name());
-					}
+				GxsLinkFetch::open({GxsLinkFetch::Kind::Channel, RsGxsGroupId(link.id().toStdString()),
+				                    RsGxsMessageId(link.msgId().toStdString()), link.name()});
+				if (link.msgId().isEmpty()) {
+					channelFound.append(link.name());
 				} else {
-					if (link.msgId().isEmpty()) {
-						channelUnknown.append(link.name());
-					} else {
-						channelMsgUnknown.append(link.name());
-					}
+					channelMsgFound.append(link.name());
 				}
 			}
 			break;
@@ -1837,36 +1861,19 @@ static void processList(const QStringList &list, const QString &textSingular, co
 				std::cerr << " RetroShareLink::process PostedRequest : name : " << link.name().toStdString() << ". id : " << link.hash().toStdString() << ". msgId : " << link.msgId().toStdString() << std::endl;
 #endif
 
-				MainWindow::showWindow(MainWindow::Posted);
-				PostedDialog *postedDialog = dynamic_cast<PostedDialog*>(MainWindow::getPage(MainWindow::Posted));
-
-				if (!postedDialog) {
-					return false;
-				}
-
-				if (postedDialog->navigate(RsGxsGroupId(link.id().toStdString()), RsGxsMessageId(link.msgId().toStdString()))) {
-					if (link.msgId().isEmpty()) {
-						postedFound.append(link.name());
-					} else {
-						postedMsgFound.append(link.name());
-					}
+				GxsLinkFetch::open({GxsLinkFetch::Kind::Board, RsGxsGroupId(link.id().toStdString()),
+				                    RsGxsMessageId(link.msgId().toStdString()), link.name()});
+				if (link.msgId().isEmpty()) {
+					postedFound.append(link.name());
 				} else {
-					if (link.msgId().isEmpty()) {
-						postedUnknown.append(link.name());
-					} else {
-						postedMsgUnknown.append(link.name());
-					}
+					postedMsgFound.append(link.name());
 				}
 			}
 			break;
 
 			case TYPE_IDENTITY:
-			{
-				if(rsIdentity->deserialiseIdentityFromMemory(link.radixGroupData().toStdString()))
-					QMessageBox::information(nullptr,QObject::tr("Identity added to People"),QObject::tr("The identity was added to people. You can now chat with it, send messages to it, etc.")) ;
-				else
-					QMessageBox::warning(nullptr,QObject::tr("Identity cannot be added to People"),QObject::tr("The identity was not added to people. Some error occured. The link is probably corrupted.")) ;
-			}
+				// Shown in People at once, or once added or sent by the friends: IdLinkFetch tells the user.
+				IdLinkFetch::open(RsGxsId(link.hash().toStdString()), link.name(), link.radixGroupData());
 			break;
 
 		case TYPE_FILE_TREE:
@@ -2102,6 +2109,50 @@ void RSLinkClipboard::copyLinks(const QList<RetroShareLink>& links)
 	QApplication::clipboard()->setText(res) ;
 }
 
+// The text of the clipboard, read again only after the clipboard has changed.
+//
+// Reading the clipboard is a round trip to the program that owns it, and that program can be
+// slow to answer, or far away (remote desktop): seconds, on the GUI thread. The context menus
+// call empty() at every right click, some of them several times, to enable "Paste link". The
+// text is kept until the clipboard says it has changed, or until the application becomes
+// active again, which covers the platforms that only notice a change at that moment.
+
+static bool    clipboardTextIsStale = true;
+static QString clipboardTextCache;
+
+static const QString& clipboardText()
+{
+	static bool connected = false;
+
+	if(!connected)
+	{
+		connected = true;
+
+		QObject::connect(QApplication::clipboard(), &QClipboard::dataChanged, qApp, [](){ clipboardTextIsStale = true; });
+		QObject::connect(qApp, &QGuiApplication::applicationStateChanged, qApp, [](Qt::ApplicationState state)
+		{
+			if(state == Qt::ApplicationActive)
+				clipboardTextIsStale = true;
+		});
+	}
+
+	if(clipboardTextIsStale)
+	{
+		clipboardTextCache = QApplication::clipboard()->text();
+		clipboardTextIsStale = false;
+	}
+
+	return clipboardTextCache;
+}
+
+// Whether the text of the clipboard can be had without waiting for another program: it was read
+// since the clipboard last changed, or the clipboard is ours and Qt answers from its own copy.
+
+static bool clipboardTextAtHand()
+{
+	return !clipboardTextIsStale || QApplication::clipboard()->ownsClipboard();
+}
+
 void RSLinkClipboard::pasteLinks(QList<RetroShareLink> &links,RetroShareLink::enumType type)
 {
 	return parseClipboard(links,type);
@@ -2111,8 +2162,7 @@ void RSLinkClipboard::parseClipboard(QList<RetroShareLink> &links,RetroShareLink
 {
 	// parse clipboard for links.
 	//
-	QString text = QApplication::clipboard()->text() ;
-	parseText(text, links,type);
+	parseText(clipboardText(), links,type);
 }
 
 QString RSLinkClipboard::toString()
@@ -2139,8 +2189,15 @@ QString RSLinkClipboard::toHtml()
 	return res ;
 }
 
+// The menus ask this to enable their paste action, and a menu must not wait for the clipboard:
+// when its text is not at hand, the answer is "not empty", and the clipboard is read only when
+// the user picks the paste action.
+
 bool RSLinkClipboard::empty(RetroShareLink::enumType type /* = RetroShareLink::TYPE_UNKNOWN*/)
 {
+	if(!clipboardTextAtHand())
+		return false;
+
 	QList<RetroShareLink> links;
 	parseClipboard(links);
 

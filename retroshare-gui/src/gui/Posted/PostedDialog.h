@@ -22,6 +22,9 @@
 #ifndef MRK_POSTED_DIALOG_H
 #define MRK_POSTED_DIALOG_H
 
+#include <map>
+#include <QPixmap>
+
 #include "gui/gxs/GxsGroupFrameDialog.h"
 
 #define IMAGE_POSTED ":/icons/png/posted.png"
@@ -48,7 +51,8 @@ protected:
 
 	void groupInfoToGroupItemInfo(const RsGxsGenericGroupData *groupData, GroupItemInfo &groupItemInfo) override;
 	bool getGroupData(std::list<RsGxsGenericGroupData*>& groupInfo) override;
-	bool getGroupStatistics(const RsGxsGroupId& groupId,GxsGroupStatistic& stat) override;
+	static bool getGroupStatistics(const RsGxsGroupId& groupId,GxsGroupStatistic& stat);
+	GroupStatisticsLoader groupStatisticsLoader() const override { return &getGroupStatistics; }
 
 private:
 	/* GxsGroupFrameDialog */
@@ -67,6 +71,17 @@ private:
     RsEventsHandlerId_t mEventHandlerId;
 
     QTimer *mUpdateTimer;
+
+    // Group images, kept with the publish time of the group and the size of the image data they were made
+    // from. Without it every refresh of the list hashes the image of every group to find it in the pixmap
+    // cache of GxsIdDetails.
+    struct GroupImage
+    {
+        rstime_t publishTs = 0;
+        uint32_t dataSize = 0;
+        QPixmap pixmap;
+    };
+    std::map<RsGxsGroupId,GroupImage> mGroupImages;
 
 private slots:
     void timerUpdate() { updateDisplay(true); }

@@ -20,15 +20,36 @@
 
 #pragma once
 
+// Load the version macros directly before moc evaluates the camera guards.
+#include <QtGlobal>
 #include <QLabel>
 #include <QCamera>
-#include <QCameraInfo>
+#include <QVideoFrame>
+#include <QImage>
+#include <QPair>
+#include <QPointer>
 #include "interface/rsVOIP.h"
+
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+#  include <QCameraDevice>
+#  include <QMediaDevices>
+#  include <QMediaCaptureSession>
+#  include <QVideoSink>
+#  include <QElapsedTimer>
+#else
+#  include <QCameraInfo>
+#  include <QAbstractVideoSurface>
+#  include <QVideoSurfaceFormat>
+#  include <QElapsedTimer>
+#endif
 
 #include "gui/VideoProcessor.h"
 
 class VideoEncoder ;
-class QCameraImageCapture;
+class QTimer ;
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0) && defined(Q_OS_MACOS)
+class MacCameraCapture ;
+#endif
 
 // Responsible from displaying the video. The source of the video is
 // a VideoDecoder object, which uses a codec.
@@ -42,8 +63,79 @@ class QVideoOutputDevice: public QLabel
 		void showFrameOff() ;
 };
 
+#if QT_VERSION >= QT_VERSION_CHECK(5, 0, 0) && QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
+// Qt5: viewfinder surface of the QCamera. Receives the continuous frame stream,
+// keeps one frame per grab period and converts it to a QImage.
+// (Replaces the former QCameraImageCapture still-image grabbing, which does not
+// work with the DirectShow backend on Windows: no capture-to-buffer support, and
+// buffers that are not always JPEG.)
+class VideoFrameGrabber: public QAbstractVideoSurface
+{
+	Q_OBJECT
+
+	public:
+		VideoFrameGrabber(QObject *parent = 0) ;
+
+		virtual QList<QVideoFrame::PixelFormat> supportedPixelFormats(QAbstractVideoBuffer::HandleType type = QAbstractVideoBuffer::NoHandle) const override ;
+		virtual bool present(const QVideoFrame& frame) override ;
+
+	signals:
+		void frameAvailable(QImage) ;
+
+	private:
+		QElapsedTimer _last_frame_time ;
+};
+#endif
+
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+// Qt6 camera of a QVideoInputDevice. On Windows it runs on the camera thread
+// (VOIPDeviceThread): opening and closing a camera blocks for up to two
+// seconds there (Camera Frame Server), and the first frame converted to a
+// QImage creates a D3D11 device. One frame per grab period is converted here
+// and passed on with the number of the start() it belongs to. Not used on
+// macOS (see MacCameraCapture).
+class CameraCaptureWorker: public QObject
+{
+	Q_OBJECT
+
+	public:
+		CameraCaptureWorker() ;
+		~CameraCaptureWorker() override ;
+
+		// description: camera to open (null: default camera). prefer_wide: pick a
+		// 16:9 format (RsVOIP::VideoWideNative).
+		void start(const QString& description, bool prefer_wide, quint32 generation) ;
+		void stop() ;
+
+	signals:
+		void cameraStarted(const QString& camera_name, quint32 generation) ;
+		// The camera exists but could not be opened (QCamera::Error).
+		void cameraFailed(int qt_error, quint32 generation) ;
+		// camera_open: false when there was no camera to open.
+		void cameraProblem(const QString& message, bool camera_open, quint32 generation) ;
+		void frameReady(const QImage& image, quint32 generation) ;
+
+	private:
+		void handleSinkFrame(const QVideoFrame& frame) ;
+
+		QCamera *_camera ;
+		QMediaCaptureSession *_session ;
+		QVideoSink *_sink ;
+		QElapsedTimer _frame_throttle ;
+		quint32 _generation ;
+};
+#endif
+
 // Responsible for grabbing the video from the webcam and sending it to the 
 // VideoEncoder object.
+//
+// Qt5 grabs the frames of the camera viewfinder (VideoFrameGrabber).
+// Qt6 removed QAbstractVideoSurface, so there the camera feeds a
+// QVideoSink through a QMediaCaptureSession and we sample its frames at the
+// same period as the Qt5 timer (CameraCaptureWorker, on a thread of its own on
+// Windows); the frames are encoded and shown here. On macOS with
+// Qt6 that pipeline delivers no frames at all, so the camera is driven straight
+// from AVFoundation instead (see MacCameraCapture).
 //
 class QVideoInputDevice: public QObject
 {
@@ -86,24 +178,89 @@ class QVideoInputDevice: public QObject
 
         static void getAvailableDevices(QList<QString>& device_desc);
 
+        // ---- Camera selection ----
+        // Pairs of (camera id usable with start(), human readable name).
+        static void getAvailableDevices(QList<QPair<QString,QString> >& devices);
+        // Name of the system default camera (empty if there is no camera).
+        static QString defaultCameraLabel();
+        static bool cameraExists(const QString& id);
+        // Camera chosen by the user (rsVOIP setting), or a null string (= default
+        // camera) if nothing was chosen or the chosen camera is not plugged in.
+        static QString preferredCamera();
+
+        // Human readable name of the running camera.
+        QString currentCameraHumanName() const;
+        // Number of frames received since start().
+        uint32_t framesReceived() const { return _frames_received ; }
+
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+        QString currentCameraDescriptionString() const { return _current_camera_description; }
+#else
         QString currentCameraDescriptionString() const { return _capture_device_info.deviceName(); }
+#endif
 protected slots:
-        void grabFrame(int id, QVideoFrame f) ;
+#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
+        void grabImage(const QImage& image) ;
+        void cameraError(QCamera::Error error) ;
+#endif
         void errorHandling(CameraStatus status,QCamera::Error error);
 
 	signals:
 		void networkPacketReady() ;
         void cameraCaptureInfo(CameraStatus status,QCamera::Error qt_cam_err_code);
+        // Human readable camera problem (camera not found, cannot start, no
+        // picture...). Emitted at most once per start().
+        void cameraErrorString(QString);
 
 	private:
+        // Common tail of the capture path: encode the image and echo it locally.
+        void processImage(const QImage& image) ;
+
+        // Emits cameraErrorString() unless a problem was already reported since
+        // start(): one failure often comes through several paths.
+        void reportCameraError(const QString& msg) ;
+        // Started with the camera: a camera that starts but sends no picture
+        // (held by another application, for one) reports no error of its own.
+        void startNoFrameWatch() ;
+
 		VideoProcessor *_video_processor ;
-		QTimer *_timer ;
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+        QString _current_camera_description;
+
+        // Once the camera authorization has been granted we stop re-requesting it,
+        // otherwise every start() would fire another request.
+        bool _camera_permission_granted ;
+#  if defined(Q_OS_MACOS)
+        // AVFoundation delivers frames at the camera's native rate; this keeps
+        // only one frame per grab period. Returns true when the frame is to be used.
+        bool passFrameThrottle() ;
+        QElapsedTimer _frame_throttle;
+
+        // Frames from the AVFoundation capture (already QImage, on the GUI thread).
+        void handleMacFrame(const QImage& image) ;
+
+        // Owns the AVCaptureSession. NULL until the first start().
+        MacCameraCapture *_mac_capture ;
+#  else
+        // The camera, on the camera thread (Windows) or on this one. Created by
+        // the first start().
+        QPointer<CameraCaptureWorker> _worker ;
+        bool _worker_adopted ;
+        // Counts the stop() calls (each start() begins with one): frames and
+        // reports of an earlier start are dropped.
+        quint32 _generation ;
+        bool _running ;
+#  endif
+#else
         QCamera *_capture_device;
-        QCameraImageCapture *_image_capture;
+        VideoFrameGrabber *_grabber;
         QCameraInfo _capture_device_info;
+#endif
 
 		QVideoOutputDevice *_echo_output_device ;
+        uint32_t _frames_received ;
+        bool _camera_error_reported ;
+        QTimer *_no_frame_timer ;
 
 		std::list<RsVOIPDataChunk> _out_queue ;
 };
-

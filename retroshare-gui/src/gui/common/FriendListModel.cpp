@@ -36,6 +36,9 @@
 #include "gui/gxs/GxsIdTreeWidgetItem.h"
 #include "retroshare/rsexpr.h"
 #include "retroshare/rschats.h"
+#if __has_include("retroshare/rsmobilelink.h")
+#include "retroshare/rsmobilelink.h"
+#endif
 
 //#define DEBUG_MODEL
 //#define DEBUG_MODEL_INDEX
@@ -65,6 +68,7 @@ static const uint32_t NODE_DETAILS_UPDATE_DELAY = 5;	// update each node every 5
 
 RsFriendListModel::RsFriendListModel(QObject *parent)
     : QAbstractItemModel(parent)
+    , mFilterType(FILTER_TYPE_NONE)
     , mDisplayGroups(true), mDisplayStatusString(true), mDisplayStatusIcon (false)
     , mLastInternalDataUpdate(0), mLastNodeUpdate(0)
 {
@@ -463,32 +467,37 @@ QVariant RsFriendListModel::statusRole(const EntryIndex& fmpe,int /*column*/) co
     return QVariant();
 }
 
+// An entry is shown when it matches the filter, and so are the locations of a matching profile. The
+// proxy model filters recursively, so the parents of a match are shown too. Groups are not searched as
+// parents: their text holds counts and a hex id, which would match most searches.
+
 bool RsFriendListModel::passesFilter(const EntryIndex& e,int /*column*/) const
 {
-	QString s ;
-	bool passes_strings = true ;
+	if(mFilterStrings.empty() || matchesFilter(e))
+		return true;
 
-	if(e.type == ENTRY_TYPE_PROFILE && !mFilterStrings.empty())
-	{
-		switch(mFilterType)
-		{
-		case FILTER_TYPE_ID: 	s = displayRole(e,COLUMN_THREAD_ID).toString();
-			break;
+	return e.type == ENTRY_TYPE_NODE && matchesFilter(e.parent());
+}
 
-		case FILTER_TYPE_NAME:  s = displayRole(e,COLUMN_THREAD_NAME).toString();
-			if(s.isNull())
-				passes_strings = false;
-			break;
-		case FILTER_TYPE_NONE:
-			RS_ERR("None Type for Filter.");
-		};
-	}
+// Only the text of the visible columns is searched. The last contact column is left out: it holds a raw
+// timestamp that the delegate formats, so its text would not match what is displayed.
 
-	if(!s.isNull())
+bool RsFriendListModel::matchesFilter(const EntryIndex& e) const
+{
+	auto passes_strings = [&](const QString& s) -> bool {
+		bool res = true;
+
 		for(auto iter(mFilterStrings.begin()); iter != mFilterStrings.end(); ++iter)
-			passes_strings = passes_strings && s.contains(*iter,Qt::CaseInsensitive);
+			res = res && s.contains(*iter,Qt::CaseInsensitive);
 
-	return passes_strings;
+		return res;
+	};
+
+	if((mFilterType & FILTER_TYPE_NAME) && passes_strings(displayRole(e,COLUMN_THREAD_NAME).toString())) return true;
+	if((mFilterType & FILTER_TYPE_IP  ) && passes_strings(displayRole(e,COLUMN_THREAD_IP  ).toString())) return true;
+	if((mFilterType & FILTER_TYPE_ID  ) && passes_strings(displayRole(e,COLUMN_THREAD_ID  ).toString())) return true;
+
+	return false;
 }
 
 QVariant RsFriendListModel::filterRole(const EntryIndex& e,int column) const
@@ -505,7 +514,7 @@ uint32_t RsFriendListModel::updateFilterStatus(ForumModelIndex /*i*/,int /*colum
 }
 
 
-void RsFriendListModel::setFilter(FilterType filter_type, const QStringList& strings)
+void RsFriendListModel::setFilter(uint8_t filter_type, const QStringList& strings)
 {
 #ifdef DEBUG_MODEL
     std::cerr << "Setting filter to filter_type=" << int(filter_type) << " and strings to " ;
@@ -720,7 +729,19 @@ QVariant RsFriendListModel::displayRole(const EntryIndex& e, int col) const
 #endif
                 switch(col)
                 {
-                case COLUMN_THREAD_NAME:           return QVariant(QString::fromUtf8(profile->profile_info.name.c_str()));
+                case COLUMN_THREAD_NAME:
+                {
+                        QString name = QString::fromUtf8(profile->profile_info.name.c_str());
+
+                        // A profile whose nodes are all phones is a phone: say it on its row, which is the only
+                        // one shown while it is collapsed. A profile with a phone and a computer says it on the
+                        // row of the phone only.
+                        bool all_phones = !profile->child_node_indices.empty();
+                        for(uint32_t i=0;i<profile->child_node_indices.size() && all_phones;++i)
+                                all_phones = mLocations[profile->child_node_indices[i]].is_phone;
+
+                        return QVariant(all_phones ? tr("%1 (phone)").arg(name) : name);
+                }
                 case COLUMN_THREAD_ID:             return QVariant(QString::fromStdString(profile->profile_info.gpg_id.toStdString()) );
 
                 case COLUMN_THREAD_IP:
@@ -771,23 +792,29 @@ QVariant RsFriendListModel::displayRole(const EntryIndex& e, int col) const
 #endif
 			switch(col)
 			{
-				case COLUMN_THREAD_NAME:           if(node->node_info.location.empty())
-						return QVariant(QString::fromStdString(node->node_info.id.toStdString()));
-
+				case COLUMN_THREAD_NAME:
 				{
+					QString location = node->node_info.location.empty() ?
+					            QString::fromStdString(node->node_info.id.toStdString()) :
+					            QString::fromUtf8(node->node_info.location.c_str());
+					if(node->is_phone) location = tr("%1 (phone)").arg(location);
+
+					if(node->node_info.location.empty())
+						return QVariant(location);
+
                     std::string css = rsChats->getCustomStateString(node->node_info.id);
 
 					if (mDisplayStatusString)
 						if(!css.empty())
-							return QVariant(QString::fromUtf8(node->node_info.location.c_str())+"\n"
+							return QVariant(location+"\n"
 						                + QString::fromUtf8(css.c_str()));
 						else
 						{
-							return QVariant(QString::fromUtf8(node->node_info.location.c_str())+"\n"
+							return QVariant(location+"\n"
                                         + "(" + StatusDefs::name(RsStatusValue(statusRole(e,col).toInt())) + ")");
 						}
 					else
-						return QVariant(QString::fromUtf8(node->node_info.location.c_str()));
+						return QVariant(location);
 				}
 
 				case COLUMN_THREAD_LAST_CONTACT:   return QVariant((qulonglong)node->node_info.lastConnect);
@@ -1292,10 +1319,10 @@ std::map<RsPgpId,uint32_t>::const_iterator RsFriendListModel::checkProfileIndex(
 	if(it2 == pgp_indices.end())
 	{
         if(!create)
-        {
-            std::cerr << "(EE) trying to display profile " << pgp_id <<" that is actually not a friend." << std::endl;
-            return it2;
-        }
+            return it2;	// Not an error: callers that pass create=false (the node loop, the group loop) probe for an
+			            	// existing profile and handle the miss themselves. The node loop builds an "invalidated" profile;
+			            	// the group loop logs a targeted warning below. So a miss here is an expected control-flow path.
+
 		HierarchicalProfileInformation hprof ;
 		rsPeers->getGPGDetails(pgp_id,hprof.profile_info);
 
@@ -1342,12 +1369,20 @@ void RsFriendListModel::updateInternalData()
     std::list<RsPeerId> peer_ids ;
     rsPeers->getFriendList(peer_ids);
 
+    // The friends' nodes that said they are phones. Without MobileLink in the
+    // library, no node is shown as a phone.
+    std::set<RsPeerId> phones;
+#ifdef RS_MOBILE_LINK_KNOWN_PHONES
+    if(rsMobileLink) rsMobileLink->getKnownPhones(phones);
+#endif
+
     for(auto it(peer_ids.begin());it!=peer_ids.end();++it)
     {
 		// profiles
 
         HierarchicalNodeInformation hnode ;
         rsPeers->getPeerDetails(*it,hnode.node_info);
+        hnode.is_phone = phones.count(*it) > 0;
 
         // If the Peer ID belong to our own profile, we add our own profile to the list. Otherwise we do not display it in the friend list.
 
@@ -1395,8 +1430,15 @@ void RsFriendListModel::updateInternalData()
 
 				auto it3 = checkProfileIndex(*it2,pgp_indices,mProfiles,false);
 
-				if(it3 == pgp_indices.end())// not found
+				if(it3 == pgp_indices.end())	// Not found: this group references a PGP profile that is neither an accepted
+				{				            	// friend nor the parent of any friend location, i.e. a stale/foreign group membership.
+					// This runs at every refresh of the list: say it once per group and profile.
+					static std::set<std::pair<RsNodeGroupId,RsPgpId> > warned;
+					if(warned.insert(std::make_pair(hgroup.group_info.id, *it2)).second)
+						RsWarn() << "Group \"" << hgroup.group_info.name << "\" references profile " << *it2
+						         << " which is not a friend. Skipping it (stale group membership?)." ;
                     continue;
+				}
 
 				hgroup.child_profile_indices.push_back(it3->second);
 			}
@@ -1494,8 +1536,11 @@ void RsFriendListModel::collapseItem(const QModelIndex& index)
     if(!s.empty())
 		mExpandedProfiles.erase(s);
 
-    // apparently we cannot be subtle here.
-    emit dataChanged(createIndex(0,0,(void*)NULL), createIndex(mTopLevel.size()-1,columnCount()-1,(void*)NULL));
+    // Only the row of this profile changes: its height depends on it being expanded or not
+    // (see sizeHintRole()). Telling the view that every top level row changed made it measure
+    // all of them again for each profile, so "Collapse all" / "Expand all" cost the square of
+    // the list: 4.7 s of processor time measured on a list of a few hundred profiles.
+    emit dataChanged(index.sibling(index.row(),0), index.sibling(index.row(),columnCount()-1));
 }
 
 void RsFriendListModel::expandItem(const QModelIndex& index)
@@ -1519,8 +1564,11 @@ void RsFriendListModel::expandItem(const QModelIndex& index)
     if(!s.empty())
         mExpandedProfiles.insert(s);
 
-    // apparently we cannot be subtle here.
-    emit dataChanged(createIndex(0,0,(void*)NULL), createIndex(mTopLevel.size()-1,columnCount()-1,(void*)NULL));
+    // Only the row of this profile changes: its height depends on it being expanded or not
+    // (see sizeHintRole()). Telling the view that every top level row changed made it measure
+    // all of them again for each profile, so "Collapse all" / "Expand all" cost the square of
+    // the list: 4.7 s of processor time measured on a list of a few hundred profiles.
+    emit dataChanged(index.sibling(index.row(),0), index.sibling(index.row(),columnCount()-1));
 }
 
 bool RsFriendListModel::isProfileExpanded(const EntryIndex& e) const

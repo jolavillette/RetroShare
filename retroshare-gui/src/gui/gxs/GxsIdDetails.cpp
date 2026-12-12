@@ -175,11 +175,9 @@ void ReputationItemDelegate::paint(QPainter *painter, const QStyleOptionViewItem
 
     QIcon icon = GxsIdDetails::getReputationIcon( RsReputationLevel(icon_index), 0xff );
 
-	QPixmap pix = icon.pixmap(r.size());
-
-	// draw pixmap at center of item
-	const QPoint p = QPoint((r.width() - pix.width())/2, (r.height() - pix.height())/2);
-	painter->drawPixmap(r.topLeft() + p, pix);
+	// QIcon::paint() centres the icon in device-independent pixels. Centring by hand
+	// with pix.width() used device pixels and drew the icon half a row too high on HiDPI.
+	icon.paint(painter, r, Qt::AlignCenter);
 }
 
 QSize ReputationItemDelegate::sizeHint(const QStyleOptionViewItem &option, const QModelIndex & /*index*/) const
@@ -691,8 +689,12 @@ void GxsIdDetails::checkCleanImagesCache()
         cleanupIconCache(mDefaultGroupIconCache, now, nb_deleted, size_deleted, total_size, "group");
 
         mLastIconCacheCleaning = now;
+#ifdef DEBUG_GXSIDDETAILS
+        // Debug only: this runs on the GUI thread while items are painted, and a write to a log file on a
+        // busy disk blocked it for 2.3 s.
         std::cerr << "(II) Removed " << nb_deleted << " (" << size_deleted << " bytes) unused icons. Cache contains "
                   << (mDefaultIconCache.size() + mDefaultGroupIconCache.size()) << " icons (" << total_size << " bytes)"<< std::endl;
+#endif
     }
 }
 

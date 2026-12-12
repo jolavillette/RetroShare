@@ -77,6 +77,22 @@ QString DateTime::formatDate(const QDate &dateValue)
 	return QLocale::system().toString(dateValue, QLocale::ShortFormat);
 }
 
+QString DateTime::dateEditFormat()
+{
+	int dateFormat = getDateFormat();
+
+	if (dateFormat == RshareSettings::DateFormat_ISO)
+		return "yyyy-MM-dd";
+
+	QString format = QLocale::system().dateFormat(dateFormat == RshareSettings::DateFormat_Text ? QLocale::LongFormat : QLocale::ShortFormat);
+
+	/* A two-digit year would make the field ambiguous across centuries */
+	if (!format.contains("yyyy"))
+		format.replace("yy", "yyyy");
+
+	return format;
+}
+
 // --- Long Date Functions ---
 
 QString DateTime::formatLongDate(time_t dateValue)
@@ -118,6 +134,19 @@ QString DateTime::formatTime(const QTime &timeValue)
 
 	/* Default or "System" option: Returns the system's Short Format (respects 12h/24h locale) */
 	return QLocale::system().toString(timeValue, QLocale::ShortFormat);
+}
+
+QString DateTime::formatTimeWithSeconds(const QTime &timeValue)
+{
+	if (getDateFormat() == RshareSettings::DateFormat_ISO)
+		return timeValue.toString("HH:mm:ss");
+
+	/* The system's short format, with the seconds added after the minutes when it
+	 * has none, so that the 12h/24h convention of the locale is kept. */
+	QString format = QLocale::system().timeFormat(QLocale::ShortFormat);
+	if (!format.contains('s'))
+		format.replace("mm", "mm:ss");
+	return QLocale::system().toString(timeValue, format);
 }
 
 // --- Combined Functions ---

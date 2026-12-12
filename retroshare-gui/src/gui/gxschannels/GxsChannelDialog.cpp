@@ -37,6 +37,7 @@
 #include "util/qtthreadsutils.h"
 #include "util/misc.h"
 #include "util/RsQtVersion.h"
+#include "gui/gxs/GxsSyncNowButton.h"
 
 // class GxsChannelGroupInfoData : public RsUserdata
 // {
@@ -60,6 +61,8 @@ GxsChannelDialog::GxsChannelDialog(QWidget *parent):
     mUpdateTimer = new QTimer(this);
     mUpdateTimer->setSingleShot(true);
     connect(mUpdateTimer, SIGNAL(timeout()), this, SLOT(timerUpdate()));
+
+    addGxsSyncNowButton(this);
 }
 
 void GxsChannelDialog::handleEvent_main_thread(std::shared_ptr<const RsEvent> event)
@@ -431,9 +434,16 @@ void GxsChannelDialog::groupInfoToGroupItemInfo(const RsGxsGenericGroupData *gro
 
     if(channelGroupData->mImage.mSize > 0)
     {
-        QPixmap image;
-        GxsIdDetails::loadPixmapFromData(channelGroupData->mImage.mData, channelGroupData->mImage.mSize, image,GxsIdDetails::ORIGINAL);
-        groupItemInfo.icon = image;
+        GroupImage& groupImage = mGroupImages[channelGroupData->mMeta.mGroupId];
+
+        if(groupImage.pixmap.isNull() || groupImage.publishTs != channelGroupData->mMeta.mPublishTs || groupImage.dataSize != channelGroupData->mImage.mSize)
+        {
+            groupImage.pixmap = QPixmap();
+            GxsIdDetails::loadPixmapFromData(channelGroupData->mImage.mData, channelGroupData->mImage.mSize, groupImage.pixmap,GxsIdDetails::ORIGINAL);
+            groupImage.publishTs = channelGroupData->mMeta.mPublishTs;
+            groupImage.dataSize = channelGroupData->mImage.mSize;
+        }
+        groupItemInfo.icon = groupImage.pixmap;
     }
     else
         groupItemInfo.icon = GxsIdDetails::makeDefaultGroupIcon(channelGroupData->mMeta.mGroupId, ":icons/channel.png", GxsIdDetails::ORIGINAL);

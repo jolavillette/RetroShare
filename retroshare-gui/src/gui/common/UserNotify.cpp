@@ -24,6 +24,7 @@
 
 #include "UserNotify.h"
 #include "rshare.h"
+#include "gui/chat/ChatTiming.h"
 #include "gui/settings/rsharesettings.h"
 
 UserNotify::UserNotify(QObject *parent)
@@ -117,23 +118,10 @@ void UserNotify::createIcons(QMenu *notifyMenu)
 			DELETE_OBJECT(mNotifyIcon);
 
 			if (mTrayIcon == NULL) {
-				/* Create the tray icon for messages */
+				/* Create the tray icon for messages. It gets its picture in update(), when it is
+				 * first shown: on Windows setIcon() puts even a hidden icon in the tray, and each
+				 * call waits for explorer.exe. */
 				mTrayIcon = new QSystemTrayIcon(this);
-#ifdef Q_OS_WIN
-#if QT_VERSION >= QT_VERSION_CHECK (5, 10, 0)
-				// Set tray icon visible to hide it again with ::hide.
-				// ::hide or ::setVisible(false) does nothing when QSystemTrayIcon is hidden.
-				mTrayIcon->show();
-#endif
-#endif
-				mTrayIcon->setIcon(getIcon());
-#ifdef Q_OS_WIN
-#if QT_VERSION >= QT_VERSION_CHECK (5, 10, 0)
-				// Hide tray icon as workaround for Qt 5.10.0 (Windows only?)
-				// QSystemTrayIcon is initially not visible but the icon gets visible after the call to ::setIcon.
-				mTrayIcon->hide();
-#endif
-#endif
 				connect(mTrayIcon, SIGNAL(activated(QSystemTrayIcon::ActivationReason)), this, SLOT(trayIconClicked(QSystemTrayIcon::ActivationReason)));
 			}
 		}
@@ -157,7 +145,11 @@ void UserNotify::startUpdate()
 
 void UserNotify::update()
 {
+	// Logged with the room message that called it, or alone at 100 ms or more
+	ChatTiming timing("user notify", 0);
 	unsigned int count = getNewCount();
+	timing.note("count " + std::to_string(count));
+	timing.lap("count");
 
 	if (mMainAction) {
 		mMainAction->setIcon(getMainIcon(count > 0));
@@ -177,6 +169,7 @@ void UserNotify::update()
 		font.setBold(count > 0);
 		mMainAction->setFont(font);
 	}
+	timing.lap("main action");
 
 	if (mListItem) {
 		mListItem->setIcon(getMainIcon(count > 0));
@@ -186,6 +179,7 @@ void UserNotify::update()
 		font.setBold(count > 0);
 		mListItem->setFont(font);
 	}
+	timing.lap("list item");
 	if (mMainToolButton) {
 		mMainToolButton->setStyleSheet((count > 0) ? "QToolButton { color: #E21D3A; }" : "");
 
@@ -193,6 +187,9 @@ void UserNotify::update()
 		font.setBold(count > 0);
 		mMainToolButton->setFont(font);
 	}
+
+	if (mTrayIcon && count && mTrayIcon->icon().isNull())
+		mTrayIcon->setIcon(getIcon());
 
 	if (mTrayIcon) {
 		if (count) {
@@ -202,6 +199,7 @@ void UserNotify::update()
 			mTrayIcon->hide();
 		}
 	}
+	timing.lap("tool button and tray icon"); // the tray icon tooltip waits for explorer.exe on Windows
 
 	if (mNotifyIcon) {
 		mNotifyIcon->setData(count);
@@ -212,6 +210,7 @@ void UserNotify::update()
 			mNotifyIcon->setVisible(false);
 		}
 	}
+	timing.lap("notify icon");
 
 	if (mNewCount != count) {
 		emit countChanged();
@@ -244,7 +243,8 @@ void UserNotify::trayIconHovered()
 
 void UserNotify::blink(bool on)
 {
-	if (mTrayIcon) {
+	// A hidden icon is left alone: see createIcons().
+	if (mTrayIcon && mTrayIcon->isVisible()) {
 		bool blinking = notifyBlink();
 
 		if (blinking) {

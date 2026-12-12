@@ -49,7 +49,7 @@ linux-* {
 	PKGCONFIG += libavcodec libavutil
 	PKGCONFIG += speex speexdsp
 } else {
-	LIBS += -lspeex -lspeexdsp -lavcodec -lavutil
+	LIBS += -lspeex -lspeexdsp -lavcodec -lavutil -lcrypto
 
 	win32:isEmpty(QMAKE_SH) {
 		# MinGW
@@ -79,8 +79,6 @@ QMAKE_CXXFLAGS += -D__STDC_CONSTANT_MACROS
 
 SOURCES = VOIPPlugin.cpp               \
           gui/VOIPConfigPanel.cpp \
-          services/p3VOIP.cc           \
-          services/rsVOIPItems.cc      \
           gui/AudioStats.cpp           \
           gui/AudioWizard.cpp          \
           gui/SpeexProcessor.cpp       \
@@ -95,8 +93,6 @@ SOURCES = VOIPPlugin.cpp               \
 
 HEADERS = VOIPPlugin.h                 \
           gui/VOIPConfigPanel.h \
-          services/p3VOIP.h            \
-          services/rsVOIPItems.h       \
           gui/AudioStats.h             \
           gui/AudioWizard.h            \
           gui/SpeexProcessor.h         \

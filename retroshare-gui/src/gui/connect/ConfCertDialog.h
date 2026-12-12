@@ -78,10 +78,16 @@ private:
 private slots:
     void applyDialog();
     void loadInvitePage();
+    void removeSelectedAddresses();
+    void cleanAddresses();
+    void updateAddressButtons();
 
     void showHelpDialog();
     /** Called when a child window requests the given help <b>topic</b>. */
     void showHelpDialog(const QString &topic);
+
+    /** Copies the short format ID of the node to the clipboard. */
+    void copyRetroshareId();
 
 private:
     RsPeerId peerId;

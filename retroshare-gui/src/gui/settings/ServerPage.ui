@@ -722,14 +722,127 @@ These values don't take into account the Relays.</string>
         </layout>
        </item>
        <item row="2" column="0">
-        <widget class="QListWidget" name="ipAddressList">
-         <property name="maximumSize">
-          <size>
-           <width>16777215</width>
-           <height>150</height>
-          </size>
-         </property>
-        </widget>
+        <layout class="QVBoxLayout" name="ipAddressVLayout">
+         <item>
+          <widget class="QListWidget" name="ipAddressList">
+           <property name="maximumSize">
+            <size>
+             <width>16777215</width>
+             <height>150</height>
+            </size>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <layout class="QHBoxLayout" name="cleanAddressesHLayout">
+           <item>
+            <widget class="QPushButton" name="cleanOldIPs_PB">
+             <property name="toolTip">
+              <string>Removes the addresses of unknown origin, in your list and in the lists of all your friend nodes. The current addresses stay, and the ones a node gave itself, the ones a connection reached and the ones you entered.</string>
+             </property>
+             <property name="text">
+              <string>Clean addresses (mine and friends')</string>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QLabel" name="addressCleanResult_LB">
+             <property name="text">
+              <string/>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <spacer name="cleanAddressesHSpacer">
+             <property name="orientation">
+              <enum>Qt::Horizontal</enum>
+             </property>
+             <property name="sizeHint" stdset="0">
+              <size>
+               <width>40</width>
+               <height>20</height>
+              </size>
+             </property>
+            </spacer>
+           </item>
+          </layout>
+         </item>
+         <item>
+          <layout class="QGridLayout" name="addressMaxAgesGLayout">
+          <item row="0" column="0">
+           <widget class="QLabel" name="ownAddressMaxAge_LB">
+            <property name="toolTip">
+             <string>Your addresses not seen for that long are removed from your list, which is sent to all your friends. Your current addresses, and the ones still on a network interface of this computer, always stay. 'never': no age limit.</string>
+            </property>
+            <property name="text">
+             <string>Forget my addresses not seen for</string>
+            </property>
+           </widget>
+          </item>
+          <item row="0" column="1">
+           <widget class="QSpinBox" name="ownAddressMaxAge_SB">
+            <property name="toolTip">
+             <string>Your addresses not seen for that long are removed from your list, which is sent to all your friends. Your current addresses, and the ones still on a network interface of this computer, always stay. 'never': no age limit.</string>
+            </property>
+            <property name="keyboardTracking">
+             <bool>false</bool>
+            </property>
+            <property name="specialValueText">
+             <string>never</string>
+            </property>
+            <property name="suffix">
+             <string> days</string>
+            </property>
+            <property name="maximum">
+             <number>3650</number>
+            </property>
+           </widget>
+          </item>
+          <item row="1" column="0">
+           <widget class="QLabel" name="friendAddressMaxAge_LB">
+            <property name="toolTip">
+             <string>The addresses of your friend nodes not seen for that long are removed. Their current addresses always stay, and they send their addresses again when they connect. 'never': no age limit.</string>
+            </property>
+            <property name="text">
+             <string>Forget my friends' addresses not seen for</string>
+            </property>
+           </widget>
+          </item>
+          <item row="1" column="1">
+           <widget class="QSpinBox" name="friendAddressMaxAge_SB">
+            <property name="toolTip">
+             <string>The addresses of your friend nodes not seen for that long are removed. Their current addresses always stay, and they send their addresses again when they connect. 'never': no age limit.</string>
+            </property>
+            <property name="keyboardTracking">
+             <bool>false</bool>
+            </property>
+            <property name="specialValueText">
+             <string>never</string>
+            </property>
+            <property name="suffix">
+             <string> days</string>
+            </property>
+            <property name="maximum">
+             <number>3650</number>
+            </property>
+           </widget>
+          </item>
+          <item row="0" column="2">
+           <spacer name="addressMaxAgesHSpacer">
+            <property name="orientation">
+             <enum>Qt::Horizontal</enum>
+            </property>
+            <property name="sizeHint" stdset="0">
+             <size>
+              <width>40</width>
+              <height>20</height>
+             </size>
+            </property>
+           </spacer>
+          </item>
+          </layout>
+         </item>
+        </layout>
        </item>
        <item row="3" column="0">
         <widget class="QCheckBox" name="allowIpDeterminationCB">
@@ -748,22 +861,154 @@ behind a firewall or a VPN.</string>
         </widget>
        </item>
        <item row="4" column="0">
-        <widget class="QListWidget" name="IPServersLV">
-         <property name="sizePolicy">
-          <sizepolicy hsizetype="Expanding" vsizetype="Maximum">
-           <horstretch>0</horstretch>
-           <verstretch>0</verstretch>
-          </sizepolicy>
-         </property>
-         <property name="toolTip">
-          <string>List of OpenDns servers used.</string>
-         </property>
-         <property name="editTriggers">
-          <set>QAbstractItemView::NoEditTriggers</set>
-         </property>
-        </widget>
+        <layout class="QVBoxLayout" name="ipServersVLayout">
+         <item>
+          <widget class="QListWidget" name="IPServersLV">
+           <property name="sizePolicy">
+            <sizepolicy hsizetype="Expanding" vsizetype="Maximum">
+             <horstretch>0</horstretch>
+             <verstretch>0</verstretch>
+            </sizepolicy>
+           </property>
+           <property name="toolTip">
+            <string>List of OpenDns servers used.</string>
+           </property>
+           <property name="editTriggers">
+            <set>QAbstractItemView::NoEditTriggers</set>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QGroupBox" name="tunnelRelayGBox">
+           <property name="title">
+            <string>Anonymous tunnels of other nodes</string>
+           </property>
+           <layout class="QVBoxLayout" name="tunnelRelayVLayout">
+            <item>
+             <widget class="QCheckBox" name="relayForOthersCB">
+              <property name="toolTip">
+               <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;When unchecked, your node no longer passes on the tunnel requests and the searches of other nodes, and so carries no tunnel traffic for them.&lt;/p&gt;&lt;p&gt;Your own tunnels keep working: you still upload your shared files, download, search, and use distant chat, distant rooms and distant calls.&lt;/p&gt;&lt;p&gt;The anonymous network only works through nodes that relay. And a node that relays nothing is the end of every tunnel it carries, which your friends can notice.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+              </property>
+              <property name="text">
+               <string>Relay tunnels and searches for other nodes</string>
+              </property>
+              <property name="checked">
+               <bool>true</bool>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <layout class="QHBoxLayout" name="tunnelRelayRateHLayout">
+              <item>
+               <widget class="QLabel" name="maxRelayedTRPerFriendLabel">
+                <property name="text">
+                 <string>Tunnel requests relayed to each friend, at most:</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QSpinBox" name="maxRelayedTRPerFriend_SB">
+                <property name="toolTip">
+                 <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Tunnel requests are the small messages by which a node looks for an anonymous route. This is how many requests of other nodes your node passes on to each of your friends per second: the more friends, the more it relays in total.&lt;/p&gt;&lt;p&gt;When more requests come in than this allows, the ones that already travelled the furthest are the first not to be relayed. Your own requests are never limited.&lt;/p&gt;&lt;p&gt;The default value is 20.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+                </property>
+                <property name="suffix">
+                 <string> per second</string>
+                </property>
+                <property name="minimum">
+                 <number>1</number>
+                </property>
+                <property name="maximum">
+                 <number>1000</number>
+                </property>
+                <property name="value">
+                 <number>20</number>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <spacer name="tunnelRelayRateHSpacer">
+                <property name="orientation">
+                 <enum>Qt::Horizontal</enum>
+                </property>
+                <property name="sizeHint" stdset="0">
+                 <size>
+                  <width>40</width>
+                  <height>20</height>
+                 </size>
+                </property>
+               </spacer>
+              </item>
+             </layout>
+            </item>
+            <item>
+             <widget class="QLabel" name="tunnelRelayStatsLabel">
+              <property name="toolTip">
+               <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Budget: the tunnel requests of other nodes your node may send per second, the limit above times the friends that get them.&lt;/p&gt;&lt;p&gt;Received: the tunnel requests of other nodes that come in to be relayed, per second.&lt;/p&gt;&lt;p&gt;Relayed: the share of them your node passes on.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+              </property>
+              <property name="text">
+               <string/>
+              </property>
+             </widget>
+            </item>
+           </layout>
+          </widget>
+         </item>
+        </layout>
        </item>
        <item row="5" column="0">
+        <widget class="QGroupBox" name="welcomeServerBox">
+         <property name="title">
+          <string>Welcome chat server</string>
+         </property>
+         <layout class="QVBoxLayout" name="welcomeServerVLayout">
+          <item>
+           <widget class="QLabel" name="welcomeServerLabel">
+            <property name="text">
+             <string>A welcome chat server is a node run by a third party: it becomes the friend of newcomers for a while and sits in a public chat room where they can meet people.</string>
+            </property>
+            <property name="wordWrap">
+             <bool>true</bool>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <layout class="QHBoxLayout" name="welcomeServerHLayout">
+            <item>
+             <widget class="QLabel" name="welcomeServerAddressLabel">
+              <property name="text">
+               <string>Server:</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QLineEdit" name="welcomeServerAddress"/>
+            </item>
+            <item>
+             <widget class="QPushButton" name="welcomeServerJoin_PB">
+              <property name="toolTip">
+               <string>Sends your Retroshare ID to this server, adds the server as a friend, then joins its chat room</string>
+              </property>
+              <property name="text">
+               <string>Join</string>
+              </property>
+             </widget>
+            </item>
+           </layout>
+          </item>
+          <item>
+           <widget class="QLabel" name="welcomeServerStatus">
+            <property name="wordWrap">
+             <bool>true</bool>
+            </property>
+            <property name="textInteractionFlags">
+             <set>Qt::TextSelectableByMouse</set>
+            </property>
+           </widget>
+          </item>
+         </layout>
+        </widget>
+       </item>
+       <item row="6" column="0">
         <spacer name="tabNetConfVSpacer">
          <property name="orientation">
           <enum>Qt::Vertical</enum>

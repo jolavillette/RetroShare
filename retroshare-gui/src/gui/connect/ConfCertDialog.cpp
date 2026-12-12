@@ -21,9 +21,12 @@
 #include "ConfCertDialog.h"
 
 #include <QMessageBox>
+#include <QPushButton>
 #include <QDateTime>
 #include <QMenu>
+#include <QApplication>
 #include <QClipboard>
+#include <QPushButton>
 #include <QMap>
 
 #include <iostream>
@@ -37,6 +40,7 @@
 
 #include "gui/help/browser/helpbrowser.h"
 #include "gui/common/PeerDefs.h"
+#include "gui/common/QrCodeDialog.h"
 #include "gui/common/StatusDefs.h"
 #include "gui/RetroShareLink.h"
 #include "gui/common/AvatarDefs.h"
@@ -98,6 +102,23 @@ ConfCertDialog::ConfCertDialog(const RsPeerId& id, const RsPgpId &pgp_id, QWidge
     connect(ui._shouldAddSignatures_CB, SIGNAL(toggled(bool)), this, SLOT(loadInvitePage()));
     connect(ui._includeIPHistory_CB, SIGNAL(toggled(bool)), this, SLOT(loadInvitePage()));
     connect(ui._shortFormat_CB, SIGNAL(toggled(bool)), this, SLOT(loadInvitePage()));
+    connect(ui.removeAddress_PB, SIGNAL(clicked()), this, SLOT(removeSelectedAddresses()));
+    connect(ui.cleanAddresses_PB, SIGNAL(clicked()), this, SLOT(cleanAddresses()));
+    connect(ui.ipAddressList, SIGNAL(itemSelectionChanged()), this, SLOT(updateAddressButtons()));
+
+    // Shown on every page of the dialog. A profile without a node has no ID to give.
+    QPushButton *copyIdButton = ui.buttonBox->addButton(tr("Copy Retroshare ID"), QDialogButtonBox::ActionRole);
+    copyIdButton->setToolTip(tr("Copies the Retroshare ID of this node (short format) to the clipboard"));
+    copyIdButton->setVisible(!peerId.isNull());
+    connect(copyIdButton, SIGNAL(clicked()), this, SLOT(copyRetroshareId()));
+
+    // The ID or certificate shown, as a QR code another node can scan.
+    QPushButton *qrCodeButton = new QPushButton(tr("QR code"), this);
+    ui.rs_cert_CB_HL->addWidget(qrCodeButton);
+    connect(qrCodeButton, &QPushButton::clicked, this, [this]()
+    {
+        QrCodeDialog::show(this, ui.stabWidget->tabText(PageCertificate), ui.userCertificateText->toPlainText());
+    });
 
     ui.avatar->setFrameType(AvatarWidget::NORMAL_FRAME);
 
@@ -223,6 +244,7 @@ void ConfCertDialog::load()
 	ui.ipAddressList->clear();
 	for(std::list<std::string>::const_iterator it(detail.ipAddressList.begin());it!=detail.ipAddressList.end();++it)
 		ui.ipAddressList->addItem(QString::fromStdString(*it));
+	updateAddressButtons();
 
 	ui.loc->show();
 	ui.label_loc->show();
@@ -246,6 +268,32 @@ void ConfCertDialog::load()
 	ui.stabWidget->setTabEnabled(PageCertificate,true) ;
 
 	loadInvitePage() ;
+}
+
+void ConfCertDialog::updateAddressButtons()
+{
+	ui.removeAddress_PB->setEnabled(!ui.ipAddressList->selectedItems().isEmpty());
+	ui.cleanAddresses_PB->setEnabled(ui.ipAddressList->count() > 0);
+}
+
+void ConfCertDialog::removeSelectedAddresses()
+{
+	int removed = 0;
+	for(QListWidgetItem* item: ui.ipAddressList->selectedItems())
+		if(rsPeers->removeAddressFromHistory(peerId, item->text().toStdString()))
+			++removed;
+
+	ui.addressCleanResult_LB->setText(tr("%n address(es) removed", "", removed));
+	load();
+}
+
+void ConfCertDialog::cleanAddresses()
+{
+	int removed = rsPeers->cleanAddressHistory(peerId);
+	if(removed < 0) removed = 0;
+
+	ui.addressCleanResult_LB->setText(tr("%n address(es) removed", "", removed));
+	load();
 }
 
 void ConfCertDialog::loadInvitePage()
@@ -295,6 +343,18 @@ void ConfCertDialog::loadInvitePage()
 	font.setStyle(QFont::StyleNormal);
 	ui.userCertificateText->setFont(font);
 	ui.userCertificateText->setText(QString::fromUtf8(invite.c_str()));
+}
+
+void ConfCertDialog::copyRetroshareId()
+{
+	if(peerId.isNull())
+		return;
+
+	std::string invite;
+	if(!rsPeers->getShortInvite(invite, peerId, RsPeers::defaultCertificateFlags | RetroshareInviteFlags::RADIX_FORMAT))
+		return;
+
+	QApplication::clipboard()->setText(QString::fromUtf8(invite.c_str()));
 }
 
 QString ConfCertDialog::getCertificateDescription(const RsPeerDetails& detail, bool signatures_included, bool use_short_format,RetroshareInviteFlags invite_flags)
