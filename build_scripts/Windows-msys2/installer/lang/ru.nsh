@@ -20,6 +20,8 @@
 !insertmacro LANG_STRING Section_Plugin_VOIP_Desc "Установка плагина VoIP."
 !insertmacro LANG_STRING Section_AutoStart "Автозапуск"
 !insertmacro LANG_STRING Section_AutoStart_Desc "Автозапуск при загрузке системы."
+!insertmacro LANG_STRING Section_Firewall "Разрешить ${APPNAME} в брандмауэре Windows"
+!insertmacro LANG_STRING Section_Firewall_Desc "Подключения друзей и обнаружение в локальной сети, в частных и доменных сетях (не в общедоступных). При удалении программы правило удаляется."
 !insertmacro LANG_STRING Page_InstallMode "Режим установки"
 !insertmacro LANG_STRING Page_InstallMode_Desc "Выберите метод установки ${APPNAME}."
 !insertmacro LANG_STRING Page_InstallMode_Standard "Стандартная установка"
