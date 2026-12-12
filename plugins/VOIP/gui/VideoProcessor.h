@@ -21,6 +21,9 @@
 #pragma once
 
 #include <stdint.h>
+#include <list>
+#include <memory>
+#include <QByteArray>
 #include <QImage>
 #include "interface/rsVOIP.h"
 
@@ -98,9 +101,11 @@ class FFmpegVideo: public VideoCodec
 {
 public:
     enum Kind { KIND_MPEG4 = 0, KIND_H264 = 1 } ;
+    enum Role { DECODER = 0, ENCODER = 1 } ;
 
     // header_codec_id: codec id written in the 4-byte header of each encoded packet.
-    FFmpegVideo(Kind kind, uint16_t header_codec_id) ;
+    // role: open the encoder (up to half a second for libx264) or the decoder.
+    FFmpegVideo(Kind kind, uint16_t header_codec_id, Role role) ;
     ~FFmpegVideo() ;
 
     bool canEncode() const { return encoding_codec != NULL ; }
@@ -111,6 +116,8 @@ public:
     virtual bool decodeData(const RsVOIPDataChunk& chunk,QImage& image) ;
 
 private:
+    void initEncoder() ;
+    void initDecoder() ;
     bool openEncoder(int64_t bitrate_bits_per_sec) ;
     bool allocEncodingFrame() ;	// (re)allocates encoding_frame_buffer at _width x _height
     bool isLibx264() const ;
@@ -168,6 +175,8 @@ class VideoProcessor
 		uint32_t currentBandwidthIn() const { return _estimated_bandwidth_in ;  }
 
 	private:
+		void decodeChunk(const RsVOIPDataChunk& chunk) ;
+
 		QVideoOutputDevice *_decoded_output_device ;
 		std::list<QImage> _decoded_image_queue ;
 		//time_t _lastTimeToShowFrame ;
@@ -219,8 +228,29 @@ class VideoProcessor
 // =====================================================================================
 
 	    JPEGVideo    _jpeg_video_codec ;
-            FFmpegVideo  _mpeg_video_codec ;
-            FFmpegVideo  _h264_video_codec ;
+
+            // The FFmpeg codecs are opened on a pool thread and handed over through
+            // a CodecSlot, see codecsReady().
+            template<class T> struct CodecSlot ;
+            template<class T> static bool codecsReady(std::shared_ptr<CodecSlot<T> >& slot, std::unique_ptr<T>& codecs) ;
+
+            // The FFmpeg encoders. Opening libx264 takes up to half a second, so
+            // the first processImage() opens them; the frames given before they
+            // are ready are not encoded.
+            struct Encoders ;
+            std::shared_ptr<CodecSlot<Encoders> > _encoder_slot ;	// filled by the pool thread
+            std::unique_ptr<Encoders> _encoders ;	// taken from the slot, then used here only
+            void chooseEncodingCodec() ;
+
+            // The FFmpeg decoders. Opening the H.264 decoder can take over a second
+            // on Windows the first time (libavcodec read from disk), and most chat windows
+            // never receive video: the first MPEG-4 or H.264 packet opens them.
+            // The packets received until they are open are kept and decoded then,
+            // so that the picture starts at the first key frame the peer sent.
+            struct Decoders ;
+            std::shared_ptr<CodecSlot<Decoders> > _decoder_slot ;
+            std::unique_ptr<Decoders> _decoders ;
+            std::list<QByteArray> _chunks_waiting_for_decoders ;
 
             uint16_t _encoding_current_codec ;
             bool _peer_decodes_h264 ;
