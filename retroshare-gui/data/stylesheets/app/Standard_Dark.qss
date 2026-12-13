@@ -2246,7 +2246,10 @@ QTreeView::item,
 QListView::item,
 QTableView::item,
 QColumnView::item {
-  color: #F0F0F0;
+  /* No 'color' here: a colour on the plain ::item rule overrides the
+     Qt::ForegroundRole set by the models (e.g. search results, friends'
+     files), so per-item colouring would silently disappear. The text
+     colour comes from the QAbstractItemView rule above. */
   background: transparent;
 }
 QTreeView:branch:!selected:hover,
@@ -2474,7 +2477,7 @@ ForumsDialog, GxsForumThreadWidget
 	qproperty-textColorUnread: white;
 	qproperty-textColorUnreadChildren: red;
 	qproperty-textColorNotSubscribed: white;
-	qproperty-textColorMissing: darkred;
+	qproperty-textColorMissing: #E06060;
 	qproperty-textColorPinned: #D07000;
 
 	qproperty-backgroundColorPinned: #19232D;
@@ -2498,12 +2501,41 @@ NetworkDialog {
 }
 
 NewFriendList {
-	qproperty-textColorStatusAway: #4040A0;
-	qproperty-textColorStatusBusy: #A04040;
+	qproperty-textColorStatusAway: #8C8CE0;
+	qproperty-textColorStatusBusy: #E07070;
 	qproperty-textColorStatusOnline: #40A040;
 	qproperty-textColorStatusInactive: #A0A040;
 	qproperty-textColorStatusOffline: gray;
 	qproperty-textColorGroup: rgb(123, 123, 123);
+}
+
+/* default.qss colours these lists for a light background (dark blue, red, green):
+   unreadable on this sheet. */
+FriendSelectionWidget
+{
+	qproperty-textColorOnline: #259AE9;
+}
+
+MessagesDialog
+{
+	qproperty-textColorInbox: #6CA0E8;
+}
+
+SearchDialog
+{
+	qproperty-textColorLocal: #FF6B6B;
+	qproperty-textColorDownloading: #5BD75B;
+	qproperty-textColorNoSources: #909090;
+	qproperty-textColorLowSources: #C8C8C8;
+	qproperty-textColorHighSources: #259AE9;
+}
+
+SharedFilesDialog
+{
+	qproperty-textColorLocal: #FF6B6B;
+	qproperty-textColorDownloading: #5BD75B;
+	qproperty-textColorUploadedFolder: #259AE9;
+	qproperty-textColorUploadedFile: #5BD75B;
 }
 
 RSTextBrowser, MimeTextEdit
