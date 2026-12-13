@@ -129,7 +129,16 @@ void StartDialog::loadPerson()
     RsLoginHelper::clearPgpPassphrase();
 
 	if(res)
+	{
+#ifdef RS_AUTOLOGIN
+		// RsInit::getAutoLogin() stays false when the password could not be saved.
+		if(ui.autologin_checkbox->isChecked() && !RsInit::getAutoLogin())
+			QMessageBox::warning(this, tr("Password not remembered"),
+			                     tr("The password of your node could not be saved: RetroShare will ask for it at the next start."),
+			                     QMessageBox::Ok);
+#endif // RS_AUTOLOGIN
 		accept();
+	}
 	else
 	{
 		ui.password_input->setPlaceholderText(tr("Wrong password"));
