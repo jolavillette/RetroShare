@@ -1165,9 +1165,13 @@ void PostedListWidgetWithModel::handleViewGallery(const RsGxsMessageId& startMsg
     connect(pv, &PhotoView::postChanged, [this](const RsGxsMessageId& msgId) {
         // Combine Group ID and Message ID into the required pair
         RsGxsGrpMsgIdPair idPair(mGroup.mMeta.mGroupId, msgId);
-        
-        // Call with the correct pair type
-        rsPosted->setPostReadStatus(idPair, true);
+
+        // Off the GUI thread: setPostReadStatus() waits for its GXS request,
+        // seconds on a hard disk when the data service is busy.
+        RsThread::async([idPair]()
+        {
+            rsPosted->setPostReadStatus(idPair, true);
+        });
     });
 
     pv->setPosts(postsWithImages, startIndex);
