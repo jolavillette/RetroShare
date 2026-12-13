@@ -31,6 +31,7 @@
 #include <QUrl>
 #include <QtDebug>
 #include <QApplication>
+#include <QElapsedTimer>
 #include <QMenuBar>
 #include <QActionGroup>
 
@@ -890,6 +891,26 @@ const QList<UserNotify*> &MainWindow::getUserNotifyList()
    _instance->createNotifyIcons();
 }
 
+/* debug: on Windows one SYSTRAY-BALLOON line per balloon shown, with the time
+ * showMessage() took. Windows shows a balloon as a toast through
+ * ShellExperienceHost: the line tells whether one was shown just before another
+ * thread waited for the USER lock of win32k. Only lengths are logged. */
+#ifdef _WIN32
+static constexpr bool TRACE_SYSTRAY_BALLOONS = true;
+#else
+static constexpr bool TRACE_SYSTRAY_BALLOONS = false;
+#endif
+
+static void showSystrayBalloon(QSystemTrayIcon* tray, const QString& title, const QString& msg, int notices)
+{
+    QElapsedTimer clock;
+    clock.start();
+    tray->showMessage(title, msg, QSystemTrayIcon::Information, SYSTRAY_MSG_INTERVAL_MS);
+    if (TRACE_SYSTRAY_BALLOONS)
+        RsWarn() << "SYSTRAY-BALLOON shown in " << clock.nsecsElapsed() / 1e6 << " ms, title of " << title.size()
+                 << " characters, message of " << msg.size() << " characters, " << notices << " notice(s)";
+}
+
 void MainWindow::displaySystrayMsg(const QString& title,const QString& msg)
 {
     if (!trayIcon)
@@ -907,7 +928,7 @@ void MainWindow::displaySystrayMsg(const QString& title,const QString& msg)
         return;
     }
 
-    trayIcon->showMessage(title, msg, QSystemTrayIcon::Information, SYSTRAY_MSG_INTERVAL_MS);
+    showSystrayBalloon(trayIcon, title, msg, 1);
     mSystrayMsgTimer->start(SYSTRAY_MSG_INTERVAL_MS);
 }
 
@@ -919,13 +940,14 @@ void MainWindow::flushPendingSystrayMsg()
     // Balloons with different titles were folded together: name none of their sources.
     QString title = mPendingSystrayMixed ? QString("RetroShare") : mPendingSystrayTitle;
     QString msg = (mPendingSystrayCount == 1) ? mPendingSystrayMsg : tr("%1 new messages").arg(mPendingSystrayCount);
+    const int notices = mPendingSystrayCount;
 
     mPendingSystrayCount = 0;
     mPendingSystrayMixed = false;
     mPendingSystrayTitle.clear();
     mPendingSystrayMsg.clear();
 
-    trayIcon->showMessage(title, msg, QSystemTrayIcon::Information, SYSTRAY_MSG_INTERVAL_MS);
+    showSystrayBalloon(trayIcon, title, msg, notices);
     mSystrayMsgTimer->start(SYSTRAY_MSG_INTERVAL_MS);
 }
 
