@@ -102,6 +102,11 @@ private slots:
     void cleanOldAddresses() ;
     void saveAddressMaxAges() ;
     void handleNetworkReply(QNetworkReply *reply);
+
+    // welcome chat server
+    void saveWelcomeServer();
+    void joinWelcomeServer();
+    void updateWelcomeServerStatus();
     void updateInProxyIndicator();
 
 	// i2p SAMv3
