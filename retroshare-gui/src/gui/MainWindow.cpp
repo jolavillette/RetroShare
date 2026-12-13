@@ -39,7 +39,6 @@
 #include "retroshare/rsplugin.h"
 #include "retroshare/rsconfig.h"
 #include "retroshare/rsevents.h"
-#include "util/argstream.h"
 #include "util/qtthreadsutils.h"
 #include <QElapsedTimer>
 #include <QThread>
@@ -1567,43 +1566,38 @@ void MainWindow::doQuit()
 	qApp->exit(0);
 }
 
-// This method parses arguments passed by the operating system. All arguments
-// except -r, -f, -o and lists of rscollection files and rslinks are discarded.
+// This method parses arguments passed by the operating system: the values of -r, -f and -o, and
+// rscollection files and rslinks without a switch. -l is the switch that earlier versions put
+// before a link when they hand it over to this process.
 //
 void MainWindow::receiveNewArgs(QStringList args)
 {
     RsInfo() << "Received new arguments from operating system call.";
 
-    std::string argstring = RsApplication::applicationFilePath().toStdString() ;
-
-    for(auto l:args)
-        argstring += " " + l.toStdString();
-
-    // This class does all the job at once: validate arguments, and parses them.
-
-    std::vector<std::string> links_and_files;
-
-    argstream as(argstring.c_str());
-
     QString omValues = QString(";full;noturtle;gaming;minimal;");
-    std::string opModeStr;
-    std::string retroshare_link_url;
-    std::string rscollection_file;
+    QString opModeStr;
+    QStringList links_and_files;
 
-    as  >> parameter('r',"rslink",retroshare_link_url,"Retroshare:// link","Retroshare link to open in Downloads " ,false)
-        >> parameter('f',"rsfile",rscollection_file,"file","File to open " ,false)
-        >> parameter('o',"opmode",opModeStr,"opmode","Set mode (Full, NoTurtle, Gaming, Minimal) " ,false)
-        >> values<std::string>(back_inserter(links_and_files),"links and files");
-
-    if(!as.isOk())
+    for(int i=0;i<args.size();++i)
     {
-        RsErr() << "Error while parsing arguments:" ;
-        RsErr() << as.errorLog() ;
-        return;
+        const QString& arg(args[i]);
+
+        if((arg == "-r" || arg == "-l" || arg == "-f" || arg == "-o") && i+1 < args.size())
+        {
+            ++i;
+
+            if(arg == "-o")
+                opModeStr = args[i];
+            else
+                links_and_files.append(args[i]);
+        }
+        else
+            links_and_files.append(arg);
     }
-    if(!opModeStr.empty() && omValues.contains(";"+QString::fromStdString(opModeStr).toLower()+";"))
+
+    if(!opModeStr.isEmpty() && omValues.contains(";"+opModeStr.toLower()+";"))
     {
-        QString opmode = QString::fromStdString(opModeStr).toLower();
+        QString opmode = opModeStr.toLower();
         //RsApplication::setOpMode(opModeStr.toLower()); // Do we need this??
 
         RsInfo() << "Setting new operating mode to \"" << opmode.toStdString() << "\"";
@@ -1625,10 +1619,13 @@ void MainWindow::receiveNewArgs(QStringList args)
     QStringList rscollection_files;
     QList<RetroShareLink> rslinks;
 
-    auto sort = [&](const QString s) {
+    auto sort = [&](QString s) {
+
+        if(s.startsWith("file:"))
+            s = QUrl(s).toLocalFile();
 
         if(QFile(s).exists() && s.endsWith(".rscollection"))
-            rscollection_files.append(QString::fromUtf8(rscollection_file.c_str()));
+            rscollection_files.append(QFileInfo(s).absoluteFilePath());
         else if(s.startsWith("retroshare://"))
         {
             RetroShareLink link(s);
@@ -1638,11 +1635,12 @@ void MainWindow::receiveNewArgs(QStringList args)
         }
     };
 
-    sort(QString::fromUtf8(rscollection_file.c_str()));
-    sort(QString::fromUtf8(retroshare_link_url.c_str()));
+    links_and_files.removeDuplicates();
 
-    for(auto s:links_and_files)
-        sort(QString::fromUtf8(s.c_str()));
+    for(const QString& s:links_and_files)
+        sort(s);
+
+    rscollection_files.removeDuplicates();
 
     // Now handle links and rscollection files.
 
