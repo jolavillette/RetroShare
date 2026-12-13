@@ -219,6 +219,9 @@ ServerPage::ServerPage(QWidget * parent, Qt::WindowFlags flags)
     rsTurtle->getMaxTRForwardRateLimits(maxTRLow, maxTRHigh);
     ui.maxRelayedTRPerFriend_SB->setRange(maxTRLow, maxTRHigh);
     connect( ui.cleanKnownIPs_PB, SIGNAL( clicked() ), this, SLOT( clearKnownAddressList() ) );
+    connect( ui.cleanOldIPs_PB, SIGNAL( clicked() ), this, SLOT( cleanOldAddresses() ) );
+    connect( ui.ownAddressMaxAge_SB, QOverload<int>::of(&QSpinBox::valueChanged), this, &ServerPage::saveAddressMaxAges );
+    connect( ui.friendAddressMaxAge_SB, QOverload<int>::of(&QSpinBox::valueChanged), this, &ServerPage::saveAddressMaxAges );
     connect( ui.testIncoming_PB, SIGNAL( clicked() ), this, SLOT( saveAndTestInProxy() ) );
 
 #ifdef SERVER_DEBUG
@@ -368,6 +371,22 @@ void ServerPage::addIpRangeToWhiteList()
 void ServerPage::clearKnownAddressList()
 {
     rsPeers->resetOwnExternalAddressList() ;
+
+    load() ;
+}
+
+void ServerPage::cleanOldAddresses()
+{
+    int removed = rsPeers->cleanAllAddressHistories();
+    ui.addressCleanResult_LB->setText(tr("%n address(es) removed", "", removed));
+
+    load() ;
+}
+
+void ServerPage::saveAddressMaxAges()
+{
+    // Applied at once by the node, which drops the entries older than the new limits
+    rsPeers->setAddressMaxAges(ui.ownAddressMaxAge_SB->value(), ui.friendAddressMaxAge_SB->value());
 
     load() ;
 }
@@ -598,6 +617,11 @@ void ServerPage::load()
         detail.ipAddressList.sort();
         for(std::list<std::string>::const_iterator it(detail.ipAddressList.begin());it!=detail.ipAddressList.end();++it)
             whileBlocking(ui.ipAddressList)->addItem(QString::fromStdString(*it));
+
+        uint32_t ownAddressMaxAge = 0, friendAddressMaxAge = 0;
+        rsPeers->getAddressMaxAges(ownAddressMaxAge, friendAddressMaxAge);
+        whileBlocking(ui.ownAddressMaxAge_SB)->setValue(ownAddressMaxAge);
+        whileBlocking(ui.friendAddressMaxAge_SB)->setValue(friendAddressMaxAge);
 
         /* HIDDEN PAGE SETTINGS - only Proxy (outgoing) */
         std::string proxyaddr;
@@ -1281,6 +1305,12 @@ void ServerPage::loadHiddenNode()
 
 	ui.ipAddressLabel->hide();
 	ui.cleanKnownIPs_PB->hide();
+	ui.cleanOldIPs_PB->hide();
+	ui.addressCleanResult_LB->hide();
+	ui.ownAddressMaxAge_LB->hide();
+	ui.ownAddressMaxAge_SB->hide();
+	ui.friendAddressMaxAge_LB->hide();
+	ui.friendAddressMaxAge_SB->hide();
 
 	ui.ipAddressList->hide();
 	ui.allowIpDeterminationCB->hide();
