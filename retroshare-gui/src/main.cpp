@@ -87,6 +87,17 @@ CrashStackTrace gCrashStackTrace;
 
 #include "retroshare/rsidentity.h"
 #include "retroshare/rspeers.h"
+#include "retroshare/rsevents.h"
+
+#include <QElapsedTimer>
+#include <QFileOpenEvent>
+#include <QList>
+#include <QPainter>
+#include <QThread>
+#include <QTimer>
+#include <QUrl>
+#include <QWindow>
+#include <memory>
 
 #ifdef SIGFPE_DEBUG
 #include <fenv.h>
@@ -454,6 +465,236 @@ static void displayWarningAboutDSAKeys()
     msgBox.exec();
 }
 
+static QString startupStepText(RsStartupStep step)
+{
+    switch(step)
+    {
+    case RsStartupStep::LOADING_KEYRING:         return QCoreApplication::translate("SplashScreen", "Loading the PGP keyring");
+    case RsStartupStep::READING_ACCOUNTS:        return QCoreApplication::translate("SplashScreen", "Reading the profiles");
+    case RsStartupStep::CHECKING_SAVED_PASSWORD: return QCoreApplication::translate("SplashScreen", "Looking for a saved password");
+    case RsStartupStep::LOADING_CERTIFICATES:    return QCoreApplication::translate("SplashScreen", "Loading the certificates");
+    case RsStartupStep::SETTING_UP_NETWORK:      return QCoreApplication::translate("SplashScreen", "Setting up the network");
+    case RsStartupStep::LOADING_PLUGINS:         return QCoreApplication::translate("SplashScreen", "Loading the plugins");
+    case RsStartupStep::OPENING_IDENTITIES:      return QCoreApplication::translate("SplashScreen", "Opening identities and circles");
+    case RsStartupStep::OPENING_BOARDS:          return QCoreApplication::translate("SplashScreen", "Opening boards");
+    case RsStartupStep::OPENING_FORUMS:          return QCoreApplication::translate("SplashScreen", "Opening forums");
+    case RsStartupStep::OPENING_CHANNELS:        return QCoreApplication::translate("SplashScreen", "Opening channels");
+    case RsStartupStep::OPENING_MAIL:            return QCoreApplication::translate("SplashScreen", "Opening mail and chat");
+    case RsStartupStep::OPENING_FILES:           return QCoreApplication::translate("SplashScreen", "Opening shared files");
+    case RsStartupStep::LOADING_CONFIGURATION:   return QCoreApplication::translate("SplashScreen", "Loading the configuration");
+    case RsStartupStep::STARTING_SERVICES:       return QCoreApplication::translate("SplashScreen", "Starting the services");
+    case RsStartupStep::NONE:                    break;
+    }
+    return QString();
+}
+
+/* Shows a text on a splash screen. The picture is transparent around the logo,
+ * so a text under it, where QSplashScreen::showMessage() can put it, lies on
+ * whatever is behind the window: the text is painted on the white plate of the
+ * logo, under the tagline. */
+static void showSplashText(QSplashScreen& splash, const QString& text)
+{
+    QPixmap pixmap(":/images/logo/logo_splash.png");	// not from the FilesDefs cache: see LoginSplash
+    {
+        // Free part of the plate, measured on the 600x248 picture.
+        const QRect area(pixmap.width() * 169 / 600, pixmap.height() * 152 / 248, pixmap.width() * 283 / 600, pixmap.height() * 19 / 248);
+
+        QPainter painter(&pixmap);
+        QFont font = painter.font();
+        font.setPixelSize(qMax(8, area.height() * 12 / 19));
+        painter.setFont(font);
+        painter.setPen(QColor(70, 70, 70));
+        painter.setRenderHint(QPainter::TextAntialiasing);
+        painter.drawText(area, Qt::AlignLeft | Qt::AlignVCenter, painter.fontMetrics().elidedText(text, Qt::ElideRight, area.width()));
+    }
+    splash.setPixmap(pixmap);
+    QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
+}
+
+/* A window is on screen only once the window system has exposed it and shown
+ * its first picture, which takes some rounds of the event queue after show().
+ * Needed before work that blocks the GUI thread: the splash screen would stay
+ * invisible until the end of it. Runs the event queue until the window is
+ * exposed, for 150 ms at least, one second at most. */
+static void waitForSplashOnScreen(QSplashScreen& splash)
+{
+    QElapsedTimer timer;
+    timer.start();
+
+    splash.raise();
+
+    bool exposed = false;
+    qint64 exposedAfter = 0;
+
+    while(timer.elapsed() < 1000)
+    {
+        QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
+
+        if(!exposed && splash.windowHandle() && splash.windowHandle()->isExposed())
+        {
+            exposed = true;
+            exposedAfter = timer.elapsed();
+            splash.repaint();
+        }
+        if(exposed && timer.elapsed() >= 150)
+            break;
+
+        QThread::msleep(10);
+    }
+
+    if(exposed)
+        RsInfo() << "Splash screen exposed after " << exposedAfter << " ms" ;
+    else
+        RsWarn() << "Splash screen not exposed after " << timer.elapsed() << " ms" ;
+}
+
+/* Splash screen for the times when no other window is on screen between the
+ * splash screen of RsInit::InitRetroShare() and the one of the start of the
+ * library: while the login dialog is made, then, after the login, while the
+ * certificate is loaded (here with the automatic login, in the login dialog
+ * otherwise) and the settings and the style of the node are read. Several
+ * seconds on a slow machine. Makes the splash screen if needed. */
+static void showProfileSplash(std::unique_ptr<QSplashScreen>& splash, const QString& text)
+{
+    if(!splash)
+    {
+        splash.reset(new QSplashScreen(FilesDefs::getPixmapFromQtResourcePath(":/images/logo/logo_splash.png")));
+        splash->show();
+        waitForSplashOnScreen(*splash);
+    }
+    showSplashText(*splash, text);
+}
+
+/* Closes a splash screen once a window has painted itself for the first time.
+ * A big window is on screen, empty, well before that: the splash screen stays
+ * over it meanwhile. Closes it after 20 s in any case, for a window that never
+ * paints (shown minimised). Deletes itself. */
+class SplashCloser: public QObject
+{
+public:
+    SplashCloser(QSplashScreen& splash, QWidget *window): QObject(window), mSplash(&splash)
+    {
+        window->installEventFilter(this);
+        mSplash->raise();
+
+        QSplashScreen *s = mSplash;
+        QTimer::singleShot(20000, s, [s]() { s->close(); });
+    }
+
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        if(event->type() == QEvent::Paint)
+        {
+            watched->removeEventFilter(this);
+
+            // After the paint in progress, which draws the whole window.
+            QSplashScreen *s = mSplash;
+            QTimer::singleShot(0, s, [s]() { s->close(); });
+            deleteLater();
+        }
+        return false;
+    }
+
+private:
+    QSplashScreen *mSplash;
+};
+
+/* Shows on a splash screen, for as long as it lives, the steps of the startup
+ * that the library announces. The library announces them on the thread that
+ * starts it, here the GUI thread, which is busy until the start is over: the
+ * splash screen is repainted from the event handler, which runs the event
+ * queue of the GUI thread. The events of the library for the GUI must not be
+ * handled from there, in the middle of the start: RsGUIEventManager holds
+ * them meanwhile. */
+class StartupProgress
+{
+public:
+    explicit StartupProgress(QSplashScreen& splash): mSplash(splash), mHandlerId(0)
+    {
+        RsGUIEventManager::getInstance()->holdEvents();
+        waitForSplashOnScreen(mSplash);
+
+        rsEvents->registerEventsHandler([this](std::shared_ptr<const RsEvent> event)
+        {
+            const RsSystemEvent *ev = dynamic_cast<const RsSystemEvent*>(event.get());
+
+            if(ev && ev->mEventCode == RsSystemEventCode::STARTUP_PROGRESS && QThread::currentThread() == mSplash.thread())
+                show(startupStepText(ev->mStartupStep));
+        }, mHandlerId, RsEventType::SYSTEM);
+    }
+    ~StartupProgress()
+    {
+        rsEvents->unregisterEventsHandler(mHandlerId);
+        RsGUIEventManager::getInstance()->releaseEvents();
+    }
+
+    void show(const QString& text)
+    {
+        if(!text.isEmpty())
+            showSplashText(mSplash, text);
+    }
+
+private:
+    QSplashScreen& mSplash;
+    RsEventsHandlerId_t mHandlerId;
+};
+
+/* Application object of LoginSplash. Keeps what the system asks to open while
+ * it lives: on macOS, the link or the file that started RetroShare. */
+class SplashApplication: public QApplication
+{
+public:
+    SplashApplication(int& argc, char **argv): QApplication(argc, argv) {}
+
+    const QList<QUrl>& opened() const { return mOpened; }
+
+protected:
+    bool event(QEvent *event) override
+    {
+        if(event->type() == QEvent::FileOpen)
+        {
+            mOpened.append(static_cast<QFileOpenEvent*>(event)->url());
+            return true;
+        }
+        return QApplication::event(event);
+    }
+
+private:
+    QList<QUrl> mOpened;
+};
+
+/* Splash screen for RsInit::InitRetroShare(), which loads the PGP keyring and
+ * reads the profiles: that takes long with many keys, and nothing else is on
+ * screen yet. RsApplication needs the base directory that very call finds, so
+ * this splash screen has an application object of its own, and must be
+ * destroyed before another one is made. */
+class LoginSplash
+{
+public:
+    LoginSplash(char *executable, const std::string& language)
+        : mArgc(1), mArgv{ executable, nullptr }, mApp(mArgc, mArgv)
+    {
+        setLanguage(language);
+
+        // Not from the FilesDefs cache, which would keep the pixmap after mApp.
+        mSplash.setPixmap(QPixmap(":/images/logo/logo_splash.png"));
+        mSplash.show();
+
+        mProgress.reset(new StartupProgress(mSplash));
+        mProgress->show(QCoreApplication::translate("SplashScreen", "Starting RetroShare"));
+    }
+
+    /* Links and files the system asked to open meanwhile. */
+    QList<QUrl> opened() const { return mApp.opened(); }
+
+private:
+    int mArgc;
+    char *mArgv[2];
+    SplashApplication mApp;
+    QSplashScreen mSplash;
+    std::unique_ptr<StartupProgress> mProgress;
+};
+
 #ifdef WINDOWS_SYS
 #if QT_VERSION >= QT_VERSION_CHECK (5, 0, 0) && QT_VERSION < QT_VERSION_CHECK (5, 3, 0)
 QStringList filedialog_open_filenames_hook(QWidget * parent, const QString &caption, const QString &dir, const QString &filter, QString *selectedFilter, QFileDialog::Options options)
@@ -566,6 +807,9 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
     RsControl::earlyInitNotificationSystem() ;
 
     RsGUIEventManager::Create();
+
+    /* Nothing can handle the events before the settings exist: held until then. */
+    RsGUIEventManager::getInstance()->holdEvents();
     //rsNotify->registerNotifyClient(notify);
 
     /* RetroShare Core Objects */
@@ -638,6 +882,8 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
         return 0;
     }
 
+    std::unique_ptr<LoginSplash> loginSplash(new LoginSplash(argv[0], language));
+
     // Now start RS login system
 
     conf.main_executable_path = applicationFilePath.toStdString();
@@ -649,6 +895,8 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
     conf.argv[0] = argv[0];
 
     int initResult = RsInit::InitRetroShare(conf);
+    const QList<QUrl> openedDuringSplash = loginSplash->opened();
+    loginSplash.reset();
 
     if(initResult == RS_INIT_NO_KEYRING)	// happens when we already have accounts, but no pgp key. This is when switching to the openpgp-sdk version.
     {
@@ -716,6 +964,7 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
        path maybe wrong, when no profile exist
        in this case it can be use only for default values */
     RshareSettings::Create ();
+    RsGUIEventManager::getInstance()->releaseEvents();
 
     if(LanguageSupport::isValidLanguageCode(QString::fromStdString(language)))
         conf.language = QString::fromStdString(language);
@@ -737,6 +986,12 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
 
     /* Start RetroShare */
     QString sDefaultGXSIdToCreate = "";
+
+    for(const QUrl& url : openedDuringSplash)	// handled as if the system had asked now
+        QCoreApplication::postEvent(&rshare, new QFileOpenEvent(url));
+
+    std::unique_ptr<QSplashScreen> profileSplash;
+    showProfileSplash(profileSplash, QCoreApplication::translate("SplashScreen", "Starting RetroShare"));
     switch (initResult) {
     case RS_INIT_OK:
         {
@@ -747,6 +1002,7 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
             if (RsAccounts::GetAccountIds(accountIds) && (accountIds.size() > 0))
             {
                 StartDialog sd;
+                QTimer::singleShot(0, &sd, [&profileSplash]() { profileSplash.reset(); });	// once the dialog is on screen
                 if (sd.exec() == QDialog::Rejected) {
                     return 1;
                 }
@@ -762,6 +1018,7 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
             if (genCert)
             {
                 GenCertDialog gd(false);
+                QTimer::singleShot(0, &gd, [&profileSplash]() { profileSplash.reset(); });	// once the dialog is on screen
 
                 if (gd.exec () == QDialog::Rejected)
                     return 1;
@@ -774,8 +1031,7 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
         break;
     case RS_INIT_HAVE_ACCOUNT:
         {
-            //splashScreen.show();
-            //splashScreen.showMessage(rshare.translate("SplashScreen", "Load profile"), Qt::AlignHCenter | Qt::AlignBottom);
+            showProfileSplash(profileSplash, QCoreApplication::translate("SplashScreen", "Loading the profile"));
 
             RsPeerId preferredId;
             RsAccounts::GetPreferredAccountId(preferredId);
@@ -794,6 +1050,8 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
         QMessageBox::warning(0, QObject::tr("RetroShare"), QObject::tr("An unexpected error occured. Please report 'RsInit::InitRetroShare unexpected return code %1'.").arg(initResult));
         return 1;
     }
+
+    showProfileSplash(profileSplash, QCoreApplication::translate("SplashScreen", "Loading the profile"));
 
     /* recreate global settings object, now with correct path, specific to the selected node */
     RshareSettings::Create(true);
@@ -881,7 +1139,10 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
     QSplashScreen splashScreen(FilesDefs::getPixmapFromQtResourcePath(":/images/logo/logo_splash.png")/* , Qt::WindowStaysOnTopHint*/);
 
     splashScreen.show();
-    splashScreen.showMessage(rshare.translate("SplashScreen", "Load configuration"), Qt::AlignHCenter | Qt::AlignBottom);
+    showSplashText(splashScreen, rshare.translate("SplashScreen", "Loading the configuration"));
+
+    std::unique_ptr<StartupProgress> startupProgress(new StartupProgress(splashScreen));
+    profileSplash.reset();
 
     QCoreApplication::processEvents();
 
@@ -891,6 +1152,7 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
         std::cerr << "libretroshare failed to startup!" << std::endl;
         return 1;
     }
+    startupProgress.reset();
 
     if(is_auto_tor)
     {
@@ -923,7 +1185,7 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
 
     RsApplication::initPlugins();
 
-    splashScreen.showMessage(rshare.translate("SplashScreen", "Create interface"), Qt::AlignHCenter | Qt::AlignBottom);
+    showSplashText(splashScreen, rshare.translate("SplashScreen", "Creating the interface"));
     QCoreApplication::processEvents();	// forces splashscreen to show up
 
     RsharePeerSettings::Create();
@@ -932,8 +1194,6 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
     AvatarDialog::load();
 
     if (Settings->value(QString::fromUtf8("FirstRun"), true).toBool()) {
-        splashScreen.hide();
-
         Settings->setValue(QString::fromUtf8("FirstRun"), false);
 
         SoundManager::initDefault();
@@ -950,6 +1210,8 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
 // This is now disabled - as it doesn't add very much.
 // Need to make sure that defaults are sensible!
 #ifdef ENABLE_QUICKSTART_WIZARD
+        splashScreen.hide();
+
         QuickStartWizard qstartWizard;
         qstartWizard.exec();
 #endif
@@ -957,7 +1219,6 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
     }
 
     MainWindow *w = MainWindow::Create ();
-    splashScreen.finish(w);
 
     if (!sDefaultGXSIdToCreate.isEmpty()) {
         RsIdentityParameters params;
@@ -1002,6 +1263,7 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
         splashScreen.close();
     } else {
         w->show();
+        new SplashCloser(splashScreen, w);	// the splash screen stays until the main window is drawn
     }
 
     /* Keep the retroshare:// links clicked outside RetroShare if the user wants them
