@@ -147,8 +147,16 @@ endif()
 if(DEFINED RS_VERSION_SUFFIX AND NOT (RS_VERSION_SUFFIX STREQUAL ""))
 	set(PROJECT_VERSION_FULL "${PROJECT_VERSION}-${RS_VERSION_SUFFIX}")
 else()
-	include(GetGitRevisionDescription)
-	git_describe_working_tree(PROJECT_VERSION_FULL --dirty --match "v*.*.*")
+	# A source tarball of the super-project (build_scripts/make-source-tarball.sh)
+	# carries the output of git describe in ../Source_Version: read it first, the
+	# tarball may be unpacked inside another git repository (git-buildpackage).
+	if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../Source_Version")
+		file(READ "${CMAKE_CURRENT_SOURCE_DIR}/../Source_Version" PROJECT_VERSION_FULL)
+		string(STRIP "${PROJECT_VERSION_FULL}" PROJECT_VERSION_FULL)
+	else()
+		include(GetGitRevisionDescription)
+		git_describe_working_tree(PROJECT_VERSION_FULL --dirty --match "v*.*.*")
+	endif()
 	# no test for ${PROJECT_SOURCE_DIR}/.git: this directory is inside the
 	# RetroShare repository, whose tags git describe reads from here
 	if(PROJECT_VERSION_FULL)
@@ -186,6 +194,41 @@ add_executable(${PROJECT_NAME}
 )
 
 target_link_libraries(${PROJECT_NAME} PRIVATE retroshare::retroshare)
+
+# The version sent to friends (feature/shared-version-from-app-test): the
+# commit of the super-project, written at build time into
+# rsserviceversion_build.h by cmake/RsServiceVersionStamp.cmake, that only
+# retroshare-service.cc includes. PROJECT_VERSION_FULL above is only refreshed
+# when CMake runs again.
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/cmake/RsServiceVersionStamp.cmake")
+	find_package(Git QUIET)
+	set(RS_SERVICE_VERSION_BUILD_DIR
+		"${CMAKE_CURRENT_BINARY_DIR}/rsserviceversion_build" )
+	set(RS_SERVICE_VERSION_STAMP_COMMAND
+		"${CMAKE_COMMAND}"
+		"-DRS_STAMP_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}"
+		"-DRS_STAMP_TEMPLATE=${CMAKE_CURRENT_SOURCE_DIR}/cmake/rsserviceversion_build.h.in"
+		"-DRS_STAMP_OUTPUT=${RS_SERVICE_VERSION_BUILD_DIR}/rsserviceversion_build.h"
+		"-DGIT_EXECUTABLE=${GIT_EXECUTABLE}"
+		-P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/RsServiceVersionStamp.cmake"
+	)
+	# Once now, so that the header exists whatever the generator does first
+	execute_process(COMMAND ${RS_SERVICE_VERSION_STAMP_COMMAND})
+	# Then at every build: a target without output is always out of date
+	add_custom_target(${PROJECT_NAME}_version_stamp
+		COMMAND ${RS_SERVICE_VERSION_STAMP_COMMAND}
+		BYPRODUCTS "${RS_SERVICE_VERSION_BUILD_DIR}/rsserviceversion_build.h"
+		COMMENT "Checking RetroShare service version"
+		VERBATIM
+	)
+	add_dependencies(${PROJECT_NAME} ${PROJECT_NAME}_version_stamp)
+	target_include_directories(${PROJECT_NAME}
+		PRIVATE "${RS_SERVICE_VERSION_BUILD_DIR}"
+	)
+	set_property(SOURCE src/retroshare-service.cc
+		APPEND PROPERTY COMPILE_DEFINITIONS RS_SERVICE_VERSION_BUILD_HEADER
+	)
+endif()
 
 ################################################################################
 ### target options
