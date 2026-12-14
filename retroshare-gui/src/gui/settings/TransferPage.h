@@ -50,7 +50,6 @@ class TransferPage: public ConfigPage
 		void updateDefaultStrategy(int) ;
 		void updateDefaultSpeed(int) ;
 		void updateDiskSizeLimit(int) ;
-		void updateMaxTRUpRate(int);
 		void updateMaxUploadSlots(int);
 		void updateFilePermDirectDL(int);
 		void updateIgnoreLists();
