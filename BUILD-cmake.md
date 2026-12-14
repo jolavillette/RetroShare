@@ -160,14 +160,14 @@ xcode-select --install
 
 Dependencies — **Qt5**:
 ```bash
-brew install cmake ninja pkgconf qt@5 openssl@3 botan@2 sqlcipher miniupnpc \
+brew install cmake ninja pkgconf qt@5 openssl@3 botan sqlcipher miniupnpc \
   json-c asio speex speexdsp ffmpeg libxml2 libxslt bzip2 zlib rapidjson doxygen
 ```
 Dependencies — **Qt6** (only the Qt package differs). Homebrew ships Qt6 as a
 **single `qt` formula** that already bundles qt5compat / svg / multimedia /
 tools:
 ```bash
-brew install cmake ninja pkgconf qt openssl@3 botan@2 sqlcipher miniupnpc \
+brew install cmake ninja pkgconf qt openssl@3 botan sqlcipher miniupnpc \
   json-c asio speex speexdsp ffmpeg libxml2 libxslt bzip2 zlib rapidjson doxygen
 ```
 
@@ -192,19 +192,16 @@ brew install cmake ninja pkgconf qt openssl@3 botan@2 sqlcipher miniupnpc \
 > qt@5 is linked).
 
 > **Deprecation warnings are expected.** Homebrew prints *"qt@5 has been
-> deprecated"* and *"botan@2 has been deprecated … It was disabled on
-> 2025-12-31"*: both still install, as warnings only. Homebrew ships ready-made
-> botan@2 packages for macOS 14 to 26 on Apple Silicon (macOS 14 only on Intel);
-> on a newer macOS, use Botan 3 instead (see the next note). The Botan 3 route is
-> not covered by the CI on macOS.
+> deprecated"*: it still installs, as a warning only. Homebrew no longer has
+> `botan@2` (disabled on 2025-12-31, then removed): `botan` is Botan 3, which the
+> commands below use. The Botan 3 route is not covered by the CI on macOS.
 
-> **Botan:** with several Botan versions installed (`botan` = v3, `botan@2`,
-> `botan@3`), a fresh configure can mix Botan 3 headers with the Botan 2 library
-> → `Undefined symbols … Botan::…` linker errors in librnp. Both commands below
-> pin it with `-DBOTAN_ROOT_DIR="$(brew --prefix botan@2)"` so headers and
-> library come from the **same** keg. To build against Botan 3 instead, install
-> `botan` in place of `botan@2` and replace `$(brew --prefix botan@2)` with
-> `$(brew --prefix botan)` in the command; librnp then links `libbotan-3`.
+> **Botan:** with several Botan versions installed (`botan` = v3, an older
+> `botan@2`, `botan@3`), a fresh configure can mix Botan 3 headers with the
+> Botan 2 library → `Undefined symbols … Botan::…` linker errors in librnp. Both
+> commands below pin it with `-DBOTAN_ROOT_DIR="$(brew --prefix botan)"` so
+> headers and library come from the **same** keg; librnp then links
+> `libbotan-3`.
 
 > **Which macOS versions the build runs on:** Homebrew installs libraries built
 > for the macOS of the machine, so what you build runs on that macOS version and
@@ -236,7 +233,7 @@ cmake -G Ninja -B Build-cmake -S . \
   -DCMAKE_PREFIX_PATH="$PREFIX" -DQt5_DIR="$QT5/lib/cmake/Qt5" \
   -DCMAKE_DISABLE_FIND_PACKAGE_Qt6=ON \
   -DOPENSSL_ROOT_DIR="$(brew --prefix openssl@3)" \
-  -DBOTAN_ROOT_DIR="$(brew --prefix botan@2)" \
+  -DBOTAN_ROOT_DIR="$(brew --prefix botan)" \
   -DRS_RNPLIB=ON -DRS_JSON_API=ON -DRS_WEBUI=ON -DRS_SERVICE_TERMINAL_WEBUI_PASSWORD=ON \
   -DRS_GUI=ON -DRS_SERVICE=ON -DRS_FRIENDSERVER=ON -DRS_PLUGINS=ON \
   -DRS_USE_I2P_SAM3=ON -DRS_BITDHT=ON -DRS_MINIUPNPC=ON \
@@ -265,7 +262,7 @@ cmake -G Ninja -B Build-cmake -S . \
   -DCMAKE_OSX_DEPLOYMENT_TARGET="$(sw_vers -productVersion | cut -d. -f1).0" \
   -DCMAKE_PREFIX_PATH="$PREFIX" -DQt6_DIR="$QT6/lib/cmake/Qt6" \
   -DOPENSSL_ROOT_DIR="$(brew --prefix openssl@3)" \
-  -DBOTAN_ROOT_DIR="$(brew --prefix botan@2)" \
+  -DBOTAN_ROOT_DIR="$(brew --prefix botan)" \
   -DRS_RNPLIB=ON -DRS_JSON_API=ON -DRS_WEBUI=ON -DRS_SERVICE_TERMINAL_WEBUI_PASSWORD=ON \
   -DRS_GUI=ON -DRS_SERVICE=ON -DRS_FRIENDSERVER=ON -DRS_PLUGINS=OFF \
   -DRS_USE_I2P_SAM3=ON -DRS_BITDHT=ON -DRS_MINIUPNPC=ON \
