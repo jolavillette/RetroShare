@@ -411,15 +411,22 @@ IdDialog::IdDialog(QWidget *parent)
 	ui->idTreeWidget->setItemDelegate(new RSElidedItemDelegate());
     ui->idTreeWidget->setItemDelegateForColumn( RsIdentityListModel::COLUMN_THREAD_REPUTATION, new ReputationItemDelegate(RsReputationLevel(0xff)));
 
-	/* Set header resize modes and initial section sizes */
-	QHeaderView * idheader = ui->idTreeWidget->header();
-    QHeaderView_setSectionResizeModeColumn(idheader, RsIdentityListModel::COLUMN_THREAD_NAME, QHeaderView::Stretch);
-    QHeaderView_setSectionResizeModeColumn(idheader, RsIdentityListModel::COLUMN_THREAD_ID, QHeaderView::Stretch);
-    QHeaderView_setSectionResizeModeColumn(idheader, RsIdentityListModel::COLUMN_THREAD_OWNER_ID, QHeaderView::Stretch);
-    QHeaderView_setSectionResizeModeColumn(idheader, RsIdentityListModel::COLUMN_THREAD_OWNER_NAME, QHeaderView::Stretch);
-    QHeaderView_setSectionResizeModeColumn(idheader, RsIdentityListModel::COLUMN_THREAD_REPUTATION, QHeaderView::Fixed);
-    ui->idTreeWidget->setColumnWidth(RsIdentityListModel::COLUMN_THREAD_REPUTATION,fm.height());
-    idheader->setStretchLastSection(false);
+	/* Set header resize modes and initial section sizes. A reset of the model (the identity list reloads in
+	 * full) rebuilds the header's sections with the default mode: the name column then kept its default 56 px
+	 * and every name showed as "...". So the modes are set again after each reset. */
+	auto setIdHeaderModes = [this]()
+	{
+		QHeaderView * idheader = ui->idTreeWidget->header();
+		QHeaderView_setSectionResizeModeColumn(idheader, RsIdentityListModel::COLUMN_THREAD_NAME, QHeaderView::Stretch);
+		QHeaderView_setSectionResizeModeColumn(idheader, RsIdentityListModel::COLUMN_THREAD_ID, QHeaderView::Stretch);
+		QHeaderView_setSectionResizeModeColumn(idheader, RsIdentityListModel::COLUMN_THREAD_OWNER_ID, QHeaderView::Stretch);
+		QHeaderView_setSectionResizeModeColumn(idheader, RsIdentityListModel::COLUMN_THREAD_OWNER_NAME, QHeaderView::Stretch);
+		QHeaderView_setSectionResizeModeColumn(idheader, RsIdentityListModel::COLUMN_THREAD_REPUTATION, QHeaderView::Fixed);
+		ui->idTreeWidget->setColumnWidth(RsIdentityListModel::COLUMN_THREAD_REPUTATION, QFontMetricsF(ui->idTreeWidget->font()).height());
+		idheader->setStretchLastSection(false);
+	};
+	setIdHeaderModes();
+	connect(mProxyModel, &QAbstractItemModel::modelReset, this, setIdHeaderModes);
 
     mStateHelper->setActive(IDDIALOG_IDDETAILS, false);
     mStateHelper->setActive(IDDIALOG_REPLIST, false);
