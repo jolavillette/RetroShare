@@ -25,6 +25,7 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFileOpenEvent>
+#include <QElapsedTimer>
 #include <QLocale>
 #include <QLocalSocket>
 #include <QPalette>
@@ -74,6 +75,37 @@ RsGUIConfigOptions RsApplication::options;
 static Log::LogLevel sGuiLogLevel = Log::Off;
 QDateTime          RsApplication::mStartupTime;
 QLocalServer*      RsApplication::localServer;
+
+/* The answer to arguments sent by another process. */
+static const char ARGS_ACK[] = "RSOK";
+
+/* The largest list, as it is written on the connection. */
+static const int ARGS_MAX_SIZE = 1024 * 1024;
+
+/* A list of strings as QDataStream writes it. The number of strings is checked: one
+ * that is not a number of strings would make operator>> reserve gigabytes. */
+static bool readStringList(QDataStream& in, QStringList& list)
+{
+	quint32 count = 0;
+	in >> count;
+
+	// A string takes four bytes or more.
+	if(in.status() != QDataStream::Ok || count > in.device()->bytesAvailable() / 4)
+		return false;
+
+	for(quint32 i = 0; i < count; ++i)
+	{
+		QString string;
+		in >> string;
+
+		if(in.status() != QDataStream::Ok)
+			return false;
+
+		list.append(string);
+	}
+
+	return true;
+}
 
 /** Catches debugging messages from Qt and sends them to RetroShare's logs. If Qt
  * emits a QtFatalMsg, we will write the message to the log and then abort().
@@ -351,42 +383,82 @@ void RsApplication::startArgsDelivery()
  */
 void RsApplication::slotConnectionEstablished()
 {
+	while(QLocalSocket *socket = localServer->nextPendingConnection())
+	{
+		socket->setReadBufferSize(ARGS_MAX_SIZE);
+
+		connect(socket, &QLocalSocket::readyRead, this, [this, socket]() { readArgs(socket); });
+		connect(socket, &QLocalSocket::disconnected, this, [this, socket]() { readArgs(socket); socket->deleteLater(); });
+
+		// An earlier version writes nothing: it leaves its arguments in a shared
+		// memory segment until this process closes the connection.
+		QTimer::singleShot(200, socket, [this, socket]()
+		{
+			// After a stall, what the sender wrote may not be read yet.
+			if(socket->state() == QLocalSocket::ConnectedState && socket->bytesAvailable() == 0)
+				socket->waitForReadyRead(0);
+
+			if(socket->state() != QLocalSocket::ConnectedState || socket->property("answered").toBool() || socket->bytesAvailable() > 0)
+				return;
+
+			readSharedArgs();
+			socket->disconnectFromServer();
+		});
+
+		// Neither a list nor an earlier version.
+		QTimer::singleShot(5000, socket, [socket]() { socket->abort(); });
+
+		// The sender may have written, and even left, before the signals were connected.
+		readArgs(socket);
+
+		if(socket->state() == QLocalSocket::UnconnectedState)
+			socket->deleteLater();
+	}
+}
+
+void RsApplication::readArgs(QLocalSocket *socket)
+{
+	QStringList args;
+
+	if(socket->property("answered").toBool() || !decodeArgs(socket, args))
+		return;
+
+	socket->setProperty("answered", true);
+	socket->write(ARGS_ACK);
+	socket->flush();
+
+	// Opening a link can show a modal dialog, with its own event loop: the answer
+	// goes first, and this slot returns.
+	QTimer::singleShot(0, this, [this, args]() { argsReceived(args); });
+}
+
+void RsApplication::readSharedArgs()
+{
 	QSharedMemory newArgs;
 	newArgs.setKey(QString(TARGET) + "_newArgs");
 
-	QLocalSocket *socket = localServer->nextPendingConnection();
-
-	if (!newArgs.attach())
-	{
-		/* this is not an error. It just means we were notified to check
-		   newArgs, but none had been set yet.
-		   TODO: implement separate ping/take messages
-           std::cerr << "(EE) RsApplication::slotConnectionEstablished() Unable to attach to shared memory segment."
-		   << newArgs.errorString().toStdString() << std::endl;
-		   */
-		socket->close();
-		delete socket;
+	// Nothing there: the sender only checks that this process runs.
+	if(!newArgs.attach())
 		return;
-	}
 
-	socket->close();
-	delete socket;
+	QBuffer buffer;
+	QDataStream in(&buffer);
+	QStringList args;
 
-    if(newArgs.error())
-    {
-        RsErr() << "Something when wrong in receiving arguments from operating system: " << newArgs.errorString().toStdString() ;
-        return ;
-    }
-    QBuffer buffer;
-    QDataStream in(&buffer);
-    QStringList args;
+	newArgs.lock();
+	buffer.setData((char*)newArgs.constData(), newArgs.size());
+	buffer.open(QBuffer::ReadOnly);
+	const bool ok = readStringList(in, args);
+	newArgs.unlock();
+	newArgs.detach();
 
-    newArgs.lock();
-    buffer.setData((char*)newArgs.constData(), newArgs.size());
-    buffer.open(QBuffer::ReadOnly);
-    in >> args;
-    newArgs.unlock();
-    newArgs.detach();
+	if(ok && !args.empty())
+		QTimer::singleShot(0, this, [this, args]() { argsReceived(args); });
+}
+
+void RsApplication::argsReceived(QStringList args)
+{
+	RsInfo() << "Received " << args.size() << " arguments from another process.";
 
     deliverArgs(args);
     while (!args.empty())
@@ -1073,6 +1145,61 @@ void RsApplication::blinkTimer()
         /* Tick every second (create an own timer when needed) */
         emit secondTick();
     }
+}
+
+/* Arguments sent to the running RetroShare: a marker, then the list. The version of
+ * the data stream is fixed, the two processes may use different versions of Qt. */
+static const quint32 ARGS_MARKER = 0x52534c31;
+
+static QByteArray encodeArgs(const QStringList& args)
+{
+	QByteArray data;
+	QDataStream out(&data, QIODevice::WriteOnly);
+	out.setVersion(QDataStream::Qt_5_6);
+	out << ARGS_MARKER << args;
+	return data;
+}
+
+/* False until the whole list has been received, and if it is not such a list. */
+bool RsApplication::decodeArgs(QIODevice *device, QStringList& args)
+{
+	const QByteArray data = device->peek(ARGS_MAX_SIZE);
+	QDataStream in(data);
+	in.setVersion(QDataStream::Qt_5_6);
+
+	quint32 marker = 0;
+	in >> marker;
+
+	return in.status() == QDataStream::Ok && marker == ARGS_MARKER && readStringList(in, args);
+}
+
+RsApplication::SendResult RsApplication::sendArgs(const QStringList& args, int timeout_ms)
+{
+	QLocalSocket socket;
+	socket.connectToServer(QString(TARGET));
+
+	if(!socket.waitForConnected(1000))
+		return SEND_NOBODY;
+
+	socket.write(encodeArgs(args));
+	socket.flush();
+
+	// The other process answers when it runs its event loop: it can be starting.
+	QElapsedTimer timer;
+	timer.start();
+
+	while(!timer.hasExpired(timeout_ms))
+	{
+		if(socket.bytesAvailable() >= qint64(strlen(ARGS_ACK)))
+			return SEND_DONE;
+
+		if(socket.state() != QLocalSocket::ConnectedState)
+			return SEND_NOT_UNDERSTOOD;
+
+		socket.waitForReadyRead(200);
+	}
+
+	return SEND_NO_ANSWER;
 }
 
 bool RsApplication::loadCertificate(const RsPeerId &accountId, bool autoLogin)
