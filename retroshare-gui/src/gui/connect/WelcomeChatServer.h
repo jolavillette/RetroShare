@@ -27,6 +27,7 @@
 
 #include <string>
 
+#include "retroshare/rschats.h"
 #include "retroshare/rstypes.h"
 
 class QNetworkAccessManager;
@@ -65,7 +66,34 @@ public:
 	 *  user accepts, joins it. */
 	static void confirmAndJoin(QWidget *parent);
 
+	enum class State
+	{
+		Idle,           // nothing done in this session
+		Sending,        // waiting for the answer of the server
+		Failed,         // the last join failed; status() says why
+		WaitingForRoom, // the server is a friend; its chat room is not joined yet
+		InRoom,         // in the chat room of the server
+		NoRoom          // the chat room did not show up, or cannot be joined
+	};
+
 	bool isBusy() const;
+	State state() const { return mState; }
+
+	/** How many joins were started in this session, failed ones included. */
+	int joinCount() const { return mJoinCount; }
+
+	/** The server of the current join, else of the last one. */
+	RsPeerId serverId() const;
+	bool isServerFriend() const;
+	bool isServerConnected() const;
+
+	/** The chat room of the server, once joined. */
+	ChatLobbyId roomId() const { return mRoomId; }
+
+	/** Looks again for the chat room of the server of the last join, as after
+	 *  a join, when the server is still a friend (a later session). Nothing is
+	 *  sent to the web API. */
+	void findRoom();
 
 	/** Sends our Retroshare ID to the server at @p serverUrl, adds the
 	 *  server as a friend and then joins its chat room. */
@@ -88,6 +116,7 @@ private:
 
 	void setStatus(const QString& text);
 	void fail(const QString& text);
+	void startRoomSearch(const RsPeerId& serverId);
 	bool addServerAsFriend(const std::string& invite, RsPeerId& serverId, QString& error);
 	void serverAdded(const RsPeerId& serverId, const QString& message);
 
@@ -99,7 +128,10 @@ private:
 	QTimer mRoomTimer;
 	int mRoomChecks;
 	RsPeerId mServerId;
+	ChatLobbyId mRoomId;
 
+	State mState;
+	int mJoinCount;
 	QString mStatus;
 };
 

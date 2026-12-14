@@ -77,7 +77,7 @@ WelcomeChatServer *WelcomeChatServer::instance()
 }
 
 WelcomeChatServer::WelcomeChatServer(QObject *parent)
-    : QObject(parent), mManager(nullptr), mTimedOut(false), mRoomChecks(0)
+    : QObject(parent), mManager(nullptr), mTimedOut(false), mRoomChecks(0), mRoomId(0), mState(State::Idle), mJoinCount(0)
 {
 	mRequestTimer.setSingleShot(true);
 	connect(&mRequestTimer, &QTimer::timeout, this, &WelcomeChatServer::requestTimedOut);
@@ -151,6 +151,34 @@ bool WelcomeChatServer::isBusy() const
 	return !mReply.isNull();
 }
 
+RsPeerId WelcomeChatServer::serverId() const
+{
+	if(!mServerId.isNull())
+		return mServerId;
+
+	return RsPeerId(Settings->valueFromGroup(WELCOME_GROUP, "ServerId").toString().toStdString());
+}
+
+bool WelcomeChatServer::isServerFriend() const
+{
+	const RsPeerId id = serverId();
+	return !id.isNull() && rsPeers->isFriend(id);
+}
+
+bool WelcomeChatServer::isServerConnected() const
+{
+	const RsPeerId id = serverId();
+	return !id.isNull() && rsPeers->isOnline(id);
+}
+
+void WelcomeChatServer::findRoom()
+{
+	if(isBusy() || mRoomTimer.isActive() || mState == State::InRoom || !isServerFriend())
+		return;
+
+	startRoomSearch(serverId());
+}
+
 QString WelcomeChatServer::status() const
 {
 	if(!mStatus.isEmpty())
@@ -180,6 +208,7 @@ void WelcomeChatServer::setStatus(const QString& text)
 
 void WelcomeChatServer::fail(const QString& text)
 {
+	mState = State::Failed;
 	setStatus(text);
 	QMessageBox::warning(QApplication::activeWindow(), tr("Welcome chat room"), text);
 }
@@ -188,6 +217,8 @@ void WelcomeChatServer::join(const QString& serverUrl)
 {
 	if(isBusy())
 		return;
+
+	++mJoinCount;
 
 	if(RsAccounts::isHiddenNode())
 	{
@@ -231,6 +262,7 @@ void WelcomeChatServer::join(const QString& serverUrl)
 
 	mTimedOut = false;
 	mRoomTimer.stop();
+	mState = State::Sending;
 	mReply = mManager->post(request, QJsonDocument(body).toJson(QJsonDocument::Compact));
 	connect(mReply.data(), &QNetworkReply::finished, this, &WelcomeChatServer::requestFinished);
 	mRequestTimer.start(REQUEST_TIMEOUT_MS);
@@ -399,7 +431,14 @@ void WelcomeChatServer::serverAdded(const RsPeerId& serverId, const QString& mes
 
 	setStatus(message + " " + tr("It should connect within a few minutes; RetroShare will then open its chat room."));
 
+	startRoomSearch(serverId);
+}
+
+void WelcomeChatServer::startRoomSearch(const RsPeerId& serverId)
+{
 	mServerId = serverId;
+	mRoomId = 0;
+	mState = State::WaitingForRoom;
 	mRoomChecks = 0;
 	mRoomTimer.start();
 	lookForRoom();
@@ -410,6 +449,7 @@ void WelcomeChatServer::lookForRoom()
 	if(++mRoomChecks > ROOM_CHECKS_MAX)
 	{
 		mRoomTimer.stop();
+		mState = State::NoRoom;
 		setStatus(tr("The chat room of the server did not show up within %1 minutes. It will be in the "
 		             "chat room list once the server is connected.")
 		          .arg(ROOM_CHECKS_MAX * ROOM_CHECK_INTERVAL_MS / 60000));
@@ -434,6 +474,8 @@ void WelcomeChatServer::lookForRoom()
 			if(id == lobby.lobby_id)
 			{
 				mRoomTimer.stop();
+				mRoomId = lobby.lobby_id;
+				mState = State::InRoom;
 				setStatus(tr("You are in the chat room \"%1\".").arg(name));
 				return;
 			}
@@ -459,6 +501,7 @@ void WelcomeChatServer::lookForRoom()
 				if(signedIds.empty())
 				{
 					mRoomTimer.stop();
+					mState = State::NoRoom;
 					setStatus(tr("The chat room \"%1\" only accepts signed identities, and you have none.").arg(name));
 					return;
 				}
@@ -475,6 +518,8 @@ void WelcomeChatServer::lookForRoom()
 		ChatDialog::chatFriend(ChatId(lobby.lobby_id), true);
 
 		mRoomTimer.stop();
+		mRoomId = lobby.lobby_id;
+		mState = State::InRoom;
 		setStatus(tr("You joined the chat room \"%1\". The server is only a temporary friend: make friends there.").arg(name));
 		return;
 	}
