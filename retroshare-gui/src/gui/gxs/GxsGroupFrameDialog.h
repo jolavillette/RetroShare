@@ -258,6 +258,11 @@ private:
 
     std::map<uint32_t,QTreeWidgetItem*> mSearchGroupsItems ;
     std::map<uint32_t,std::set<RsGxsGroupId> > mKnownGroups;
+
+    // Group statistics asked by updateGroupStatisticsReal(): one job at a time
+    void startGroupStatisticsJob();
+    std::set<RsGxsGroupId> mStatsJobPending; // asked while a job runs
+    bool mStatsJobRunning = false;
 };
 
 #endif
