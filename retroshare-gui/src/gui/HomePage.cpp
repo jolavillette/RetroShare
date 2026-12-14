@@ -300,6 +300,7 @@ void HomePage::updateOwnCert()
         certificate = txt;	// the "\n" is here to make some space
     }
 
+    // The empty lines only space the ID out on the page: the copies, the mail and the file take it trimmed.
     ui->retroshareid->setText("\n"+certificate+"\n");
     ui->retroshareid->setToolTip(description);
 }
@@ -334,20 +335,20 @@ static void sendMail(const QString &sAddress, const QString &sSubject, const QSt
 
 void HomePage::runEmailClient()
 {
-    sendMail("", tr("RetroShare Invite"), ui->retroshareid->text());
+    sendMail("", tr("RetroShare Invite"), ui->retroshareid->text().trimmed());
 }
 
 void HomePage::copyCert()
 {
     QClipboard *clipboard = QApplication::clipboard();
-    clipboard->setText(ui->retroshareid->text());
+    clipboard->setText(ui->retroshareid->text().trimmed());
     QMessageBox::information(this, "RetroShare", tr("Your Retroshare certificate is copied to Clipboard, paste and send it to your friend via email or some other way"));
 }
 
 void HomePage::copyId()
 {
     QClipboard *clipboard = QApplication::clipboard();
-    clipboard->setText(ui->retroshareid->text());
+    clipboard->setText(ui->retroshareid->text().trimmed());
     QMessageBox::information(this, "RetroShare", tr("Your Retroshare ID is copied to Clipboard, paste and send it to your friend via email or some other way"));
 }
 
@@ -369,7 +370,7 @@ void HomePage::saveCert()
 #else
     ts.setCodec(QTextCodec::codecForName("UTF-8"));
 #endif
-    ts << ui->retroshareid->text();
+    ts << ui->retroshareid->text().trimmed();
 }
 
 void HomePage::pasteFriendId()
