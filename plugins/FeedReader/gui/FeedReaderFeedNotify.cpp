@@ -34,7 +34,7 @@ FeedReaderFeedNotify::FeedReaderFeedNotify(RsFeedReader *feedReader, FeedReaderN
 {
 	mMutex = new QMutex();
 
-	connect(mNotify, SIGNAL(msgChanged(QString,QString,int)), this, SLOT(msgChanged(QString,QString,int)), Qt::QueuedConnection);
+	connect(mNotify, &FeedReaderNotify::msgChanged, this, &FeedReaderFeedNotify::msgChanged, Qt::QueuedConnection);
 }
 
 FeedReaderFeedNotify::~FeedReaderFeedNotify()
