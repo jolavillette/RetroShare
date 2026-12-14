@@ -262,7 +262,7 @@ void HomePage::updateOwnCert()
         QString txt;
 
         for(int i=0;i<certificate.size();)
-            if(S.length() < 64)
+            if(S.length() < 48)	// 48: the ID box and the add box side by side fit the window of a new profile
                 S += certificate[i++];
             else
             {
