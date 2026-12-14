@@ -11220,12 +11220,12 @@ p, li { white-space: pre-wrap; }
     <message>
         <location line="+27"/>
         <source>Did you receive a Retroshare ID from a friend?</source>
-        <translation type="unfinished"></translation>
+        <translation>Vous avez reçu un ID Retroshare d&apos;un ami ?</translation>
     </message>
     <message>
         <location line="+85"/>
         <source>Do you need help with Retroshare?</source>
-        <translation type="unfinished"></translation>
+        <translation>Besoin d&apos;aide avec Retroshare ?</translation>
     </message>
     <message>
         <location line="-254"/>
@@ -11235,7 +11235,7 @@ p, li { white-space: pre-wrap; }
     <message>
         <location line="-63"/>
         <source>This is your Retroshare ID. Copy and share with your friends!</source>
-        <translation type="unfinished"></translation>
+        <translation>Voici votre ID Retroshare. Copiez-le et partagez-le avec vos amis !</translation>
     </message>
     <message>
         <location line="+10"/>
@@ -11290,22 +11290,22 @@ Plate-forme de communication décentralisée privée et sécurisée.
     <message>
         <location line="+21"/>
         <source>Include current local IP</source>
-        <translation type="unfinished"></translation>
+        <translation>Inclure l&apos;IP locale actuelle</translation>
     </message>
     <message>
         <location line="+6"/>
         <source>Include current external IP</source>
-        <translation type="unfinished"></translation>
+        <translation>Inclure l&apos;IP externe actuelle</translation>
     </message>
     <message>
         <location line="+6"/>
         <source>Include my DNS</source>
-        <translation type="unfinished"></translation>
+        <translation>Inclure mon DNS</translation>
     </message>
     <message>
         <location line="+6"/>
         <source>Include all IPs history</source>
-        <translation type="unfinished"></translation>
+        <translation>Inclure l&apos;historique de toutes les IP</translation>
     </message>
     <message>
         <location line="+12"/>
@@ -11315,7 +11315,7 @@ Plate-forme de communication décentralisée privée et sécurisée.
     <message>
         <location line="+70"/>
         <source>Include all your known IPs</source>
-        <translation type="unfinished"></translation>
+        <translation>Inclure toutes vos IP connues</translation>
     </message>
     <message>
         <location line="-109"/>
@@ -11332,17 +11332,17 @@ new short format</source>
     <message>
         <location line="+99"/>
         <source>Use new (short) certificate format</source>
-        <translation type="unfinished"></translation>
+        <translation>Utiliser le nouveau format de certificat (court)</translation>
     </message>
     <message>
         <location line="+143"/>
         <source>Your Retroshare certificate is copied to Clipboard, paste and send it to your friend via email or some other way</source>
-        <translation type="unfinished"></translation>
+        <translation>Votre certificat Retroshare est copié dans le presse-papiers : collez-le et envoyez-le à votre ami par e-mail ou autrement</translation>
     </message>
     <message>
         <location line="+7"/>
         <source>Your Retroshare ID is copied to Clipboard, paste and send it to your friend via email or some other way</source>
-        <translation type="unfinished"></translation>
+        <translation>Votre ID Retroshare est copié dans le presse-papiers : collez-le et envoyez-le à votre ami par e-mail ou autrement</translation>
     </message>
     <message>
         <location line="-14"/>
@@ -11397,6 +11397,116 @@ Exchange Retroshare IDs with at least one friend to get started.</source>
     <message>
         <source>Meet new people</source>
         <translation>Rencontrer du monde</translation>
+    </message>
+    <message>
+        <source>The short format of your Retroshare ID</source>
+        <translation>Le format court de votre ID Retroshare</translation>
+    </message>
+    <message>
+        <source>Short ID</source>
+        <translation>ID court</translation>
+    </message>
+    <message>
+        <source>The certificate format used up to version 0.6.5.
+   Old Retroshare nodes do not understand the short ID.</source>
+        <translation>Le format de certificat utilisé jusqu&apos;à la version 0.6.5.
+   Les anciens nœuds Retroshare ne comprennent pas l&apos;ID court.</translation>
+    </message>
+    <message>
+        <source>Full certificate</source>
+        <translation>Certificat complet</translation>
+    </message>
+    <message>
+        <source>Copy what is shown above to the clipboard</source>
+        <translation>Copier ce qui est affiché ci-dessus dans le presse-papiers</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>Copier</translation>
+    </message>
+    <message>
+        <source>Show what is shown above as a QR code, for a phone to scan</source>
+        <translation>Afficher ce qui est affiché ci-dessus en QR code, à scanner avec un téléphone</translation>
+    </message>
+    <message>
+        <source>QR code</source>
+        <translation>QR code</translation>
+    </message>
+    <message>
+        <source>Save what is shown above to a file</source>
+        <translation>Enregistrer ce qui est affiché ci-dessus dans un fichier</translation>
+    </message>
+    <message>
+        <source>Save to file</source>
+        <translation>Enregistrer</translation>
+    </message>
+    <message>
+        <source>Open your email program with what is shown above in a new message</source>
+        <translation>Ouvrir votre messagerie avec ce qui est affiché ci-dessus dans un nouveau message</translation>
+    </message>
+    <message>
+        <source>Send by email</source>
+        <translation>Envoyer par e-mail</translation>
+    </message>
+    <message>
+        <source>Choose the addresses your Retroshare ID carries</source>
+        <translation>Choisir les adresses que porte votre ID Retroshare</translation>
+    </message>
+    <message>
+        <source>Options</source>
+        <translation>Options</translation>
+    </message>
+    <message>
+        <source>Paste it, or open the file that holds it. A picture of its QR code works too.</source>
+        <translation>Collez-le, ou ouvrez le fichier qui le contient. Une image de son QR code marche aussi.</translation>
+    </message>
+    <message>
+        <source>Add the friend whose Retroshare ID, certificate or QR code picture is in the clipboard</source>
+        <translation>Ajouter l&apos;ami dont l&apos;ID Retroshare, le certificat ou l&apos;image du QR code est dans le presse-papiers</translation>
+    </message>
+    <message>
+        <source>Paste</source>
+        <translation>Coller</translation>
+    </message>
+    <message>
+        <source>Add the friend whose Retroshare ID, certificate or QR code picture is in a file</source>
+        <translation>Ajouter l&apos;ami dont l&apos;ID Retroshare, le certificat ou l&apos;image du QR code est dans un fichier</translation>
+    </message>
+    <message>
+        <source>Open a file</source>
+        <translation>Ouvrir un fichier</translation>
+    </message>
+    <message>
+        <source>Retroshare ID</source>
+        <translation>ID Retroshare</translation>
+    </message>
+    <message>
+        <source>Add a friend</source>
+        <translation>Ajouter un ami</translation>
+    </message>
+    <message>
+        <source>The picture in the clipboard holds no readable QR code.</source>
+        <translation>L&apos;image du presse-papiers ne contient pas de QR code lisible.</translation>
+    </message>
+    <message>
+        <source>The clipboard holds no text and no picture. Copy the Retroshare ID of your friend first.</source>
+        <translation>Le presse-papiers ne contient ni texte ni image. Copiez d&apos;abord l&apos;ID Retroshare de votre ami.</translation>
+    </message>
+    <message>
+        <source>Open a Retroshare ID</source>
+        <translation>Ouvrir un ID Retroshare</translation>
+    </message>
+    <message>
+        <source>Retroshare ID (*.rsc *.txt *.png *.jpg *.jpeg *.bmp *.gif);;All Files (*)</source>
+        <translation>ID Retroshare (*.rsc *.txt *.png *.jpg *.jpeg *.bmp *.gif);;Tous les fichiers (*)</translation>
+    </message>
+    <message>
+        <source>This picture holds no readable QR code.</source>
+        <translation>Cette image ne contient pas de QR code lisible.</translation>
+    </message>
+    <message>
+        <source>Cannot read this file.</source>
+        <translation>Impossible de lire ce fichier.</translation>
     </message>
 </context>
 <context>
