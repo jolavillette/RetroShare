@@ -27,6 +27,7 @@
 
 #include <retroshare/rsgxscircles.h>
 #include <QDialog>
+#include <QImage>
 
 class CreateCircleDialog : public QDialog
 {
@@ -86,7 +87,21 @@ private:
 	void loadIdentities();
 	
 	void filterIds();
-	void fillIdentitiesList(const std::vector<RsGxsIdGroup>& id_groups);
+	// An identity of the list, with everything that does not need the GUI thread
+	// read or decoded on the thread that loads them.
+	struct PreparedIdentity
+	{
+		RsGxsId id;
+		QString keyId;
+		QString nickname;
+		QString idtype;    // name of the signing node
+		QString tooltip;
+		QImage avatar;     // null: none, or not readable
+		bool isSigned = false;
+		bool isSignedByFriendNode = false;
+	};
+
+	void fillIdentitiesList(const std::vector<PreparedIdentity>& identities);
 
 	RsGxsCircleGroup mCircleGroup; // for editting existing Circles.
 	bool mClearList;
