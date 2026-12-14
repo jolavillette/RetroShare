@@ -118,6 +118,11 @@ elseif(NOT BUILD_TYPE_UPPER IN_LIST BUILD_TYPES_UPPER)
 endif()
 get_property(LANGUAGES GLOBAL PROPERTY ENABLED_LANGUAGES)
 foreach(lang ${LANGUAGES})
+	# the resource compiler (windres) takes none of these options: -O is
+	# its output format option
+	if(lang STREQUAL "RC")
+		continue()
+	endif()
 	string(APPEND CMAKE_${lang}_FLAGS_RELEASE        " -O3 -w -DNDEBUG")
 	string(APPEND CMAKE_${lang}_FLAGS_MINSIZEREL     " -Os -w -DNDEBUG")
 	string(APPEND CMAKE_${lang}_FLAGS_RELWITHDEBINFO " -O3 -g -DNDEBUG")

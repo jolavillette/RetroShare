@@ -24,23 +24,11 @@
 # 3.13: CMP0076
 cmake_minimum_required(VERSION 3.13...4.4)
 
-target_sources(${PROJECT_NAME}
-	${PUBLIC_FILESET_HEADERS_FILES}
-
-	${PRIVATE_FILESET_private_HEADERS_FILES}
-
-	${PRIVATE_FILESET_SOURCES_FILES}
-
-	${PRIVATE_FILESET_UI_FILES}
-
-	${PRIVATE_FILESET_RESOURCES_FILES}
-)
-
+# The resources of the Windows program: its icon and its version information
+# (retroshare_win.rc includes retroshare_win.rc.h). Explorer, the desktop
+# shortcut and the taskbar take the icon from there.
 if(WIN32)
 	target_sources(${PROJECT_NAME}
-		${PRIVATE_FILESET_private_HEADERS_FILES}
-		retroshare_win.rc.h
-
 		${PRIVATE_FILESET_RESOURCES_FILES}
 		retroshare_win.rc
 	)

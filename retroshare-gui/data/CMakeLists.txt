@@ -39,6 +39,7 @@ add_subdirectory(logos)
 add_subdirectory(sounds)
 add_subdirectory(stylesheets/app)
 add_subdirectory(stylesheets/chat)
+add_subdirectory(images)
 
 target_sources(${PROJECT_NAME}
 	${PRIVATE_FILESET_RESOURCES_FILES}
