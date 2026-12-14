@@ -52,4 +52,10 @@ if(X11_FOUND AND XScreensaver_FOUND)
 		XScreensaver::XScreensaver
 	)
 	target_compile_definitions(${PROJECT_NAME} PRIVATE HAVE_XSS)
+elseif(UNIX AND NOT APPLE)
+	# Without them the GUI would silently build without idle detection.
+	message(FATAL_ERROR
+		"X11 and the X11 screen saver extension are required for idle "
+		"detection (automatic away): install their development files "
+		"(Debian, Ubuntu: libx11-dev libxss-dev).")
 endif()
