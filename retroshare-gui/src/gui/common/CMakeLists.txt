@@ -46,6 +46,7 @@ target_sources(${PROJECT_NAME}
 	GroupFlagsWidget.h
 	GroupSelectionBox.h
 	GroupTreeWidget.h
+	GuidedTour.h
 	HashBox.h
 	HeaderFrame.h
 	LineEditClear.h
@@ -74,6 +75,7 @@ target_sources(${PROJECT_NAME}
 	RSTextEdit.h
 	RSTreeView.h
 	RSTreeWidget.h
+	QrCodeDialog.h
 	RSTreeWidgetItem.h
 	rwindow.h
 	StatusDefs.h
@@ -109,6 +111,7 @@ target_sources(${PROJECT_NAME}
 	RSTextEdit.cpp
 	RSPlainTextEdit.cpp
 	RSTreeWidget.cpp
+	QrCodeDialog.cpp
 	RSTreeWidgetItem.cpp
 	RSFeedWidget.cpp
 	RSTabWidget.cpp
@@ -119,6 +122,7 @@ target_sources(${PROJECT_NAME}
 	PopularityDefs.cpp
 	RsBanListDefs.cpp
 	GroupTreeWidget.cpp
+	GuidedTour.cpp
 	RSTreeView.cpp
 	AvatarWidget.cpp
 	FriendListModel.cpp
