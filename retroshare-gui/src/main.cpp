@@ -892,6 +892,10 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
 
     // Now start RS login system
 
+    /* Friends see "RetroShare <this version>" followed by " lib " and the
+       libretroshare version (RsInit::sharedVersion()) */
+    conf.appVersion = "RetroShare " + RsApplication::retroshareVersion().toStdString();
+
     conf.main_executable_path = applicationFilePath.toStdString();
 
     /* Hand QApplication our argv[0], and only that: RetroShare parses its own options above.
