@@ -396,6 +396,12 @@ private:
     std::set <QObject*> m_apStatusObjects; // added objects for status
     bool m_bStatusLoadDone;
     unsigned int onlineCount;
+    bool mFriendCountRequestPending;	// a request for the friend counts is running in another thread
+    bool mFriendCountRequestAgain;	// a new request was made meanwhile: ask again when it comes back
+
+    void requestFriendCount();
+    void showFriendCount(unsigned int friendCount, unsigned int online);
+    void showTrayIcon();
 
     void loadOwnStatus();
 
