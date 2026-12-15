@@ -21,7 +21,6 @@
 #include "gui/common/FilesDefs.h"
 #include <QDialogButtonBox>
 #include <QMenu>
-#include <QPointer>
 #include "FriendSelectionWidget.h"
 #include "ui_FriendSelectionWidget.h"
 #include "gui/gxs/GxsIdDetails.h"
@@ -38,6 +37,8 @@
 
 #include <algorithm>
 #include <memory>
+
+#include <QPointer>
 
 #define COLUMN_NAME   0
 #define COLUMN_CHECK  0
