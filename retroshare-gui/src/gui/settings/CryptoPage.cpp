@@ -247,7 +247,7 @@ void CryptoPage::copyNodeInfo()
 		lines << caption->text().trimmed() + " " + value->text().trimmed();
 	};
 
-	add(ui.label_4, ui.name);
+	add(ui.label_10, ui.name);
 	add(ui.label_8, ui.country);
 	add(ui.label_6, ui.peerid);
 	add(ui.label_7, ui.pgpid);
