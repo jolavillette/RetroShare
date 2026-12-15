@@ -286,6 +286,14 @@ target_compile_definitions(${PROJECT_NAME}
 	RS_DIRECT_CHAT
 )
 
+# The channel the application updates itself from (Preferences > Updates), a
+# channel id; empty: the application does not update itself
+# (feature/gui-self-update-from-channel).
+set(RS_UPDATE_CHANNEL "" CACHE STRING "Channel id the application updates itself from (empty: no self-update)")
+if(RS_UPDATE_CHANNEL)
+	target_compile_definitions(${PROJECT_NAME} PRIVATE RS_UPDATE_CHANNEL="${RS_UPDATE_CHANNEL}")
+endif()
+
 if(RS_USE_NATIVE_DIALOGS)
 	target_compile_definitions(${PROJECT_NAME} PRIVATE RS_NATIVEDIALOGS)
 endif()

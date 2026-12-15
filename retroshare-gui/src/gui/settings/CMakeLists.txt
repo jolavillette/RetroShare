@@ -55,6 +55,7 @@ target_sources(${PROJECT_NAME}
 	ServicePermissionsPage.h
 	SoundPage.h
 	TransferPage.h
+	UpdatesPage.h
 
 	${PRIVATE_FILESET_SOURCES_FILES}
 	RSPermissionMatrixWidget.cpp
@@ -78,6 +79,7 @@ target_sources(${PROJECT_NAME}
 	FileAssociationsPage.cpp
 	SoundPage.cpp
 	TransferPage.cpp
+	UpdatesPage.cpp
 	ChatPage.cpp
 	ChannelPage.cpp
 	PostedPage.cpp
