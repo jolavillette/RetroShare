@@ -148,6 +148,10 @@ NotifyPage::NotifyPage(QWidget * parent, Qt::WindowFlags flags)
         QCheckBox *combinedCheckBox = new QCheckBox(tr("Combined"), this);
         combinedCheckBox->setFont(font);
         ui.notifyLayout->addWidget(combinedCheckBox, rowFeed, 1);
+#ifdef Q_OS_DARWIN
+        // Always combined on macOS (UserNotify::notifyCombined): one status item per application.
+        combinedCheckBox->hide();
+#endif
 
         QCheckBox *blinkCheckBox = new QCheckBox(tr("Blink"), this);
         blinkCheckBox->setFont(font);
