@@ -29,6 +29,8 @@
 #include <retroshare-gui/RsAutoUpdatePage.h>
 #include <retroshare/rstypes.h>
 
+#include <memory>
+
 struct FileChunksInfo ;
 struct FileInfo ;
 
@@ -39,11 +41,23 @@ class FileTransferInfoWidget : public RsAutoUpdatePage
 public:
     FileTransferInfoWidget(QWidget * parent = 0, Qt::WindowFlags f = Qt::WindowFlags() );
 
-     void setFileHash(const RsFileHash& hash) { _file_hash = hash ; }
+     void setFileHash(const RsFileHash& hash)
+     {
+         if(hash == _file_hash)
+             return ;
+
+         // Forget the details of the previous file and read those of this one at once
+         _file_hash = hash ;
+         mDetailsOk = false ;
+         redraw() ;
+         update() ;
+         updateDisplay() ;
+     }
 
 	 virtual void updateDisplay() ;	// update from RsAutoUpdateWidget
 protected:
 	 void draw(const FileInfo& nfo,const FileChunksInfo& details,QPainter *painter) ;
+	 void redraw() ;	// from the details last read
 
     virtual void paintEvent(QPaintEvent *);
     virtual void resizeEvent(QResizeEvent *event);
@@ -62,5 +76,11 @@ private:
     QColor penColor;
 
      RsFileHash _file_hash ;
+
+     // Details last read from the core, off the GUI thread
+     bool mFetchPending = false ;
+     bool mDetailsOk = false ;
+     std::shared_ptr<FileInfo> mInfo ;
+     std::shared_ptr<FileChunksInfo> mChunks ;
 };
 
