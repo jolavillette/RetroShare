@@ -23,7 +23,6 @@
 #include <list>
 #include "VOIPGUIHandler.h"
 #include <gui/VOIPChatWidgetHolder.h>
-#include "services/RsTurtleVOIPBridge.h"
 #include <util/rsdebug.h>
 
 #include <gui/chat/ChatDialog.h>
@@ -32,12 +31,10 @@
 
 static ChatId getEffectiveChatId(const RsPeerId& peer_id) 
 {
-    if (rsTurtleBridge != NULL) {
-        ChatId mapped = rsTurtleBridge->resolveVirtualToDistantChat(peer_id);
-        if (!mapped.isNotSet()) {
-             RsDbg() << "VOIPGUIHandler: Successfully mapped incoming Virtual Peer " << peer_id.toStdString() << " back to real Chat " << mapped.toStdString();
-             return mapped;
-        }
+    ChatId mapped = rsVOIP->getDistantCallChat(peer_id);
+    if (!mapped.isNotSet()) {
+         RsDbg() << "VOIPGUIHandler: Successfully mapped incoming Virtual Peer " << peer_id.toStdString() << " back to real Chat " << mapped.toStdString();
+         return mapped;
     }
     return ChatId(peer_id);
 }
