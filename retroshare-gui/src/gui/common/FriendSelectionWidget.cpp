@@ -21,6 +21,7 @@
 #include "gui/common/FilesDefs.h"
 #include <QDialogButtonBox>
 #include <QMenu>
+#include <QPointer>
 #include "FriendSelectionWidget.h"
 #include "ui_FriendSelectionWidget.h"
 #include "gui/gxs/GxsIdDetails.h"
@@ -292,7 +293,11 @@ void FriendSelectionWidget::loadIdentities()
 {
 	// store all IDs locally, and call fillList() ;
 
-	RsThread::async([this]()
+	// The widget can be closed, and deleted, while the identities load (a dialog closed at once): the result
+	// goes back through qApp and is dropped when the widget is gone.
+	QPointer<FriendSelectionWidget> self(this);
+
+	RsThread::async([self]()
 	{
         std::list<RsGroupMetaData> ids_meta;
 
@@ -322,18 +327,21 @@ void FriendSelectionWidget::loadIdentities()
             prepared->emplace(RsGxsId(meta.mGroupId), std::move(p));
         }
 
-        RsQThreadUtils::postToObject( [ids, prepared, this]()
+        RsQThreadUtils::postToObject( [ids, prepared, self]()
 		{
 			// We do that is the GUI thread. Dont try it on another thread!
-			gxsIds = *ids;
-			mPreparedGxsIds.swap(*prepared);
-			/* TODO: To furter optimize away a copy gxsIds could be a unique_ptr
-			 * too */
-			fillList();
+			if(self)
+			{
+				self->gxsIds = *ids;
+				self->mPreparedGxsIds.swap(*prepared);
+				/* TODO: To furter optimize away a copy gxsIds could be a unique_ptr
+				 * too */
+				self->fillList();
+			}
 
             delete ids;
             delete prepared;
-		}, this );
+		} );
 	});
 }
 
