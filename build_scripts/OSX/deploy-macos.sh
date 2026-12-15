@@ -143,9 +143,25 @@ if [ -d "retroshare-gui/src/translations" ]; then
     find "retroshare-gui/src/translations" -name "*.qm" -exec cp {} "$APP_RESOURCES/translations/" \; 2>/dev/null || true
 fi
 
-if [ -d "retroshare-webui/src" ]; then
-    cp -r retroshare-webui/src/* "$APP_RESOURCES/webui/" 2>/dev/null || true
-    echo "  WebUI copied to app resources."
+# Contents/Resources/webui is where libretroshare looks for the web files
+# (retroshare-webui/src never existed, so the old copy from there silently did
+# nothing and shipped an empty webui folder).
+# Where the build left the generated web files. The CMake build of
+# retroshare-webui (the one that ships mk/build-app.cmake) writes them into the
+# build tree; its older build script writes them into retroshare-webui/webui.
+# Pick by which one this checkout has, so that a folder left by an earlier
+# build of the other kind is never shipped.
+if [ -f "retroshare-webui/mk/build-app.cmake" ]; then
+    WEBUI_OUT="$BUILD_DIR/webui/webui"
+else
+    WEBUI_OUT="retroshare-webui/webui"
+fi
+if [ -f "$WEBUI_OUT/index.html" ]; then
+    cp -r "$WEBUI_OUT/." "$APP_RESOURCES/webui/"
+    echo "  WebUI copied to app resources from $WEBUI_OUT."
+else
+    echo "  WARNING: $WEBUI_OUT/index.html not found, the bundle will ship no web interface."
+    echo "           Configure the build with -DRS_WEBUI=ON to generate it."
 fi
 
 # 6. Mise à jour du Info.plist
