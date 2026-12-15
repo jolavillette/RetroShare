@@ -324,6 +324,10 @@ IdDialog::IdDialog(QWidget *parent)
     connect(ui->idTreeWidget, SIGNAL(doubleClicked(const QModelIndex&)), this, SLOT(chatIdentityItem(QModelIndex&)) );
     connect(ui->idTreeWidget->header(),SIGNAL(sortIndicatorChanged(int,Qt::SortOrder)), this, SLOT(sortColumn(int,Qt::SortOrder)));
 
+    // A to Z by name until the user sorts otherwise (a saved header state brings the user's choice back): Qt's
+    // default sort indicator is Z to A
+    ui->idTreeWidget->header()->setSortIndicator(RsIdentityListModel::COLUMN_THREAD_NAME, Qt::AscendingOrder);
+
 	ui->editButton->hide();
 
 	ui->avLabel_Circles->setPixmap(FilesDefs::getPixmapFromQtResourcePath(":/icons/png/circles.png"));
