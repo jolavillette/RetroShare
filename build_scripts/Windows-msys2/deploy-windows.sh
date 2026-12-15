@@ -308,7 +308,8 @@ mkdir -p "$DEPLOY_DIR/styles"
 for base in "${QT_PLUGIN_DIRS[@]}"; do
     if [ -d "$base/styles" ]; then
         echo "  Found styles plugin directory at: $base/styles"
-        cp -r "$base/styles"/* "$DEPLOY_DIR/styles/" 2>/dev/null || true
+        # The plugins only: MSYS2 puts their separate debug info (*.debug) beside them.
+        cp "$base/styles"/*.dll "$DEPLOY_DIR/styles/" 2>/dev/null || true
         break
     fi
 done
@@ -319,7 +320,7 @@ COPIED_IMAGEFORMATS=false
 for base in "${QT_PLUGIN_DIRS[@]}"; do
     if [ -d "$base/imageformats" ]; then
         echo "  Found imageformats plugin directory at: $base/imageformats"
-        cp -r "$base/imageformats"/* "$DEPLOY_DIR/imageformats/" 2>/dev/null || true
+        cp "$base/imageformats"/*.dll "$DEPLOY_DIR/imageformats/" 2>/dev/null || true
         COPIED_IMAGEFORMATS=true
         break
     fi
