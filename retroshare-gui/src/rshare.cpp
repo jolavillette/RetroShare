@@ -65,7 +65,6 @@ QStringList RsApplication::_files;           /**< List of files passed by argume
 
 Log RsApplication::log_output;                     /**< Logs debugging messages to file or stdout. */
 RsGUIConfigOptions RsApplication::options;
-QString RsApplication::mDefaultStyle;
 QDateTime          RsApplication::mStartupTime;
 QLocalServer*      RsApplication::localServer;
 
@@ -115,15 +114,6 @@ RsApplication::RsApplication(const RsGUIConfigOptions& conf)
     mStartupTime = QDateTime::currentDateTime();
     localServer = NULL;
     options = conf;
-
-    /* The platform's own style, before resetLanguageAndStyle() sets RetroShare's and a style sheet wraps it (the
-     * wrapper has no name) */
-    if (QStyle *s = QApplication::style())
-#if QT_VERSION >= QT_VERSION_CHECK(6, 1, 0)
-        mDefaultStyle = s->name();
-#else
-        mDefaultStyle = s->objectName();
-#endif
 
     // So we start a Local Server to listen for connections from new process
     localServer= new QLocalServer();
@@ -181,6 +171,14 @@ RsApplication::RsApplication(const RsGUIConfigOptions& conf)
     /** Initialize support for language translations. */
     //LanguageSupport::initialize();
 
+    /* The platform's own style, before resetLanguageAndStyle() sets RetroShare's and a style sheet wraps it (the
+     * wrapper has no name) */
+    if (QStyle *s = QApplication::style())
+#if QT_VERSION >= QT_VERSION_CHECK(6, 1, 0)
+        mDefaultStyle = s->name();
+#else
+        mDefaultStyle = s->objectName();
+#endif
     resetLanguageAndStyle();
 
     /* Switch off auto shutdown */
@@ -354,6 +352,8 @@ RsApplication::setStyle(QString styleKey)
   }
   return false;
 }
+
+QString RsApplication::mDefaultStyle;
 
 bool
 RsApplication::setSheet(QString sheet)
