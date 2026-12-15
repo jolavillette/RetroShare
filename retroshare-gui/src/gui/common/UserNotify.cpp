@@ -57,7 +57,15 @@ bool UserNotify::notifyCombined()
 		return false;
 	}
 
-	return Settings->valueFromGroup(group, "TrayNotifyCombined", false).toBool();
+#ifdef Q_OS_DARWIN
+	// On macOS an icon of its own would take a place among the system status items, top right of
+	// the screen, for every page with news: by default they are entries of RetroShare's own item.
+	const bool combinedByDefault = true;
+#else
+	const bool combinedByDefault = false;
+#endif
+
+	return Settings->valueFromGroup(group, "TrayNotifyCombined", combinedByDefault).toBool();
 }
 
 bool UserNotify::notifyBlink()
