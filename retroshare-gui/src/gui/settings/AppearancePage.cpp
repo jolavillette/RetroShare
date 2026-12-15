@@ -301,7 +301,11 @@ void AppearancePage::load()
 	// No style set by RetroShare (the platform's default runs: macOS, or a saved style Qt no longer has, as GTK+):
 	// show the style in use rather than an empty box
 	if(index < 0 && QApplication::style())
+#if QT_VERSION >= QT_VERSION_CHECK(6,1,0)
+		index = ui.cmboStyle->findData(QApplication::style()->name().toLower());	// Qt 6 leaves the default style's objectName empty
+#else
 		index = ui.cmboStyle->findData(QApplication::style()->objectName().toLower());
+#endif
 	whileBlocking(ui.cmboStyle)->setCurrentIndex(index);
 
 	index = ui.cmboStyleSheet->findData(Settings->getSheetName());
