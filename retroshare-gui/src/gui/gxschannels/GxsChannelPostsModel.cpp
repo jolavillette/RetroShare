@@ -86,9 +86,53 @@ void RsGxsChannelPostsModel::initEmptyHierarchy()
 void RsGxsChannelPostsModel::preMods()
 {
 	emit layoutAboutToBeChanged();
+
+	// Remember which post each persistent index (the view's current post, its selection)
+	// points to: the changes made between preMods() and postMods() may move posts to
+	// other cells, and the views must keep following the same posts.
+
+	mPersistentIndexesBefore = persistentIndexList();
+	mPersistentMsgIds.clear();
+	mPersistentMsgIds.reserve(mPersistentIndexesBefore.size());
+
+	for(const QModelIndex& i: mPersistentIndexesBefore)
+	{
+		uint32_t entry = 0;
+
+		if(i.isValid() && i.internalId() != 0 && convertRefPointerToTabEntry(i.internalId(),entry)
+		        && entry < mFilteredPosts.size() && mFilteredPosts[entry] < (int)mPosts.size())
+			mPersistentMsgIds.push_back(mPosts[mFilteredPosts[entry]].mMeta.mMsgId);
+		else
+			mPersistentMsgIds.push_back(RsGxsMessageId());
+	}
 }
 void RsGxsChannelPostsModel::postMods()
 {
+	// Move every persistent index to the cell where its post is now (a newer version of
+	// it counts as the same post), or drop it when the post is gone.
+
+	QModelIndexList to;
+	to.reserve(mPersistentIndexesBefore.size());
+
+	for(int k=0;k<mPersistentIndexesBefore.size();++k)
+	{
+		QModelIndex new_index;
+
+		if(!mPersistentMsgIds[k].isNull())
+			new_index = getIndexOfMessage(mPersistentMsgIds[k]);
+
+		// In list mode every column of a row shows the same post: keep the column.
+		if(new_index.isValid() && mTreeMode != TREE_MODE_GRID && mPersistentIndexesBefore[k].column() < columnCount())
+			new_index = createIndex(new_index.row(),mPersistentIndexesBefore[k].column(),new_index.internalId());
+
+		to.push_back(new_index);
+	}
+
+	changePersistentIndexList(mPersistentIndexesBefore,to);
+
+	mPersistentIndexesBefore.clear();
+	mPersistentMsgIds.clear();
+
 	emit layoutChanged();
 }
 void RsGxsChannelPostsModel::triggerViewUpdate(bool data_changed, bool layout_changed)
