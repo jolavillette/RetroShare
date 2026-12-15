@@ -2506,7 +2506,7 @@ NewFriendList {
 	qproperty-textColorStatusOnline: #40A040;
 	qproperty-textColorStatusInactive: #A0A040;
 	qproperty-textColorStatusOffline: gray;
-	qproperty-textColorGroup: rgb(123, 123, 123);
+	qproperty-textColorGroup: rgb(150, 150, 150);
 }
 
 /* default.qss colours these lists for a light background (dark blue, red, green):
