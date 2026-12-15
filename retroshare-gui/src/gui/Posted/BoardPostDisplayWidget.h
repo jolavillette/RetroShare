@@ -61,6 +61,9 @@ public:
     BoardPostDisplayWidgetBase(const RsPostedPost& post,uint8_t display_flags,QWidget *parent);
     virtual ~BoardPostDisplayWidgetBase() {}
 
+    // Takes the values of the post that change while it is shown: score, comments, read status, own vote.
+    void updatePost(const RsPostedPost& post);
+
 	static const char *DEFAULT_BOARD_IMAGE;
 
 protected:
