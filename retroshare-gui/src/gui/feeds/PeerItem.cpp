@@ -57,6 +57,16 @@ PeerItem::PeerItem(FeedHolder *parent, uint32_t feedId, const RsPeerId &peerId, 
     connect( chatButton, SIGNAL( clicked() ), this, SLOT( openChat() ) );
     connect( sendmsgButton, SIGNAL( clicked() ), this, SLOT( sendMsg() ) );
 
+    if (mType == PEER_TYPE_HELLO && !mIsHome)
+    {
+        // The node refused us: let the user stop calling it.
+        mNoDialButton = new QToolButton(this);
+        mNoDialButton->setFocusPolicy(Qt::NoFocus);
+        mNoDialButton->setAutoRaise(true);
+        buttons_HL->insertWidget(buttons_HL->indexOf(chatButton) + 1, mNoDialButton);
+        connect(mNoDialButton, &QToolButton::clicked, this, &PeerItem::toggleNoDial);
+    }
+
     mEventHandlerId = 0;
 
     rsEvents->registerEventsHandler( [this](std::shared_ptr<const RsEvent> e)
@@ -85,6 +95,42 @@ PeerItem::~PeerItem()
 {
     rsEvents->unregisterEventsHandler(mEventHandlerId);
 }
+void PeerItem::updateNoDialButton()
+{
+    if (!mNoDialButton || !rsPeers)
+        return;
+
+    // Only a friend node can be put in the list.
+    mNoDialButton->setVisible(rsPeers->isFriend(mPeerId));
+
+    if (rsPeers->isInNoDialList(mPeerId))
+    {
+        mNoDialButton->setText(tr("Call this node again"));
+        mNoDialButton->setToolTip(tr("RetroShare tries again to connect to this node."));
+    }
+    else
+    {
+        mNoDialButton->setText(tr("Stop calling this node"));
+        mNoDialButton->setToolTip(tr("This node refuses your connections: its owner has not accepted you on it. "
+                                     "RetroShare stops trying to connect to it. The node stays in your friend list, so discovery "
+                                     "does not bring it back, and its own connections are still accepted. "
+                                     "You can manage the list in Preferences -> Notify."));
+    }
+}
+
+void PeerItem::toggleNoDial()
+{
+    if (!rsPeers)
+        return;
+
+    if (rsPeers->isInNoDialList(mPeerId))
+        rsPeers->removeFromNoDialList(mPeerId);
+    else
+        rsPeers->addToNoDialList(mPeerId);
+
+    updateNoDialButton();
+}
+
 uint64_t PeerItem::uniqueIdentifier() const
 {
     return hash_64bits("PeerItem " + mPeerId.toStdString() + " " + QString::number(mType).toStdString()) ;
@@ -181,6 +227,8 @@ void PeerItem::updateItem()
     std::cerr << "PeerItem::updateItem()";
     std::cerr << std::endl;
 #endif
+    updateNoDialButton();
+
     RsPeerDetails details;
     if (!rsPeers->getPeerDetails(mPeerId, details))
     {
