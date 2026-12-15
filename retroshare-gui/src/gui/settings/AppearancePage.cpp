@@ -298,6 +298,10 @@ void AppearancePage::load()
 	}
 
 	index = ui.cmboStyle->findData(RsApplication::style().toLower());
+	// No style set by RetroShare (the platform's default runs: macOS, or a saved style Qt no longer has, as GTK+):
+	// show the style in use rather than an empty box
+	if(index < 0 && QApplication::style())
+		index = ui.cmboStyle->findData(QApplication::style()->objectName().toLower());
 	whileBlocking(ui.cmboStyle)->setCurrentIndex(index);
 
 	index = ui.cmboStyleSheet->findData(Settings->getSheetName());
