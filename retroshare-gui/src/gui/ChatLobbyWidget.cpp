@@ -814,12 +814,12 @@ void ChatLobbyWidget::createIdentityAndSubscribe()
 	    dlg.enforceNoAnonIds() ;
     
     dlg.exec();
-    // fetch new id
-    std::list<RsGxsId> own_ids;
-    if(!rsIdentity->getOwnIds(own_ids) || own_ids.empty())
+    // The identity just created: the list of own identities may not hold it yet.
+    const RsGxsId created(dlg.groupId());
+    if(created.isNull())
         return;
 
-    if(rsChats->joinVisibleChatLobby(id,own_ids.front()))
+    if(rsChats->joinVisibleChatLobby(id,created))
         ChatDialog::chatFriend(ChatId(id),true) ;
 }
 
@@ -895,10 +895,10 @@ void ChatLobbyWidget::subscribeChatLobbyAtItem(QTreeWidgetItem *item)
         if(flags & RS_CHAT_LOBBY_FLAGS_PGP_SIGNED) //
 		dlg.enforceNoAnonIds() ;
         dlg.exec();
-        // fetch new id
-        if(!rsIdentity->getOwnIds(own_ids) || own_ids.empty())
+        // The identity just created: the list of own identities may not hold it yet.
+        gxs_id = RsGxsId(dlg.groupId());
+        if(gxs_id.isNull())
             return;
-        gxs_id = own_ids.front();
     }
     else
     {
