@@ -207,6 +207,7 @@ signals:
     void dataLoaded();	// emitted after the messages have been set. Can be used to updated the UI.
     void friendListChanged();	// emitted after the messages have been set. Can be used to updated the UI.
     void dataAboutToLoad();
+    void namesArrived();	// names of identities became known: a sort run before them may have put them out of order
 
 private:
     bool passesFilter(const EntryIndex &e, int column) const;
@@ -251,6 +252,7 @@ private:
     // List of identities for which getIdDetails() failed, to be requested again.
     mutable QTimer *mIdentityUpdateTimer;
     mutable QTimer *mThrottlingTimer;
+    mutable QTimer *mNamesArrivedTimer;	// coalesces namesArrived()
 
 public:
     void handleIdentityEvent(std::shared_ptr<const RsEvent> event);

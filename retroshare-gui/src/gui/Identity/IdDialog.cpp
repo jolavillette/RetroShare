@@ -241,6 +241,14 @@ IdDialog::IdDialog(QWidget *parent)
     QSortFilterProxyModel_setFilterRegularExpression(mProxyModel, RsIdentityListModel::FilterString);
 
     ui->idTreeWidget->setModel(mProxyModel);
+
+    // Names that arrive after a sort: sort again (the proxy sorts only when asked, see applyWhileKeepingTree())
+    connect(mIdListModel, &RsIdentityListModel::namesArrived, this, [this]()
+    {
+        mProxyModel->setSortingEnabled(true);
+        mProxyModel->sort(mLastSortColumn, mLastSortOrder);
+        mProxyModel->setSortingEnabled(false);
+    });
     //ui->idTreeWidget->setSelectionModel(new QItemSelectionModel(mProxyModel));// useless in Qt5.
 
 	ui->treeWidget_membership->clear();
