@@ -161,6 +161,8 @@ void PostedPostDelegate::paint(QPainter * painter, const QStyleOptionViewItem & 
 	RS_DBG("DisplayMode=", mDisplayMode == BoardPostDisplayWidget_compact::DISPLAY_MODE_COMPACT? "Compact":"Card", " Title:", post.mMeta.mMsgName.c_str());
 #endif
 	painter->restore();
+
+	painter->restore();	// the save() before the clip, at the top
 }
 
 QSize PostedPostDelegate::sizeHint(const QStyleOptionViewItem&, const QModelIndex& index) const
@@ -246,7 +248,7 @@ QWidget *PostedPostDelegate::createEditor(QWidget *parent, const QStyleOptionVie
 	if(index.column() != RsPostedPostsModel::COLUMN_POSTS)
 		return nullptr;
 
-	QWidget *w ;
+	BoardPostDisplayWidgetBase *w ;
 	RsPostedPost post = index.data(Qt::UserRole).value<RsPostedPost>() ;
 
 #ifdef DEBUG_POSTED
@@ -275,9 +277,15 @@ QWidget *PostedPostDelegate::createEditor(QWidget *parent, const QStyleOptionVie
 	// All other interactions with the widget should cause the msg to be set as read.
 	QObject::connect(w,SIGNAL(thumbnailOpenned()),mPostListWidget,SLOT(markCurrentPostAsRead()));
 	QObject::connect(w,SIGNAL(vote(RsGxsGrpMsgIdPair,bool)),mPostListWidget,SLOT(markCurrentPostAsRead()));
-	QObject::connect(w,SIGNAL(expand(RsGxsMessageId,bool)),this,SLOT(markCurrentPostAsRead()));
 	QObject::connect(w,SIGNAL(commentsRequested(RsGxsMessageId,bool)),mPostListWidget,SLOT(markCurrentPostAsRead()));
-	QObject::connect(w,SIGNAL(shareButtonClicked()),mPostListWidget,SLOT(markCurrentPostAsRead()));
+
+	// The expanded post itself: the current index of the view may be another one.
+	PostedListWidgetWithModel *list = mPostListWidget;
+	QObject::connect(w, &BoardPostDisplayWidgetBase::expand, list, [list](RsGxsMessageId msgId, bool expanded)
+	{
+		if(expanded)
+			list->changeReadStatus(msgId, true);
+	});
 
 	w->setGeometry(option.rect);
 	w->adjustSize();
