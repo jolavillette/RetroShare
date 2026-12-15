@@ -153,6 +153,7 @@ list(
 	src/gui/common/RSItemDelegate.cpp 
 	src/gui/common/PeerDefs.cpp 
 	src/gui/common/FilesDefs.cpp 
+	src/gui/common/AppUpdater.cpp
 	src/gui/common/PopularityDefs.cpp 
 	src/gui/common/RsBanListDefs.cpp 
 	src/gui/common/GroupTreeWidget.cpp 
@@ -189,6 +190,7 @@ list(
 	src/gui/settings/rsettingswin.cpp 
 	src/gui/settings/GeneralPage.cpp 
 	src/gui/settings/AboutPage.cpp 
+	src/gui/settings/UpdatesPage.cpp
 	src/gui/settings/ServerPage.cpp 
 	src/gui/settings/NotifyPage.cpp 
 	src/gui/settings/CryptoPage.cpp 
@@ -563,6 +565,7 @@ list(
 	src/gui/settings/GeneralPage.h 
 	src/gui/settings/PeoplePage.h 
 	src/gui/settings/AboutPage.h 
+	src/gui/settings/UpdatesPage.h
 	src/gui/settings/ServerPage.h 
 	src/gui/settings/NotifyPage.h 
 	src/gui/settings/CryptoPage.h 
@@ -620,6 +623,7 @@ list(
 	src/gui/common/RSItemDelegate.h 
 	src/gui/common/PeerDefs.h 
 	src/gui/common/FilesDefs.h 
+	src/gui/common/AppUpdater.h
 	src/gui/common/PopularityDefs.h 
 	src/gui/common/RsBanListDefs.h 
 	src/gui/common/GroupTreeWidget.h 
@@ -773,6 +777,13 @@ if(RS_UNFINISHED_TRANSLATIONS)
 		src/lang/retroshare_zh_TW.ts
 		)
 endif(RS_UNFINISHED_TRANSLATIONS)
+
+# The channel the application updates itself from (Preferences > Updates), a
+# channel id; empty: the application does not update itself.
+set(RS_UPDATE_CHANNEL "" CACHE STRING "Channel id the application updates itself from (empty: no self-update)")
+if(RS_UPDATE_CHANNEL)
+	target_compile_definitions( ${PROJECT_NAME} PRIVATE RS_UPDATE_CHANNEL="${RS_UPDATE_CHANNEL}" )
+endif()
 
 if(RS_MESSENGER)
 
