@@ -32,4 +32,13 @@ if(WIN32)
 		${PRIVATE_FILESET_RESOURCES_FILES}
 		retroshare_win.rc
 	)
+	# The version comes from rsguiversion.h, made at configure time. The
+	# resource compiler gives Ninja no header dependencies: without this the
+	# program kept the version of the build that first compiled the file.
+	if(NOT CMAKE_VERSION VERSION_LESS 3.18)
+		set_source_files_properties(retroshare_win.rc
+			TARGET_DIRECTORY ${PROJECT_NAME}
+			PROPERTIES OBJECT_DEPENDS "${PROJECT_BINARY_DIR}/src/rsguiversion.h"
+		)
+	endif()
 endif()
