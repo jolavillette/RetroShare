@@ -217,6 +217,7 @@ IdDialog::IdDialog(QWidget *parent)
     , mLastSortColumn(RsIdentityListModel::COLUMN_THREAD_NAME)
     , mLastSortOrder(Qt::SortOrder::AscendingOrder)
     , mColumnSizeAlreadySet(false)
+    , mShownSinceStart(false)
     , needUpdateIdsOnNextShow(true), needUpdateCirclesOnNextShow(true) // Update Ids and Circles on first show
     , ui(new Ui::IdDialog)
 {
@@ -1059,6 +1060,8 @@ void IdDialog::showEvent(QShowEvent *s)
 
 	MainPage::showEvent(s);
 
+	mShownSinceStart = true;
+
 	if(!mColumnSizeAlreadySet)
 	{
 		mColumnSizeAlreadySet = true;
@@ -1397,7 +1400,11 @@ void IdDialog::processSettings(bool load)
 
         QByteArray headerState = Settings->value(objectName()).toByteArray();
         ui->idTreeWidget->header()->restoreState(headerState);
-        mColumnSizeAlreadySet = !headerState.isEmpty();
+        // A state saved by a page that was never shown holds Qt's default width, not one the user chose: the name
+        // column then fills the list at the first showing, as on a new profile.
+        mColumnSizeAlreadySet = !headerState.isEmpty() &&
+                ui->idTreeWidget->header()->sectionSize(RsIdentityListModel::COLUMN_THREAD_NAME) !=
+                ui->idTreeWidget->header()->defaultSectionSize();
         ui->idTreeWidget->header()->setHidden(Settings->value(objectName()+"HiddenHeader", false).toBool());
         
         // filterColumn
@@ -1422,14 +1429,17 @@ void IdDialog::processSettings(bool load)
     {
         // save settings
 
-        Settings->setValue(objectName(), ui->idTreeWidget->header()->saveState());
+        // A page not shown since the start has Qt's default column widths and splitter sizes, not the user's:
+        // the saved ones are kept.
+        if(mShownSinceStart)
+        {
+            Settings->setValue(objectName(), ui->idTreeWidget->header()->saveState());
+            Settings->setValue("splitter", ui->mainSplitter->saveState());
+        }
         Settings->setValue(objectName()+"HiddenHeader", ui->idTreeWidget->header()->isHidden());
         
         // filterColumn
         //Settings->setValue("filterColumn", ui->filterLineEdit->currentFilter());
-
-        // state of splitter
-        Settings->setValue("splitter", ui->mainSplitter->saveState());
 
         //save expanding
         Settings->setValue("ExpandAll",        ui->idTreeWidget->isExpanded(mProxyModel->mapFromSource(mIdListModel->getIndexOfCategory(RsIdentityListModel::CATEGORY_ALL))));
