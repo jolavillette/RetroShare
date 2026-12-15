@@ -28,6 +28,7 @@
 #include <QWidgetAction>
 #include <QStyledItemDelegate>
 #include <QPainter>
+#include <QTimer>
 
 #include "IdDialog.h"
 #include "ui_IdDialog.h"
@@ -215,6 +216,7 @@ IdDialog::IdDialog(QWidget *parent)
     , mMyCircleItem(NULL)
     , mLastSortColumn(RsIdentityListModel::COLUMN_THREAD_NAME)
     , mLastSortOrder(Qt::SortOrder::AscendingOrder)
+    , mColumnSizeAlreadySet(false)
     , needUpdateIdsOnNextShow(true), needUpdateCirclesOnNextShow(true) // Update Ids and Circles on first show
     , ui(new Ui::IdDialog)
 {
@@ -414,9 +416,11 @@ IdDialog::IdDialog(QWidget *parent)
 	ui->idTreeWidget->setItemDelegate(new RSElidedItemDelegate());
     ui->idTreeWidget->setItemDelegateForColumn( RsIdentityListModel::COLUMN_THREAD_REPUTATION, new ReputationItemDelegate(RsReputationLevel(0xff)));
 
-	/* Set header resize modes and initial section sizes. A reset of the model (the identity list reloads in
-	 * full) rebuilds the header's sections with the default mode: the name column then kept its default 56 px
-	 * and every name showed as "...". So the modes are set again after each reset. */
+	/* Set header resize modes. A reset of the model (the identity list reloads in full) rebuilds the header's
+	 * sections with the default mode, so the modes are set again after each reset. The text columns are
+	 * Interactive: the user resizes them, and applyWhileKeepingTree() keeps their widths across reloads. A
+	 * Stretch column cannot be resized by the user. The name column fills the list at its first showing when
+	 * no saved width exists (see showEvent()). */
 	auto setIdHeaderModes = [this]()
 	{
 		QHeaderView * idheader = ui->idTreeWidget->header();
@@ -426,10 +430,10 @@ IdDialog::IdDialog(QWidget *parent)
 		if(idheader->count() < RsIdentityListModel::COLUMN_THREAD_NB_COLUMNS)
 			return;
 
-		QHeaderView_setSectionResizeModeColumn(idheader, RsIdentityListModel::COLUMN_THREAD_NAME, QHeaderView::Stretch);
-		QHeaderView_setSectionResizeModeColumn(idheader, RsIdentityListModel::COLUMN_THREAD_ID, QHeaderView::Stretch);
-		QHeaderView_setSectionResizeModeColumn(idheader, RsIdentityListModel::COLUMN_THREAD_OWNER_ID, QHeaderView::Stretch);
-		QHeaderView_setSectionResizeModeColumn(idheader, RsIdentityListModel::COLUMN_THREAD_OWNER_NAME, QHeaderView::Stretch);
+		QHeaderView_setSectionResizeModeColumn(idheader, RsIdentityListModel::COLUMN_THREAD_NAME, QHeaderView::Interactive);
+		QHeaderView_setSectionResizeModeColumn(idheader, RsIdentityListModel::COLUMN_THREAD_ID, QHeaderView::Interactive);
+		QHeaderView_setSectionResizeModeColumn(idheader, RsIdentityListModel::COLUMN_THREAD_OWNER_ID, QHeaderView::Interactive);
+		QHeaderView_setSectionResizeModeColumn(idheader, RsIdentityListModel::COLUMN_THREAD_OWNER_NAME, QHeaderView::Interactive);
 		QHeaderView_setSectionResizeModeColumn(idheader, RsIdentityListModel::COLUMN_THREAD_REPUTATION, QHeaderView::Fixed);
 		ui->idTreeWidget->setColumnWidth(RsIdentityListModel::COLUMN_THREAD_REPUTATION, QFontMetricsF(ui->idTreeWidget->font()).height());
 		idheader->setStretchLastSection(false);
@@ -461,6 +465,8 @@ IdDialog::IdDialog(QWidget *parent)
 
 	// load settings
 	processSettings(true);
+	// A header state saved by an older version restores its Stretch modes: set the modes again.
+	setIdHeaderModes();
 
     // circles stuff
 
@@ -1052,6 +1058,24 @@ void IdDialog::showEvent(QShowEvent *s)
 	needUpdateCirclesOnNextShow = false;
 
 	MainPage::showEvent(s);
+
+	if(!mColumnSizeAlreadySet)
+	{
+		mColumnSizeAlreadySet = true;
+
+		// No saved width: the name column takes the width the other visible columns leave, once the page has its size.
+		QTimer::singleShot(0, this, [this]()
+		{
+			int others = 0;
+			for(int i=0;i<RsIdentityListModel::COLUMN_THREAD_NB_COLUMNS;++i)
+				if(i != RsIdentityListModel::COLUMN_THREAD_NAME && !ui->idTreeWidget->isColumnHidden(i))
+					others += ui->idTreeWidget->columnWidth(i);
+
+			int minimum = 10 * QFontMetricsF(ui->idTreeWidget->font()).height();
+			ui->idTreeWidget->setColumnWidth(RsIdentityListModel::COLUMN_THREAD_NAME,
+			                                 std::max(minimum, ui->idTreeWidget->viewport()->width() - others));
+		});
+	}
 }
 
 void IdDialog::createExternalCircle()
@@ -1371,7 +1395,9 @@ void IdDialog::processSettings(bool load)
     if (load) {
         // load settings
 
-        ui->idTreeWidget->header()->restoreState(Settings->value(objectName()).toByteArray());
+        QByteArray headerState = Settings->value(objectName()).toByteArray();
+        ui->idTreeWidget->header()->restoreState(headerState);
+        mColumnSizeAlreadySet = !headerState.isEmpty();
         ui->idTreeWidget->header()->setHidden(Settings->value(objectName()+"HiddenHeader", false).toBool());
         
         // filterColumn
