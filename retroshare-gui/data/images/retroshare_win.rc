@@ -1,6 +1,12 @@
 #include <winver.h>
 #include "retroshare_win.rc.h"
-#include "retroshare/rsversion.h"
+#include "rsguiversion.h"
+
+/* The program's own version, the one its About page shows, not the library's. */
+#define RS_VERSION_FULL  RSGUI_VERSION_FULL
+#define RS_VERSION_MAJOR RSGUI_VERSION_MAJOR
+#define RS_VERSION_MINOR RSGUI_VERSION_MINOR
+#define RS_VERSION_PATCH RSGUI_VERSION_PATCH
 
 IDI_ICON1               ICON    "logo/logo_256.ico"
 
