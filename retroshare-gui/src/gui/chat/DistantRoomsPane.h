@@ -90,7 +90,8 @@ private:
 	QTreeWidget* mTree;
 	QStackedWidget* mPages;
 	RSTreeWidgetItemCompareRole* mCompareRole;
-	QTreeWidgetItem* mFolder;
+	QTreeWidgetItem* mFolder;	/// the rooms we are in
+	QTreeWidgetItem* mEndedFolder;	/// rooms closed by their owner or that expelled us
 	QWidget* mFolderPage;
 	QTimer* mTimer;
 	QElapsedTimer mSinceRefresh;

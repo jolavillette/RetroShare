@@ -40,6 +40,7 @@ namespace
 const int COLUMN_NAME  = 0;
 const int ROLE_SORT    = Qt::UserRole;		// the sort role of the chat lobby tree
 const int ROLE_ROOM_ID = Qt::UserRole + 20;	// clear of the lobby roles
+const int ROLE_FOLDER_ORDER = Qt::UserRole + 21;	// the fixed order of the chat lobby tree's folders
 const qint64 SHOWN_REFRESH_MS = 60000;	// nicknames found later in the identity cache
 }
 
@@ -47,15 +48,31 @@ DistantRoomsPane::DistantRoomsPane(
         QTreeWidget* tree, QStackedWidget* pages,
         RSTreeWidgetItemCompareRole* compareRole, QWidget* parent )
     : QObject(parent), mTree(tree), mPages(pages), mCompareRole(compareRole),
-      mFolder(nullptr), mFolderPage(nullptr), mTimer(nullptr), mRefreshing(false), mRevision(0)
+      mFolder(nullptr), mEndedFolder(nullptr), mFolderPage(nullptr), mTimer(nullptr), mRefreshing(false), mRevision(0)
 {
 	if(!rsDistantRooms) return;
 
-	mFolder = new RSTreeWidgetItem(mCompareRole, TYPE_ROOM_FOLDER);
-	mFolder->setText(COLUMN_NAME, tr("Distant chat rooms"));
-	mFolder->setData(COLUMN_NAME, ROLE_SORT, "5");	// after the four lobby folders
-	mFolder->setToolTip(COLUMN_NAME, tr("Group conversations that only their members read"));
+	/* Two folders, whatever the sort: the rooms we are in after the private subscribed chat rooms, the rooms that
+	 * ended for us (closed by their owner, or that expelled us: their history stays until we leave them) after
+	 * the private ones. */
+	RSTreeWidgetItem* folder = new RSTreeWidgetItem(mCompareRole, TYPE_ROOM_FOLDER);
+	folder->setText(COLUMN_NAME, tr("Distant Subscribed"));
+	folder->setData(COLUMN_NAME, ROLE_SORT, "5");	// after the four lobby folders
+	folder->setData(COLUMN_NAME, ROLE_FOLDER_ORDER, 20);
+	folder->setNoOrder(true, ROLE_FOLDER_ORDER);
+	folder->setToolTip(COLUMN_NAME, tr("Group conversations that only their members read"));
+	mFolder = folder;
+
+	folder = new RSTreeWidgetItem(mCompareRole, TYPE_ROOM_FOLDER);
+	folder->setText(COLUMN_NAME, tr("Distant"));
+	folder->setData(COLUMN_NAME, ROLE_SORT, "6");
+	folder->setData(COLUMN_NAME, ROLE_FOLDER_ORDER, 50);
+	folder->setNoOrder(true, ROLE_FOLDER_ORDER);
+	folder->setToolTip(COLUMN_NAME, tr("Rooms closed by their owner or that expelled you: their history stays until you leave them"));
+	mEndedFolder = folder;
+
 	mTree->addTopLevelItem(mFolder);
+	mTree->addTopLevelItem(mEndedFolder);
 	mTree->expandItem(mFolder);
 
 	mTimer = new QTimer(this);
@@ -164,11 +181,19 @@ void DistantRoomsPane::applyRooms(const std::vector<RsDistantRoomInfo>& rooms)
 		{
 			e.item = new RSTreeWidgetItem(mCompareRole, TYPE_ROOM);
 			e.item->setData(COLUMN_NAME, ROLE_ROOM_ID, QString::fromStdString(info.mRoomId.toStdString()));
-			mFolder->addChild(e.item);
 			e.seenMessages = info.mMessageCount;	// history held before is not news
 		}
 		e.info = info;
 		if(e.page) e.page->setInfo(info);
+
+		QTreeWidgetItem* folder = (info.mClosed || info.mRemoved) ? mEndedFolder : mFolder;
+		if(e.item->parent() != folder)
+		{
+			const bool current = mTree->currentItem() == e.item;
+			if(e.item->parent()) e.item->parent()->removeChild(e.item);
+			folder->addChild(e.item);
+			if(current) mTree->setCurrentItem(e.item);
+		}
 		if(isShown(e) || e.seenMessages > info.mMessageCount) e.seenMessages = info.mMessageCount;
 	}
 
@@ -201,7 +226,7 @@ void DistantRoomsPane::applyRooms(const std::vector<RsDistantRoomInfo>& rooms)
 		if(it != mRooms.end())
 		{
 			mSelectWhenListed.clear();
-			mTree->expandItem(mFolder);
+			mTree->expandItem(it->second.item->parent());
 			mTree->setCurrentItem(it->second.item);
 		}
 	}
@@ -209,12 +234,12 @@ void DistantRoomsPane::applyRooms(const std::vector<RsDistantRoomInfo>& rooms)
 
 void DistantRoomsPane::updateTexts()
 {
-	uint32_t total = 0;
+	uint32_t total = 0, endedTotal = 0;
 	for(auto& r : mRooms)
 	{
 		Entry& e = r.second;
 		const uint32_t unread = e.info.mMessageCount > e.seenMessages ? e.info.mMessageCount - e.seenMessages : 0;
-		total += unread;
+		(e.item->parent() == mEndedFolder ? endedTotal : total) += unread;
 
 		const QString name = QString::fromUtf8(e.info.mName.c_str());
 		e.item->setText(COLUMN_NAME, unread ? QString("%1 [%2]").arg(name).arg(unread) : name);
@@ -234,10 +259,17 @@ void DistantRoomsPane::updateTexts()
 		e.item->setToolTip(COLUMN_NAME, tip);
 	}
 
-	mFolder->setText(COLUMN_NAME, total ? QString("%1 [%2]").arg(tr("Distant chat rooms")).arg(total) : tr("Distant chat rooms"));
-	QFont font = mFolder->font(COLUMN_NAME);
-	font.setBold(total > 0);
-	mFolder->setFont(COLUMN_NAME, font);
+	const std::pair<QTreeWidgetItem*, std::pair<QString, uint32_t>> folders[] = {
+	    { mFolder, { tr("Distant Subscribed"), total } }, { mEndedFolder, { tr("Distant"), endedTotal } } };
+	for(const auto& f : folders)
+	{
+		const QString& name = f.second.first;
+		const uint32_t unread = f.second.second;
+		f.first->setText(COLUMN_NAME, unread ? QString("%1 [%2]").arg(name).arg(unread) : name);
+		QFont font = f.first->font(COLUMN_NAME);
+		font.setBold(unread > 0);
+		f.first->setFont(COLUMN_NAME, font);
+	}
 }
 
 DistantRoomWidget* DistantRoomsPane::pageOf(const RsDistantRoomId& id)
