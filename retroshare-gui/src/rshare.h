@@ -107,6 +107,9 @@ public:
   static void getAvailableStyleSheets(QMap<QString, QString> &styleSheets);
   /** Recalculates matching stylesheet for widget **/
   static void refreshStyleSheet(QWidget *widget, bool processChildren);
+  /** Tells the user why loading a node failed, as loadCertificate() does;
+   *  true for RsInit::OK. For a load made off the GUI thread: call it on it. */
+  static bool reportLoadCertificateStatus(RsInit::LoadCertificateStatus status, const std::string& lockFile);
   /** Load certificate */
   static bool loadCertificate(const RsPeerId &accountId, bool autoLogin);
   enum SendResult
