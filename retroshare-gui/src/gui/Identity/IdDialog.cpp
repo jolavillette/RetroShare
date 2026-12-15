@@ -420,6 +420,12 @@ IdDialog::IdDialog(QWidget *parent)
 	auto setIdHeaderModes = [this]()
 	{
 		QHeaderView * idheader = ui->idTreeWidget->header();
+		// The list detaches its source model to filter (setSourceModel(nullptr)): that reset leaves the header
+		// without sections, and a mode set on a section that does not exist is written out of Qt's array: it
+		// corrupts the header's length, and then no click finds a row. The next reset sets them.
+		if(idheader->count() < RsIdentityListModel::COLUMN_THREAD_NB_COLUMNS)
+			return;
+
 		QHeaderView_setSectionResizeModeColumn(idheader, RsIdentityListModel::COLUMN_THREAD_NAME, QHeaderView::Stretch);
 		QHeaderView_setSectionResizeModeColumn(idheader, RsIdentityListModel::COLUMN_THREAD_ID, QHeaderView::Stretch);
 		QHeaderView_setSectionResizeModeColumn(idheader, RsIdentityListModel::COLUMN_THREAD_OWNER_ID, QHeaderView::Stretch);
