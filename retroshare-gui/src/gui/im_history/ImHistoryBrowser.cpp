@@ -488,7 +488,7 @@ QString ImHistoryBrowser::getCurrentItemsQuotedText()
 			QTextDocument doc;
 			doc.setHtml(QString::fromUtf8(msg.message.c_str()));
 
-			return "> " + date.toString() + " " + name + ":" + doc.toPlainText().replace("\n","\n> ");
+			return "> " + DateTime::formatDateTime(date) + " " + name + ":" + doc.toPlainText().replace("\n","\n> ");
 		}
 	}
 	return  QString();
