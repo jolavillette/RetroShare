@@ -66,12 +66,6 @@ RsIdentityListModel::RsIdentityListModel(QObject *parent)
 
     connect(mThrottlingTimer, &QTimer::timeout, [this](){ checkInternalData(true); });
 
-    // An identity whose details were not loaded yet sorts as an empty name: once names arrive, the list sorts again
-    mNamesArrivedTimer = new QTimer(this);
-    mNamesArrivedTimer->setSingleShot(true);
-    mNamesArrivedTimer->setInterval(300);
-    connect(mNamesArrivedTimer, &QTimer::timeout, this, &RsIdentityListModel::namesArrived);
-
     mEventHandlerId = 0;
     if(rsEvents)
     {
@@ -854,8 +848,20 @@ const RsIdentityListModel::HierarchicalIdentityInformation *RsIdentityListModel:
             RsIdentityDetails det;
             if(rsIdentity->getIdDetails(it.id,det))
             {
-                if(it.nickname.empty() && !det.mNickname.empty() && !mNamesArrivedTimer->isActive())
-                    mNamesArrivedTimer->start();
+                // A sort run before this name sorted the identity as an empty name: tell, so that the list sorts again
+                if(it.nickname.empty() && !det.mNickname.empty())
+                {
+                    if(!mNamesArrivedTimer)
+                    {
+                        auto *self = const_cast<RsIdentityListModel*>(this);
+                        mNamesArrivedTimer = new QTimer(self);
+                        mNamesArrivedTimer->setSingleShot(true);
+                        mNamesArrivedTimer->setInterval(300);
+                        connect(mNamesArrivedTimer, &QTimer::timeout, self, &RsIdentityListModel::namesArrived);
+                    }
+                    if(!mNamesArrivedTimer->isActive())
+                        mNamesArrivedTimer->start();
+                }
                 it.nickname = det.mNickname;
                 it.owner = det.mPgpId;
                 it.flags = det.mFlags;
