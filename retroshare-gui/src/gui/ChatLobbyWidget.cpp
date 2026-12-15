@@ -220,6 +220,17 @@ ChatLobbyWidget::ChatLobbyWidget(QWidget *parent, Qt::WindowFlags flags)
         ui.lobbyTreeWidget->collapseItem(privateLobbyItem);
         ui.lobbyTreeWidget->collapseItem(publicLobbyItem);
 
+	// The folders keep this order whatever column and direction the list is sorted by. Steps of 10 leave room
+	// for other folders between them.
+	const int ROLE_FOLDER_ORDER = Qt::UserRole + 21;	// clear of the lobby roles
+	const std::pair<QTreeWidgetItem*, int> folderOrder[] = {
+	    { privateSubLobbyItem, 10 }, { publicSubLobbyItem, 30 }, { privateLobbyItem, 40 }, { publicLobbyItem, 60 } };
+	for(const auto& f : folderOrder)
+	{
+		f.first->setData(COLUMN_NAME, ROLE_FOLDER_ORDER, f.second);
+		static_cast<RSTreeWidgetItem*>(f.first)->setNoOrder(true, ROLE_FOLDER_ORDER);
+	}
+
 	ui.lobbyTreeWidget->setColumnHidden(COLUMN_NAME,false) ;
 	ui.lobbyTreeWidget->setColumnHidden(COLUMN_USER_COUNT,true) ;
 	ui.lobbyTreeWidget->setColumnHidden(COLUMN_TOPIC,true) ;
