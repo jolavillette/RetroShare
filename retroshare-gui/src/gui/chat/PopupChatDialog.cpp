@@ -155,7 +155,7 @@ void PopupChatDialog::addChatMsg(const ChatMessage &msg)
         QString message = QString::fromUtf8(msg.msg.c_str());
         QString name = msg.incoming? getPeerName(msg.chat_id,additional_info): getOwnName();
 
-        cw->addChatMsg(msg.incoming, name, sendTime, recvTime, message, ChatWidget::MSGTYPE_NORMAL);
+        cw->addChatMsg(msg.incoming, name, sendTime, recvTime, message, ChatWidget::MSGTYPE_NORMAL, msg.msg_ref);
 	}
 }
 
