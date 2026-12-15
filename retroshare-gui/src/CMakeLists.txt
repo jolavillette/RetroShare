@@ -131,7 +131,19 @@ if(APPLE)
 		PROPERTY
 		MACOSX_PACKAGE_LOCATION "Resources"
 	)
+	# Finder's Get Info shows "<short version> (<bundle version>)": the version
+	# number, then the number of commits of the build when the version has one.
+	set(bundle_short_version "${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}.${PROJECT_VERSION_PATCH}")
+	if(bundle_short_version STREQUAL "..")
+		set(bundle_short_version "0.0.0")
+	endif()
+	set(bundle_version "${bundle_short_version}")
+	if(PROJECT_VERSION_FULL MATCHES "(^|-)([0-9]+)-g[0-9a-f]+")
+		set(bundle_version "${CMAKE_MATCH_2}")
+	endif()
 	set_target_properties(${PROJECT_NAME} PROPERTIES
 		MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/Info.plist"
+		MACOSX_BUNDLE_SHORT_VERSION_STRING "${bundle_short_version}"
+		MACOSX_BUNDLE_BUNDLE_VERSION "${bundle_version}"
 	)
 endif()
