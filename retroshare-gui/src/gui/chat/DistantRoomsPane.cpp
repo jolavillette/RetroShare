@@ -270,6 +270,12 @@ void DistantRoomsPane::updateTexts()
 		font.setBold(unread > 0);
 		f.first->setFont(COLUMN_NAME, font);
 	}
+
+	if(mUnread != total + endedTotal)
+	{
+		mUnread = total + endedTotal;
+		emit unreadChanged(mUnread);
+	}
 }
 
 DistantRoomWidget* DistantRoomsPane::pageOf(const RsDistantRoomId& id)

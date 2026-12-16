@@ -112,6 +112,14 @@ void ChatLobbyUserNotify::setTextCaseSensitive(bool value)
 	}
 }
 
+void ChatLobbyUserNotify::setDistantRoomsUnread(unsigned int count)
+{
+	if (_distantRoomsUnread != count) {
+		_distantRoomsUnread = count;
+		updateIcon();
+	}
+}
+
 QIcon ChatLobbyUserNotify::getIcon()
 {
     return FilesDefs::getIconFromQtResourcePath(":/icons/png/chat-lobbies.png");
@@ -140,6 +148,7 @@ unsigned int ChatLobbyUserNotify::getNewCount()
         else
             ++itCL ;
 	}
+	if (_bCountUnRead) iNum += _distantRoomsUnread;
 	return iNum;
 }
 
