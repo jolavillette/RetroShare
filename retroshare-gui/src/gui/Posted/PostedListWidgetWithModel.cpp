@@ -563,22 +563,34 @@ void PostedListWidgetWithModel::handleIdentityEvent_main_thread(std::shared_ptr<
 	if(!e || e->mIdentityEventCode != RsGxsIdentityEventCode::UPDATED_IDENTITY)
 		return;
 
-	if(!mPostedPostsModel->hasPostsBy(RsGxsId(e->mIdentityId)))
+	const RsGxsId author_id(e->mIdentityId);
+
+	if(!mPostedPostsModel->hasPostsBy(author_id))
 		return;
 
-	// The posts are drawn again. The open post is a widget made when it was opened: it is closed, and opened again
-	// if the list is shown (Qt opens no editor in a hidden view, and the delegate draws nothing for a selected row).
+	// The rows are measured and drawn again (the posts of a banned author are redacted, and smaller). The open post
+	// is a widget made when it was opened: if it is this author's, it is closed, and opened again if the list is shown
+	// (Qt opens no editor in a hidden view, and the delegate draws nothing for a selected row).
 
 	const QModelIndex current = ui->postsTree->currentIndex();
-	const RsGxsMessageId current_id = current.isValid() ? current.data(Qt::UserRole).value<RsPostedPost>().mMeta.mMsgId : RsGxsMessageId();
+	RsGxsMessageId reopen_id;
 
-	ui->postsTree->selectionModel()->clear();
-
-	mPostedPostsModel->deepUpdate();
-
-	if(!current_id.isNull() && ui->postsTree->isVisible())
+	if(current.isValid())
 	{
-		const QModelIndex index = mPostedPostsModel->getIndexOfMessage(current_id);
+		const RsPostedPost post = current.data(Qt::UserRole).value<RsPostedPost>();
+
+		if(post.mMeta.mAuthorId == author_id)
+		{
+			reopen_id = post.mMeta.mMsgId;
+			ui->postsTree->selectionModel()->clear();
+		}
+	}
+
+	mPostedPostsModel->triggerRedraw();
+
+	if(!reopen_id.isNull() && ui->postsTree->isVisible())
+	{
+		const QModelIndex index = mPostedPostsModel->getIndexOfMessage(reopen_id);
 
 		if(index.isValid())
 			ui->postsTree->selectionModel()->setCurrentIndex(index,QItemSelectionModel::ClearAndSelect);
