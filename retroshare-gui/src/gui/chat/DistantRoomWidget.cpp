@@ -257,8 +257,10 @@ void DistantRoomWidget::setInfo(const RsDistantRoomInfo& info)
 		mInput->setPlaceholderText(tr("You can post once a member has brought you the room."));
 	else if(joining)
 		mInput->setPlaceholderText(tr("You can post once the host has confirmed your joining."));
-	else
+	else if(info.mPolicy.mPostRole >= RsDistantRoomRole::ADMIN)
 		mInput->setPlaceholderText(tr("Only the owner and the admins post in this room."));
+	else
+		mInput->setPlaceholderText(tr("Only the owner, the admins and the writers post in this room."));
 
 	mLayoutByCode = true;
 	mMembers->setColumnHidden(COLUMN_LINK, !linkColumnShown());
