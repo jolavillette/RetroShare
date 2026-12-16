@@ -611,7 +611,9 @@ void IdEditDialog::createId()
 		                                            false,
 		                                            gpg_password,cancelled))
 		{
-			QMessageBox::critical(NULL,tr("Identity creation failed"),tr("Cannot create an identity linked to your profile without your profile password."));
+			// Cancelled by the user: the dialog stays open, nothing to say.
+			if(!cancelled)
+				QMessageBox::critical(NULL,tr("Identity creation failed"),tr("Cannot create an identity linked to your profile without your profile password."));
 			return;
         }
 
@@ -686,7 +688,9 @@ void IdEditDialog::updateId()
                                                     false,
                                                     gpg_password,cancelled))
         {
-            QMessageBox::critical(NULL,tr("Identity creation failed"),tr("Cannot create an identity linked to your profile without your profile password."));
+            // Cancelled by the user: the dialog stays open, nothing to say.
+            if(!cancelled)
+                QMessageBox::critical(NULL,tr("Identity update failed"),tr("Cannot update an identity linked to your profile without your profile password."));
             return;
         }
     }
