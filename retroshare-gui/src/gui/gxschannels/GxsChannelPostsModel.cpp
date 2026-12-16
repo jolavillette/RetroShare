@@ -188,6 +188,16 @@ void RsGxsChannelPostsModel::updateFilter(uint32_t& count)
 {
 	preMods();
 
+	filterPosts(count);
+
+	postMods();
+}
+
+void RsGxsChannelPostsModel::filterPosts(uint32_t& count)
+{
+	// Rebuilds the row<->post mapping: call it between preMods() and postMods(), which
+	// signal the layout change and move the views' current post and selection along.
+
 	mFilteredPosts.clear();
 
     for(size_t i=0;i<mPosts.size();++i)
@@ -195,11 +205,6 @@ void RsGxsChannelPostsModel::updateFilter(uint32_t& count)
                 mFilteredPosts.push_back(i);
 
     count = mFilteredPosts.size();
-
-	// The row<->post mapping is fully rebuilt above (posts may have been added,
-	// removed or reordered by the caller), so we signal a layout change through the
-	// preMods()/postMods() pair hereafter.
-	postMods();
 }
 
 int RsGxsChannelPostsModel::rowCount(const QModelIndex& parent) const
@@ -507,7 +512,12 @@ void RsGxsChannelPostsModel::updateSinglePost(const RsGxsChannelPost& post,std::
     added_files.clear();
     removed_files.clear();
 
-    // The layout change is signaled by updateFilter() below.
+    // preMods() reads the post each persistent index (current post, selection) shows
+    // through mPosts: it must run before mPosts changes, or the current index would
+    // stay on its row and land on the post sorted there, which showPostDetails() then
+    // marks read. postMods() below moves the indexes to the new rows of their posts.
+
+    preMods();
 
     // linear search. Not good at all, but normally this is just for a single post.
 
@@ -567,7 +577,9 @@ void RsGxsChannelPostsModel::updateSinglePost(const RsGxsChannelPost& post,std::
     std::sort(mPosts.begin(),mPosts.end());
 
     uint32_t count;
-    updateFilter(count);
+    filterPosts(count);
+
+    postMods();
 
     triggerViewUpdate(true,false);
 }

@@ -210,6 +210,7 @@ private:
 
 	void preMods() ;
 	void postMods() ;
+	void filterPosts(uint32_t& count);
 
     quintptr getParentRow(quintptr ref,int& row) const;
     quintptr getChildRef(quintptr ref, int index) const;
