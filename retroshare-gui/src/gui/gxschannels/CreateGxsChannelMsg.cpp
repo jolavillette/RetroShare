@@ -461,6 +461,12 @@ void CreateGxsChannelMsg::addAttachment(const RsFileHash &hash, const std::strin
 
 	if (mCheckAttachment)
 		checkAttachmentReady();
+	else if (!file->ready())
+	{
+		// Not hashed yet: no post until the periodic check finds it ready.
+		postButton->setEnabled(false);
+		cancelButton->setEnabled(false);
+	}
 
     updateAttachmentCount();
 }
@@ -577,6 +583,12 @@ bool CreateGxsChannelMsg::addAttachment(const std::string &path)
 
 	if (mCheckAttachment)
 		checkAttachmentReady();
+	else if (!file->ready())
+	{
+		// Not hashed yet: no post until the periodic check finds it ready.
+		postButton->setEnabled(false);
+		cancelButton->setEnabled(false);
+	}
 
     updateAttachmentCount();
 
@@ -644,20 +656,19 @@ void CreateGxsChannelMsg::checkAttachmentReady()
 
 	mCheckAttachment = false;
 
+	// Every attachment counts, the one just added too: it is not shown yet when addAttachment() calls this.
+	// (A removed attachment is erased from mAttachments.)
 	for(fit = mAttachments.begin(); fit != mAttachments.end(); ++fit)
 	{
-		if (!(*fit)->isHidden())
+		if (!(*fit)->ready())
 		{
-			if (!(*fit)->ready())
-			{
-				/* ensure file is hashed or file will be hashed, thus
-				 * recognized by librs but not correctly by gui (can't
-				 * formally remove it)
-				 */
-				postButton->setEnabled(false);
-				cancelButton->setEnabled(false);
-				break;
-			}
+			/* ensure file is hashed or file will be hashed, thus
+			 * recognized by librs but not correctly by gui (can't
+			 * formally remove it)
+			 */
+			postButton->setEnabled(false);
+			cancelButton->setEnabled(false);
+			break;
 		}
 	}
 
@@ -750,6 +761,11 @@ void CreateGxsChannelMsg::sendMsg()
 	QString text;
 	text = RichTextEditWidget->toHtml();
 	std::string msg = std::string(text.toUtf8());
+
+	// No post while an attachment is not hashed yet: it would go out with a null hash and a size of 0.
+	for(auto fit: mAttachments)
+		if(!fit->ready())
+			return;
 
 	std::list<RsGxsFile> files;
     std::list<RsGxsFile> missing_files;
