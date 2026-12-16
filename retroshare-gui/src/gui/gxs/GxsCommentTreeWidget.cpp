@@ -864,9 +864,20 @@ void GxsCommentTreeWidget::insertComments(const std::vector<RsGxsComment>& comme
 	}
 
     // now set all loaded comments as not new, since they have been loaded.
+    // Off the GUI thread: each call waits for its GXS request, which takes
+    // seconds on a hard disk when the data service is busy.
 
-    for(auto cid:new_comments)
-        mCommentService->setCommentReadStatus(RsGxsGrpMsgIdPair(mGroupId,cid),true);
+    if(!new_comments.empty())
+    {
+        RsGxsCommentService *service = mCommentService;
+        const RsGxsGroupId groupId = mGroupId;
+
+        RsThread::async([service,groupId,new_comments]()
+        {
+            for(const auto& cid:new_comments)
+                service->setCommentReadStatus(RsGxsGrpMsgIdPair(groupId,cid),true);
+        });
+    }
 }
 
 QTreeWidgetItem *GxsCommentTreeWidget::service_createMissingItem(const RsGxsMessageId& parent)
