@@ -22,6 +22,10 @@
 #include <math.h>
 #include <QDir>
 #include <QCoreApplication>
+#include <QEvent>
+#include <QGuiApplication>
+#include <QScreen>
+#include <QTimer>
 #include <QStyleFactory>
 #include <QWidget>
 #include <lang/languagesupport.h>
@@ -974,6 +978,52 @@ void RshareSettings::saveWidgetInformation(QMainWindow *widget, QToolBar *toolBa
 	saveWidgetInformation(widget);
 }
 
+/* Keeps a window on its screen: shrunk to the screen's free area, never below its
+ * minimum size, and moved inside it. */
+static void fitWindowOnScreen(QWidget *widget)
+{
+	const QRect frame = widget->frameGeometry();
+	QScreen *screen = QGuiApplication::screenAt(frame.center());
+	if (!screen) screen = QGuiApplication::primaryScreen();
+	if (!screen) return;
+
+	const QRect free = screen->availableGeometry();
+	const QSize decoration = frame.size() - widget->size();
+	const QSize minimum = widget->minimumSize().expandedTo(widget->minimumSizeHint());
+	const QSize size = widget->size().boundedTo(free.size() - decoration).expandedTo(minimum);
+
+	if (size != widget->size())
+		widget->resize(size);
+
+	const QSize outer = size + decoration;
+	const int x = qMax(free.left(), qMin(frame.x(), free.right() + 1 - outer.width()));
+	const int y = qMax(free.top(), qMin(frame.y(), free.bottom() + 1 - outer.height()));
+
+	if (x != frame.x() || y != frame.y())
+		widget->move(x, y);
+}
+
+/* At the first show of a window, once Qt has sized it to its layout, fits it on its
+ * screen: a size saved on a larger screen, or a layout taller than a small screen,
+ * would leave its bottom out of reach. */
+class FitOnScreenAtShow : public QObject
+{
+public:
+	explicit FitOnScreenAtShow(QWidget *widget) : QObject(widget) { widget->installEventFilter(this); }
+
+protected:
+	bool eventFilter(QObject *object, QEvent *event) override
+	{
+		if (event->type() == QEvent::Show) {
+			QWidget *widget = static_cast<QWidget *>(object);
+			widget->removeEventFilter(this);
+			QTimer::singleShot(0, widget, [widget]() { fitWindowOnScreen(widget); });
+			deleteLater();
+		}
+		return false;
+	}
+};
+
 void RshareSettings::loadWidgetInformation(QWidget *widget)
 {
 	beginGroup("widgetInformation");
@@ -984,6 +1034,9 @@ void RshareSettings::loadWidgetInformation(QWidget *widget)
 
 	endGroup();
 	endGroup();
+
+	if (widget->isWindow())
+		new FitOnScreenAtShow(widget);
 }
 
 void RshareSettings::loadWidgetInformation(QMainWindow *widget, QToolBar *toolBar)
