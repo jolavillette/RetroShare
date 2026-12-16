@@ -146,7 +146,9 @@ FriendsDialog::FriendsDialog(QWidget *parent) : MainPage(parent)
 
     loadmypersonalstatus();
 
-    ui.mypersonalstatusLabel->setMinimumWidth(25);
+    // The splitter gives the left pane only its minimum width when the translated texts of the right pane are long:
+    // the status message keeps room for about 22 characters.
+    ui.mypersonalstatusLabel->setMinimumWidth(ui.mypersonalstatusLabel->fontMetrics().averageCharWidth() * 22);
 
     // load settings
     RsAutoUpdatePage::lockAllEvents();
