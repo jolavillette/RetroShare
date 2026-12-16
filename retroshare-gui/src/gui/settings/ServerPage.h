@@ -128,7 +128,8 @@ public:
 private:
 	void loadCommon();
 	void saveCommon();
-	void saveSam();
+	bool saveSam();
+	void warnProxyRefused(const QString& proxyName, const QString& address, int port);
 	void updateStatusSam();
 
 	void setUpSamElements();
