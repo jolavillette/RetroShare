@@ -36,6 +36,8 @@
 #include "MessagePage.h"
 #include "ForumPage.h"
 #include "AboutPage.h"
+#include "UpdatesPage.h"
+#include "gui/common/AppUpdater.h"
 #include "PostedPage.h"
 #include "PluginsPage.h"
 #include "ServicePermissionsPage.h"
@@ -195,6 +197,10 @@ SettingsPage::initStackedWidget()
 		}
 	}
     addPage(new AboutPage() );
+
+    // Updates: only for a package that can update itself and a build that has an update channel
+    if(!AppUpdater::packageKind().isEmpty() && AppUpdater::hasChannel())
+        addPage(new UpdatesPage());
 
 	 // make the first page the default.
 
