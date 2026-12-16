@@ -1133,7 +1133,9 @@ void GxsChannelPostsWidgetWithModel::updateData(bool update_group_data, bool upd
 
         RsQThreadUtils::postToObject( [self,update_group_data,update_posts,group]()
         {
-            if(!self)
+            // Gone, or another channel shown meanwhile (channels clicked fast): the load of the channel shown is
+            // on its way, and this group must not replace its details.
+            if(!self || group.mMeta.mGroupId != self->groupId())
                 return;
 
             if(self->mGroup.mMeta.mGroupId != group.mMeta.mGroupId) // this prevents any attempt to display the wrong index. Navigate() if needed will use mNavigatePendingMsgId
