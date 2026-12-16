@@ -250,11 +250,11 @@ qint64 SpeexInputProcessor::writeData(const char *data, qint64 maxSize) {
                 }
 
 
+                // Push to talk is not implemented: a stored push to talk setting
+                // sends on voice activity, like AudioTransmitVAD.
                 if (rsVOIP->getVoipATransmit() == RsVOIP::AudioTransmitContinous) {
                         bIsSpeech = true;
                 }
-                else if (rsVOIP->getVoipATransmit() == RsVOIP::AudioTransmitPushToTalk)
-                        bIsSpeech = false;//g.s.uiDoublePush && ((g.uiDoublePush < g.s.uiDoublePush) || (g.tDoublePush.elapsed() < g.s.uiDoublePush));
 
                 //bIsSpeech = bIsSpeech || (g.iPushToTalk > 0);
 
