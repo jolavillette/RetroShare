@@ -28,15 +28,16 @@
 
 #include "retroshare/rsgxschannels.h"
 #include "retroshare/rsgxsforums.h"
+#include "retroshare/rsposted.h"
 #include "util/rsthreads.h"
 
 /**
- * Adds "Synchronize now" to the title bar of a page of the forums or of the
- * channels, before its help button. It asks the friends online for their
- * new forums, channels and posts at once, for both services: RetroShare
- * synchronizes a whole service, not a single forum. The answers come later
- * with the usual events. The channels are asked only with a library that has
- * their call.
+ * Adds "Synchronize now" to the title bar of the page of the forums, of the
+ * channels or of the boards, before its help button. It asks the friends
+ * online for their new forums, channels, boards and posts at once, for the
+ * three services: RetroShare synchronizes a whole service, not a single
+ * forum. The answers come later with the usual events. The channels and the
+ * boards are asked only with a library that has their call.
  */
 inline void addGxsSyncNowButton(QWidget *page)
 {
@@ -49,7 +50,7 @@ inline void addGxsSyncNowButton(QWidget *page)
 	button->setAutoRaise(true);
 	button->setFocusPolicy(Qt::NoFocus);
 	button->setToolTip(QCoreApplication::translate("GxsSyncNowButton",
-	        "Synchronize now: ask the friends online for their new forum and channel posts"));
+	        "Synchronize now: ask the friends online for their new forum, channel and board posts"));
 
 	QToolButton *help = titleBar->findChild<QToolButton *>("helpButton");
 	const int index = help ? layout->indexOf(help) : -1;
@@ -63,8 +64,11 @@ inline void addGxsSyncNowButton(QWidget *page)
 #ifdef RS_GXS_CHANNELS_REQUEST_SYNCHRONIZATION
 			if (rsGxsChannels) rsGxsChannels->requestSynchronization();
 #endif
+#ifdef RS_POSTED_REQUEST_SYNCHRONIZATION
+			if (rsPosted) rsPosted->requestSynchronization();
+#endif
 		});
 		QToolTip::showText(QCursor::pos(), QCoreApplication::translate("GxsSyncNowButton",
-		        "The friends online were asked for new forum and channel posts."), button);
+		        "The friends online were asked for new forum, channel and board posts."), button);
 	});
 }
