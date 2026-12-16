@@ -1488,6 +1488,9 @@ void IdDialog::updateIdList()
 
                 ui->label_count->setText("("+QString::number(mIdListModel->count())+")");
             });
+
+            if(!mPendingNavigateId.isNull())
+                navigate(mPendingNavigateId);
         });
     });
 }
@@ -2167,10 +2170,23 @@ void IdDialog::navigate(const RsGxsId& gxs_id)
     if(gxs_id.isNull())
         return;
 
+    // Set when this identity was not in the list at the previous call (see below).
+    const bool list_reloaded_for_it = (mPendingNavigateId == gxs_id);
+    mPendingNavigateId.clear();
+
     auto indx = mIdListModel->getIndexOfIdentity(gxs_id);
 
     if(!indx.isValid())
     {
+        // The list may not have this identity yet: a hidden page reloads its list only when it is
+        // shown, and the identity may have arrived after the last reload. Reload it and try again
+        // once, when the new list is there.
+        if(!list_reloaded_for_it)
+        {
+            mPendingNavigateId = gxs_id;
+            updateIdListRequest();
+            return;
+        }
         RsErr() << "Invalid index found for identity " << gxs_id << std::endl;
         return;
     }
