@@ -388,7 +388,7 @@ Function .onInit
 
   InitPluginsDir
   Push $R1
-  File /oname=$PLUGINSDIR\spltmp.bmp "${SOURCEDIR}\retroshare-gui\src\gui\images\logo\logo_splash.png"
+  File /oname=$PLUGINSDIR\spltmp.bmp "${SOURCEDIR}\retroshare-gui\data\images\logo\logo_splash.png"
   advsplash::show 1200 1000 1000 -1 $PLUGINSDIR\spltmp
   Pop $R1
   Pop $R1
