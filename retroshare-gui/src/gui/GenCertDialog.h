@@ -72,6 +72,7 @@ private:
 	bool mOnlyGenerateIdentity;
     bool mAllFieldsOk ;
     bool mEntropyOk ;
+	QAction *mHiddenAddrCheck ;
 	QString mGXSNickname;
 
 	QTimer *entropy_timer ;
