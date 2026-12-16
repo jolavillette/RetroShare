@@ -387,7 +387,7 @@ void WireNotifyPostItem::fill()
     ui->subjectLabel->setText(msgText);
 
     ui->pulseMessage->setText(QString::fromUtf8(mPulse.mPulseText.c_str()));
-    ui->datetimelabel->setText(DateTime::formatLongDateTime(mPulse.mRefPublishTs));
+    ui->datetimelabel->setText(DateTime::formatDateTime(mPulse.mRefPublishTs));
 
     if (IS_GROUP_SUBSCRIBED(mGroupMeta.mSubscribeFlags) || IS_GROUP_ADMIN(mGroupMeta.mSubscribeFlags))
     {
