@@ -69,6 +69,7 @@ protected:
 
 	//void requestCircleGroupData(const RsGxsCircleId& circle_id);
 	bool getItemCircleId(QTreeWidgetItem *item,RsGxsCircleId& id) ;
+	bool menuCircleId(RsGxsCircleId& id, uint32_t *subscribe_flags = nullptr) ;
 
 	virtual void showEvent(QShowEvent *) override;
 
