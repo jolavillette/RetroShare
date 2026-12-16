@@ -1103,6 +1103,7 @@ void GxsChannelPostsWidgetWithModel::showPostDetails()
         mChannelPostFilesModel->clear();
         ui->details_TW->setEnabled(false);
         //mLastSelectedPosts[groupId()].clear();
+        mPostInDetails.clear();
 
         return;
     }
@@ -1180,9 +1181,13 @@ void GxsChannelPostsWidgetWithModel::showPostDetails()
     //ui->channelPostFiles_TV->resizeColumnToContents(RsGxsChannelPostFilesModel::COLUMN_FILES_SIZE);
     ui->channelPostFiles_TV->setAutoSelect(true);
 
-    // Now also set the post as read
+    // Now also set the post as read, only when the user brings it into the details: a refresh of the post already
+    // shown (a new post or a change in the channel) keeps a post the user marked unread unread.
 
-    if(IS_MSG_UNREAD(post.mMeta.mMsgStatus) || IS_MSG_NEW(post.mMeta.mMsgStatus) || post.mUnreadCommentCount > 0)
+    const bool newly_shown = (post.mMeta.mMsgId != mPostInDetails);
+    mPostInDetails = post.mMeta.mMsgId;
+
+    if(newly_shown && (IS_MSG_UNREAD(post.mMeta.mMsgStatus) || IS_MSG_NEW(post.mMeta.mMsgStatus) || post.mUnreadCommentCount > 0))
     {
         mChannelPostsModel->setMsgReadStatus(index,true);
 
