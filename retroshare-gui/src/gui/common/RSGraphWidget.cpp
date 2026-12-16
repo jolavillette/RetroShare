@@ -35,6 +35,7 @@
 #include <retroshare-gui/RsAutoUpdatePage.h>
 #include "rshare.h"
 #include "RSGraphWidget.h"
+#include "gui/settings/rsharesettings.h"
 #include "util/RsQtVersion.h"
 
 #if QT_VERSION < 0x040700
@@ -273,6 +274,7 @@ RSGraphWidget::RSGraphWidget(QWidget *parent)
   _linewidthscale = 1.0f;
   _opacity = 0.6 ;
   _flags = 0;
+  setGraphColor(0) ;
   _time_scale = 5.0f ; // in pixels per second.
   _time_filter = 1.0f ;
   _timer = new QTimer ;
@@ -285,6 +287,14 @@ RSGraphWidget::RSGraphWidget(QWidget *parent)
     float FS = QFontMetricsF(font()).height();
   setMinimumHeight(12*FS);
   _graph_base = FS*GRAPH_BASE;
+}
+
+void RSGraphWidget::setGraphColor(int graphColor)
+{
+	if (graphColor != 0 || Settings->getSheetName() == ":Standard_Dark")
+		setFlags(RSGRAPH_FLAGS_DARK_STYLE);
+	else
+		resetFlags(RSGRAPH_FLAGS_DARK_STYLE);
 }
 
 void RSGraphWidget::updateIfPossible()

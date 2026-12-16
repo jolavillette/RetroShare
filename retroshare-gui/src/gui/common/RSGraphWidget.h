@@ -161,6 +161,10 @@ public:
 	/** Default Destructor */
 	~RSGraphWidget();
 
+	/** Colours of the graph, as in the "cmbGraphColor" setting (Statistics > Bandwidth): 0 "Default" is dark on
+	 * the Standard_Dark style sheet and light on the others, 1 "Dark" is always dark. */
+	void setGraphColor(int graphColor) ;
+
 	// sets the update interval period.
 	//
 	void setTimerPeriod(int miliseconds) ;				
