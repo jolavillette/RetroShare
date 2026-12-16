@@ -22,6 +22,7 @@
 #define _RSNETUTIL_H
 
 #include <QString>
+#include <functional>
 #include <inttypes.h>
 /* get OS-specific definitions for:
  * 	struct sockaddr_storage
@@ -32,6 +33,8 @@
 	#include <winsock2.h>
 #endif
 
+class QObject;
+
 class RsNetUtil
 {
 public:
@@ -39,8 +42,11 @@ public:
 	static QString printAddr(const struct sockaddr_storage& addr);
 	static QString printAddrRange(const struct sockaddr_storage& addr, uint8_t masked_bytes);
 
-	/* Whether a TCP server accepts connections at host:port, waiting at most msecs. */
-	static bool tcpServerAnswers(const QString& host, quint16 port, int msecs);
+	/* Asks whether a TCP server accepts connections at host:port, without
+	 * waiting: answered(true or false) is called once, on the calling thread,
+	 * after msecs at most, and not at all if context is destroyed first. */
+	static void checkTcpServer(const QString& host, quint16 port, int msecs, QObject *context,
+	                           const std::function<void(bool answers)>& answered);
 };
 
 #endif
