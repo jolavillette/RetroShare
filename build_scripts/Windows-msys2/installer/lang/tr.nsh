@@ -20,6 +20,8 @@
 !insertmacro LANG_STRING Section_Plugin_VOIP_Desc "VOIP eklentisini yükleyin."
 !insertmacro LANG_STRING Section_AutoStart "Otomatik Başlat"
 !insertmacro LANG_STRING Section_AutoStart_Desc "Açılışta otomatik başlatın."
+!insertmacro LANG_STRING Section_Firewall "${APPNAME} uygulamasına Windows Güvenlik Duvarı'nda izin ver"
+!insertmacro LANG_STRING Section_Firewall_Desc "Arkadaşlardan gelen bağlantılar ve yerel ağda keşif; özel ve etki alanı ağlarında (ortak ağlarda değil). Kaldırma işlemi kuralı siler."
 !insertmacro LANG_STRING Page_InstallMode "Kurulum Yöntemi"
 !insertmacro LANG_STRING Page_InstallMode_Desc "${APPNAME} kurulum şeklini seçin"
 !insertmacro LANG_STRING Page_InstallMode_Standard "&Normal kurulum"
