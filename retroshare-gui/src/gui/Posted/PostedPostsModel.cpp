@@ -25,8 +25,10 @@
 #include <QTimer>
 #include <QPointer>
 
+#include <chrono>
 #include <memory>
 #include <set>
+#include <thread>
 
 #include "retroshare/rsgxsflags.h"
 #include "retroshare/rsexpr.h"
@@ -951,9 +953,22 @@ void RsPostedPostsModel::update_posts(const RsGxsGroupId& group_id)
 
         groupIds.push_back(group_id);
 
-		if(!rsPosted->getBoardsInfo(groupIds,groups) || groups.size() != 1)
+		// The board's info can fail for a moment right after a post is published (its "last post" date is
+		// being written): ask again, as for the summaries below. A failure must still end the load, or
+		// the widget shows "Loading..." until the board is opened again.
+		bool groupOk = false;
+		for(int attempt=0; attempt<6 && !groupOk; ++attempt)
+		{
+			if(attempt)
+				std::this_thread::sleep_for(std::chrono::milliseconds(250));
+			groups.clear();
+			groupOk = rsPosted->getBoardsInfo(groupIds,groups) && groups.size() == 1;
+		}
+
+		if(!groupOk)
 		{
 			std::cerr << __PRETTY_FUNCTION__ << " failed to retrieve channel group info for channel " << group_id << std::endl;
+			RsQThreadUtils::postToObject( [self,this]() { if(self) emit boardPostsLoaded(); }, qApp );
 			return;
         }
 
