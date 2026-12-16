@@ -240,7 +240,9 @@ void JsonApiPage::addTokenClicked()
 	QString token(ui.tokenLineEdit->text());
     std::string user,passwd;
 
-	if(!RsJsonApi::parseToken(token.toStdString(),user,passwd))
+	// The same test as checkToken(), which greys the field: a user and a password, both alphanumeric.
+	if( !RsJsonApi::parseToken(token.toStdString(),user,passwd) ||
+	    user.empty() || passwd.empty() || !ui.tokenLineEdit->hasAcceptableInput() )
 	{
 		QMessageBox::warning( this, tr("Invalid token"),
 		                      tr("Tokens should spell as \"user:password\", where both "
