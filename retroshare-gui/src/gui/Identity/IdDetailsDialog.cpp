@@ -19,6 +19,7 @@
  *******************************************************************************/
 #include <QDateTime>
 #include <QPointer>
+#include <QTimer>
 
 #include "IdDetailsDialog.h"
 #include "ui_IdDetailsDialog.h"
@@ -338,6 +339,14 @@ void IdDetailsDialog::modifyReputation()
 
 void IdDetailsDialog::loadIdentity()
 {
+	loadIdentityAttempt(LOAD_ATTEMPTS);
+}
+
+/* Loads the identity in a worker. An identity this node has just met can be missing from its database for a
+ * while: the friends online are asked for it, and the load is tried again every LOAD_RETRY_MS, at most
+ * LOAD_ATTEMPTS times, before the dialog says that it was not found. */
+void IdDetailsDialog::loadIdentityAttempt(int attemptsLeft)
+{
     if (mId.isNull())
 	{
 		mStateHelper->setActive(IDDETAILSDIALOG_IDDETAILS, false);
@@ -354,7 +363,7 @@ void IdDetailsDialog::loadIdentity()
 	const RsGxsGroupId id(mId);
 	QPointer<IdDetailsDialog> self(this);
 
-	RsThread::async([id, self]()
+	RsThread::async([id, self, attemptsLeft]()
 	{
 #ifdef ID_DEBUG
         std::cerr << "Retrieving post data for identity " << id << std::endl;
@@ -366,12 +375,14 @@ void IdDetailsDialog::loadIdentity()
 		if(!rsIdentity->getIdentitiesInfo(ids,ids_data))
 		{
 			std::cerr << __PRETTY_FUNCTION__ << " failed to retrieve identities group info for id " << id << std::endl;
+			RsQThreadUtils::postToObject( [self, attemptsLeft]() { if(self) self->identityNotLoaded(attemptsLeft); }, qApp );
 			return;
         }
 
         if(ids_data.size() != 1)
 		{
 			std::cerr << __PRETTY_FUNCTION__ << " failed to retrieve exactly one group info for id " << id << std::endl;
+			RsQThreadUtils::postToObject( [self, attemptsLeft]() { if(self) self->identityNotLoaded(attemptsLeft); }, qApp );
 			return;
         }
         RsGxsIdGroup group(ids_data[0]);
@@ -392,6 +403,24 @@ void IdDetailsDialog::loadIdentity()
 
 }
 
+void IdDetailsDialog::identityNotLoaded(int attemptsLeft)
+{
+	if (attemptsLeft > 1)
+	{
+		if (attemptsLeft == LOAD_ATTEMPTS)
+			rsIdentity->requestIdentity(RsGxsId(mId));
+
+		QTimer::singleShot(LOAD_RETRY_MS, this, [this, attemptsLeft]() { loadIdentityAttempt(attemptsLeft - 1); });
+		return;
+	}
+
+	mStateHelper->setLoading(IDDETAILSDIALOG_IDDETAILS, false);
+	mStateHelper->setActive(IDDETAILSDIALOG_IDDETAILS, false);
+	mStateHelper->clear(IDDETAILSDIALOG_IDDETAILS);
+
+	ui->lineEdit_Nickname->setText(tr("Identity not found"));
+	ui->lineEdit_KeyId->setText(QString::fromStdString(mId.toStdString()));
+}
 
 QString IdDetailsDialog::inviteMessage()
 {

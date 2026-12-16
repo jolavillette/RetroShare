@@ -49,7 +49,13 @@ private slots:
 	void sendInvite();
 private :
 	void loadIdentity();
+	void loadIdentityAttempt(int attemptsLeft);
+	void identityNotLoaded(int attemptsLeft);
 	void loadIdentity(RsGxsIdGroup data);
+
+	// An identity missing from the database is loaded again every LOAD_RETRY_MS, at most LOAD_ATTEMPTS times.
+	static constexpr int LOAD_ATTEMPTS = 30;
+	static constexpr int LOAD_RETRY_MS = 1000;
 
 private:
 	RsGxsGroupId mId;
