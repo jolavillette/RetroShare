@@ -664,3 +664,12 @@ void CreateGxsForumMsg::insertPastedText(const QString& msg)
 {
 	ui->forumMessage->append(msg);
 }
+
+void CreateGxsForumMsg::insertQuotedText(const QString& quote)
+{
+	// The answer goes on a line of its own: a line that starts with the quote
+	// is shown as part of the quote.
+	ui->forumMessage->append(quote);
+	ui->forumMessage->append(QString());
+	ui->forumMessage->moveCursor(QTextCursor::End);
+}
