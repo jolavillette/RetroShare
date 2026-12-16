@@ -152,6 +152,17 @@ void PopupDistantChatDialog::init(const ChatId &chat_id, const QString &/*title*
 
 void PopupDistantChatDialog::handleEvent_main_thread(std::shared_ptr<const RsEvent> e)
 {
+    // Receipts for the messages sent from this window: delivered (tunnel acknowledgement) or read (the peer allows it)
+    auto rev = dynamic_cast<const RsChatReceiptEvent*>(e.get());
+
+    if(rev)
+    {
+        if(rev->mChatId.isDistantChatId() && rev->mChatId.toDistantChatId() == _tunnel_id)
+            for(const RsChatMsgRef& ref: rev->mMsgs)
+                getChatWidget()->setMessageReceipt(ref, rev->mKind);
+        return;
+    }
+
     auto ev = dynamic_cast<const RsDistantChatEvent*>(e.get());
 
     if(!ev)
