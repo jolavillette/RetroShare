@@ -29,6 +29,8 @@
 #include <QElapsedTimer>
 #include <QLocale>
 #include <QLocalSocket>
+#include <QLabel>
+#include <QPalette>
 #include <QRegularExpression>
 #include <QSharedMemory>
 #include <QShortcut>
@@ -901,6 +903,52 @@ void RsApplication::resetLanguageAndStyle()
 //   Language depended stylesheet
 //     <Internal|External>_<locale>.lqss
 
+/* Qt gives a link its colour when it parses the text: a label built before the
+ * link colours change (the Preferences pages, built at start-up, where the style
+ * sheet is chosen) would keep the old colour, so its text is parsed again.
+ * Documents already shown (chat history, posts) keep theirs until they are loaded
+ * again. */
+static void reparseLabelLinks()
+{
+    for (QWidget *widget : QApplication::allWidgets()) {
+        QLabel *label = qobject_cast<QLabel *>(widget);
+        if (!label || label->textFormat() == Qt::PlainText)
+            continue;
+
+        const QString text = label->text();
+        if (!text.contains("<a ", Qt::CaseInsensitive))
+            continue;
+
+        label->clear();
+        label->setText(text);
+    }
+}
+
+/* Rich-text links (<a href> in QLabel, QTextBrowser, chat and post bodies) take
+ * their colour from QPalette::Link when the HTML is parsed; a stylesheet cannot
+ * override it. The platform default (pure blue) is nearly invisible on the dark
+ * sheet's #19232D background, so give that sheet a readable link colour and put
+ * the platform colours back for any other sheet. */
+static void applyLinkPalette(const QString &sheetName)
+{
+    static const QColor platformLink = qApp->palette().color(QPalette::Link);
+    static const QColor platformLinkVisited = qApp->palette().color(QPalette::LinkVisited);
+
+    QPalette palette = qApp->palette();
+    if (sheetName == ":Standard_Dark") {
+        palette.setColor(QPalette::Link, QColor(0x25, 0x9A, 0xE9)); // the sheet's accent colour
+        palette.setColor(QPalette::LinkVisited, QColor(0xA9, 0x8B, 0xDD));
+    } else {
+        palette.setColor(QPalette::Link, platformLink);
+        palette.setColor(QPalette::LinkVisited, platformLinkVisited);
+    }
+
+    if (palette != qApp->palette()) {
+        qApp->setPalette(palette);
+        reparseLabelLinks();
+    }
+}
+
 void RsApplication::loadStyleSheet(const QString &sheetName)
 {
     QElapsedTimer switchClock;	// STYLE-SWITCH timings (bugs.md #59)
@@ -1021,6 +1069,7 @@ void RsApplication::loadStyleSheet(const QString &sheetName)
         // No style sheet here: the one set below would replace it in place.
     } 
 #endif
+    applyLinkPalette(sheetName);
     qApp->setStyleSheet(styleSheet);
 
     RsInfo() << "STYLE-SWITCH to \"" << sheetName.toStdString() << "\": sheet built in " << builtMs << " ms, old sheet removed in "
