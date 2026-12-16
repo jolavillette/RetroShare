@@ -76,11 +76,6 @@ class DhtGraph : public RSGraphWidget
 			resetFlags(RSGRAPH_FLAGS_LOG_SCALE_Y) ;
 			setFlags(RSGRAPH_FLAGS_PAINT_STYLE_PLAIN) ;
 			
-			int graphColor = Settings->valueFromGroup("BandwidthStatsWidget", "cmbGraphColor", 0).toInt();
-
-			if(graphColor==0)
-				resetFlags(RSGraphWidget::RSGraphWidget::RSGRAPH_FLAGS_DARK_STYLE);
-			else
-				setFlags(RSGraphWidget::RSGraphWidget::RSGRAPH_FLAGS_DARK_STYLE);
+			setGraphColor(Settings->valueFromGroup("BandwidthStatsWidget", "cmbGraphColor", 0).toInt());
 		}
 };
