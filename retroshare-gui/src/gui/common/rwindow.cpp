@@ -74,7 +74,10 @@ RWindow::restoreWindowState()
 
 #if QT_VERSION >= 0x040200
   QByteArray geo = getSetting("Geometry", QByteArray()).toByteArray();
-  if (geo.isEmpty())
+  /* restoreGeometry() refuses a geometry saved on a screen whose width differs
+   * too much from the current one (another screen, or another display scale):
+   * the window then gets the same size as on the first start. */
+  if (geo.isEmpty() || !restoreGeometry(geo))
   {
     adjustSize();
     QRect rect = geometry();
@@ -85,8 +88,6 @@ RWindow::restoreWindowState()
       setGeometry(rect);
     }
   }
-  else
-    restoreGeometry(geo);
 #else
   QRect screen = QDesktopWidget().availableGeometry();
 
