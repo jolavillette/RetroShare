@@ -121,6 +121,7 @@
 #endif
 #include "gui/Posted/PostedDialog.h"
 #include "gui/statistics/StatisticsWindow.h"
+#include "gui/common/AppUpdater.h"
 
 #include "gui/connect/ConnectFriendWizard.h"
 #include "gui/RsGUIEventManager.h"
@@ -401,7 +402,8 @@ MainWindow::MainWindow(QWidget* parent, Qt::WindowFlags flags)
         , this );
     }, mEventHandlerId_friends, RsEventType::FRIEND_LIST );
 
-
+    /* Updates from the update channel (Preferences > Updates). */
+    AppUpdater::instance()->start();
 }
 
 /** Destructor. */
