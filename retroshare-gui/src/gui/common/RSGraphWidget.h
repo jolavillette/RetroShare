@@ -178,7 +178,8 @@ public:
 	/** Toggles display of data counters. */
 	//void setShowCounters(bool showRSDHT, bool showALLDHT);
 
-	void setShowEntry(uint32_t entry, bool show) ;
+	// Shows or hides the curve of that name, also before it has any point.
+	void setShowEntry(const std::string& name, bool show) ;
 	void setCurvesOpacity(float f) ;
 
 	void setFiltering(bool b) ;
