@@ -274,6 +274,9 @@ void RsGUIEventManager::async_handleIncomingEvent(std::shared_ptr<const RsEvent>
 
             /* add toaster to waiting list */
             waitingToasterList.push_back(toaster);
+
+            /* show it at once if there is room */
+            startWaitingToasters();
     };
 
     // check for all possibly handled events
@@ -507,6 +510,9 @@ void RsGUIEventManager::testToasters(RsNotifyPopupFlags notifyFlags, /*RshareSet
 			waitingToasterList.push_back(toaster);
 		}
 	}
+
+	/* show the first one at once, runningTick() starts the others while there is room */
+	startWaitingToasters();
 }
 
 void RsGUIEventManager::testToaster(ToasterNotify *toasterNotify, /*RshareSettings::enumToasterPosition*/ int position, QPoint margin)
@@ -527,6 +533,9 @@ void RsGUIEventManager::testToaster(ToasterNotify *toasterNotify, /*RshareSettin
 		/* add toaster to waiting list */
 		//QMutexLocker lock(&waitingToasterMutex);
 		waitingToasterList.push_back(toaster);
+
+		/* show it at once if there is room */
+		startWaitingToasters();
 	}
 }
 
@@ -548,6 +557,9 @@ void RsGUIEventManager::testToaster(QString tag, ToasterNotify *toasterNotify, /
 		/* add toaster to waiting list */
 
 		waitingToasterList.push_back(toaster);
+
+		/* show it at once if there is room */
+		startWaitingToasters();
 	}
 }
 
@@ -733,6 +745,9 @@ void RsGUIEventManager::runningTick()
 
 		++it;
 	}
+
+	/* Start a waiting toaster if there is room: one ended, or several were queued together */
+	startWaitingToasters();
 
 	if (runningToasterList.size()) {
 		/* There are more running toasters, start the timer again */
