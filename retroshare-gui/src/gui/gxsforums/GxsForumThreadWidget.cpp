@@ -2070,7 +2070,9 @@ void GxsForumThreadWidget::updateGroupData()
              * thread, for example to update the data model with new information
              * after a blocking call to RetroShare API complete */
 
-                if(!self)
+                // Gone, or another forum shown meanwhile (forums clicked fast): the load of the forum shown is on
+                // its way, and this group must not replace it (the events of the forum shown would be ignored).
+                if(!self || group.mMeta.mGroupId != self->groupId())
                     return;
 
                 self->mForumGroup = group;
@@ -2091,7 +2093,7 @@ void GxsForumThreadWidget::updateGroupData()
             }, qApp );
         }
         else
-            RsQThreadUtils::postToObject( [self]() { if(self) self->updateForumDescription(false); }, qApp);
+            RsQThreadUtils::postToObject( [self,forumId]() { if(self && forumId == self->groupId()) self->updateForumDescription(false); }, qApp);
     });
 }
 
