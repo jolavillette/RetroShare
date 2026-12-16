@@ -24,6 +24,7 @@
 
 #include "gui/settings/rsharesettings.h"
 
+#include <QCoreApplication>
 #include <QFileDialog>
 #include <QLayout>
 #include <QObject>
@@ -211,6 +212,10 @@ class misc : public QObject
 
 	//Clear QLayout
 	static void clearLayout(QLayout *layout);
+
+	/** Every file dialog of the program, also those of Qt's static functions and of the plugins, tells a file's type
+	 * and icon from its name, without reading the file. */
+	static void useFileTypesFromNames(QCoreApplication* app);
 
 	static QSizeF getFontSizeFactor(const QString &group, const qreal defaultFactor = 1.0);
 	static QSizeF getFontSizeFactor() {return getFontSizeFactor("Main");}
