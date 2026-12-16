@@ -131,7 +131,7 @@ wheel to change the size of the thumbnails.
   channels you administrate.
 - **Synchronise posts of last...**: how far back your node asks its friends
   for posts: **5 days**, **2 weeks**, **1 month**, **3 months**, **6 months**,
-  **1 year**, **3 years**, **5 years** or **Indefinitly**. The current value
+  **1 year**, **3 years**, **5 years** or **Indefinitely**. The current value
   is greyed out. Enabled only when you are subscribed.
 - **Store posts for at most...**: how long posts are kept on your disk, with
   the same choices. Older posts are deleted. Enabled only when you are
