@@ -49,6 +49,7 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QDesktopServices>
+#include <QHash>
 #include <QIcon>
 #include <QMessageBox>
 #include <QMimeData>
@@ -60,9 +61,58 @@
 #endif
 
 #include <iostream>
+#include <mutex>
 #include <time.h>
 
 //#define DEBUG_RSLINK 1
+
+namespace {
+
+// What title() and niceName() show of a certificate link. Reading a certificate
+// loads its PGP key in RNP, which costs tens of ms when its pages were paged out;
+// a chat message display asks for both texts and every redisplay asks again, so
+// each certificate is read once and the fields are kept.
+struct CertLinkDetails
+{
+	bool valid = false;
+	uint32_t errorCode = 0;
+	QString gpgId;
+	QString sslId;
+	QString name;
+	QString location;
+};
+
+CertLinkDetails certLinkDetails(const QString& radix)
+{
+	static std::mutex cacheMtx;
+	static QHash<QString, CertLinkDetails> cache;
+
+	{
+		std::lock_guard<std::mutex> lock(cacheMtx);
+		auto it = cache.constFind(radix);
+		if(it != cache.constEnd())
+			return it.value();
+	}
+
+	CertLinkDetails d;
+	RsPeerDetails details;
+	d.valid = rsPeers->loadDetailsFromStringCert(radix.toStdString(), details, d.errorCode);
+	if(d.valid)
+	{
+		d.gpgId = QString::fromStdString(details.gpg_id.toStdString());
+		d.sslId = QString::fromStdString(details.id.toStdString());
+		d.name = QString::fromUtf8(details.name.c_str());
+		d.location = QString::fromUtf8(details.location.c_str());
+	}
+
+	std::lock_guard<std::mutex> lock(cacheMtx);
+	if(cache.size() >= 64)
+		cache.clear();
+	cache.insert(radix, d);
+	return d;
+}
+
+}
 
 #define HOST_FILE        "file"
 #define HOST_PERSON      "person"
@@ -971,14 +1021,13 @@ QString RetroShareLink::title() const
 
 		case TYPE_CERTIFICATE:
 		{
-			RsPeerDetails details ;
-			uint32_t error_code ;
+			const CertLinkDetails details = certLinkDetails(_radix);
 
-			if(!rsPeers->loadDetailsFromStringCert(_radix.toStdString(),details,error_code))
-				return QObject::tr("This cert is malformed. Error code:")+" "+QString::number(error_code) ;
+			if(!details.valid)
+				return QObject::tr("This cert is malformed. Error code:")+" "+QString::number(details.errorCode) ;
 			else
 				return QObject::tr("Click to add this RetroShare cert to your PGP keyring\nand open the Make Friend Wizard.\n")
-				    + QString("PGP Id =")+" " + QString::fromStdString(details.gpg_id.toStdString()) + QString("\nSSLId =")+" "+QString::fromStdString(details.id.toStdString());
+				    + QString("PGP Id =")+" " + details.gpgId + QString("\nSSLId =")+" "+details.sslId;
 		}
 
 		case TYPE_EXTRAFILE:
@@ -1192,13 +1241,12 @@ QString RetroShareLink::niceName() const
 
 	if(type() == TYPE_CERTIFICATE)
 	{
-		RsPeerDetails details ;
-		uint32_t error_code ;
+		const CertLinkDetails details = certLinkDetails(_radix);
 
-		if(!rsPeers->loadDetailsFromStringCert(_radix.toStdString(),details,error_code))
-			return QObject::tr("This cert is malformed. Error code:")+" "+QString::number(error_code) ;
+		if(!details.valid)
+			return QObject::tr("This cert is malformed. Error code:")+" "+QString::number(details.errorCode) ;
 		else
-			return QObject::tr("RetroShare Certificate (%1, @%2)").arg(QString::fromUtf8(details.name.c_str()), QString::fromUtf8(details.location.c_str()));	// should add SSL id there
+			return QObject::tr("RetroShare Certificate (%1, @%2)").arg(details.name, details.location);	// should add SSL id there
 	}
 
 	if(type() == TYPE_PUBLIC_MSG) {
