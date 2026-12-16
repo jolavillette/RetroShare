@@ -23120,12 +23120,12 @@ Wähle die Freunde, mit denen du den Kanal teilen willst.</translation>
     <name>SplashScreen</name>
     <message>
         <location filename="../main.cpp" line="+313"/>
-        <source>Load configuration</source>
+        <source>Loading the configuration</source>
         <translation>Konfiguration laden</translation>
     </message>
     <message>
         <location line="+42"/>
-        <source>Create interface</source>
+        <source>Creating the interface</source>
         <translation>Oberfläche erstellen</translation>
     </message>
 </context>
