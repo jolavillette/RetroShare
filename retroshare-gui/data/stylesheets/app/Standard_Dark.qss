@@ -1037,14 +1037,14 @@ QPushButton:disabled {
 }
 
 QPushButton:checked {
-  background-color: #60798B;
+  background-color: #4E6577;
   border-radius: 4px;
   padding: 2px;
   outline: none;
 }
 
 QPushButton:checked:disabled {
-  background-color: #60798B;
+  background-color: #4E6577;
   color: #9DA9B5;
   border-radius: 4px;
   padding: 2px;
@@ -1052,7 +1052,7 @@ QPushButton:checked:disabled {
 }
 
 QPushButton:checked:selected {
-  background: #60798B;
+  background: #4E6577;
 }
 
 QPushButton:hover {
@@ -1061,11 +1061,11 @@ QPushButton:hover {
 }
 
 QPushButton:pressed {
-  background-color: #60798B;
+  background-color: #4E6577;
 }
 
 QPushButton:selected {
-  background: #60798B;
+  background: #4E6577;
   color: #E0E1E3;
 }
 
@@ -1105,14 +1105,14 @@ QToolButton:disabled {
 }
 
 QToolButton:checked {
-  background-color: #60798B;
+  background-color: #4E6577;
   border-radius: 4px;
   padding: 2px;
   outline: none;
 }
 
 QToolButton:checked:disabled {
-  background-color: #60798B;
+  background-color: #4E6577;
   color: #9DA9B5;
   border-radius: 4px;
   padding: 2px;
@@ -1125,11 +1125,11 @@ QToolButton:checked:hover {
 }
 
 QToolButton:checked:pressed {
-  background-color: #60798B;
+  background-color: #4E6577;
 }
 
 QToolButton:checked:selected {
-  background: #60798B;
+  background: #4E6577;
   color: #E0E1E3;
 }
 
@@ -1139,11 +1139,11 @@ QToolButton:hover {
 }
 
 QToolButton:pressed {
-  background-color: #60798B;
+  background-color: #4E6577;
 }
 
 QToolButton:selected {
-  background: #60798B;
+  background: #4E6577;
   color: #E0E1E3;
 }
 
