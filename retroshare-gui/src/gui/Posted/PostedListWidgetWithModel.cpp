@@ -636,7 +636,7 @@ void PostedListWidgetWithModel::copyHttpLink()
             throw std::runtime_error("Post has empty MsgId!");
 
         QApplication::clipboard()->setText(QString::fromStdString(post.mLink)) ;
-        QMessageBox::information(NULL,tr("information"),tr("The Retrohare link was copied to your clipboard.")) ;
+        QMessageBox::information(NULL,tr("Information"),tr("The web link was copied to your clipboard.")) ;
     }
     catch(std::exception& e)
     {
@@ -668,7 +668,7 @@ void PostedListWidgetWithModel::copyMessageLink()
 		QList<RetroShareLink> urls;
 		urls.push_back(link);
 		RSLinkClipboard::copyLinks(urls);
-		QMessageBox::information(NULL,tr("information"),tr("The Retrohare link was copied to your clipboard.")) ;
+		QMessageBox::information(NULL,tr("Information"),tr("The RetroShare link was copied to your clipboard.")) ;
 	}
     catch(std::exception& e)
     {
