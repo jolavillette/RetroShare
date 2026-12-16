@@ -206,7 +206,7 @@ void PeerItem::updateItem()
         if(!ip_string.isNull())
             ip_string += "/" ;
 
-        ip_string += ip_string += QString("%1:%2").arg(QString::fromStdString(details.extAddr)).arg(details.extPort);
+        ip_string += QString("%1:%2").arg(QString::fromStdString(details.extAddr)).arg(details.extPort);
     }
     ipLabel->setText(ip_string);
 
