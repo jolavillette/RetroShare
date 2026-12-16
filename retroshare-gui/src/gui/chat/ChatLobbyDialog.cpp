@@ -1127,6 +1127,26 @@ QString ChatLobbyDialog::getParticipantName(const RsGxsId& gxs_id) const
     return name ;
 }
 
+/* Writes the line telling that a participant took the identity new_id. That identity can be one this
+ * node never met: the friends online are asked for it, and the line is written once it is in the
+ * identity cache, or with the id when it does not come in time. */
+void ChatLobbyDialog::addNameChangeMsg(const QString& old_name, const RsGxsId& new_id, const QDateTime& time, int attemptsLeft)
+{
+    RsIdentityDetails details ;
+
+    if(!rsIdentity->getIdDetails(new_id,details) && attemptsLeft > 1)
+    {
+        if(attemptsLeft == NEW_NAME_ATTEMPTS)
+            rsIdentity->requestIdentity(new_id) ;
+
+        QTimer::singleShot(NEW_NAME_RETRY_MS, this, [this, old_name, new_id, time, attemptsLeft]() { addNameChangeMsg(old_name, new_id, time, attemptsLeft - 1); });
+        return;
+    }
+
+    ui.chatWidget->addChatMsg(true, tr("Chat room management"), time, time,
+                              tr("%1 changed his name to: %2").arg(RsHtml::plainText(old_name)).arg(RsHtml::plainText(getParticipantName(new_id))),
+                              ChatWidget::MSGTYPE_SYSTEM);
+}
 
 void ChatLobbyDialog::handleLobbyEvent(RsChatLobbyEventCode event_type, const RsGxsId& gxs_id, const QString& str)
 {
@@ -1165,12 +1185,7 @@ void ChatLobbyDialog::handleLobbyEvent(RsChatLobbyEventCode event_type, const Rs
     {
         qsParticipant=gxs_id;
 
-        QString newname= getParticipantName(RsGxsId(str.toStdString())) ;
-
-        ui.chatWidget->addChatMsg(true, tr("Chat room management"), QDateTime::currentDateTime(),
-                                  QDateTime::currentDateTime(),
-                                  tr("%1 changed his name to: %2").arg(RsHtml::plainText(name)).arg(RsHtml::plainText(newname)),
-                                  ChatWidget::MSGTYPE_SYSTEM);
+        addNameChangeMsg(name, RsGxsId(str.toStdString()), QDateTime::currentDateTime(), NEW_NAME_ATTEMPTS) ;
 
         // TODO if a user was muted and changed his name, update mute list, but only, when the muted peer, dont change his name to a other peer in your chat lobby
         if (isParticipantMuted(gxs_id))
