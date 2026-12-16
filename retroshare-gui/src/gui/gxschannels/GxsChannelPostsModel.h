@@ -254,6 +254,11 @@ private:
     bool mFilterUnread;
 
     std::vector<int> mFilteredPosts;		// stores the list of displayes indices due to filtering.
+
+    // Persistent indexes (current post, selection) seen by preMods(), and the post each one
+    // points to, so that postMods() can move them to the new place of the same post.
+    QModelIndexList mPersistentIndexesBefore;
+    std::vector<RsGxsMessageId> mPersistentMsgIds;
     std::vector<RsGxsChannelPost> mPosts ;  // store the list of posts updated from rsForums.
 
     QColor mTextColorRead          ;
