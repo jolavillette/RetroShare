@@ -125,8 +125,19 @@ private:
     void insertDirectory(const QString &txt, qulonglong searchId, const DirDetails &dir, QTreeWidgetItem *item);
     void insertDirectory(const QString &txt, qulonglong searchId, const DirDetails &dir);
     void setIconAndType(QTreeWidgetItem *item, const QString& filename);
-    void downloadDirectory(const QTreeWidgetItem *item, const QString &base);
-    void getSourceFriendsForHash(const RsFileHash &hash,std::list<RsPeerId> &srcIds);
+    // A file to ask for, collected from the selected results on the GUI thread. selected: picked on its own,
+    // not through its folder.
+    struct FileToDownload
+    {
+        std::string name;
+        RsFileHash hash;
+        uint64_t size;
+        std::string destination;
+        bool selected;
+    };
+    void collectDirectoryFiles(const QTreeWidgetItem *item, const QString &base, std::vector<FileToDownload>& files);
+    void requestFiles(const std::vector<FileToDownload>& files);
+    static void getSourceFriendsForHash(const RsFileHash &hash,std::list<RsPeerId> &srcIds);
     void handleEvent_main_thread(std::shared_ptr<const RsEvent> event);
 
 /** the advanced search dialog instance */
