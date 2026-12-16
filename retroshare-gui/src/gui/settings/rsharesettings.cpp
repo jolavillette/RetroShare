@@ -134,7 +134,20 @@ void RshareSettings::initSettings()
 
 	setDefault(SETTING_LANGUAGE, LanguageSupport::defaultLanguageCode());
 	setDefault(SETTING_DATEFORMAT, (int)DateFormat_System);
-	setDefault(SETTING_SHEETNAME, ":Standard_Light");
+	// The dark style sheet when Windows shows its applications in dark mode: the light sheet's fixed
+	// colours would cover the dark palette set for that mode (RsApplication::loadStyleSheet()).
+	QString defaultSheet = ":Standard_Light";
+#ifdef Q_OS_WIN
+	{
+		QSettings personalize("HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", QSettings::NativeFormat);
+		bool ok = false;
+		const int appsUseLightTheme = personalize.value("AppsUseLightTheme").toInt(&ok);
+
+		if(ok && appsUseLightTheme == 0)
+			defaultSheet = ":Standard_Dark";
+	}
+#endif
+	setDefault(SETTING_SHEETNAME, defaultSheet);
 
 	/* defaults here are not ideal.... but dusent matter */
 
