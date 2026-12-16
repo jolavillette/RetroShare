@@ -28,6 +28,7 @@
 
 #include <QAbstractItemModel>
 #include <QAction>
+#include <QColor>
 #include <QIcon>
 #include <QMenu>
 #include <QHash>
@@ -83,6 +84,15 @@ class RetroshareDirModel : public QAbstractItemModel
 		void changeAgeIndicator(uint32_t indicator) { ageIndicator = indicator; }
 		bool isRemote() const { return RemoteMode; }
 
+		/* Text colours used in remote mode for files we already have / are
+		 * downloading. Same scheme as SearchDialog; set from the stylesheet
+		 * through SharedFilesDialog's qproperties. */
+		void setTextColorLocal(const QColor& color) { mTextColorLocal = color; }
+		void setTextColorDownloading(const QColor& color) { mTextColorDownloading = color; }
+		/* Colours of the Uploaded column, for a folder and for a file. */
+		void setTextColorUploadedFolder(const QColor& color) { mTextColorUploadedFolder = color; }
+		void setTextColorUploadedFile(const QColor& color) { mTextColorUploadedFile = color; }
+
 		bool requestDirDetails(void *ref, bool remote,DirDetails& d) const;
 
 
@@ -122,6 +132,11 @@ class RetroshareDirModel : public QAbstractItemModel
 		QVariant filterRole(const DirDetails& details,int coln) const;
 
 		uint32_t ageIndicator;
+
+		QColor mTextColorLocal;
+		QColor mTextColorDownloading;
+		QColor mTextColorUploadedFolder;
+		QColor mTextColorUploadedFile;
 
 		QIcon categoryIcon;
 		QIcon peerIcon;
