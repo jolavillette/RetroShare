@@ -774,11 +774,14 @@ void SharedFilesDialog::copyLinks(const QModelIndexList& lst, bool remote,QList<
 
         if (details.type == DIR_TYPE_DIR)
         {
-            auto ft = RsFileTree::fromDirDetails(details,remote);
-
             QString dir_name = QDir(QString::fromUtf8(details.name.c_str())).dirName();
 
-            RetroShareLink link = RetroShareLink::createFileTree(dir_name,ft->totalFileSize(),ft->numFiles(),QString::fromStdString(ft->toRadix64())) ;
+            // fromDirDetails() makes the folder the root of its tree, and the root of a tree is the destination
+            // directory of a download: the folder goes under the root, so that its files are downloaded inside it.
+            RsFileTree ft;
+            ft.addFileTree(ft.addDirectory(ft.root(),dir_name.toUtf8().constData()),*RsFileTree::fromDirDetails(details,remote));
+
+            RetroShareLink link = RetroShareLink::createFileTree(dir_name,ft.totalFileSize(),ft.numFiles(),QString::fromStdString(ft.toRadix64())) ;
 
 			if(link.valid())
 				urls.push_back(link) ;
