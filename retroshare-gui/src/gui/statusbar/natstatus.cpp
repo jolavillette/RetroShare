@@ -55,7 +55,8 @@ void NATStatus::getNATStatus()
 	RsNetState netState = rsConfig -> getNetState();
 
 	statusNAT->setVisible(!_compactMode);
-	QString text = _compactMode?statusNAT->text():"";
+	// compact mode: the light's tooltip starts with the hidden label, then a space and the state
+	QString text = _compactMode ? statusNAT->text() + " " : QString();
     int S = QFontMetricsF(iconLabel->font()).height() ;
 
 	switch(netState)
