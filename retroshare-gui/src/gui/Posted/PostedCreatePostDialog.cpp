@@ -160,7 +160,7 @@ void PostedCreatePostDialog::loadCircleInfo()
 				                         tr("None of your identities is allowed to post in this board: it is limited to a circle that contains none of your identities."));
 
 				if(self)	// the message box runs an event loop
-					self->close();
+					self->QDialog::reject();	// nothing typed yet: no "discard your post?" question
 			}
 		}, qApp);
 	});
