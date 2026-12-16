@@ -61,6 +61,11 @@ public:
 	void addCreateActions(QMenu& menu);
 	/// False when the core has no distant rooms service: the pane shows nothing.
 	bool isActive() const { return mFolder != nullptr; }
+	/// Unread lines of every room, as the folders show them.
+	unsigned int unreadCount() const { return mUnread; }
+
+signals:
+	void unreadChanged(unsigned int count);
 
 public slots:
 	void createRoom();
@@ -99,4 +104,5 @@ private:
 	uint64_t mRevision;	/// rooms revision read before the last refresh
 	std::map<RsDistantRoomId, Entry> mRooms;
 	RsDistantRoomId mSelectWhenListed;
+	unsigned int mUnread = 0;
 };
