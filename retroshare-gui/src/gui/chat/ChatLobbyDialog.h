@@ -99,6 +99,13 @@ private:
 	void filterIds();
 
     QString getParticipantName(const RsGxsId& id) const;
+
+    // The line telling that a participant took another identity, written once that identity is in the
+    // identity cache: tried every NEW_NAME_RETRY_MS, at most NEW_NAME_ATTEMPTS times, then written with its id.
+    static constexpr int NEW_NAME_ATTEMPTS = 30;
+    static constexpr int NEW_NAME_RETRY_MS = 1000;
+    void addNameChangeMsg(const QString& old_name, const RsGxsId& new_id, const QDateTime& time, int attemptsLeft);
+
     void muteParticipant(const RsGxsId& id);
     void unMuteParticipant(const RsGxsId& id);
     bool isNicknameInLobby(const RsGxsId& id);
