@@ -44,6 +44,15 @@ public:
 	virtual QString pageName() const { return tr("General") ; }
 	virtual QString helpText() const { return ""; }
 
+	/** Shows which program opens the retroshare:// links */
+	void refreshUrlSchemeState(bool justRegistered = false);
+	/** Removes the registration of the retroshare:// links */
+	void stopUrlScheme();
+
+protected:
+	/** The program that opens the links can change while the page is hidden */
+	virtual void showEvent(QShowEvent *event);
+
 public slots:
 	//void runStartWizard() ;
 	void updateAdvancedMode();
