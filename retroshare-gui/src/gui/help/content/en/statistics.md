@@ -144,8 +144,13 @@ and do not know the two ends.
   **Tunnel requests Up**, **Incoming file data**, **Outgoing file data** and
   **Forwarded data**.
 - **TR Forward probabilities** gives, for each depth (the number in brackets),
-  the probability with which your node passes a tunnel request on. RetroShare
-  lowers these values when too many requests arrive.
+  the probability with which your node passes on a tunnel request of another
+  node. When more requests arrive than the relay limit allows, the deepest
+  ones are the first to drop to 0.
+- **TR relay budget**, **TR received to relay** and **TR relayed** are the
+  three values of the relay limit: what your node may send per second, what
+  comes in to be relayed per second, and the share it passes on. The limit is
+  set in the [Network](settings-network.md) page of the Preferences.
 
 ### File transfer tunnels tab
 
