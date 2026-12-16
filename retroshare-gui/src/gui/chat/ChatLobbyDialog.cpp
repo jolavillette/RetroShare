@@ -905,6 +905,24 @@ void ChatLobbyDialog::addNameChangeMsg(const QString& old_name, const RsGxsId& n
                               ChatWidget::MSGTYPE_SYSTEM);
 }
 
+/* Writes the line telling that a participant entered or left the room, text holding %1 for the name. A
+ * participant met for the first time, such as a stranger entering through a friend, is often not in the
+ * identity cache yet when the event comes: the core asks the friend who relayed the event for that identity,
+ * and the line is written once it is in the cache, or with the id when it does not come in time. */
+void ChatLobbyDialog::addJoinLeaveMsg(const QString& text, const RsGxsId& gxs_id, const QDateTime& time, int attemptsLeft)
+{
+    RsIdentityDetails details ;
+
+    if(!rsIdentity->getIdDetails(gxs_id,details) && attemptsLeft > 1)
+    {
+        QTimer::singleShot(NEW_NAME_RETRY_MS, this, [this, text, gxs_id, time, attemptsLeft]() { addJoinLeaveMsg(text, gxs_id, time, attemptsLeft - 1); });
+        return;
+    }
+
+    ui.chatWidget->addChatMsg(true, tr("Chat room management"), time, time,
+                              text.arg(RsHtml::plainText(getParticipantName(gxs_id))), ChatWidget::MSGTYPE_SYSTEM);
+}
+
 void ChatLobbyDialog::handleLobbyEvent(RsChatLobbyEventCode event_type, const RsGxsId& gxs_id, const QString& str)
 {
     RsGxsId qsParticipant;
@@ -917,13 +935,13 @@ void ChatLobbyDialog::handleLobbyEvent(RsChatLobbyEventCode event_type, const Rs
     case RsChatLobbyEventCode::CHAT_LOBBY_EVENT_PEER_LEFT:
         qsParticipant=gxs_id;
         if (!(Settings->getChatLobbyFlags() & RS_CHATLOBBY_HIDE_JOIN_LEAVE))
-            ui.chatWidget->addChatMsg(true, tr("Chat room management"), QDateTime::currentDateTime(), QDateTime::currentDateTime(), tr("%1 has left the room.").arg(RsHtml::plainText(name)), ChatWidget::MSGTYPE_SYSTEM);
+            addJoinLeaveMsg(tr("%1 has left the room."), gxs_id, QDateTime::currentDateTime(), NEW_NAME_ATTEMPTS);
         emit peerLeft(id()) ;
         break;
     case RsChatLobbyEventCode::CHAT_LOBBY_EVENT_PEER_JOINED:
         qsParticipant=gxs_id;
         if (!(Settings->getChatLobbyFlags() & RS_CHATLOBBY_HIDE_JOIN_LEAVE))
-            ui.chatWidget->addChatMsg(true, tr("Chat room management"), QDateTime::currentDateTime(), QDateTime::currentDateTime(), tr("%1 joined the room.").arg(RsHtml::plainText(name)), ChatWidget::MSGTYPE_SYSTEM);
+            addJoinLeaveMsg(tr("%1 joined the room."), gxs_id, QDateTime::currentDateTime(), NEW_NAME_ATTEMPTS);
         emit peerJoined(id()) ;
         break;
     case RsChatLobbyEventCode::CHAT_LOBBY_EVENT_PEER_STATUS:
