@@ -206,9 +206,9 @@ static bool notifyRunningInstance()
     // Connect to the Local Server of the main process to notify it
     // that a new process had been started
 
-    RsInfo() << "Trying to contact running instance through socket \"" << TARGET << "\"";
+    RsInfo() << "Trying to contact running instance through socket \"" << RsApplication::localServerName().toStdString() << "\"";
     QLocalSocket localSocket;
-    localSocket.connectToServer(QString(TARGET));
+    localSocket.connectToServer(RsApplication::localServerName());
 #ifdef DEBUG
     std::cerr << "RsApplication::RsApplication waitForConnected to other instance." << std::endl;
 #endif
@@ -247,7 +247,7 @@ static QStringList externalArgs(const std::string& link, const std::string& file
 
 static void sendArgsToRunningInstance(const QStringList& args)
 {
-    QString serverName = QString(TARGET);
+    QString serverName = RsApplication::localServerName();
 
     switch(RsApplication::sendArgs(args, 60000))
     {
@@ -874,6 +874,11 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
         showHelp(as);
         return 0;
     }
+
+    /* One local server per profile folder: links and a second start go to the
+       RetroShare that runs on this folder, never to another copy or product. */
+    RsApplication::setLocalServerName(conf.optBaseDir);
+
     // Look for parameters to be transmitted to running server
 
     if((!rslink.empty() || !rsfile.empty() || !links_and_files.empty()) && notifyRunningInstance())
