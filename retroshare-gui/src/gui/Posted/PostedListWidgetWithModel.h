@@ -161,6 +161,7 @@ public slots:
 
 private:
 	void processSettings(bool load);
+	void setDisplayMode(BoardPostDisplayWidget_compact::DisplayMode mode);
 	int viewMode();
 
 	void insertBoardDetails(const RsPostedGroup &group);

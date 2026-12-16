@@ -326,9 +326,6 @@ PostedListWidgetWithModel::PostedListWidgetWithModel(const RsGxsGroupId& postedI
 	settingsChanged();
     setGroupId(postedId);
 
-    mPostedPostsDelegate->setDisplayMode(BoardPostDisplayWidget_compact::DISPLAY_MODE_CARD);
-
-    switchDisplayMode();	// makes everything consistent and chooses classic view as default
     updateSorting(ui->sortStrategy_CB->currentIndex());
 
 	mEventHandlerId = 0;
@@ -379,19 +376,25 @@ void PostedListWidgetWithModel::postContextMenu(const QPoint& point)
 void PostedListWidgetWithModel::switchDisplayMode()
 {
     if(mPostedPostsDelegate->getDisplayMode() == BoardPostDisplayWidget_compact::DISPLAY_MODE_CARD)
+        setDisplayMode(BoardPostDisplayWidget_compact::DISPLAY_MODE_COMPACT);
+    else
+        setDisplayMode(BoardPostDisplayWidget_compact::DISPLAY_MODE_CARD);
+}
+
+void PostedListWidgetWithModel::setDisplayMode(BoardPostDisplayWidget_compact::DisplayMode mode)
+{
+    if(mode == BoardPostDisplayWidget_compact::DISPLAY_MODE_COMPACT)
     {
         ui->viewModeButton->setIcon(FilesDefs::getIconFromQtResourcePath(":images/classic.png"));
         ui->viewModeButton->setToolTip(tr("Click to switch to card view"));
-
-        mPostedPostsDelegate->setDisplayMode(BoardPostDisplayWidget_compact::DISPLAY_MODE_COMPACT);
     }
     else
     {
         ui->viewModeButton->setIcon(FilesDefs::getIconFromQtResourcePath(":images/card.png"));
         ui->viewModeButton->setToolTip(tr("Click to switch to compact view"));
-
-        mPostedPostsDelegate->setDisplayMode(BoardPostDisplayWidget_compact::DISPLAY_MODE_CARD);
     }
+
+    mPostedPostsDelegate->setDisplayMode(mode);
     mPostedPostsModel->triggerRedraw();
 }
 
@@ -716,6 +719,12 @@ void PostedListWidgetWithModel::processSettings(bool load)
 
         if(!gxs_id.isNull() && rsIdentity->isOwnId(gxs_id))
             ui->idChooser->setChosenId(gxs_id);
+
+        // card or compact view of the posts, compact by default
+        if(Settings->value("DisplayMode", (int)BoardPostDisplayWidget_compact::DISPLAY_MODE_COMPACT).toInt() == BoardPostDisplayWidget_compact::DISPLAY_MODE_CARD)
+            setDisplayMode(BoardPostDisplayWidget_compact::DISPLAY_MODE_CARD);
+        else
+            setDisplayMode(BoardPostDisplayWidget_compact::DISPLAY_MODE_COMPACT);
 	}
 	else
 	{
@@ -724,6 +733,8 @@ void PostedListWidgetWithModel::processSettings(bool load)
 
         if(ui->idChooser->getChosenId(id))
             Settings->setValue("IDChooser", QString::fromStdString(id.toStdString()));
+
+        Settings->setValue("DisplayMode", (int)mPostedPostsDelegate->getDisplayMode());
     }
 
 	Settings->endGroup();
