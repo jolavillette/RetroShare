@@ -372,6 +372,32 @@ PostedListWidgetWithModel::PostedListWidgetWithModel(const RsGxsGroupId& postedI
     connect(mPostedPostsModel,SIGNAL(boardPostsLoaded()),this,SLOT(postPostLoad()));
     connect(mPostedPostsModel,SIGNAL(displayedPostsChanged()),this,SLOT(displayedPostsChanged()));
 
+    // A reset of the model (the board loaded again while it is shown) makes the view drop its current row, and with it
+    // the open post: a post clicked just before the reset closed again by itself. The post open before the reset is
+    // opened again when it is still listed (Qt opens no editor in a hidden view: nothing is reopened then).
+    connect(mPostedPostsModel, &QAbstractItemModel::modelAboutToBeReset, this, [this]()
+    {
+        const QModelIndex current = ui->postsTree->currentIndex();
+
+        if(current.isValid())
+            mReopenAfterResetMsgId = current.data(Qt::UserRole).value<RsPostedPost>().mMeta.mMsgId;
+        else
+            mReopenAfterResetMsgId.clear();
+    });
+    connect(mPostedPostsModel, &QAbstractItemModel::modelReset, this, [this]()
+    {
+        const RsGxsMessageId msgId = mReopenAfterResetMsgId;
+        mReopenAfterResetMsgId.clear();
+
+        if(msgId.isNull() || !ui->postsTree->isVisible())
+            return;
+
+        const QModelIndex index = mPostedPostsModel->getIndexOfMessage(msgId);
+
+        if(index.isValid())
+            ui->postsTree->selectionModel()->setCurrentIndex(index,QItemSelectionModel::ClearAndSelect);
+    });
+
 	/* Setup UI helper */
 
 	/* Connect signals */
