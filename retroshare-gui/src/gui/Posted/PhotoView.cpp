@@ -142,7 +142,7 @@ void PhotoView::copyMessageLink()
 		QList<RetroShareLink> urls;
 		urls.push_back(link);
 		RSLinkClipboard::copyLinks(urls);
-		QMessageBox::information(NULL,tr("information"),tr("The Retrohare link was copied to your clipboard.")) ;
+		QMessageBox::information(NULL,tr("Information"),tr("The RetroShare link was copied to your clipboard.")) ;
 	}
 }
 
