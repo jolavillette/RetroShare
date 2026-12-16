@@ -27,6 +27,7 @@
 #include <QFileOpenEvent>
 #include <QLocale>
 #include <QLocalSocket>
+#include <QLabel>
 #include <QPalette>
 #include <QRegularExpression>
 #include <QSharedMemory>
@@ -399,6 +400,27 @@ void RsApplication::resetLanguageAndStyle()
 //   Language depended stylesheet
 //     <Internal|External>_<locale>.lqss
 
+/* Qt gives a link its colour when it parses the text: a label built before the
+ * link colours change (the Preferences pages, built at start-up, where the style
+ * sheet is chosen) would keep the old colour, so its text is parsed again.
+ * Documents already shown (chat history, posts) keep theirs until they are loaded
+ * again. */
+static void reparseLabelLinks()
+{
+    for (QWidget *widget : QApplication::allWidgets()) {
+        QLabel *label = qobject_cast<QLabel *>(widget);
+        if (!label || label->textFormat() == Qt::PlainText)
+            continue;
+
+        const QString text = label->text();
+        if (!text.contains("<a ", Qt::CaseInsensitive))
+            continue;
+
+        label->clear();
+        label->setText(text);
+    }
+}
+
 /* Rich-text links (<a href> in QLabel, QTextBrowser, chat and post bodies) take
  * their colour from QPalette::Link when the HTML is parsed; a stylesheet cannot
  * override it. The platform default (pure blue) is nearly invisible on the dark
@@ -420,6 +442,7 @@ static void applyLinkPalette(const QString &sheetName)
 
     if (palette != qApp->palette()) {
         qApp->setPalette(palette);
+        reparseLabelLinks();
     }
 }
 
