@@ -267,6 +267,13 @@ public slots:
 	 */
 	Gui_InputDialogReturn guiInputDialog(const QString& windowTitle, const QString& labelText, QLineEdit::EchoMode textEchoMode, bool modal);
 
+public:
+	/**
+	 * @brief Same dialog as guiInputDialog, usable before the main window exists (login).
+	 * Must be called in the GUI thread.
+	 */
+	static Gui_InputDialogReturn inputDialog(const QString& windowTitle, const QString& labelText, QLineEdit::EchoMode textEchoMode, bool modal);
+
 protected:
     /** Default Constructor */
     MainWindow(QWidget *parent = nullptr, Qt::WindowFlags flags = Qt::WindowFlags());
