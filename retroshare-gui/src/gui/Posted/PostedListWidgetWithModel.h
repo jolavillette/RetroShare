@@ -172,6 +172,7 @@ private:
 
     RsPostedPostsModel *mPostedPostsModel;
     PostedPostDelegate *mPostedPostsDelegate;
+    RsGxsMessageId mReopenAfterResetMsgId;	// the post open when the model started a reset
 
 #ifdef TO_REMOVE
 	std::map<RsGxsGroupId,RsGxsMessageId> mLastSelectedPosts;
