@@ -1505,6 +1505,7 @@ static void processList(const QStringList &list, const QString &textSingular, co
 
 	// circle
 	QStringList circleFound;
+	QStringList circleUnknown;
 
     // wire
     QStringList wireFound;
@@ -1538,8 +1539,8 @@ static void processList(const QStringList &list, const QString &textSingular, co
 	QList<QStringList*> processedList;
 	QList<QStringList*> errorList;
 
-	processedList << &fileAdded << &personAdded << &forumFound << &channelFound << &wireFound << &searchStarted << &messageStarted << &postedFound << &chatroomFound;
-	errorList << &fileExist << &personExist << &personFailed << &personNotFound << &forumUnknown << &forumMsgUnknown << &channelUnknown << &channelMsgUnknown << &wireUnknown << &wireMsgUnknown << &messageReceipientNotAccepted << &messageReceipientUnknown << &postedUnknown << &postedMsgUnknown << &chatroomUnknown;
+	processedList << &fileAdded << &personAdded << &forumFound << &channelFound << &wireFound << &searchStarted << &messageStarted << &postedFound << &chatroomFound << &circleFound;
+	errorList << &fileExist << &personExist << &personFailed << &personNotFound << &forumUnknown << &forumMsgUnknown << &channelUnknown << &channelMsgUnknown << &wireUnknown << &wireMsgUnknown << &messageReceipientNotAccepted << &messageReceipientUnknown << &postedUnknown << &postedMsgUnknown << &chatroomUnknown << &circleUnknown;
 	// not needed: forumFound, channelFound, wireFound, messageStarted
 
 	// we want to merge all single file links into one collection
@@ -1895,8 +1896,11 @@ static void processList(const QStringList &list, const QString &textSingular, co
 					return false;
 				}
 
-				idDialog->navigateToCircle(RsGxsCircleId(link.hash().toStdString()));
-				circleFound.append(link.name());
+				if (idDialog->navigateToCircle(RsGxsCircleId(link.hash().toStdString()))) {
+					circleFound.append(link.name());
+				} else {
+					circleUnknown.append(link.name());
+				}
 			}
 			break;
 
@@ -2060,6 +2064,13 @@ static void processList(const QStringList &list, const QString &textSingular, co
 	if (flag & RSLINK_PROCESS_NOTIFY_ERROR) {
 		if (!chatroomUnknown.isEmpty()) {
 			processList(chatroomUnknown, QObject::tr("Chat room not found"), QObject::tr("Chat room not found"), result);
+		}
+	}
+
+	// circle
+	if (flag & RSLINK_PROCESS_NOTIFY_ERROR) {
+		if (!circleUnknown.isEmpty()) {
+			processList(circleUnknown, QObject::tr("Circle not found"), QObject::tr("Circles not found"), result);
 		}
 	}
 
