@@ -1536,10 +1536,6 @@ bool MessageComposer::sendMessage_internal(bool bDraftbox)
     if(!buildMessage(mi))
         return false;
 
-    std::cerr << "Setting already_sent=true" << std::endl;
-
-    mAlreadySent = true;
-
     if (bDraftbox)
     {
         mi.msgId = m_sDraftMsgId;
@@ -1569,6 +1565,10 @@ bool MessageComposer::sendMessage_internal(bool bDraftbox)
             return false; // Don't send with no recipient
         }
 
+        // Sent once only. A draft save does not count: the window can still be saved again or sent.
+        std::cerr << "Setting already_sent=true" << std::endl;
+
+        mAlreadySent = true;
 
         if (rsMail->MessageSend(mi) == false)
             return false;
@@ -1584,6 +1584,12 @@ bool MessageComposer::sendMessage_internal(bool bDraftbox)
                 rsMail->MessageForwarded(m_msgParentId, true);
                 break;
             }
+        }
+
+        // The draft the message was written from is done with once the message is sent.
+        if (!m_sDraftMsgId.empty()) {
+            rsMail->MessageDelete(m_sDraftMsgId);
+            m_sDraftMsgId.clear();
         }
     }
 
