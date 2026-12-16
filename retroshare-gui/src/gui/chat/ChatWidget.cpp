@@ -2193,7 +2193,12 @@ void ChatWidget::updateCMPreview()
 void ChatWidget::quote()
 {
 	QString text = RsHtml::makeQuotedText(ui->textBrowser);
+
+	// The answer goes on a line of its own: a line that starts with the quote is shown as part of the quote.
 	ui->chatTextEdit->append(text);
+	ui->chatTextEdit->append(QString());
+	ui->chatTextEdit->moveCursor(QTextCursor::End);
+	ui->chatTextEdit->setFocus();
 }
 
 void ChatWidget::dropPlacemark()
