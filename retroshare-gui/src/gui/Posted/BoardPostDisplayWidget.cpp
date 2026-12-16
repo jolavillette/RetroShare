@@ -65,6 +65,24 @@ BoardPostDisplayWidgetBase::BoardPostDisplayWidgetBase(const RsPostedPost& post,
 }
 
 
+void BoardPostDisplayWidgetBase::updatePost(const RsPostedPost& post)
+{
+	if(post.mMeta.mMsgId != mPost.mMeta.mMsgId)
+		return;
+
+	mPost = post;
+	scoreLabel()->setText(QString::number(mPost.mTopScore));
+	setCommentsSize(mPost.mComments);
+	setReadStatus(IS_MSG_NEW(mPost.mMeta.mMsgStatus), IS_MSG_UNREAD(mPost.mMeta.mMsgStatus) || IS_MSG_NEW(mPost.mMeta.mMsgStatus));
+
+	// A post whose author is banned keeps its buttons greyed, as setup() leaves them.
+	const bool redacted = rsReputations->overallReputationLevel(mPost.mMeta.mAuthorId) == RsReputationLevel::LOCALLY_NEGATIVE;
+	const bool voted = mPost.mMeta.mMsgStatus & GXS_SERV::GXS_MSG_STATUS_VOTE_MASK;
+	voteUpButton()->setEnabled(!voted && !redacted);
+	voteDownButton()->setEnabled(!voted && !redacted);
+	commentButton()->setEnabled(!redacted);
+}
+
 void BoardPostDisplayWidgetBase::setCommentsSize(int comNb)
 {
     QString sComButText = tr("Comment");
