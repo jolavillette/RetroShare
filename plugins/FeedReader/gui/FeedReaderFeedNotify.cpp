@@ -34,7 +34,7 @@ FeedReaderFeedNotify::FeedReaderFeedNotify(RsFeedReader *feedReader, FeedReaderN
 {
 	mMutex = new QMutex();
 
-	connect(mNotify, SIGNAL(msgChanged(QString,QString,int)), this, SLOT(msgChanged(QString,QString,int)), Qt::QueuedConnection);
+	connect(mNotify, &FeedReaderNotify::msgChanged, this, &FeedReaderFeedNotify::msgChanged, Qt::QueuedConnection);
 }
 
 FeedReaderFeedNotify::~FeedReaderFeedNotify()
@@ -89,6 +89,8 @@ void FeedReaderFeedNotify::msgChanged(uint32_t feedId, const QString &msgId, int
 	mPendingNewsFeed.push_back(feedItemData);
 
 	mMutex->unlock();
+
+	emit feedItemsPending();
 }
 
 FeedItem *FeedReaderFeedNotify::feedItem(FeedHolder */*parent*/)
