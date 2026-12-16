@@ -197,6 +197,8 @@ private slots:
   void slotConnectionEstablished();
 
 private:
+  /** Calls updateLocalServer() again in one minute. */
+  static void scheduleLocalServerRetry();
   /** customize the date format (defaultlongformat) */
   static void customizeDateFormat();
 
