@@ -23,8 +23,15 @@
 #include <time.h>
 #include <math.h>
 #include <tuple>
+#include <memory>
+#include <QCoreApplication>
+#include <QElapsedTimer>
+#include <QPointer>
+#include <QThread>
 #include "retroshare/rsservicecontrol.h"
 #include "retroshare/rspeers.h"
+#include "util/qtthreadsutils.h"
+#include "util/rsdebug.h"
 
 //#define BWGRAPH_DEBUG 1
 
@@ -56,9 +63,61 @@ void BWGraphSource::update()
     std::cerr << "Updating BW graphsource..." << std::endl;
 #endif
 
-    TrafficHistoryChunk thc ;
-    rsConfig->getTrafficInfo(thc.out_rstcl,thc.in_rstcl);
+    // The traffic information is asked from a worker thread: the core answers after taking the mutex of
+    // each peer link, and when one of them is held for seconds the GUI thread must not be the one waiting.
+    // While an answer is pending no new request is made, so that requests do not pile up.
 
+    if(mTrafficRequestPending)
+        return ;
+
+    mTrafficRequestPending = true ;
+
+    QPointer<BWGraphSource> self(this) ;	// only dereferenced on the GUI thread
+
+    QMetaObject::invokeMethod(trafficWorker(), [self]()
+    {
+        auto thc = std::make_shared<TrafficHistoryChunk>() ;
+        rsConfig->getTrafficInfo(thc->out_rstcl,thc->in_rstcl);
+
+        RsQThreadUtils::postToObject([self,thc]()
+        {
+            if(!self)
+                return ;
+
+            self->mTrafficRequestPending = false ;
+            self->addTrafficChunk(*thc) ;
+        }, qApp) ;
+    }, Qt::QueuedConnection);
+}
+
+// The thread the traffic requests run on, one for all of them: they come every second as long as the
+// graph exists, and creating a thread for each, from the GUI thread, costs a thread creation per second
+// (on Windows it ends by yielding the processor, which a busy machine may not give back for seconds).
+// Started at the first request; stopped when the application quits, before the core is.
+QObject* BWGraphSource::trafficWorker()
+{
+    static QObject* worker = nullptr;
+    if(!worker)
+    {
+        QThread* thread = new QThread;
+        thread->setObjectName("bandwidth graph");
+        worker = new QObject;
+        worker->moveToThread(thread);
+        QObject::connect(qApp, &QCoreApplication::aboutToQuit, [thread]()
+        {
+            RsInfo() << "shutdown: stopping the bandwidth graph worker";
+            QElapsedTimer clock; clock.start();
+            thread->quit();
+            thread->wait();
+            RsInfo() << "shutdown: bandwidth graph worker stopped in " << clock.elapsed() << " ms";
+        });
+        thread->start();
+    }
+    return worker;
+}
+
+void BWGraphSource::addTrafficChunk(TrafficHistoryChunk& thc)
+{
     aggregateClues(thc.out_rstcl) ;
     aggregateClues(thc.in_rstcl) ;
 
@@ -390,6 +449,7 @@ BWGraphSource::BWGraphSource()
 
     _total_sent =0;
     _total_recv =0;
+    mTrafficRequestPending = false;
 
     _friend_graph_type = GRAPH_TYPE_SUM;
     _service_graph_type = GRAPH_TYPE_SUM;
