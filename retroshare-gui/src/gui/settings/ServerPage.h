@@ -146,6 +146,7 @@ private:
     void updateStatusHiddenNode();
     void saveAddressesHiddenNode();
     void updateOutProxyIndicator();
+    void showOutProxyIndicators();
     void loadFilteredIps() ;
 
     Ui::ServerPage ui;
@@ -157,6 +158,9 @@ private:
 	uint32_t mHiddenType;
 	samSettings mSamSettings;
 	bool mSamAccessible; // keeps track wether SAM is accessable or not to en/disable the corresponding buttons
+	bool mTorProxyAnswers = false;	// last answers of the outgoing proxies
+	bool mI2pProxyAnswers = false;
+	uint32_t mOutProxyCheck = 0;	// number of the last check of the proxies: older answers are dropped
 
 	RsEventsHandlerId_t mEventHandlerId;
 	void handleEvent(std::shared_ptr<const RsEvent> event);
