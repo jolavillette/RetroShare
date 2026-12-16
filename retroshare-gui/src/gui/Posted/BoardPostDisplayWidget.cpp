@@ -65,6 +65,21 @@ BoardPostDisplayWidgetBase::BoardPostDisplayWidgetBase(const RsPostedPost& post,
 }
 
 
+void BoardPostDisplayWidgetBase::updatePost(const RsPostedPost& post)
+{
+	if(post.mMeta.mMsgId != mPost.mMeta.mMsgId)
+		return;
+
+	mPost = post;
+	scoreLabel()->setText(QString::number(mPost.mTopScore));
+	setCommentsSize(mPost.mComments);
+	setReadStatus(IS_MSG_NEW(mPost.mMeta.mMsgStatus), IS_MSG_UNREAD(mPost.mMeta.mMsgStatus) || IS_MSG_NEW(mPost.mMeta.mMsgStatus));
+
+	const bool voted = mPost.mMeta.mMsgStatus & GXS_SERV::GXS_MSG_STATUS_VOTE_MASK;
+	voteUpButton()->setEnabled(!voted);
+	voteDownButton()->setEnabled(!voted);
+}
+
 void BoardPostDisplayWidgetBase::setCommentsSize(int comNb)
 {
     QString sComButText = tr("Comment");
