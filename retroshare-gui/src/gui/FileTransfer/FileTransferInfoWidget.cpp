@@ -85,7 +85,9 @@ void FileTransferInfoWidget::updateDisplay()
 	setFixedHeight(maxHeight);
 
 	QPainter painter(&pixmap);
-	painter.begin(this);
+	// The painter draws on the pixmap, with the font and text colour of the widget
+	painter.setFont(font());
+	painter.setPen(palette().color(foregroundRole()));
 
         float S = QFontMetricsF(font()).height();
         int chunk_square_size = S*chunk_square_size_factor;
