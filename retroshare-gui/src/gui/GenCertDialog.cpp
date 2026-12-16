@@ -164,7 +164,7 @@ GenCertDialog::GenCertDialog(bool onlyGenerateIdentity, QWidget *parent)
 
 	// Default value.
 
-	ui.node_input->setText("My computer") ;
+	ui.node_input->setText(tr("My computer")) ;
 
 #if QT_VERSION >= 0x040700
 	ui.node_input->setPlaceholderText(tr("Node name")) ;
@@ -342,16 +342,16 @@ void GenCertDialog::setupState()
 
 		ui.genButton->setVisible(false) ;
 		ui.generate_label->setVisible(false) ;
-		ui.info_Label->setText("Please choose a profile name and password...") ;
+		ui.info_Label->setText(tr("Please choose a profile name and password...")) ;
 		ui.info_Label->setVisible(true) ;
 	}
 	else if(!mEntropyOk)
 	{
-		ui.genButton->setToolTip(tr("<p>Node creation is disabled until enough randomness is collected. Please mouve your mouse around until you reach at least 20%.</p>")) ;
+		ui.genButton->setToolTip(tr("<p>Node creation is disabled until enough randomness is collected. Please move your mouse around until you reach at least 20%.</p>")) ;
 
 		ui.genButton->setVisible(false) ;
 		ui.generate_label->setVisible(false) ;
-		ui.info_Label->setText("Please move your mouse randomly to generate enough random data to create your profile.") ;
+		ui.info_Label->setText(tr("Please move your mouse randomly to generate enough random data to create your profile.")) ;
 		ui.info_Label->setVisible(true) ;
 	}
 	else
