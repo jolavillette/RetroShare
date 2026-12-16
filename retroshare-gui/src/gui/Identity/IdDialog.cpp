@@ -1490,7 +1490,10 @@ void IdDialog::updateIdList()
             });
 
             if(!mPendingNavigateId.isNull())
-                navigate(mPendingNavigateId);
+            {
+                const RsGxsId id = mPendingNavigateId;	// a copy: navigate() clears mPendingNavigateId first
+                navigate(id);
+            }
         });
     });
 }
