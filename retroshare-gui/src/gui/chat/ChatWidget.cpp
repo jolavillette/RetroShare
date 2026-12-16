@@ -1995,7 +1995,9 @@ bool ChatWidget::fileSave()
 #else
 	ts.setCodec(QTextCodec::codecForName("UTF-8"));
 #endif
-	ts << ui->textBrowser->document()->toPlainText();
+	QString text = ui->textBrowser->document()->toPlainText();
+	text.remove(QChar(QChar::ObjectReplacementCharacter));//Char used when image on text.
+	ts << text;
 	ui->textBrowser->document()->setModified(false);
 	return true;
 }
