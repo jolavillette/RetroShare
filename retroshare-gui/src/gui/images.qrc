@@ -329,6 +329,7 @@
     <file>qss/chat/standard/private/ooutgoing.htm</file>
     <file>qss/chat/standard/private/system.htm</file>
     <file>qss/chat/standard/private/main.css</file>
+    <file>qss/chat/standard/private/dark.css</file>
     <file>qss/chat/standard/private/variants/Standard.css</file>
     <file>qss/chat/standard/public/info.xml</file>
     <file>qss/chat/standard/public/incoming.htm</file>
