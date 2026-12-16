@@ -23017,12 +23017,12 @@ Select the Friends with which you want to Share your Channel.</source>
     <name>SplashScreen</name>
     <message>
         <location filename="../main.cpp" line="+313"/>
-        <source>Load configuration</source>
+        <source>Loading the configuration</source>
         <translation>Ρύθμιση παραμέτρων </translation>
     </message>
     <message>
         <location line="+42"/>
-        <source>Create interface</source>
+        <source>Creating the interface</source>
         <translation>Δημιουργία διασύνδεσης </translation>
     </message>
 </context>
