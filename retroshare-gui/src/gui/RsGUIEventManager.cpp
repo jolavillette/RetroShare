@@ -248,6 +248,7 @@ void RsGUIEventManager::notifyDistantChatMessage(ChatDialog *dialog, const ChatM
     ToasterItem *toaster = new ToasterItem(new ChatToaster(msg.chat_id, dialog->getTitle(), QString::fromUtf8(msg.msg.c_str())));
     toaster->widget->setWindowFlags(Qt::ToolTip | Qt::WindowStaysOnTopHint);
     waitingToasterList.push_back(toaster);
+    startWaitingToasters();	// not left waiting for the next unrelated event
 }
 
 void RsGUIEventManager::sync_handleIncomingEvent(std::shared_ptr<const RsEvent> event)
