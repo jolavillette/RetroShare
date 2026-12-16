@@ -63,6 +63,7 @@ private slots:
 private:
 	void processSettings(bool load);
 	int viewMode();
+	void loadCircleInfo();
 
 	QString mLink;
 	QString mNotes;
