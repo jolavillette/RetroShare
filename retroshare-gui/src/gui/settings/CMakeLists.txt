@@ -48,17 +48,20 @@ target_sources(${PROJECT_NAME}
 	rsettings.h
 	rsettingswin.h
 	RsharePeerSettings.h
+	UrlSchemeHandler.h
 	rsharesettings.h
 	RSPermissionMatrixWidget.h
 	ServerPage.h
 	ServicePermissionsPage.h
 	SoundPage.h
 	TransferPage.h
+	UpdatesPage.h
 
 	${PRIVATE_FILESET_SOURCES_FILES}
 	RSPermissionMatrixWidget.cpp
 	rsharesettings.cpp
 	RsharePeerSettings.cpp
+	UrlSchemeHandler.cpp
 	rsettings.cpp
 	rsettingswin.cpp
 	GeneralPage.cpp
@@ -76,6 +79,7 @@ target_sources(${PROJECT_NAME}
 	FileAssociationsPage.cpp
 	SoundPage.cpp
 	TransferPage.cpp
+	UpdatesPage.cpp
 	ChatPage.cpp
 	ChannelPage.cpp
 	PostedPage.cpp
@@ -133,3 +137,15 @@ if(RS_WEBUI)
 		WebuiPage.ui
 	)
 endif(RS_WEBUI)
+
+if(APPLE)
+	target_sources(${PROJECT_NAME}
+		${PRIVATE_FILESET_SOURCES_FILES}
+		UrlSchemeHandler_mac.mm
+	)
+	set_property(SOURCE UrlSchemeHandler_mac.mm
+		TARGET_DIRECTORY ${PROJECT_NAME}
+		PROPERTY
+		COMPILE_FLAGS "-x objective-c++"
+	)
+endif()
