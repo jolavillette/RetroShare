@@ -79,8 +79,6 @@ QMAKE_CXXFLAGS += -D__STDC_CONSTANT_MACROS
 
 SOURCES = VOIPPlugin.cpp               \
           gui/VOIPConfigPanel.cpp \
-          services/p3VOIP.cc           \
-          services/rsVOIPItems.cc      \
           gui/AudioStats.cpp           \
           gui/AudioWizard.cpp          \
           gui/SpeexProcessor.cpp       \
@@ -91,14 +89,10 @@ SOURCES = VOIPPlugin.cpp               \
           gui/VOIPGUIHandler.cpp       \
           gui/VOIPNotify.cpp           \
           gui/VOIPToasterItem.cpp      \
-          gui/VOIPToasterNotify.cpp    \
-          services/RsTurtleVOIPBridge.cpp
+          gui/VOIPToasterNotify.cpp
 
 HEADERS = VOIPPlugin.h                 \
           gui/VOIPConfigPanel.h \
-          services/p3VOIP.h            \
-          services/rsVOIPItems.h       \
-          services/RsTurtleVOIPBridge.h \
           gui/AudioStats.h             \
           gui/AudioWizard.h            \
           gui/SpeexProcessor.h         \
