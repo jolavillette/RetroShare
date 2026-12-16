@@ -165,15 +165,15 @@ File**), a cancel button (tooltip **Cancel Download**), **Play** (tooltip
 
 ### Circle items
 
-- **You received a membership request a circle you're administrating:**:
+- **You received a membership request for a circle you're administrating:**:
   **Grant membership** adds the identity to the circle.
 - **You received an invitation to join this circle:**: **Accept** makes your
   identity a member.
-- "... which you invited, has joined this circle you're administrating.":
+- "..., which you invited, has joined this circle you're administrating.":
   **Revoke membership** removes the identity from the circle.
 - "... has joined this circle." and "... has left this circle.": for your
   information.
-- **Your identity ... as been accepted in this circle.**: the **Cancel
+- **Your identity ... has been accepted in this circle.**: the **Cancel
   membership** button of this item has no effect in this version; leave the
   circle from the [People](people.md) page.
 - **Your identity ... has been revoked from this circle.**: **Cancel
