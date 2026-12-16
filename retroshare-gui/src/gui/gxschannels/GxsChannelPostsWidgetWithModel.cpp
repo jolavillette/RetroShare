@@ -539,6 +539,7 @@ GxsChannelPostsWidgetWithModel::GxsChannelPostsWidgetWithModel(const RsGxsGroupI
 
     connect(mChannelPostsModel,SIGNAL(channelPostsLoaded()),this,SLOT(postChannelPostLoad()));
 
+    ui->channelName_LB->setOnlyPlainText(true);
     ui->postName_LB->hide();
     ui->postTime_LB->hide();
     ui->postLogo_LB->hide();
