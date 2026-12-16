@@ -186,6 +186,7 @@ private:
 	RsEventsHandlerId_t mEventHandlerId_circles;
 
 	QTimer updateIdTimer;
+	int updateIdListRetries = 0;	// reloads asked again after failed ones, see updateIdList()
 	QTimer updateCirclesTimer;
 	bool needUpdateIdsOnNextShow;
 	bool needUpdateCirclesOnNextShow;
