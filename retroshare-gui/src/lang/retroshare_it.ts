@@ -23061,12 +23061,12 @@ Seleziona gli Amici con cui vuoi Condividere il Canale.</translation>
     <name>SplashScreen</name>
     <message>
         <location filename="../main.cpp" line="+313"/>
-        <source>Load configuration</source>
+        <source>Loading the configuration</source>
         <translation>Carica configurazione</translation>
     </message>
     <message>
         <location line="+42"/>
-        <source>Create interface</source>
+        <source>Creating the interface</source>
         <translation>Crea interfaccia</translation>
     </message>
 </context>
