@@ -121,6 +121,7 @@ private:
 	void autoSubscribeLobby(QTreeWidgetItem *item);
     void subscribeChatLobby(ChatLobbyId id) ;
     void subscribeChatLobbyAtItem(QTreeWidgetItem *item) ;
+    void joinWhenIdentityIsOurs(ChatLobbyId lobby_id, const RsGxsId& gxs_id);
 
 	bool filterItem(QTreeWidgetItem *item, const QString &text, int filterColumn);
 
