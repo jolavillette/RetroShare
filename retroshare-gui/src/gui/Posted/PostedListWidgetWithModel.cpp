@@ -699,6 +699,13 @@ void PostedListWidgetWithModel::handleEvent_main_thread(std::shared_ptr<const Rs
 			if(e->mPostedGroupId == groupId())
 				updateDisplay(true);
 		}
+		break;
+
+		case RsPostedEventCode::SUBSCRIBE_STATUS_CHANGED:
+			// "Create Post" is enabled for a subscribed board only: read the board again.
+			if(e->mPostedGroupId == groupId())
+				updateDisplay(true);
+			break;
 
 		default:
 		break;
