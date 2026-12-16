@@ -235,7 +235,7 @@ delivered. Its title **Pending packets** gives their number.
 
 - **ID**: the identifier of the message.
 - **Identity Name**: the name of the destination identity.
-- **Destinaton**: the identifier of the destination identity.
+- **Destination**: the identifier of the destination identity.
 - **Data status**: where the message stands: Pending, Sent, Receipt OK,
   Ongoing or Done.
 - **Tunnel status**: the state of the tunnel used to send it: Unmanaged,
