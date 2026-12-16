@@ -36,5 +36,45 @@ target_sources(${PROJECT_NAME}
 	${PRIVATE_FILESET_UI_FILES}
 
 	${PRIVATE_FILESET_RESOURCES_FILES}
-	lang.qrc
 )
+
+# Translations: compile the .ts files of the languages listed in lang.qrc into .qm
+# at build time and embed those, so the binary carries the current translations.
+# The .qm committed here are refreshed by hand and lag behind the .ts files (most
+# of them date from 2019); they remain the fallback when Qt LinguistTools is missing.
+find_package(Qt${QT_VERSION_MAJOR} QUIET COMPONENTS LinguistTools)
+if(TARGET Qt${QT_VERSION_MAJOR}::lrelease)
+	set(RS_LANG_BINARY_DIR "${CMAKE_CURRENT_BINARY_DIR}")
+	file(STRINGS lang.qrc rs_lang_qrc_files REGEX "<file>[^<]*\\.qm</file>")
+	set(RS_QM_FILES "")
+	set(RS_LANG_QRC "<RCC>\n  <qresource prefix=\"/lang\">\n")
+	foreach(rs_line IN LISTS rs_lang_qrc_files)
+		string(REGEX REPLACE ".*<file>([^<]*)\\.qm</file>.*" "\\1" rs_ts_name "${rs_line}")
+		set(rs_ts_file "${CMAKE_CURRENT_SOURCE_DIR}/${rs_ts_name}.ts")
+		set(rs_qm_file "${RS_LANG_BINARY_DIR}/${rs_ts_name}.qm")
+		if(EXISTS "${rs_ts_file}")
+			add_custom_command(
+				OUTPUT "${rs_qm_file}"
+				COMMAND Qt${QT_VERSION_MAJOR}::lrelease -silent "${rs_ts_file}" -qm "${rs_qm_file}"
+				DEPENDS "${rs_ts_file}"
+				VERBATIM)
+		else()
+			# no .ts for this one (a Qt translation): the committed .qm is copied
+			configure_file("${CMAKE_CURRENT_SOURCE_DIR}/${rs_ts_name}.qm" "${rs_qm_file}" COPYONLY)
+		endif()
+		list(APPEND RS_QM_FILES "${rs_qm_file}")
+		string(APPEND RS_LANG_QRC "    <file>${rs_ts_name}.qm</file>\n")
+	endforeach()
+	string(APPEND RS_LANG_QRC "  </qresource>\n</RCC>\n")
+	# Only rewritten when its content changes, so rcc does not rerun for nothing.
+	file(CONFIGURE OUTPUT "${RS_LANG_BINARY_DIR}/lang.qrc" CONTENT "${RS_LANG_QRC}")
+	add_custom_target(retroshare-gui-translations DEPENDS ${RS_QM_FILES})
+	# rcc must find the .qm listed in the generated lang.qrc.
+	add_dependencies(${PROJECT_NAME} retroshare-gui-translations)
+	target_sources(${PROJECT_NAME} PRIVATE "${RS_LANG_BINARY_DIR}/lang.qrc")
+	list(LENGTH RS_QM_FILES rs_qm_count)
+	message(STATUS "retroshare-gui: ${rs_qm_count} translations compiled from the .ts files with lrelease")
+else()
+	message(STATUS "retroshare-gui: Qt LinguistTools not found, embedding the committed .qm translations")
+	target_sources(${PROJECT_NAME} ${PRIVATE_FILESET_RESOURCES_FILES} lang.qrc)
+endif()
