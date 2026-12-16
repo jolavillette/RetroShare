@@ -362,7 +362,7 @@ void TurtleRouterDialog::updateTunnelRequests(	const std::vector<std::vector<std
 		sr_item->setData(COL_REQ_FROM,    Qt::DisplayRole, getPeerName(search_reqs_info[i].source_peer_id) ) ;
 		sr_item->setData(COL_REQ_TIME,    Qt::DisplayRole, QString::number(search_reqs_info[i].age) + " secs ago");
 		sr_item->setData(COL_REQ_TIME,    Qt::UserRole,    search_reqs_info[i].age);
-		sr_item->setData(COL_REQ_STRING,  Qt::DisplayRole, QString::fromUtf8(search_reqs_info[i].keywords.c_str()) + " " + QString::number(search_reqs_info[i].keywords.length()) + " (" + QString::number(search_reqs_info[i].hits) + " hits)");
+		sr_item->setData(COL_REQ_STRING,  Qt::DisplayRole, QString::fromUtf8(search_reqs_info[i].keywords.c_str()) + " (" + QString::number(search_reqs_info[i].hits) + " hits)");
 
 	}
 	top_level_s_requests->setText(0, tr("Search requests") + " (" + QString::number(search_reqs_info.size()) + ")" ) ;
