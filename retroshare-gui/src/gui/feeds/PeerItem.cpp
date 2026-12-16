@@ -251,10 +251,16 @@ void PeerItem::updateItem()
 
     if(details.extPort != 0)
     {
-        if(!ip_string.isNull())
-            ip_string += "/" ;
+        // A node with no NAT in front of it has the same local and external address: shown once.
+        const QString ext_string = QString("%1:%2").arg(QString::fromStdString(details.extAddr)).arg(details.extPort);
 
-        ip_string += ip_string += QString("%1:%2").arg(QString::fromStdString(details.extAddr)).arg(details.extPort);
+        if(ext_string != ip_string)
+        {
+            if(!ip_string.isNull())
+                ip_string += "/" ;
+
+            ip_string += ext_string;
+        }
     }
     ipLabel->setText(ip_string);
 
