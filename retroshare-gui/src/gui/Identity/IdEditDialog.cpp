@@ -21,6 +21,7 @@
 #include <QBuffer>
 #include <QMessageBox>
 #include <QToolTip>
+#include <QValidator>
 
 #include "IdEditDialog.h"
 #include "ui_IdEditDialog.h"
@@ -50,6 +51,26 @@ static QString withoutCutSurrogate(QString text)
 		text.chop(1);
 	return text;
 }
+
+/* The nickname field: its length limit cuts a typed or pasted emoji in two when the emoji ends past the limit; the
+ * half left in the field (a high surrogate not followed by its low one) is dropped, so the field shows and keeps only
+ * whole characters. */
+class NicknameValidator : public QValidator
+{
+public:
+	explicit NicknameValidator(QObject *parent) : QValidator(parent) {}
+
+	State validate(QString &input, int &pos) const override
+	{
+		for (int i = input.size() - 1; i >= 0; --i)
+			if (input.at(i).isHighSurrogate() && (i + 1 == input.size() || !input.at(i + 1).isLowSurrogate())) {
+				input.remove(i, 1);
+				if (pos > i)
+					--pos;
+			}
+		return Acceptable;
+	}
+};
 
 /** Constructor */
 IdEditDialog::IdEditDialog(QWidget *parent) :
@@ -108,6 +129,7 @@ IdEditDialog::IdEditDialog(QWidget *parent) :
 
 	/* Initialize ui */
 	ui->lineEdit_Nickname->setMaxLength(RSID_MAXIMUM_NICKNAME_SIZE);
+	ui->lineEdit_Nickname->setValidator(new NicknameValidator(ui->lineEdit_Nickname));
 
 	ui->pushButton_Tag->setEnabled(false);
 	ui->pushButton_Tag->hide(); // unfinished
