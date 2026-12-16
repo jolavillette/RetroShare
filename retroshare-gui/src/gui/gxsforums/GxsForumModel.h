@@ -166,7 +166,7 @@ private:
 	static bool convertRefPointerToTabEntry(void *ref,uint32_t& entry);
 	static void computeReputationLevel(uint32_t forum_sign_flags, ForumModelPostEntry& entry);
 
-	void update_posts(const RsGxsGroupId &group_id);
+	void update_posts(const RsGxsGroupId &group_id, uint32_t attempt = 0);
 	void setForumMessageSummary(const std::vector<RsGxsForumMsg>& messages);
 	void recursUpdateReadStatusAndTimes(ForumModelIndex i,bool& has_unread_below,bool& has_read_below);
 	uint32_t recursUpdateFilterStatus(ForumModelIndex i,int column,const QStringList& strings);
