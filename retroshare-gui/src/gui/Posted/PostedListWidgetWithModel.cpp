@@ -396,6 +396,15 @@ void PostedListWidgetWithModel::setDisplayMode(BoardPostDisplayWidget_compact::D
 
     mPostedPostsDelegate->setDisplayMode(mode);
     mPostedPostsModel->triggerRedraw();
+
+    // The open post is a widget made in the mode it was opened in: close it and open it again in the new mode.
+    const QModelIndex current = ui->postsTree->currentIndex();
+
+    if(current.isValid())
+    {
+        ui->postsTree->selectionModel()->clear();
+        ui->postsTree->selectionModel()->setCurrentIndex(current,QItemSelectionModel::ClearAndSelect);
+    }
 }
 
 void PostedListWidgetWithModel::updateSorting(int s)
