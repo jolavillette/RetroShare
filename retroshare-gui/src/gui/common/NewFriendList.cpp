@@ -1221,7 +1221,14 @@ void NewFriendList::applyWhileKeepingTree(std::function<void()> predicate)
     whileBlocking(ui->peerTreeWidget)->clearSelection();
 
     // 4. Save current column visibility and widths 
-    // Detaching the model resets these settings, so we must back them up
+    // Detaching the model resets these settings, so we must back them up.
+    // The header stretches the last visible column over the rest of the list and never makes it narrower than the
+    // width it was last given. The stretch is off while the widths are saved and given back, so that column keeps its
+    // own width and a narrower list (a longer translation, a moved splitter) does not scroll sideways.
+    QHeaderView *header = ui->peerTreeWidget->header();
+    const bool stretchLast = header->stretchLastSection();
+    header->setStretchLastSection(false);
+
     std::vector<bool> col_visible(RsFriendListModel::COLUMN_THREAD_NB_COLUMNS);
     std::vector<int> col_sizes(RsFriendListModel::COLUMN_THREAD_NB_COLUMNS);
 
@@ -1249,6 +1256,7 @@ void NewFriendList::applyWhileKeepingTree(std::function<void()> predicate)
         ui->peerTreeWidget->setColumnHidden(i, !col_visible[i]);
         ui->peerTreeWidget->setColumnWidth(i, col_sizes[i]);
     }
+    header->setStretchLastSection(stretchLast);
 
     // 9. Re-apply the current sorting to the list 
     mProxyModel->setSortingEnabled(true);
