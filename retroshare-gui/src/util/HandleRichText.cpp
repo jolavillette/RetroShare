@@ -964,8 +964,10 @@ QString RsHtml::formatText(QTextDocument *textDocument, const QString &text, ulo
 	ChatTiming timing("formatText", text.size());
 	timing.note((flag & RSHTML_FORMATTEXT_USE_CMARK) ? "CMark" : "no CMark");
 	QString formattedText=text;
-	//remove all prepend char that make doc.setContent() fail
-	formattedText.remove(0,text.indexOf("<"));
+	//remove the white space before the first tag, that makes doc.setContent() fail; any other text there is part of the message
+	int firstTag = text.indexOf("<");
+	if (firstTag > 0 && text.left(firstTag).trimmed().isEmpty())
+		formattedText.remove(0,firstTag);
 	// Save Space and Tab because doc loose it.
 	formattedText=saveSpace(formattedText);
 
