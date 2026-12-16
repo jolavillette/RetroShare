@@ -78,7 +78,6 @@ static const int CHANNEL_TABS_DETAILS= 0;
 static const int CHANNEL_TABS_POSTS  = 1;
 static const int CHANNEL_TABS_FILES  = 2;
 
-QColor SelectedColor = QRgb(0xff308dc7);
 
 /* View mode */
 #define VIEW_MODE_FEEDS  1
@@ -166,7 +165,7 @@ void ChannelPostDelegate::paint(QPainter * painter, const QStyleOptionViewItem &
 
         // Background for selected state
         if((option.state & QStyle::State_Selected))
-            painter->fillRect(option.rect, SelectedColor);
+            painter->fillRect(option.rect, option.palette.color(QPalette::Highlight));	// the theme's selection colour
 
         // --- 1. Calculate Image Rect ---
         // Mirroring exactly the layout of the old QVBoxLayout
@@ -271,7 +270,7 @@ void ChannelPostDelegate::paint(QPainter * painter, const QStyleOptionViewItem &
         painter->save();
 
         if((option.state & QStyle::State_Selected) && post.mMeta.mPublishTs > 0) // check if post is selected and is not empty (end of last row)
-            painter->setPen(SelectedColor);
+            painter->setPen(option.palette.color(QPalette::Highlight));
 
         if(IS_MSG_UNREAD(post.mMeta.mMsgStatus) || IS_MSG_NEW(post.mMeta.mMsgStatus))
         {
