@@ -132,7 +132,7 @@ MessagePage::load()
     whileBlocking(ui.setMsgToReadOnActivate)->setChecked(Settings->getMsgSetToReadOnActivate());
     whileBlocking(ui.loadEmbeddedImages)->setChecked(Settings->getMsgLoadEmbeddedImages());
     whileBlocking(ui.openComboBox)->setCurrentIndex(ui.openComboBox->findData((uint)Settings->getMsgOpen()));
-    whileBlocking(ui.emoticonscheckBox)->setChecked(Settings->value("Emoticons", true).toBool());
+    whileBlocking(ui.emoticonscheckBox)->setChecked(Settings->valueFromGroup("Messages", "Emoticons", true).toBool());	// where updateLoadEmoticons() writes it
 	whileBlocking(ui.minimumFontSize)->setCurrentIndex(ui.minimumFontSize->findData(Settings->getMessageFontSize()));
 
 	  // state of filter combobox
