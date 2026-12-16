@@ -191,6 +191,7 @@ private:
 	int updateIdListRetries = 0;	// reloads asked again after failed ones, see updateIdList()
 	QTimer updateCirclesTimer;
 	bool needUpdateIdsOnNextShow;
+	RsGxsId mPendingNavigateId;	// identity to select once the list is reloaded (see navigate())
 	bool needUpdateCirclesOnNextShow;
 
 	FontSizeHandler mFontSizeHandler;
