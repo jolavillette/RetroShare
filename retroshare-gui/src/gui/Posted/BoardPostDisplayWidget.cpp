@@ -215,7 +215,9 @@ void BoardPostDisplayWidgetBase::baseSetup()
         voteUpButton()->setDisabled(true);
         voteDownButton()->setDisabled(true);
         fromLabel()->setId(mPost.mMeta.mAuthorId);
-        titleLabel()->setText(tr( "<p><font color=\"#ff0000\"><b>The author of this message (with ID %1) is banned.</b>").arg(QString::fromStdString(mPost.mMeta.mAuthorId.toStdString()))) ;
+        // ElidedLabel draws plain text only: the colour is set on the label.
+        titleLabel()->setText(tr("The author of this message (with ID %1) is banned.").arg(QString::fromStdString(mPost.mMeta.mAuthorId.toStdString()))) ;
+        titleLabel()->setTextColor(Qt::red) ;
         QDateTime qtime = DateTime::DateTimeFromTime_t(mPost.mMeta.mPublishTs);
 	QString timestamp = DateTime::formatDateTime(qtime);
         dateLabel()->setText(timestamp);
