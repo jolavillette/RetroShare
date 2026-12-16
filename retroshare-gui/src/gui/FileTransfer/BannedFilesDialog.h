@@ -34,7 +34,7 @@ public:
 	~BannedFilesDialog();
 
 private slots:
-	void unbanFile();
+	void unbanFiles();
 
 	/** management of the adv search dialog object when switching search modes */
 	//void hideEvent(QHideEvent * event);
