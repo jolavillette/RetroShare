@@ -754,7 +754,7 @@ void MessagesDialog::messageTreeWidgetCustomPopupMenu(QPoint /*point*/)
     contextMnu.addSeparator();
 
     QString text;
-    if ((msgInfo.msgflags & RS_MSG_BOXMASK) == RS_MSG_DRAFTBOX) {
+    if (msgInfo.msgflags & RS_MSG_DRAFT) {
         text = tr("Edit");
     } else {
         text = tr("Edit as new");
@@ -1085,7 +1085,7 @@ void MessagesDialog::doubleClicked(const QModelIndex& proxy_index)
         return;
     }
 
-    if ((msgInfo.msgflags & RS_MSG_BOXMASK) == RS_MSG_DRAFTBOX) {
+    if (msgInfo.msgflags & RS_MSG_DRAFT) {
         editmessage();
         return;
     }
