@@ -291,10 +291,24 @@ RSGraphWidget::RSGraphWidget(QWidget *parent)
 
 void RSGraphWidget::setGraphColor(int graphColor)
 {
+	_followSheet = (graphColor == 0);
 	if (graphColor != 0 || Settings->getSheetName() == ":Standard_Dark")
-		setFlags(RSGRAPH_FLAGS_DARK_STYLE);
+		_flags |= RSGRAPH_FLAGS_DARK_STYLE;
 	else
-		resetFlags(RSGRAPH_FLAGS_DARK_STYLE);
+		_flags &= ~RSGRAPH_FLAGS_DARK_STYLE;
+}
+
+void RSGraphWidget::changeEvent(QEvent *event)
+{
+	QFrame::changeEvent(event);
+
+	// The style sheet is chosen in Preferences > Appearance: graphs built before (the VOIP page of Preferences)
+	// get the StyleChange of the new sheet here.
+	if (event->type() == QEvent::StyleChange && _followSheet)
+	{
+		setGraphColor(0);
+		update();
+	}
 }
 
 void RSGraphWidget::updateIfPossible()
