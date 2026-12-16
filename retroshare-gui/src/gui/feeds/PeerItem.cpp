@@ -242,7 +242,7 @@ void PeerItem::updateItem()
     QString status = StatusDefs::peerStateString(details.state);
 
     statusLabel->setText(status);
-    trustLabel->setText(QString::fromStdString(RsPeerTrustString(details.trustLvl)));
+    trustLabel->setText(StatusDefs::trustLevelString(details.trustLvl));
 
     QString ip_string;
 
