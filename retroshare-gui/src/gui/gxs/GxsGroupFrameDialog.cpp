@@ -22,8 +22,11 @@
 #include <QMessageBox>
 #include <QToolButton>
 #include <QPointer>
+#include <QTimer>
 
 #include "GxsGroupFrameDialog.h"
+#include "retroshare/rsgxscircles.h"
+#include "retroshare/rsidentity.h"
 #include "ui_GxsGroupFrameDialog.h"
 #include "GxsMessageFrameWidget.h"
 
@@ -86,6 +89,8 @@ GxsGroupFrameDialog::GxsGroupFrameDialog(RsGxsIfaceHelper *ifaceImpl,const QStri
 	mDistSyncAllowed = allow_dist_sync;
 	mInFill = false;
 	mCountChildMsgs = false;
+	mCircleEventHandlerId = 0;
+	mCircleRefreshPending = false;
 	mYourGroups = NULL;
 	mSubscribedGroups = NULL;
 	mPopularGroups = NULL;
@@ -110,6 +115,13 @@ GxsGroupFrameDialog::GxsGroupFrameDialog(RsGxsIfaceHelper *ifaceImpl,const QStri
 
 	ui->groupTreeWidget->setDistSearchVisible(allow_dist_sync) ;
 
+	// The "not in circle" marker of a group comes from the circle cache, which is filled after the group list at start
+	// and changes with the memberships: see handleCircleEvent().
+	rsEvents->registerEventsHandler(
+	            [this](std::shared_ptr<const RsEvent> event)
+	{ RsQThreadUtils::postToObject([this, event]() { handleCircleEvent(event); }, this); },
+	            mCircleEventHandlerId, RsEventType::GXS_CIRCLES );
+
     if(allow_dist_sync)
 		connect(ui->groupTreeWidget, SIGNAL(distantSearchRequested(const QString&)), this, SLOT(searchNetwork(const QString&)));
 
@@ -131,6 +143,8 @@ GxsGroupFrameDialog::GxsGroupFrameDialog(RsGxsIfaceHelper *ifaceImpl,const QStri
 
 GxsGroupFrameDialog::~GxsGroupFrameDialog()
 {
+	rsEvents->unregisterEventsHandler(mCircleEventHandlerId);
+
 	// save settings
 	processSettings(false);
 
@@ -951,6 +965,38 @@ void GxsGroupFrameDialog::messageTabWaitingChanged(QWidget *widget)
 	ui->groupTreeWidget->setWaiting(QString::fromStdString(msgWidget->groupId().toStdString()), msgWidget->isWaiting());
 }
 
+// The warning of a subscribed group restricted to the external circle circleId, from the circle cache; empty when one
+// of our identities is a member.
+QString GxsGroupFrameDialog::circleWarning(const RsGxsCircleId& circleId)
+{
+    RsGxsCircleDetails circle;
+
+    if(!rsGxsCircles->getCircleDetails(circleId, circle))
+        return tr("Restricted to a circle this node has not received yet (%1). No post can be read until the circle arrives.")
+                   .arg(QString::fromStdString(circleId.toStdString()));
+
+    if(circle.mAmIAllowed)
+        return QString();
+
+    std::list<RsGxsId> own_ids;
+    rsIdentity->getOwnIds(own_ids);
+
+    bool invited = false;
+    for(const auto& id : own_ids)
+        if(circle.isIdInInviteeList(id))
+        {
+            invited = true;
+            break;
+        }
+
+    QString circle_name = QString::fromUtf8(circle.mCircleName.c_str());
+
+    if(invited)
+        return tr("You are invited to circle \"%1\" but have not accepted yet, so posts are not sent to you. Accept the invitation in People > Circles, or unsubscribe.").arg(circle_name);
+
+    return tr("None of your identities is a member of circle \"%1\", so posts are not sent to you. Ask to join the circle, or unsubscribe.").arg(circle_name);
+}
+
 ///***** INSERT GROUP LISTS *****/
 void GxsGroupFrameDialog::groupInfoToGroupItemInfo(const RsGxsGenericGroupData *groupInfo, GroupItemInfo &groupItemInfo)
 {
@@ -963,6 +1009,11 @@ void GxsGroupFrameDialog::groupInfoToGroupItemInfo(const RsGxsGenericGroupData *
 	groupItemInfo.adminKey = IS_GROUP_ADMIN(groupInfo->mMeta.mSubscribeFlags) ;
 	groupItemInfo.max_visible_posts = groupInfo->mMeta.mVisibleMsgCount ;
     groupItemInfo.creation_time = groupInfo->mMeta.mPublishTs ;
+
+    // A group restricted to an external circle only delivers its posts to the circle's members. Being
+    // subscribed without being a member looks like a normal, silent group; tell the user why.
+    if(IS_GROUP_SUBSCRIBED(groupInfo->mMeta.mSubscribeFlags) && groupInfo->mMeta.mCircleType == static_cast<uint32_t>(RsGxsCircleType::EXTERNAL))
+        groupItemInfo.circle_warning = circleWarning(groupInfo->mMeta.mCircleId);
 
 #if TOGXS
 	if (groupInfo.mGroupFlags & RS_DISTRIB_AUTHEN_REQ) {
@@ -983,6 +1034,7 @@ void GxsGroupFrameDialog::insertGroupsData(const std::list<RsGxsGenericGroupData
 	}
 
 	mInFill = true;
+	mCircleWarnings.clear();
 
 	QList<GroupItemInfo> adminList;
 	QList<GroupItemInfo> subList;
@@ -997,6 +1049,9 @@ void GxsGroupFrameDialog::insertGroupsData(const std::list<RsGxsGenericGroupData
 
 		GroupItemInfo groupItemInfo;
 		groupInfoToGroupItemInfo(g, groupItemInfo);
+
+		if(IS_GROUP_SUBSCRIBED(flags) && g->mMeta.mCircleType == static_cast<uint32_t>(RsGxsCircleType::EXTERNAL))
+			mCircleWarnings[g->mMeta.mGroupId] = std::make_pair(g->mMeta.mCircleId, circleWarning(g->mMeta.mCircleId));
 
 		if (IS_GROUP_SUBSCRIBED(flags))
 		{
@@ -1085,6 +1140,29 @@ void GxsGroupFrameDialog::updateMessageSummaryListReal(RsGxsGroupId groupId)
 /*********************** **** **** **** ***********************/
 /** Request / Response of Data ********************************/
 /*********************** **** **** **** ***********************/
+
+void GxsGroupFrameDialog::handleCircleEvent(std::shared_ptr<const RsEvent> event)
+{
+	const RsGxsCircleEvent *e = dynamic_cast<const RsGxsCircleEvent*>(event.get());
+
+	if(!e || mCircleWarnings.empty() || mCircleRefreshPending)
+		return;
+
+	// Several circle events come together (a membership, then the cache): one look for them all. The list is filled
+	// again only when the warning of one of its groups has changed.
+	mCircleRefreshPending = true;
+	QTimer::singleShot(1000, this, [this]()
+	{
+		mCircleRefreshPending = false;
+
+		for(const auto& it : mCircleWarnings)
+			if(circleWarning(it.second.first) != it.second.second)
+			{
+				updateGroupSummary();
+				return;
+			}
+	});
+}
 
 void GxsGroupFrameDialog::updateGroupSummary()
 {
