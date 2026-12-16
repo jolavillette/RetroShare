@@ -748,20 +748,99 @@ behind a firewall or a VPN.</string>
         </widget>
        </item>
        <item row="4" column="0">
-        <widget class="QListWidget" name="IPServersLV">
-         <property name="sizePolicy">
-          <sizepolicy hsizetype="Expanding" vsizetype="Maximum">
-           <horstretch>0</horstretch>
-           <verstretch>0</verstretch>
-          </sizepolicy>
-         </property>
-         <property name="toolTip">
-          <string>List of OpenDns servers used.</string>
-         </property>
-         <property name="editTriggers">
-          <set>QAbstractItemView::NoEditTriggers</set>
-         </property>
-        </widget>
+        <layout class="QVBoxLayout" name="ipServersVLayout">
+         <item>
+          <widget class="QListWidget" name="IPServersLV">
+           <property name="sizePolicy">
+            <sizepolicy hsizetype="Expanding" vsizetype="Maximum">
+             <horstretch>0</horstretch>
+             <verstretch>0</verstretch>
+            </sizepolicy>
+           </property>
+           <property name="toolTip">
+            <string>List of OpenDns servers used.</string>
+           </property>
+           <property name="editTriggers">
+            <set>QAbstractItemView::NoEditTriggers</set>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QGroupBox" name="tunnelRelayGBox">
+           <property name="title">
+            <string>Anonymous tunnels of other nodes</string>
+           </property>
+           <layout class="QVBoxLayout" name="tunnelRelayVLayout">
+            <item>
+             <widget class="QCheckBox" name="relayForOthersCB">
+              <property name="toolTip">
+               <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;When unchecked, your node no longer passes on the tunnel requests and the searches of other nodes, and so carries no tunnel traffic for them.&lt;/p&gt;&lt;p&gt;Your own tunnels keep working: you still upload your shared files, download, search, and use distant chat, distant rooms and distant calls.&lt;/p&gt;&lt;p&gt;The anonymous network only works through nodes that relay. And a node that relays nothing is the end of every tunnel it carries, which your friends can notice.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+              </property>
+              <property name="text">
+               <string>Relay tunnels and searches for other nodes</string>
+              </property>
+              <property name="checked">
+               <bool>true</bool>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <layout class="QHBoxLayout" name="tunnelRelayRateHLayout">
+              <item>
+               <widget class="QLabel" name="maxRelayedTRPerFriendLabel">
+                <property name="text">
+                 <string>Tunnel requests relayed to each friend, at most:</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QSpinBox" name="maxRelayedTRPerFriend_SB">
+                <property name="toolTip">
+                 <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Tunnel requests are the small messages by which a node looks for an anonymous route. This is how many requests of other nodes your node passes on to each of your friends per second: the more friends, the more it relays in total.&lt;/p&gt;&lt;p&gt;When more requests come in than this allows, the ones that already travelled the furthest are the first not to be relayed. Your own requests are never limited.&lt;/p&gt;&lt;p&gt;The default value is 20.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+                </property>
+                <property name="suffix">
+                 <string> per second</string>
+                </property>
+                <property name="minimum">
+                 <number>1</number>
+                </property>
+                <property name="maximum">
+                 <number>1000</number>
+                </property>
+                <property name="value">
+                 <number>20</number>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <spacer name="tunnelRelayRateHSpacer">
+                <property name="orientation">
+                 <enum>Qt::Horizontal</enum>
+                </property>
+                <property name="sizeHint" stdset="0">
+                 <size>
+                  <width>40</width>
+                  <height>20</height>
+                 </size>
+                </property>
+               </spacer>
+              </item>
+             </layout>
+            </item>
+            <item>
+             <widget class="QLabel" name="tunnelRelayStatsLabel">
+              <property name="toolTip">
+               <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Budget: the tunnel requests of other nodes your node may send per second, the limit above times the friends that get them.&lt;/p&gt;&lt;p&gt;Received: the tunnel requests of other nodes that come in to be relayed, per second.&lt;/p&gt;&lt;p&gt;Relayed: the share of them your node passes on.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+              </property>
+              <property name="text">
+               <string/>
+              </property>
+             </widget>
+            </item>
+           </layout>
+          </widget>
+         </item>
+        </layout>
        </item>
        <item row="5" column="0">
         <spacer name="tabNetConfVSpacer">
