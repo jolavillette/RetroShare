@@ -373,7 +373,7 @@ void NewFriendList::headerContextMenuRequested(QPoint /*p*/)
 
     widget->setLayout(hbox);
 
-    QWidgetAction *widgetAction = new QWidgetAction(this);
+    QWidgetAction *widgetAction = new QWidgetAction(&displayMenu);
     widgetAction->setDefaultWidget(widget);
     displayMenu.addAction(widgetAction);
 
@@ -645,7 +645,7 @@ void NewFriendList::peerTreeWidgetCustomPopupMenu()
 
     widget->setLayout(hbox);
 
-    QWidgetAction *widgetAction = new QWidgetAction(this);
+    QWidgetAction *widgetAction = new QWidgetAction(&contextMenu);
     widgetAction->setDefaultWidget(widget);
     contextMenu.addAction(widgetAction);
 
