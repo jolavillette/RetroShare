@@ -46,9 +46,23 @@ class PopupDistantChatDialog: public PopupChatDialog
     protected:
         void handleEvent_main_thread(std::shared_ptr<const RsEvent> e) ; // overloads RsAutoUpdatePage
 
+	private slots:
+		void restartConversation() ;
+		void restartIfClosed() ;
+
 	private:
+		void showRemotelyClosed(bool add_chat_line) ;
+		void leaveRemotelyClosed() ;
+
 		DistantChatPeerId _tunnel_id ;
 		QToolButton *_status_label ;
+		QToolButton *_restart_button ;
+
+		// The identity pair of the conversation, kept from init(): the core forgets a closed conversation, and a
+		// restart asks for the tunnel of the same pair, which has the same tunnel id, so this window stays in use.
+		RsGxsId _to_id ;
+		RsGxsId _own_id ;
+		bool _remotely_closed ;
 
 		friend class ChatDialog;
 
