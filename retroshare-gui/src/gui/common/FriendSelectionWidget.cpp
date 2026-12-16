@@ -409,6 +409,11 @@ void FriendSelectionWidget::secured_fillList()
 	if (mShowTypes & SHOW_CONTACTS)
 		selectedIds<RsGxsId,IDTYPE_GXS>(gxsIdsSelected2,true);		
 	
+	// The current item (the one a right click or the keyboard acts on) goes with the old items: kept by its id.
+	QTreeWidgetItem *current = ui->friendList->currentItem();
+	const IdType currentType = current ? idTypeFromItem(current) : IDTYPE_NONE;
+	const std::string currentId = current ? idFromItem(current) : std::string();
+
 	// remove old items
 	ui->friendList->clear();
 
@@ -806,6 +811,18 @@ void FriendSelectionWidget::secured_fillList()
 
 	ui->friendList->resort();
 	filterConnected(isFilterConnected());
+
+	/* The items above were selected again while no item was current: a listener of itemSelectionChanged() that
+	 * reads the current item (the composer's "Details") found none. */
+	if (currentType != IDTYPE_NONE) {
+		for (QTreeWidgetItemIterator it(ui->friendList); *it; ++it) {
+			if (idTypeFromItem(*it) == currentType && idFromItem(*it) == currentId) {
+				ui->friendList->setCurrentItem(*it, 0, QItemSelectionModel::NoUpdate);
+				emit itemSelectionChanged();
+				break;
+			}
+		}
+	}
 
 	emit contentChanged();
 }
