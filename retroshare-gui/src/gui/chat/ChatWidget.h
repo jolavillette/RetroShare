@@ -34,6 +34,7 @@
 #include <retroshare/rsstatus.h>
 
 #include <QCompleter>
+#include <QSet>
 #include <QTextCharFormat>
 #include <QTextCursor>
 #include <QToolButton>
@@ -287,6 +288,7 @@ private:
 	int lastUpdateCursorEnd;
 
 	TransferRequestFlags mDefaultExtraFileFlags ; // flags for extra files shared in this chat. Will be 0 by default, but might be ANONYMOUS for chat lobbies.
+	QSet<QString> mOwnLinesShown;	// own lines drawn, by send time and text (see addChatMsg())
 	QDate lastMsgDate ;
 
 	// Receipts (distant chat): the messages of the peer shown here and not reported read yet, and the last
