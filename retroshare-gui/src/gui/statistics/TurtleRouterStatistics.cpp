@@ -205,12 +205,7 @@ TurtleRouterStatistics::TurtleRouterStatistics(QWidget *parent)
 
     frmGraph->setMinimumHeight(200*fact);
 
-	int graphColor = Settings->valueFromGroup("BandwidthStatsWidget", "cmbGraphColor", 0).toInt();
-
-	if(graphColor==0)
-		frmGraph->resetFlags(RSGraphWidget::RSGRAPH_FLAGS_DARK_STYLE);
-	else
-		frmGraph->setFlags(RSGraphWidget::RSGRAPH_FLAGS_DARK_STYLE);
+	frmGraph->setGraphColor(Settings->valueFromGroup("BandwidthStatsWidget", "cmbGraphColor", 0).toInt());
 
 	// load settings
     processSettings(true);
