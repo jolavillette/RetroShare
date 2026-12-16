@@ -183,7 +183,10 @@ void GxsForumMsgItem::loadGroup()
 			self->mLoadingGroup = false;
 
 			if(ok)
+			{
 				self->mGroup = group;
+				self->update();	// its paintEvent() fills the item
+			}
 			else
 				self->deferred_update();
 
@@ -252,6 +255,7 @@ void GxsForumMsgItem::loadMessage()
             {
                 self->mMessage = msg;
                 self->mParentMessage = parent_msg;
+                self->update();	// its paintEvent() fills the item
             }
             else
                 self->deferred_update();
