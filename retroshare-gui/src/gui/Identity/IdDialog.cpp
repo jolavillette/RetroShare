@@ -2465,7 +2465,7 @@ void IdDialog::IdListCustomPopupMenu( QPoint )
 
         widget->setLayout(hbox);
 
-        QWidgetAction *widgetAction = new QWidgetAction(this);
+        QWidgetAction *widgetAction = new QWidgetAction(&contextMenu);
         widgetAction->setDefaultWidget(widget);
         contextMenu.addAction(widgetAction);
 
