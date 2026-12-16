@@ -112,6 +112,15 @@ public:
   static SendResult sendArgs(const QStringList& args, int timeout_ms);
   /** Start or Stop Local server to get new arguments depends setting */
   static bool updateLocalServer();
+  /**
+   * Names the local server after the profile folder (the --base-dir given,
+   * or the default one when empty). Call it before any other use of the local
+   * server: a second start, or a link handed to a new process, then reaches
+   * the RetroShare that runs on the same folder, not another copy.
+   */
+  static void setLocalServerName(const std::string& baseDir);
+  /** The name of the local server, also the key of its shared memory. */
+  static QString localServerName();
 
   /**
    * Update Language, Style and StyleSheet.
@@ -211,6 +220,7 @@ private:
   static QDateTime mStartupTime;       // startup time
   bool mBlink;
   static QLocalServer* localServer;
+  static QString _localServerName;
   static RsGUIConfigOptions options;
   static Log log_output;
 
