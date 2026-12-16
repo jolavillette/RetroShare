@@ -1568,6 +1568,14 @@ void ChatWidget::on_searchButton_clicked(bool bValue)
 	}
 	ui->leSearch->setVisible(bValue);
   	ui->markButton->setVisible(bValue);
+
+	if (!bValue) {
+		// The hidden search field had the focus, which Qt would pass to the history: the text being typed gets it.
+		QTextCursor cursor = ui->textBrowser->textCursor();
+		cursor.clearSelection();
+		ui->textBrowser->setTextCursor(cursor);
+		ui->chatTextEdit->setFocus();
+	}
 }
 void ChatWidget::on_searchBefore_clicked()
 {
