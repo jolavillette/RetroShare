@@ -187,10 +187,12 @@ private:
 
 	void insertBoardDetails(const RsPostedGroup &group);
 	void handleEvent_main_thread(std::shared_ptr<const RsEvent> event);
+	void handleIdentityEvent_main_thread(std::shared_ptr<const RsEvent> event);
 
 private:
     RsPostedGroup mGroup;
     RsEventsHandlerId_t mEventHandlerId ;
+    RsEventsHandlerId_t mIdentityEventHandlerId ;
 
     RsPostedPostsModel *mPostedPostsModel;
     PostedPostDelegate *mPostedPostsDelegate;
