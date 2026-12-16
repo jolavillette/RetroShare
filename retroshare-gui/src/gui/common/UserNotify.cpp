@@ -58,7 +58,13 @@ bool UserNotify::notifyCombined()
 		return false;
 	}
 
+#ifdef Q_OS_DARWIN
+	// macOS gives an application one status item, top right of the screen: a page with news is an
+	// entry of RetroShare's own item, which then shows a mark, never an icon of its own beside it.
+	return true;
+#else
 	return Settings->valueFromGroup(group, "TrayNotifyCombined", false).toBool();
+#endif
 }
 
 bool UserNotify::notifyBlink()
