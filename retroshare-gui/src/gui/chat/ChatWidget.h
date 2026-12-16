@@ -123,6 +123,7 @@ public:
 	void addToolsAction(QAction *action);
 
 	QString getTitle() { return title; }
+	void setTitle(const QString &title);
     RsStatusValue getPeerStatus() { return peerStatus; }
 	void setName(const QString &name);
 
