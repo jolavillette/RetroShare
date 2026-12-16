@@ -55,7 +55,7 @@ public:
 	virtual QString helpText() const override { return ""; } //MainPage
 
 	void navigate(const RsGxsId& gxs_id) ; // shows the info about this particular ID
-	void navigateToCircle(const RsGxsCircleId& circleId) ; // navigates to this circle
+	bool navigateToCircle(const RsGxsCircleId& circleId) ; // navigates to this circle. false: not in the list (while the list is filled, looked for once it is)
 protected:
 	virtual void updateDisplay(bool complete);
 
@@ -161,6 +161,8 @@ private:
 	QTreeWidgetItem *mExternalOtherCircleItem;
 	QTreeWidgetItem *mMyCircleItem;
 	RsGxsUpdateBroadcastBase *mCirclesBroadcastBase ;
+	bool mCirclesLoading = false;		// the circle list is being filled again, see updateCircles()
+	RsGxsCircleId mCircleToNavigate;	// circle asked for while the list was being filled: selected once it is filled
 
     int mLastSortColumn;
     Qt::SortOrder mLastSortOrder;
