@@ -119,16 +119,20 @@ void ShareManager::handleCellChange(int row,int column)
 
     if(column == COLUMN_VIRTUALNAME)
     {
-        // check if the thing already exists
+        const std::string new_name(ui.shareddirList->item(row,COLUMN_VIRTUALNAME)->text().toUtf8()) ;
+
+        // A visible name another share already uses is refused: the cell gets its name back
 
         for(uint32_t i=0;i<mDirInfos.size();++i)
-            if(i != (uint32_t)row && (mDirInfos[row].virtualname == std::string(ui.shareddirList->item(i,COLUMN_VIRTUALNAME)->text().toUtf8())))
+            if(i != (uint32_t)row && !new_name.empty() && mDirInfos[i].virtualname == new_name)
             {
+                isLoading = true ;	// no handleCellChange() for the name put back
                 ui.shareddirList->item(row,COLUMN_VIRTUALNAME)->setText(QString::fromUtf8(mDirInfos[row].virtualname.c_str())) ;
+                isLoading = false ;
                 return ;
             }
 
-        mDirInfos[row].virtualname = std::string(ui.shareddirList->item(row,COLUMN_VIRTUALNAME)->text().toUtf8()) ;
+        mDirInfos[row].virtualname = new_name ;
     }
 }
 
@@ -157,8 +161,9 @@ void ShareManager::doubleClickedCell(int row,int column)
         {
             std::string new_name( dirname.toUtf8() );
 
+            // A folder another share already has is refused
             for(uint32_t i=0;i<mDirInfos.size();++i)
-                if(mDirInfos[row].filename == new_name)
+                if(i != (uint32_t)row && mDirInfos[i].filename == new_name)
                     return ;
 
             mDirInfos[row].filename = new_name ;
@@ -274,7 +279,10 @@ void ShareManager::load()
 
     for(uint32_t row=0;row<mDirInfos.size();++row)
     {
-        listWidget->setItem(row, COLUMN_PATH, new QTableWidgetItem(QString::fromUtf8(mDirInfos[row].filename.c_str())));
+        // The path and the groups are changed in a dialog opened by a double click, never typed in the cell
+        QTableWidgetItem *path_item = new QTableWidgetItem(QString::fromUtf8(mDirInfos[row].filename.c_str())) ;
+        path_item->setFlags(path_item->flags() & ~Qt::ItemIsEditable) ;
+        listWidget->setItem(row, COLUMN_PATH, path_item);
 
 		if(mDirInfos[row].virtualname.empty())
 			listWidget->setItem(row, COLUMN_VIRTUALNAME, new QTableWidgetItem(tr("[Unset] (Double click to change)"))) ;
@@ -286,7 +294,9 @@ void ShareManager::load()
         listWidget->setRowHeight(row, 32 * QFontMetricsF(font()).height()/14.0);
         listWidget->setCellWidget(row, COLUMN_SHARE_FLAGS, widget);
 
-        listWidget->setItem(row, COLUMN_GROUPS, new QTableWidgetItem()) ;
+        QTableWidgetItem *groups_item = new QTableWidgetItem() ;
+        groups_item->setFlags(groups_item->flags() & ~Qt::ItemIsEditable) ;
+        listWidget->setItem(row, COLUMN_GROUPS, groups_item) ;
         listWidget->item(row,COLUMN_GROUPS)->setBackground(QColor(183,236,181)) ;
 
         connect(widget,SIGNAL(flagsChanged(FileStorageFlags)),this,SLOT(updateFlags())) ;
