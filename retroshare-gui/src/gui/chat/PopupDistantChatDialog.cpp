@@ -23,6 +23,7 @@
 #include <QTimer>
 #include <QCloseEvent>
 #include <QMessageBox>
+#include <QPointer>
 
 #include <unistd.h>
 
@@ -305,13 +306,17 @@ void PopupDistantChatDialog::waitForPeerIdentity(const RsGxsId& id)
     rsIdentity->requestIdentity(id) ;
 
     // An identity that comes after the last check, or that changes later, sends an event: look again then.
+    // The handler runs on a library thread and can still run while the window is being deleted: it goes through qApp
+    // and the window is reached only if it still exists.
+    QPointer<PopupDistantChatDialog> self(this) ;
+
     if(!mIdentityEventHandlerId)
-        rsEvents->registerEventsHandler( [this,id](std::shared_ptr<const RsEvent> event)
+        rsEvents->registerEventsHandler( [self,id](std::shared_ptr<const RsEvent> event)
         {
             auto ev = dynamic_cast<const RsGxsIdentityEvent*>(event.get());
 
             if(ev && RsGxsId(ev->mIdentityId) == id && ev->mIdentityEventCode != RsGxsIdentityEventCode::DELETED_IDENTITY)
-                RsQThreadUtils::postToObject([this](){ startPeerIdentityChecks(); }, this );
+                RsQThreadUtils::postToObject([self](){ if(self) self->startPeerIdentityChecks(); }, qApp );
         }, mIdentityEventHandlerId, RsEventType::GXS_IDENTITY );
 
     startPeerIdentityChecks() ;
