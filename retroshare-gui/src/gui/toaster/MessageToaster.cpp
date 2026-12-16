@@ -27,7 +27,7 @@
 
 #include "gui/msgs/MessageInterface.h"
 
-MessageToaster::MessageToaster(const std::string &peerId, const QString &title, const QString &message) : QWidget(NULL)
+MessageToaster::MessageToaster(const std::string &msgId, const QString &title, const QString &message) : QWidget(NULL)
 {
 	/* Invoke the Qt Designer generated object setup routine */
 	ui.setupUi(this);
@@ -45,7 +45,8 @@ MessageToaster::MessageToaster(const std::string &peerId, const QString &title, 
 
     Rs::Mail::MessageInfo mi;
 
-	if (!rsMail->getMessage(peerId, mi))
+	// The sender's name comes from the message itself: msgId is the id of the mail, not of its sender.
+	if (!rsMail->getMessage(msgId, mi))
 		return;
 
 	QString srcName;
