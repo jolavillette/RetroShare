@@ -70,6 +70,10 @@ public:
 
 	static const int COLUMN_THREAD_NB_COLUMNS = 0x01;
 
+	// The status flags of a post (GXS_SERV::GXS_MSG_STATUS_*), read without
+	// the copy of the whole post that Qt::UserRole returns.
+	static const int MsgStatusRole = Qt::UserRole+4;
+
 #ifdef TODO
 	enum Columns {
 		COLUMN_THREAD_TITLE        =0x00,
