@@ -67,6 +67,15 @@ class PopupDistantChatDialog: public PopupChatDialog
 		friend class ChatDialog;
 
         RsEventsHandlerId_t mEventHandlerId;
+
+        // Peer identity unknown when the window opened: asked to the friends, then its name shown once it is loaded
+        void waitForPeerIdentity(const RsGxsId& id);
+        void startPeerIdentityChecks();
+        void checkPeerIdentity();
+
+        RsGxsId mWaitedPeerId;
+        int mPeerIdChecksLeft = 0;
+        RsEventsHandlerId_t mIdentityEventHandlerId = 0;
 };
 
 
