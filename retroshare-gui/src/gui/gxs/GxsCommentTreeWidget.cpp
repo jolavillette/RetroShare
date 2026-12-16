@@ -833,7 +833,7 @@ void GxsCommentTreeWidget::insertComments(const std::vector<RsGxsComment>& comme
 		item->setId(authorId, PCITEM_COLUMN_AUTHOR, false);
         item->setData(PCITEM_COLUMN_COMMENT,POST_COLOR_ROLE,QVariant(authorId.toByteArray()[1]));
 
-        text = QString::number(comment.mScore);
+        text = QString::number(comment.mScore, 'f', 2);	// a fraction (see calculateBestScore() in libretroshare)
 		item->setText(PCITEM_COLUMN_SCORE, text);
 
 		text = QString::number(comment.mUpVotes);
