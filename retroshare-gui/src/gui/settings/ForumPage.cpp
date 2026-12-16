@@ -112,11 +112,13 @@ void ForumPage::updateLoadEmoticons()		{ Settings->setForumLoadEmoticons(       
 /** Loads the settings for this page */
 void ForumPage::load()
 {
-	Settings->beginGroup(QString("Forum"));
+	// These getters read the Forum group themselves: inside beginGroup("Forum") they read Forum/Forum/*.
 	whileBlocking(ui.setMsgToReadOnActivate)->setChecked(Settings->getForumMsgSetToReadOnActivate());
 	whileBlocking(ui.expandNewMessages)->setChecked(Settings->getForumExpandNewMessages());
 	whileBlocking(ui.loadEmbeddedImages)->setChecked(Settings->getForumLoadEmbeddedImages());
 	whileBlocking(ui.loadEmoticons)->setChecked(Settings->getForumLoadEmoticons());
+
+	Settings->beginGroup(QString("Forum"));
 	whileBlocking(ui.minimumFontSize)->setValue(Settings->value("MinimumFontSize", 10).toInt());
 	whileBlocking(ui.minimumContrast)->setValue(Settings->value("MinimumContrast", 4.5).toDouble());
 	Settings->endGroup();
