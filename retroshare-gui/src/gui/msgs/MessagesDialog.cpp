@@ -1347,6 +1347,9 @@ void MessagesDialog::updateMessageSummaryList()
         if (it->msgflags & RS_MSG_SPAM) 
             ++spamCount;
 
+        if (it->count > 0)
+            ++attachmentCount;
+
         /* calculate box */
         if (it->msgflags & RS_MSG_TRASH) {
             ++trashboxCount;
