@@ -168,7 +168,10 @@ void GxsChannelGroupItem::loadGroup()
 			self->mLoadingGroup = false;
 
 			if(ok)
+			{
 				self->mGroup = group;
+				self->update();	// its paintEvent() fills the item
+			}
 			else
 				self->deferred_update();
 
