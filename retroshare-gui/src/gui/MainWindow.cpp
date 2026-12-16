@@ -162,6 +162,9 @@
 /* updateStatus() runs every second; every TRAY_ICON_REFRESH_TICKS runs it re-sends the tray icon. */
 #define TRAY_ICON_REFRESH_TICKS 30
 
+/* updateStatus() puts the current data rates in the tray tooltip every TRAY_TOOLTIP_RATES_TICKS runs. */
+#define TRAY_TOOLTIP_RATES_TICKS 10
+
 #define IMAGE_BWGRAPH           ":/icons/png/bandwidth.png"
 #define IMAGE_COLOR         	":/images/highlight.png"
 #define IMAGE_NEWRSCOLLECTION   ":/images/library.png"
@@ -992,6 +995,7 @@ void MainWindow::toggleStatusToolTip(bool toggle){
     if(!toggle)return;
     QString tray = "RetroShare\n";
     tray += "\n" + nameAndLocation;
+    mLastTrayToolTip = tray;
     trayIcon->setToolTip(tray);
 }
 
@@ -1036,6 +1040,18 @@ void MainWindow::updateStatus()
         discstatus->update();
     }
 
+    // Each new tray tooltip goes to the tray host, and on Windows the GUI thread waits until
+    // explorer.exe has taken it, half a second or more when explorer is busy. The data rates
+    // change every second: the tooltip takes them every TRAY_TOOLTIP_RATES_TICKS runs only,
+    // and an unchanged tooltip is not sent again.
+    if (mTrayRatesTicks == 0) {
+        mTrayDownKb = downKb;
+        mTrayUpKb = upKb;
+    }
+    mTrayRatesTicks = (mTrayRatesTicks + 1) % TRAY_TOOLTIP_RATES_TICKS;
+    downKb = mTrayDownKb;
+    upKb = mTrayUpKb;
+
     if(!Settings->valueFromGroup("StatusBar", "DisableSysTrayToolTip", QVariant(false)).toBool()) {
 
     QString tray = "RetroShare\n" + tr("Down: %1 (kB/s)").arg(downKb, 0, 'f', 2) + " | " + tr("Up: %1 (kB/s)").arg(upKb, 0, 'f', 2) + "\n";
@@ -1052,7 +1068,10 @@ void MainWindow::updateStatus()
         tray += "\n";
         tray += notifyToolTip;
     }
-    trayIcon->setToolTip(tray);
+    if (tray != mLastTrayToolTip) {
+        mLastTrayToolTip = tray;
+        trayIcon->setToolTip(tray);
+    }
     }
 }
 
