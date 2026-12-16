@@ -1593,25 +1593,56 @@ void GxsForumThreadWidget::downloadAllFiles()
 
 void GxsForumThreadWidget::nextUnreadMessage()
 {
-    QModelIndex index = getCurrentIndex();
+    const QModelIndex start = getCurrentIndex();
+    QModelIndex index;
 
-    if(!index.isValid())
+    auto is_unread = [](const QModelIndex& i)
+    {
+        return IS_MSG_UNREAD(i.sibling(i.row(),RsGxsForumModel::COLUMN_THREAD_DATA).data(RsGxsForumModel::StatusRole).toUInt());
+    };
+    auto is_start = [&start](const QModelIndex& i)
+    {
+        return i.row() == start.row() && i.parent() == start.parent();
+    };
+
+    if(!start.isValid())
         index = mThreadProxyModel->index(0,0);
     else
     {
-        if(index.data(RsGxsForumModel::UnreadChildrenRole).toBool())
-            ui->threadTreeWidget->expand(index);
+        if(start.data(RsGxsForumModel::UnreadChildrenRole).toBool())
+            ui->threadTreeWidget->expand(start);
 
-        index = ui->threadTreeWidget->indexBelow(index);
+        index = ui->threadTreeWidget->indexBelow(start);
     }
 
-    while(index.isValid() && !IS_MSG_UNREAD(index.sibling(index.row(),RsGxsForumModel::COLUMN_THREAD_DATA).data(RsGxsForumModel::StatusRole).toUInt()))
+    while(index.isValid() && !is_unread(index))
     {
         if(index.data(RsGxsForumModel::UnreadChildrenRole).toBool())
             ui->threadTreeWidget->expand(index);
 
         index = ui->threadTreeWidget->indexBelow(index);
     }
+
+    // Nothing unread below the current post: go on from the top, up to it.
+    if(!index.isValid() && start.isValid())
+    {
+        index = mThreadProxyModel->index(0,0);
+
+        while(index.isValid() && !is_start(index) && !is_unread(index))
+        {
+            if(index.data(RsGxsForumModel::UnreadChildrenRole).toBool())
+                ui->threadTreeWidget->expand(index);
+
+            index = ui->threadTreeWidget->indexBelow(index);
+        }
+
+        if(index.isValid() && is_start(index))
+            index = QModelIndex();
+    }
+
+    // No other unread post: keep the current one shown.
+    if(!index.isValid())
+        return;
 
     ui->threadTreeWidget->setCurrentIndex(index);
     ui->threadTreeWidget->scrollTo(ui->threadTreeWidget->currentIndex());//May change if model reloaded
