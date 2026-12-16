@@ -122,6 +122,8 @@ ImHistoryBrowser::ImHistoryBrowser(const ChatId &chatId, QTextEdit *edit,const Q
     style.setStyleFromSettings(ChatStyle::TYPE_HISTORY);
 
     ui.listWidget->setItemDelegate(new IMHistoryItemDelegate);
+    // the rows are laid out again when the width of the list changes: their height follows it
+    ui.listWidget->setWordWrap(true);
 
     QByteArray geometry = Settings->valueFromGroup("HistorieBrowser", "Geometry", QByteArray()).toByteArray();
     if (geometry.isEmpty() == false) {
