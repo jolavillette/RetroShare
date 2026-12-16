@@ -24,6 +24,8 @@
 #include <QLineEdit>
 #include <QFileDialog>
 #include <QGraphicsOpacityEffect>
+#include <QHostAddress>
+#include <QRegularExpression>
 #include <QMessageBox>
 #include <QMenu>
 #include <QMouseEvent>
@@ -137,17 +139,22 @@ GenCertDialog::GenCertDialog(bool onlyGenerateIdentity, QWidget *parent)
 
 	connect(ui.reuse_existing_node_CB, SIGNAL(triggered()), this, SLOT(switchReuseExistingNode()));
 	connect(ui.adv_checkbox, SIGNAL(toggled(bool)), this, SLOT(setupState()));
-	connect(ui.nodeType_CB, SIGNAL(currentIndexChanged(int)), this, SLOT(setupState()));
+	connect(ui.nodeType_CB, SIGNAL(currentIndexChanged(int)), this, SLOT(updateCheckLabels()));
 
 	connect(ui.genButton, SIGNAL(clicked()), this, SLOT(genPerson()));
 	connect(ui.importIdentity_PB, SIGNAL(clicked()), this, SLOT(importIdentity()));
 	connect(ui.exportIdentity_PB, SIGNAL(clicked()), this, SLOT(exportIdentity()));
+
+	// good/bad mark of the hidden address, inside its field (updateCheckLabels())
+	mHiddenAddrCheck = ui.hiddenaddr_input->addAction(QIcon(), QLineEdit::TrailingPosition);
 
 	connect(ui.password_input,   SIGNAL(textChanged(QString)), this, SLOT(updateCheckLabels()));
 	connect(ui.password2_input, SIGNAL(textChanged(QString)), this, SLOT(updateCheckLabels()));
 	connect(ui.name_input,       SIGNAL(textChanged(QString)), this, SLOT(updateCheckLabels()));
 	connect(ui.node_input,       SIGNAL(textChanged(QString)), this, SLOT(updateCheckLabels()));
 	connect(ui.reuse_existing_node_CB, SIGNAL(toggled(bool)), this, SLOT(updateCheckLabels()));
+	connect(ui.hiddenaddr_input, SIGNAL(textChanged(QString)), this, SLOT(updateCheckLabels()));
+	connect(ui.cbUseBob, SIGNAL(toggled(bool)), this, SLOT(updateCheckLabels()));
 
 	connect(ui.cbUseBob, SIGNAL(clicked(bool)), this, SLOT(useI2pChecked(bool)));;
 
@@ -421,6 +428,26 @@ void GenCertDialog::updateCheckLabels()
 
 		ui.password2_check_LB   ->setPixmap(bad) ;
     }
+
+	/* A manually configured hidden node needs its Tor (v3 onion) or I2P (b32)
+	 * address. With SAMv3 the field holds instead the IPv4 address of the I2P
+	 * instance, 127.0.0.1 when left empty. */
+	if(ui.nodeType_CB->currentIndex() == 2)
+	{
+		QString hiddenAddr = ui.hiddenaddr_input->text();
+		bool hiddenAddrOk ;
+
+		if(ui.cbUseBob->isChecked())
+			hiddenAddrOk = hiddenAddr.isEmpty() || QHostAddress(hiddenAddr).protocol() == QAbstractSocket::IPv4Protocol ;
+		else
+			hiddenAddrOk = QRegularExpression("^([a-z2-7]{56}\\.onion|[a-z2-7]{52}\\.b32\\.i2p)$",
+			                                  QRegularExpression::CaseInsensitiveOption).match(hiddenAddr).hasMatch() ;
+
+		if(!hiddenAddrOk)
+			mAllFieldsOk = false ;
+
+		mHiddenAddrCheck->setIcon(FilesDefs::getIconFromQtResourcePath(hiddenAddrOk ? IMAGE_GOOD : IMAGE_BAD)) ;
+	}
 
     if(mEntropyOk)
         ui.randomness_check_LB->setPixmap(FilesDefs::getPixmapFromQtResourcePath(IMAGE_GOOD)) ;
