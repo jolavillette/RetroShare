@@ -93,7 +93,7 @@ void GxsCircleItem::setup()
 
         if (mType == RsFeedTypeFlags::RS_FEED_ITEM_CIRCLE_MEMB_REQ)
 		{
-			ui->titleLabel->setText(tr("You received a membership request a circle you're administrating:"));
+			ui->titleLabel->setText(tr("You received a membership request for a circle you're administrating:"));
 			ui->iconLabel->setPixmap(pixmap);
 			ui->gxsIdLabel->setId(mGxsId);
 
@@ -163,7 +163,7 @@ void GxsCircleItem::setup()
 		}
         else if (mType == RsFeedTypeFlags::RS_FEED_ITEM_CIRCLE_MEMB_ACCEPTED)
 		{
-			ui->titleLabel->setText(tr("Your identity %1 as been accepted in this circle.").arg(idName));
+			ui->titleLabel->setText(tr("Your identity %1 has been accepted in this circle.").arg(idName));
 
 			ui->iconLabel->setPixmap(pixmap);
 			ui->gxsIdLabel->setId(mGxsId);
