@@ -426,6 +426,13 @@ void GxsForumThreadWidget::handleEvent_main_thread(std::shared_ptr<const RsEvent
                 scheduleForumReload();
             break;
 
+        case RsForumEventCode::MODERATOR_LIST_CHANGED:
+            // Only the group data changed (the posts did not): re-read it, the
+            // post menu offers "Edit" to the moderators it lists.
+            if(e->mForumGroupId == mForumGroup.mMeta.mGroupId)
+                updateGroupData();
+            break;
+
         case RsForumEventCode::SUBSCRIBE_STATUS_CHANGED:
             if(e->mForumGroupId == mForumGroup.mMeta.mGroupId)
                 // Re-read the group instead of guessing the new flag by flipping
