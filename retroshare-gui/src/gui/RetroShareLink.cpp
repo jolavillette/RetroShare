@@ -1269,9 +1269,9 @@ QString RetroShareLink::toHtml() const
 
 	QString linkTitle = title();
 	if (!linkTitle.isEmpty()) {
-		html += " title=\"" + linkTitle + "\"";
+		html += " title=\"" + linkTitle.toHtmlEscaped() + "\"";
 	}
-	html += ">" + niceName() + "</a>" ;
+	html += ">" + niceName().toHtmlEscaped() + "</a>" ;
 
 	return html;
 }
@@ -1296,7 +1296,7 @@ QString RetroShareLink::toHtmlSize() const
 				size += QString(" [%1]").arg(misc::friendlyUnit(collection.size()));
 		}
 	}
-	QString link = QString("<a href=\"%1\">%2</a> <font color=\"blue\">%3</font>").arg(toString()).arg(name()).arg(size);
+	QString link = QString("<a href=\"%1\">%2</a> <font color=\"blue\">%3</font>").arg(toString()).arg(name().toHtmlEscaped()).arg(size);
 	return link;
 }
 
