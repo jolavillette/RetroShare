@@ -807,8 +807,9 @@ void RsGxsForumModel::update_posts(const RsGxsGroupId& group_id)
 	// The model is deleted with its forum tab, possibly while the posts load: the result goes back through
 	// qApp and is dropped when the model is gone.
 	QPointer<RsGxsForumModel> self(this);
+	const uint32_t request = ++mLoadRequest;
 
-	RsThread::async([self, group_id]()
+	RsThread::async([self, group_id, request]()
 	{
 		// 1 - get message data from p3GxsForums
 
@@ -837,7 +838,7 @@ void RsGxsForumModel::update_posts(const RsGxsGroupId& group_id)
 
         // 3 - update the model in the UI thread.
 
-		RsQThreadUtils::postToObject( [group,vect,post_versions,self]()
+		RsQThreadUtils::postToObject( [group,vect,post_versions,self,request]()
 		{
 			/* Here it goes any code you want to be executed on the Qt Gui
 			 * thread, for example to update the data model with new information
@@ -845,7 +846,8 @@ void RsGxsForumModel::update_posts(const RsGxsGroupId& group_id)
 			 * Qt::QueuedConnection is important!
 			 */
 
-            if(!self)
+            // Gone, or a later request (another forum clicked meanwhile) is on its way.
+            if(!self || request != self->mLoadRequest)
                 return;
 
             std::vector<ForumModelPostEntry> psts;
