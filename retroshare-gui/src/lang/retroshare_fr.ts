@@ -10581,6 +10581,19 @@ This message is missing. You should receive it later.</source>
     </message>
 </context>
 <context>
+    <name>GxsSyncNowButton</name>
+    <message>
+        <location filename="../gui/gxs/GxsSyncNowButton.h" line="+57"/>
+        <source>Synchronize now: ask the friends online for their new forum, channel and board posts</source>
+        <translation>Synchroniser maintenant : demander aux amis connectés leurs nouveaux messages de forums, de chaînes et de tableaux</translation>
+    </message>
+    <message>
+        <location line="+16"/>
+        <source>The friends online were asked for new forum, channel and board posts.</source>
+        <translation>Les amis connectés ont été interrogés sur les nouveaux messages de forums, de chaînes et de tableaux.</translation>
+    </message>
+</context>
+<context>
     <name>GxsTransportStatistics</name>
     <message>
         <location filename="../gui/statistics/GxsTransportStatistics.ui" line="+14"/>
