@@ -345,6 +345,7 @@ PostedListWidgetWithModel::PostedListWidgetWithModel(const RsGxsGroupId& postedI
     ui->postsTree->setAutoSelect(true);
 
     ui->idChooser->setFlags(IDCHOOSER_ID_REQUIRED);
+    ui->namelabel->setOnlyPlainText(true);
 
     connect(ui->tabWidget, SIGNAL(tabCloseRequested(int)), this, SLOT(tabCloseRequested(int)));
     ui->tabWidget->hideCloseButton(0);
