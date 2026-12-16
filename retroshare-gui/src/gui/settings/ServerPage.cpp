@@ -44,6 +44,7 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QNetworkAccessManager>
+#include <QHostAddress>
 #include <QTcpSocket>
 #include <QTimer>
 
@@ -78,6 +79,14 @@ const static uint32_t TAB_IP_FILTERS              = 2;
 const static uint32_t TAB_RELAYS                  = 3;
 
 //#define SERVER_DEBUG 1
+
+/** The external address as the core gives it, or "unknown" while the node
+ *  has not found it yet. */
+static QString extAddressText(const std::string& addr)
+{
+	QString text = QString::fromStdString(addr);
+	return QHostAddress(text).isNull() ? ServerPage::tr("unknown") : text;
+}
 
 ServerPage::ServerPage(QWidget * parent, Qt::WindowFlags flags)
     : ConfigPage(parent, flags)
@@ -470,7 +479,7 @@ void ServerPage::load()
         whileBlocking(ui.localAddress)->setText(QString::fromStdString(detail.localAddr));
         whileBlocking(ui.localPort )-> setValue(detail.localPort);
         /* set the server address */
-        whileBlocking(ui.extAddress)->setText(QString::fromStdString(detail.extAddr));
+        whileBlocking(ui.extAddress)->setText(extAddressText(detail.extAddr));
         whileBlocking(ui.extPort) -> setValue(detail.extPort);
         /* set DynDNS */
         whileBlocking(ui.dynDNS) -> setText(QString::fromStdString(detail.dyndns));
@@ -925,7 +934,7 @@ void ServerPage::updateStatus()
     /* set local address */
     whileBlocking(ui.localAddress)->setText(QString::fromStdString(detail.localAddr));
     /* set the server address */
-    whileBlocking(ui.extAddress)->setText(QString::fromStdString(detail.extAddr));
+    whileBlocking(ui.extAddress)->setText(extAddressText(detail.extAddr));
 
 
     // Now update network bits.
@@ -1077,7 +1086,9 @@ void ServerPage::saveAddresses()
     if (saveAddr)
     {
         rsPeers->setLocalAddress(ownId, ui.localAddress->text().toStdString(), ui.localPort->value());
-        rsPeers->setExtAddress(ownId, ui.extAddress->text().toStdString(), ui.extPort->value());
+        // The external address cannot be edited: it goes back as the core
+        // gave it, which keeps the port alone while the address is unknown.
+        rsPeers->setExtAddress(ownId, detail.extAddr, ui.extPort->value());
     }
 
     rsPeers->setDynDNS(ownId, ui.dynDNS->text().toStdString());
