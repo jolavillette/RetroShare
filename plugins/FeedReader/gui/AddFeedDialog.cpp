@@ -25,6 +25,7 @@
 #include "ui_AddFeedDialog.h"
 #include "PreviewFeedDialog.h"
 #include "FeedReaderStringDefs.h"
+#include "FeedReaderInterval.h"
 #include "gui/settings/rsharesettings.h"
 #include "gui/common/UIStateHelper.h"
 #include "util/DateTime.h"
@@ -32,6 +33,7 @@
 #include <retroshare/rsgxsforums.h>
 #include <retroshare/rsposted.h>
 #include <iostream>
+#include <limits>
 
 #define TOKEN_TYPE_FORUM_GROUPS  1
 #define TOKEN_TYPE_POSTED_GROUPS 2
@@ -46,6 +48,10 @@ AddFeedDialog::AddFeedDialog(RsFeedReader *feedReader, FeedReaderNotify *notify,
 
 	mFeedId = 0;
 	mParentId = 0;
+
+	FeedReaderInterval::setup(ui->updateIntervalSpinBox, ui->updateIntervalUnitComboBox);
+	/* The storage time is converted to seconds as int: cap it so the product fits */
+	ui->storageTimeSpinBox->setRange(0, std::numeric_limits<int>::max() / (60 * 60 * 24));
 
 	mStateHelper->addWidget(TOKEN_TYPE_FORUM_GROUPS, ui->forumComboBox, UISTATE_LOADING_DISABLED);
 	mStateHelper->addWidget(TOKEN_TYPE_FORUM_GROUPS, ui->buttonBox->button(QDialogButtonBox::Ok), UISTATE_LOADING_DISABLED);
@@ -175,6 +181,7 @@ void AddFeedDialog::useStandardUpdateIntervalToggled()
 {
 	bool checked = ui->useStandardUpdateInterval->isChecked();
 	ui->updateIntervalSpinBox->setEnabled(!checked);
+	ui->updateIntervalUnitComboBox->setEnabled(!checked);
 }
 
 void AddFeedDialog::useStandardProxyToggled()
@@ -348,6 +355,9 @@ bool AddFeedDialog::fillFeed(uint32_t feedId)
 		ui->useStandardStorageTimeCheckBox->setChecked(feedInfo.flag.standardStorageTime);
 		ui->storageTimeSpinBox->setValue(feedInfo.storageTime / (60 * 60 *24));
 
+		/* In the largest unit that divides it: 1440 minutes as 1 day */
+		FeedReaderInterval::setSeconds(ui->updateIntervalSpinBox, ui->updateIntervalUnitComboBox, feedInfo.updateInterval);
+
 		mTransformationType = feedInfo.transformationType;
 		mXPathsToUse = feedInfo.xpathsToUse;
 		mXPathsToRemove = feedInfo.xpathsToRemove;
@@ -430,7 +440,7 @@ void AddFeedDialog::getFeedInfo(FeedInfo &feedInfo)
 	feedInfo.proxyPort = ui->proxyWidget->port();
 
 	feedInfo.flag.standardUpdateInterval = ui->useStandardUpdateInterval->isChecked();
-	feedInfo.updateInterval = ui->updateIntervalSpinBox->value() * 60;
+	feedInfo.updateInterval = FeedReaderInterval::seconds(ui->updateIntervalSpinBox, ui->updateIntervalUnitComboBox);
 
 	feedInfo.flag.standardStorageTime = ui->useStandardStorageTimeCheckBox->isChecked();
 	feedInfo.storageTime = ui->storageTimeSpinBox->value() * 60 *60 * 24;
