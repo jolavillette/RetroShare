@@ -48,6 +48,7 @@
 #include <QPushButton>
 #include <QMovie>
 #include <QMenu>
+#include <QMessageBox>
 #include <QNetworkProxy>
 #include <QNetworkReply>
 #include <QNetworkRequest>
@@ -1763,13 +1764,16 @@ void ServerPage::saveCommon()
     new_proxyport = ui.hiddenpage_proxyPort_tor -> value();
 
     if ((new_proxyaddr != orig_proxyaddr) || (new_proxyport != orig_proxyport)) {
-        rsPeers->setProxyServer(RS_HIDDEN_TYPE_TOR, new_proxyaddr, new_proxyport);
+        if (!rsPeers->setProxyServer(RS_HIDDEN_TYPE_TOR, new_proxyaddr, new_proxyport))
+            warnProxyRefused(tr("Tor Socks Proxy"), ui.hiddenpage_proxyAddress_tor->text(), new_proxyport);
     }
 
-	saveSam();
+	if (!saveSam())
+		warnProxyRefused(tr("I2P Socks Proxy"), ui.hiddenpage_proxyAddress_i2p->text(), ui.hiddenpage_proxyPort_i2p->value());
 }
 
-void ServerPage::saveSam()
+/** Returns false when the core refused the I2P proxy address or port. */
+bool ServerPage::saveSam()
 {
     std::string orig_proxyaddr, new_proxyaddr;
     uint16_t orig_proxyport, new_proxyport;
@@ -1783,8 +1787,23 @@ void ServerPage::saveSam()
     // SAMv3 has no proxy port, everything goes through the SAM port.
     // Still need to check the proxyport for manual i2p
     if ((new_proxyaddr != orig_proxyaddr) || (new_proxyport != orig_proxyport)) {
-        rsPeers->setProxyServer(RS_HIDDEN_TYPE_I2P, new_proxyaddr, new_proxyport);
+        return rsPeers->setProxyServer(RS_HIDDEN_TYPE_I2P, new_proxyaddr, new_proxyport);
     }
+    return true;
+}
+
+/** The core keeps a proxy only at an IPv4 address with a port of 1024 or more.
+ *  saveAddresses() then loads the page again, which puts the values the core
+ *  kept back in the fields. The message waits for that: the focus it takes
+ *  from a field would otherwise save the refused value and warn again. */
+void ServerPage::warnProxyRefused(const QString& proxyName, const QString& address, int port)
+{
+	QString text = tr("%1:%2 was not kept: the proxy address must be an IPv4 address, such as 127.0.0.1, and its port 1024 or more.").arg(address).arg(port);
+
+	QTimer::singleShot(0, this, [this, proxyName, text]()
+	{
+		QMessageBox::warning(this, proxyName, text);
+	});
 }
 
 void ServerPage::updateStatusSam()
