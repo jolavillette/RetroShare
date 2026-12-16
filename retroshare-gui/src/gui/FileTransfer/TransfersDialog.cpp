@@ -2609,16 +2609,16 @@ void TransfersDialog::collModif()
 	RsFileHash hash = *it;
 	if (!rsFiles->FileDetails(hash, RS_FILE_HINTS_DOWNLOAD, info)) return;
 
-	/* make path for downloaded files */
+	/* the path of a completed download is the full path of its file */
 	if (info.downloadStatus == FT_STATE_COMPLETE) {
 		std::string path;
-		path = info.path + "/" + info.fname;
+		path = info.path;
 
 		/* open collection */
 		QFileInfo qinfo;
 		qinfo.setFile(QString::fromUtf8(path.c_str()));
         if (qinfo.exists() && qinfo.absoluteFilePath().endsWith(RsCollection::ExtensionString))
-                RsCollectionDialog::openExistingCollection(qinfo.absoluteFilePath());
+                RsCollectionDialog::editExistingCollection(qinfo.absoluteFilePath());
 	}
 }
 
@@ -2635,10 +2635,10 @@ void TransfersDialog::collView()
 	RsFileHash hash = *it;
 	if (!rsFiles->FileDetails(hash, RS_FILE_HINTS_DOWNLOAD, info)) return;
 
-	/* make path for downloaded files */
+	/* the path of a completed download is the full path of its file */
 	if (info.downloadStatus == FT_STATE_COMPLETE) {
 		std::string path;
-		path = info.path + "/" + info.fname;
+		path = info.path;
 
 		/* open collection  */
 		QFileInfo qinfo;
@@ -2661,10 +2661,10 @@ void TransfersDialog::collOpen()
 		RsFileHash hash = *it;
 		if (rsFiles->FileDetails(hash, RS_FILE_HINTS_DOWNLOAD, info)) {
 
-			/* make path for downloaded files */
+			/* the path of a completed download is the full path of its file */
 			if (info.downloadStatus == FT_STATE_COMPLETE) {
 				std::string path;
-				path = info.path + "/" + info.fname;
+				path = info.path;
 
 				/* open file with a suitable application */
 				QFileInfo qinfo;
