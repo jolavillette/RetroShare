@@ -128,7 +128,7 @@ NewsFeed::NewsFeed(QWidget *parent) : MainPage(parent), ui(new Ui::NewsFeed),
 	    "<h1><img width=\"%1\" src=\":/icons/help_64.png\">&nbsp;&nbsp;Activity Feed</h1>"
 	    "<p>The Activity Feed displays the last events on your network, sorted by the time you received them."
 	    "   This gives you a summary of the activity of your friends."
-	    "   You can configure which events to show by pressing on <b>Options</b>. </p>"
+	    "   You can choose which events to show in <b>Preferences</b> &gt; <b>Notify</b>. </p>"
 	    "<p>The various events shown are:"
 	    "   <ul>"
 	    "    <li>Connection attempts: nodes that reached your port but are not your friends. \"An unknown peer\" means that you do not have"
@@ -138,7 +138,6 @@ NewsFeed::NewsFeed(QWidget *parent) : MainPage(parent), ui(new Ui::NewsFeed),
 	    "    <li>New Channels, Forums and Boards you can subscribe to</li>"
 	    "    <li>Channel and Board comments</li>"
 	    "    <li>New Mail messages</li>"
-	    "    <li>Private messages from your friends</li>"
 #ifdef RS_USE_WIRE
         "    <li>New Wire pulses and mentions</li>"
 #endif	
