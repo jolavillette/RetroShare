@@ -756,10 +756,14 @@ bool AppUpdater::launchInstaller(QString& error)
 		return true;
 	}
 	// A portable copy: once this process is gone, the package is unpacked
-	// aside, the program's files are moved into .update-old (the profile,
-	// Data, and the portable mark stay), the new ones copied in, and the new
-	// version started; any failure puts the previous files back and starts
-	// them again.
+	// aside, the program's files are copied into .update-old (the profile,
+	// Data, the runtime logs, log, and the portable mark are not touched),
+	// the new files written over them, the old ones they do not replace
+	// removed, and the new version started. Any failure copies the previous
+	// files back from .update-old, which is removed only once all of them
+	// are back, and starts them again. A file in use is tried again for 12 s;
+	// before each start, a missing program, zlib1.dll or Qt DLL is logged and
+	// copied back when a copy of it is there.
 	const QString dir = QDir::toNativeSeparators(QCoreApplication::applicationDirPath());
 	const QString backup = dir + "\\.update-old";
 	if(!writeState(from, mVersion, backup))
@@ -769,53 +773,185 @@ bool AppUpdater::launchInstaller(QString& error)
 	}
 	static const char PS1[] = R"PS(param([string]$Exe, [string]$Zip, [int]$ProcId, [string]$State, [string]$Log, [string]$From, [string]$To)
 $ErrorActionPreference = 'Stop'
-function Say($t) { Add-Content -Path $Log -Value ((Get-Date -Format s) + ' ' + $t) }
-function Fail($why) { Say "failed: $why"; Set-Content -Path $State -Value @('state=failed', "from=$From", "to=$To", "reason=$why") }
+function Say($t) {
+	$line = (Get-Date -Format s) + ' ' + $t
+	for ($n = 0; $n -lt 5; $n++) {
+		try { Add-Content -LiteralPath $Log -Value $line; return } catch { Start-Sleep -Milliseconds 500 }
+	}
+}
+function Fail($why) {
+	Say "failed: $why"
+	try { Set-Content -LiteralPath $State -Value @('state=failed', "from=$From", "to=$To", "reason=$why") }
+	catch { Say "cannot write $State ($_)" }
+}
 $Dir = Split-Path -Parent $Exe
 $Name = Split-Path -Leaf $Exe
 $Backup = Join-Path $Dir '.update-old'
-$Keep = @('Data', 'portable', '.update-old')
-function Mine { Get-ChildItem -LiteralPath $Dir -Force | Where-Object { $Keep -notcontains $_.Name } }
+# Never touched: the profile (Data), the runtime logs (log), the portable
+# mark and the copy of the previous version.
+$Keep = @('Data', 'log', 'portable', '.update-old')
+# The program's files under $Root, as paths relative to it.
+function Files($Root) {
+	$Cut = $Root.TrimEnd('\').Length + 1
+	foreach ($i in (Get-ChildItem -LiteralPath $Root -Force | Where-Object { $Keep -notcontains $_.Name })) {
+		if ($i.PSIsContainer) { Get-ChildItem -LiteralPath $i.FullName -Recurse -Force -File | ForEach-Object { $_.FullName.Substring($Cut) } }
+		else { $i.Name }
+	}
+}
+# Both files are there, with the same content.
+function Same($a, $b) {
+	try {
+		if (-not (Test-Path -LiteralPath $b -PathType Leaf)) { return $false }
+		if ((Get-Item -LiteralPath $a -Force).Length -ne (Get-Item -LiteralPath $b -Force).Length) { return $false }
+		return (Get-FileHash -LiteralPath $a -Algorithm SHA256).Hash -eq (Get-FileHash -LiteralPath $b -Algorithm SHA256).Hash
+	} catch { return $false }
+}
+# A file in use (a virus scan, a window on the folder) is tried 5 times, 3 s apart.
+function PutFile($Src, $Dst) {
+	for ($n = 1; $n -le 5; $n++) {
+		try {
+			[void][System.IO.Directory]::CreateDirectory((Split-Path -Parent $Dst))
+			Copy-Item -LiteralPath $Src -Destination $Dst -Force
+			return $true
+		} catch {
+			Say "cannot copy $Src to $Dst, try $n of 5 ($_)"
+			if ($n -lt 5) { Start-Sleep -Seconds 3 }
+		}
+	}
+	return $false
+}
+function DropItem($Item) {
+	for ($n = 1; $n -le 5; $n++) {
+		try {
+			if (Test-Path -LiteralPath $Item) { Remove-Item -LiteralPath $Item -Recurse -Force }
+			return $true
+		} catch {
+			Say "cannot remove $Item, try $n of 5 ($_)"
+			if ($n -lt 5) { Start-Sleep -Seconds 3 }
+		}
+	}
+	return $false
+}
+# The processes run from the folder (the program, its helpers: tor...) are
+# gone, or 30 s have passed.
+function WaitGone {
+	for ($n = 0; $n -lt 30; $n++) {
+		$Running = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($Dir + '\', [StringComparison]::OrdinalIgnoreCase) })
+		if ($Running.Count -eq 0) { return }
+		Start-Sleep -Seconds 1
+	}
+	Say ('still running from the folder after 30 s: ' + (($Running | ForEach-Object { $_.Path }) -join ', '))
+}
+# The files without which the version in $Src does not start: the program,
+# zlib1.dll and the Qt DLLs.
+function Needed($Src) {
+	@($Name) + @(Get-ChildItem -LiteralPath $Src -Force -File | Where-Object { $_.Name -eq 'zlib1.dll' -or $_.Name -like 'Qt*.dll' } | ForEach-Object { $_.Name })
+}
+# Starts the program; a file of $Need missing from the folder is logged, and
+# copied from $Src when it is there.
+function Launch($Need, $Src) {
+	foreach ($f in $Need) {
+		$Dst = Join-Path $Dir $f
+		if (Test-Path -LiteralPath $Dst -PathType Leaf) { continue }
+		$Copy = Join-Path $Src $f
+		if ((Test-Path -LiteralPath $Copy -PathType Leaf) -and (PutFile $Copy $Dst)) { Say "$f was missing, copied from $Src" }
+		else { Say "$f is missing, and cannot be copied from $Src" }
+	}
+	try { Start-Process -FilePath $Exe -WorkingDirectory $Dir -PassThru }
+	catch { Say "cannot start $Exe ($_)"; $null }
+}
+# The previous version back from .update-old: the files the update added are
+# removed, the ones it changed copied back. .update-old is removed only once
+# every file of it is back; the ones that are not are logged.
 function Restore {
-	foreach ($i in (Mine)) { Remove-Item -LiteralPath $i.FullName -Recurse -Force -ErrorAction SilentlyContinue }
-	foreach ($i in (Get-ChildItem -LiteralPath $Backup -Force)) { Move-Item -LiteralPath $i.FullName -Destination $Dir -Force -ErrorAction SilentlyContinue }
-	Remove-Item -LiteralPath $Backup -Recurse -Force -ErrorAction SilentlyContinue
+	try {
+		$Old = @(Files $Backup)
+		if ($Old.Count -eq 0) { Say "$Backup holds no file: nothing put back"; return $false }
+		foreach ($f in @(Files $Dir)) {
+			if ($Old -notcontains $f) { DropItem (Join-Path $Dir $f) | Out-Null }
+		}
+		$Left = @()
+		foreach ($f in $Old) {
+			$Copy = Join-Path $Backup $f
+			$Dst = Join-Path $Dir $f
+			if (-not ((Same $Copy $Dst) -or ((PutFile $Copy $Dst) -and (Same $Copy $Dst)))) { $Left += $f }
+		}
+		if ($Left.Count -gt 0) {
+			Say ('not back, kept in ' + $Backup + ': ' + ($Left -join ', '))
+			return $false
+		}
+		if (-not (DropItem $Backup)) { Say "$Backup could not be removed" }
+		Say 'the previous version is back'
+		return $true
+	} catch {
+		Say "cannot put the previous version back, $Backup is kept ($_)"
+		return $false
+	}
 }
 Say "update of $Dir from $From to $To"
 Wait-Process -Id $ProcId -ErrorAction SilentlyContinue
 # Its helpers (tor...) quit a moment later.
-for ($n = 0; $n -lt 30; $n++) {
-	if (-not (Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($Dir + '\') })) { break }
-	Start-Sleep -Seconds 1
-}
+WaitGone
+$OldNeed = Needed $Dir
 $Temp = Join-Path $env:TEMP ('rs-update-' + [guid]::NewGuid())
 try { Expand-Archive -LiteralPath $Zip -DestinationPath $Temp -Force }
-catch { Fail "cannot unpack the package: $_"; Start-Process -FilePath $Exe -WorkingDirectory $Dir; exit 1 }
+catch { Fail "cannot unpack the package: $_"; DropItem $Temp | Out-Null; Launch $OldNeed $Backup | Out-Null; exit 1 }
 $Found = Get-ChildItem -LiteralPath $Temp -Recurse -Filter $Name | Select-Object -First 1
-if (-not $Found) { Remove-Item -LiteralPath $Temp -Recurse -Force; Fail "the package has no $Name"; Start-Process -FilePath $Exe -WorkingDirectory $Dir; exit 1 }
+if (-not $Found) { DropItem $Temp | Out-Null; Fail "the package has no $Name"; Launch $OldNeed $Backup | Out-Null; exit 1 }
+$New = $Found.DirectoryName
+$NewNeed = Needed $New
+# The previous version is copied into .update-old, not moved: its files stay
+# in place until the new ones are written over them.
 try {
-	if (Test-Path -LiteralPath $Backup) { Remove-Item -LiteralPath $Backup -Recurse -Force }
-	New-Item -ItemType Directory -Path $Backup | Out-Null
-	foreach ($i in (Mine)) { Move-Item -LiteralPath $i.FullName -Destination $Backup }
-	foreach ($i in (Get-ChildItem -LiteralPath $Found.DirectoryName -Force | Where-Object { $Keep -notcontains $_.Name })) { Copy-Item -LiteralPath $i.FullName -Destination $Dir -Recurse -Force }
+	if (Test-Path -LiteralPath $Backup) {
+		Say 'removing the .update-old of an earlier update'
+		if (-not (DropItem $Backup)) { throw 'cannot remove the .update-old of an earlier update' }
+	}
+	foreach ($f in @(Files $Dir)) {
+		if (-not (PutFile (Join-Path $Dir $f) (Join-Path $Backup $f))) { throw "cannot copy $f" }
+	}
 } catch {
 	$why = "$_"
-	Restore
-	Remove-Item -LiteralPath $Temp -Recurse -Force -ErrorAction SilentlyContinue
-	Fail "cannot put the new version in place: $why"
-	Start-Process -FilePath $Exe -WorkingDirectory $Dir
+	DropItem $Backup | Out-Null
+	DropItem $Temp | Out-Null
+	Fail "cannot keep a copy of the previous version: $why"
+	Launch $OldNeed $Backup | Out-Null
 	exit 1
 }
-Remove-Item -LiteralPath $Temp -Recurse -Force -ErrorAction SilentlyContinue
-$p = Start-Process -FilePath $Exe -WorkingDirectory $Dir -PassThru
+Say "previous version copied into $Backup"
+try {
+	$NewFiles = @(Files $New)
+	foreach ($f in $NewFiles) {
+		if (-not (PutFile (Join-Path $New $f) (Join-Path $Dir $f))) { throw "cannot write $f" }
+	}
+} catch {
+	$why = "$_"
+	Say 'back to the previous version'
+	if (-not (Restore)) { $why += '; files of the previous version are left in .update-old' }
+	DropItem $Temp | Out-Null
+	Fail "cannot put the new version in place: $why"
+	Launch $OldNeed $Backup | Out-Null
+	exit 1
+}
+Say 'new version in place'
+# The files of the previous version that the new one does not have.
+try {
+	foreach ($f in @(Files $Dir)) {
+		if ($NewFiles -notcontains $f) { DropItem (Join-Path $Dir $f) | Out-Null }
+	}
+} catch { Say "cannot remove the files of the previous version ($_)" }
+$p = Launch $NewNeed $New
+DropItem $Temp | Out-Null
 for ($n = 0; $n -lt 300; $n++) {
 	Start-Sleep -Seconds 2
 	if (-not (Select-String -LiteralPath $State -Pattern '^state=pending' -Quiet -ErrorAction SilentlyContinue)) { Say 'started'; exit 0 }
-	if ($p.HasExited) {
+	if (-not $p -or $p.HasExited) {
 		Say 'the new version stopped before it started: back to the previous one'
-		Restore
-		Fail 'the new version stopped before it started'
-		Start-Process -FilePath $Exe -WorkingDirectory $Dir
+		WaitGone
+		$why = 'the new version stopped before it started'
+		if (-not (Restore)) { $why += '; files of the previous version are left in .update-old' }
+		Fail $why
+		Launch $OldNeed $Backup | Out-Null
 		exit 1
 	}
 }
@@ -862,7 +998,16 @@ Say 'still starting after 10 minutes: left as it is'
 	            "echo \"$(date) update of $B from $FROM to $TO\"\n")
 	        + SH_FAIL + QString(
 	            "alive() { pgrep -f \"$B/Contents/MacOS/\" >/dev/null; }\n"
-	            "restore() { rm -rf \"$B\"; mv \"$B.old\" \"$B\"; }\n"
+	            // The new bundle goes aside before the previous one comes
+	            // back: mv onto a folder still there would put the previous
+	            // bundle inside it. What cannot be moved stays, logged.
+	            "restore() {\n"
+	            "\trm -rf \"$B.failed\"\n"
+	            "\tif [ -e \"$B\" ] && { [ -e \"$B.failed\" ] || ! mv \"$B\" \"$B.failed\"; }; then echo \"cannot move $B aside: the previous version stays in $B.old\"; return 1; fi\n"
+	            "\tmv \"$B.old\" \"$B\" || { echo \"cannot move $B.old back: it stays there\"; return 1; }\n"
+	            "\trm -rf \"$B.failed\"\n"
+	            "\techo \"the previous version is back\"\n"
+	            "}\n"
 	            "relaunch() { open \"$B\"; }\n"
 	            "while kill -0 \"$PID\" 2>/dev/null; do sleep 1; done\n"
 	            "mnt=$(mktemp -d /tmp/rs-update.XXXXXX) || { fail \"no temporary folder\"; relaunch; exit 1; }\n"
@@ -870,6 +1015,7 @@ Say 'still starting after 10 minutes: left as it is'
 	            "app=$(ls -d \"$mnt\"/*.app | head -n 1)\n"
 	            "[ -n \"$app\" ] || { hdiutil detach \"$mnt\"; fail \"no application in the disk image\"; relaunch; exit 1; }\n"
 	            "rm -rf \"$B.old\"\n"
+	            "[ ! -e \"$B.old\" ] || { hdiutil detach \"$mnt\"; fail \"cannot remove $B.old\"; relaunch; exit 1; }\n"
 	            "mv \"$B\" \"$B.old\" || { hdiutil detach \"$mnt\"; fail \"cannot move the running application aside\"; relaunch; exit 1; }\n"
 	            "if ! ditto \"$app\" \"$B\"; then restore; hdiutil detach \"$mnt\"; fail \"cannot copy the new version\"; relaunch; exit 1; fi\n"
 	            "hdiutil detach \"$mnt\"\n"
