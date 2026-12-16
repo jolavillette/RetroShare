@@ -803,8 +803,10 @@ void MessageWidget::saveAs()
 	QString filename;
 	if (misc::getSaveFileName(window(), RshareSettings::LASTDIR_MESSAGES, tr("Save as..."), tr("HTML-Files (*.htm *.html);;All Files (*)"), filename)) {
 		QFile file(filename);
-		if (!file.open(QFile::WriteOnly))
+		if (!file.open(QFile::WriteOnly)) {
+			QMessageBox::warning(window(), tr("Save as..."), tr("Cannot write the file %1:\n%2").arg(filename, file.errorString()));
 			return;
+		}
 		QTextStream ts(&file);
 #if QT_VERSION >= QT_VERSION_CHECK (6, 0, 0)
 		ts.setEncoding(QStringConverter::Utf8);
