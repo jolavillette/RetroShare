@@ -90,6 +90,7 @@ protected:
 
 private:
 	void loadIgnoredUsers();
+	void loadNoDialNodes();
 
 private slots:
 	void notifyToggled();
@@ -111,6 +112,9 @@ private slots:
 
 	void addIgnoredUser();
 	void removeIgnoredUser();
+
+	void addNoDialNode();
+	void removeNoDialNode();
 
 private:
     RsFeedTypeFlags getNewsFlags();
