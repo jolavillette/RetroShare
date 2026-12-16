@@ -6997,6 +6997,18 @@ Vérifiez aussi vos ports !</translation>
 <context>
     <name>GenCertDialog</name>
     <message>
+        <source>Creating the keys of your profile...</source>
+        <translation>Création des clés de votre profil...</translation>
+    </message>
+    <message>
+        <source>Creating your node...</source>
+        <translation>Création de votre emplacement...</translation>
+    </message>
+    <message>
+        <source>Starting RetroShare...</source>
+        <translation>Démarrage de RetroShare...</translation>
+    </message>
+    <message>
         <location filename="../gui/GenCertDialog.ui" line="+14"/>
         <source>Create new Profile</source>
         <translation>Créer un nouveau profil</translation>
