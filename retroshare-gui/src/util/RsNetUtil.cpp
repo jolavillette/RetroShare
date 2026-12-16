@@ -40,6 +40,10 @@ bool RsNetUtil::parseAddrFromQString(const QString& s, struct sockaddr_storage& 
 
 	addr.ss_family = AF_INET ;
 
+	// An IPv4 address has exactly four parts.
+	if(lst.size() != 4)
+		return false ;
+
 	QStringList::const_iterator it = lst.begin();
 	bool ok ;
 
@@ -49,10 +53,18 @@ bool RsNetUtil::parseAddrFromQString(const QString& s, struct sockaddr_storage& 
 
 	QStringList lst2 = (*it).split("/") ;
 
+	// The last part may be followed by one mask, nothing more.
+	if(lst2.size() > 2)
+		return false ;
+
 	it = lst2.begin();
 
 	uint32_t s4 ;
 	s4 = (*it).toInt(&ok) ; ++it ; if(!ok) return false ;
+
+	// Each part is one byte: a negative value wraps above 255 too.
+	if(s1 > 255 || s2 > 255 || s3 > 255 || s4 > 255)
+		return false ;
 
 	if(it != lst2.end())
 	{
