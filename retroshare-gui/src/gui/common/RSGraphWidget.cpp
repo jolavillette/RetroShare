@@ -147,16 +147,12 @@ void RSGraphSource::getDataPoints(int index,std::vector<QPointF>& pts,float filt
     }
 }
 
-void RSGraphWidget::setShowEntry(uint32_t entry,bool b)
+void RSGraphWidget::setShowEntry(const std::string& name,bool b)
 {
     if(b)
-    {
-        std::set<std::string>::iterator it = _masked_entries.find(_source->displayName(entry).toStdString()) ;
-        if(it != _masked_entries.end())
-            _masked_entries.erase(it) ;
-    }
+        _masked_entries.erase(name) ;
     else
-        _masked_entries.insert(_source->displayName(entry).toStdString()) ;
+        _masked_entries.insert(name) ;
 }
 
 void RSGraphWidget::setSource(RSGraphSource *gs)
