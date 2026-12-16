@@ -36,6 +36,9 @@
 #include "gui/gxs/GxsIdTreeWidgetItem.h"
 #include "retroshare/rsexpr.h"
 #include "retroshare/rschats.h"
+#if __has_include("retroshare/rsmobilelink.h")
+#include "retroshare/rsmobilelink.h"
+#endif
 
 //#define DEBUG_MODEL
 //#define DEBUG_MODEL_INDEX
@@ -726,7 +729,19 @@ QVariant RsFriendListModel::displayRole(const EntryIndex& e, int col) const
 #endif
                 switch(col)
                 {
-                case COLUMN_THREAD_NAME:           return QVariant(QString::fromUtf8(profile->profile_info.name.c_str()));
+                case COLUMN_THREAD_NAME:
+                {
+                        QString name = QString::fromUtf8(profile->profile_info.name.c_str());
+
+                        // A profile whose nodes are all phones is a phone: say it on its row, which is the only
+                        // one shown while it is collapsed. A profile with a phone and a computer says it on the
+                        // row of the phone only.
+                        bool all_phones = !profile->child_node_indices.empty();
+                        for(uint32_t i=0;i<profile->child_node_indices.size() && all_phones;++i)
+                                all_phones = mLocations[profile->child_node_indices[i]].is_phone;
+
+                        return QVariant(all_phones ? tr("%1 (phone)").arg(name) : name);
+                }
                 case COLUMN_THREAD_ID:             return QVariant(QString::fromStdString(profile->profile_info.gpg_id.toStdString()) );
 
                 case COLUMN_THREAD_IP:
@@ -777,23 +792,29 @@ QVariant RsFriendListModel::displayRole(const EntryIndex& e, int col) const
 #endif
 			switch(col)
 			{
-				case COLUMN_THREAD_NAME:           if(node->node_info.location.empty())
-						return QVariant(QString::fromStdString(node->node_info.id.toStdString()));
-
+				case COLUMN_THREAD_NAME:
 				{
+					QString location = node->node_info.location.empty() ?
+					            QString::fromStdString(node->node_info.id.toStdString()) :
+					            QString::fromUtf8(node->node_info.location.c_str());
+					if(node->is_phone) location = tr("%1 (phone)").arg(location);
+
+					if(node->node_info.location.empty())
+						return QVariant(location);
+
                     std::string css = rsChats->getCustomStateString(node->node_info.id);
 
 					if (mDisplayStatusString)
 						if(!css.empty())
-							return QVariant(QString::fromUtf8(node->node_info.location.c_str())+"\n"
+							return QVariant(location+"\n"
 						                + QString::fromUtf8(css.c_str()));
 						else
 						{
-							return QVariant(QString::fromUtf8(node->node_info.location.c_str())+"\n"
+							return QVariant(location+"\n"
                                         + "(" + StatusDefs::name(RsStatusValue(statusRole(e,col).toInt())) + ")");
 						}
 					else
-						return QVariant(QString::fromUtf8(node->node_info.location.c_str()));
+						return QVariant(location);
 				}
 
 				case COLUMN_THREAD_LAST_CONTACT:   return QVariant((qulonglong)node->node_info.lastConnect);
@@ -1348,12 +1369,20 @@ void RsFriendListModel::updateInternalData()
     std::list<RsPeerId> peer_ids ;
     rsPeers->getFriendList(peer_ids);
 
+    // The friends' nodes that said they are phones. Without MobileLink in the
+    // library, no node is shown as a phone.
+    std::set<RsPeerId> phones;
+#ifdef RS_MOBILE_LINK_KNOWN_PHONES
+    if(rsMobileLink) rsMobileLink->getKnownPhones(phones);
+#endif
+
     for(auto it(peer_ids.begin());it!=peer_ids.end();++it)
     {
 		// profiles
 
         HierarchicalNodeInformation hnode ;
         rsPeers->getPeerDetails(*it,hnode.node_info);
+        hnode.is_phone = phones.count(*it) > 0;
 
         // If the Peer ID belong to our own profile, we add our own profile to the list. Otherwise we do not display it in the friend list.
 
