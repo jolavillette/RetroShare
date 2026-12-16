@@ -43,6 +43,15 @@
 #define IDEDITDIALOG_LOADID   1
 #define IDEDITDIALOG_CREATEID 2
 
+/* QLineEdit::setMaxLength() and QString::left() count UTF-16 units: a character outside the BMP (an emoji) cut at the
+ * limit leaves a lone high surrogate, which toUtf8() turns into "?". */
+static QString withoutCutSurrogate(QString text)
+{
+	if (!text.isEmpty() && text.at(text.size() - 1).isHighSurrogate())
+		text.chop(1);
+	return text;
+}
+
 /** Constructor */
 IdEditDialog::IdEditDialog(QWidget *parent) :
     QDialog(parent, Qt::WindowSystemMenuHint | Qt::WindowTitleHint | Qt::WindowCloseButtonHint),
@@ -336,7 +345,7 @@ void IdEditDialog::loadExistingId(const RsGxsIdGroup& id_group)
 	// force - incase it wasn't triggered.
 	idTypeToggled(true);
 
-    ui->lineEdit_Nickname->setText(QString::fromUtf8(mEditGroup.mMeta.mGroupName.c_str()).left(RSID_MAXIMUM_NICKNAME_SIZE));
+    ui->lineEdit_Nickname->setText(withoutCutSurrogate(QString::fromUtf8(mEditGroup.mMeta.mGroupName.c_str()).left(RSID_MAXIMUM_NICKNAME_SIZE)));
 	ui->lineEdit_KeyId->setText(QString::fromStdString(mEditGroup.mMeta.mGroupId.toStdString()));
 
 	if (realid)
@@ -377,7 +386,7 @@ void IdEditDialog::checkNewTag()
 {
 	std::string tag = ui->plainTextEdit_Tag->toPlainText().toStdString();
     RsGxsId id ( ui->lineEdit_KeyId->text().toStdString());
-    std::string name = ui->lineEdit_Nickname->text().left(RSID_MAXIMUM_NICKNAME_SIZE).toUtf8().data();
+    std::string name = withoutCutSurrogate(ui->lineEdit_Nickname->text().left(RSID_MAXIMUM_NICKNAME_SIZE)).toUtf8().data();
 
 	QString desc;
 	bool ok = tagDetails(id, name, tag, desc);
@@ -556,7 +565,7 @@ void IdEditDialog::submit()
 
 void IdEditDialog::createId()
 {
-    QString groupname = ui->lineEdit_Nickname->text();
+    QString groupname = withoutCutSurrogate(ui->lineEdit_Nickname->text());
 
 	if (groupname.size() < RSID_MINIMUM_NICKNAME_SIZE)
 	{
@@ -639,7 +648,7 @@ void IdEditDialog::createId()
 void IdEditDialog::updateId()
 {
 	/* submit updated details */
-    QString groupname = ui->lineEdit_Nickname->text();
+    QString groupname = withoutCutSurrogate(ui->lineEdit_Nickname->text());
 
 	if (groupname.size() < 2)
 	{
