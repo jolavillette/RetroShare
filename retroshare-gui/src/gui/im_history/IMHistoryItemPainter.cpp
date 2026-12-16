@@ -21,22 +21,28 @@
 #include <QTextDocument>
 #include <QPainter>
 #include <QAbstractTextDocumentLayout>
+#include <QAbstractItemView>
 
 #include "IMHistoryItemPainter.h"
+
+/* The text is laid out to the width of the view, the same for the size of the row and to paint it */
+static int textWidth(const QStyleOptionViewItem &option)
+{
+    const QAbstractItemView *view = qobject_cast<const QAbstractItemView*>(option.widget);
+    return view ? view->viewport()->width() : option.rect.width();
+}
 
 IMHistoryItemPainter::IMHistoryItemPainter(const QString &text)
 {
     itemText = text;
-
-    /* calcultate size */
-    QTextDocument doc;
-    doc.setHtml(itemText);
-    size = doc.size().toSize();
 }
 
-QSize IMHistoryItemPainter::sizeHint() const
+QSize IMHistoryItemPainter::sizeHint(const QStyleOptionViewItem &option) const
 {
-    return size;
+    QTextDocument doc;
+    doc.setHtml(itemText);
+    doc.setTextWidth(textWidth(option));
+    return doc.size().toSize();
 }
 
 void IMHistoryItemPainter::paint(QPainter *painter, const QStyleOptionViewItem &option, EditMode /*mode*/) const
@@ -55,7 +61,7 @@ void IMHistoryItemPainter::paint(QPainter *painter, const QStyleOptionViewItem &
     QTextDocument doc;
     doc.setHtml(itemText);
     QAbstractTextDocumentLayout::PaintContext context;
-    doc.setPageSize(option.rect.size());
+    doc.setTextWidth(textWidth(option));
     painter->translate(option.rect.x(), option.rect.y());
     doc.documentLayout()->draw(painter, context);
 
