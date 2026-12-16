@@ -70,7 +70,8 @@ FriendsDialog::FriendsDialog(QWidget *parent) : MainPage(parent)
 #ifdef RS_DIRECT_CHAT
     QString msg = tr("Retroshare broadcast chat: messages are sent to all connected friends.");
     // "<font color='grey'>" + DateTime::formatTime(QTime::currentTime()) + "</font> -
-    msg = QString("<font color='blue'><i>" + msg + "</i></font>");
+    // The theme's link colour, not a fixed blue (pure blue is hard to read on the dark sheet).
+    msg = QString("<font color='%1'><i>%2</i></font>").arg(palette().color(QPalette::Link).name(), msg);
     ui.chatWidget->setWelcomeMessage(msg);
     ui.chatWidget->init(ChatId::makeBroadcastId(), tr("Broadcast"));
 
