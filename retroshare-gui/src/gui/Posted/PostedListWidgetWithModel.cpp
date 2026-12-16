@@ -25,6 +25,7 @@
 #include <QMenu>
 #include <QSignalMapper>
 #include <QPainter>
+#include <QPointer>
 #include <QClipboard>
 #include <QMessageBox>
 
@@ -663,10 +664,12 @@ void PostedListWidgetWithModel::updateGroupData()
 	// "no posts" text back once the board is loaded.
 	ui->postsTree->setPlaceholderText(tr("Loading..."));
 
-	// The replies are posted to the widget itself: they are dropped if it is closed meanwhile.
+	// The board tab can be closed, and this widget deleted, while the board loads: the worker uses a copy of
+	// the board id, and the replies go back through qApp and are dropped when the widget is gone.
 	const RsGxsGroupId grpId = groupId();
+	QPointer<PostedListWidgetWithModel> self(this);
 
-	RsThread::async([this, grpId]()
+	RsThread::async([self, grpId]()
 	{
 		std::vector<RsPostedGroup> groups;
 
@@ -689,33 +692,33 @@ void PostedListWidgetWithModel::updateGroupData()
 
 			// Load the posts anyway, under the board info already shown: the list must not
 			// stay on "Loading...", which only the end of a post load takes away.
-			RsQThreadUtils::postToObject( [this, grpId]()
+			RsQThreadUtils::postToObject( [self, grpId]()
 			{
-				if(grpId == groupId())
-					mPostedPostsModel->updateBoard(grpId);
-			}, this );
+				if(self && grpId == self->groupId())
+					self->mPostedPostsModel->updateBoard(grpId);
+			}, qApp );
 			return;
 		}
 
-		RsQThreadUtils::postToObject( [this, grpId, groups]()
+		RsQThreadUtils::postToObject( [self, grpId, groups]()
         {
-            if(grpId != groupId())
-                return;	// another board was opened meanwhile
+            if(!self || grpId != self->groupId())
+                return;	// the widget is gone, or another board was opened meanwhile
 
-            bool group_changed = (groups[0].mMeta.mGroupId!=mGroup.mMeta.mGroupId);
+            bool group_changed = (groups[0].mMeta.mGroupId!=self->mGroup.mMeta.mGroupId);
 
-            mGroup = groups[0];
-			mPostedPostsModel->updateBoard(groupId());
+            self->mGroup = groups[0];
+			self->mPostedPostsModel->updateBoard(self->groupId());
 
-            insertBoardDetails(mGroup);
+            self->insertBoardDetails(self->mGroup);
 
             if(group_changed)
-                while(ui->tabWidget->widget(2) != nullptr)
-                    tabCloseRequested(2);
+                while(self->ui->tabWidget->widget(2) != nullptr)
+                    self->tabCloseRequested(2);
 
-            emit groupDataLoaded();
-            emit groupChanged(this);		// signals the parent widget to e.g. update the group tab name
-        }, this );
+            emit self->groupDataLoaded();
+            emit self->groupChanged(self.data());		// signals the parent widget to e.g. update the group tab name
+        }, qApp );
 	});
 }
 
