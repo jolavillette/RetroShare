@@ -1,0 +1,36 @@
+/* Read after main.css on the Standard_Dark stylesheet: header bars and texts for a dark background */
+
+.incomingHeader {
+	background-color:#24364a;
+	border-color:#2e4258 #1c2b3b #1c2b3b #2e4258;
+	color: #b9beb6;
+}
+
+.outgoingHeader {
+	background-color:#2c3440;
+	border-color:#38424f #222a34 #222a34 #38424f;
+	color: #8fb3eb;
+}
+
+.hincomingHeader {
+	background-color:#24364a;
+	border-color:#2e4258 #1c2b3b #1c2b3b #2e4258;
+	color: #a9aea7;
+}
+
+.houtgoingHeader {
+	background-color:#2c3440;
+	border-color:#38424f #222a34 #222a34 #38424f;
+	color: #86a9de;
+}
+
+.ooutgoingHeader {
+	background-color:#4a2a30;
+	border-color:#5a363d #3a2025 #3a2025 #5a363d;
+	color: #8fb3eb;
+}
+
+.systemHeader {
+	background-color:#47431f;
+	color: #e8df7a;
+}
