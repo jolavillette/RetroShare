@@ -1198,6 +1198,17 @@ void ChatWidget::addChatMsg(bool incoming, const QString &name, const RsGxsId gx
 	unsigned int formatTextFlag = RSHTML_FORMATTEXT_EMBED_LINKS | RSHTML_FORMATTEXT_OPTIMIZE;
 	unsigned int formatFlag = 0;
 
+	// An own line is drawn once. A line typed while the friend is offline comes twice from libretroshare: when it is
+	// queued (ChatMessage::online false) and when it is sent, once the friend is connected; after a restart of this
+	// node the first one is in the history drawn by init().
+	if (!incoming && chatType != MSGTYPE_SYSTEM)
+	{
+		const QString ownLine = QString::number(sendTime.toSecsSinceEpoch()) + QLatin1Char('|') + message;
+		if (mOwnLinesShown.contains(ownLine))
+			return;
+		mOwnLinesShown.insert(ownLine);
+	}
+
     bool addDate = false;
     if (QDate::currentDate()>lastMsgDate)
 	 {
