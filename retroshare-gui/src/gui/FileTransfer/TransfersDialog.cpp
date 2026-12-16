@@ -2691,7 +2691,7 @@ void TransfersDialog::collOpen()
     if(code == RsCollection::RsCollectionErrorCode::COLLECTION_NO_ERROR)
         RsCollectionDialog::downloadFiles(collection);
     else
-        QMessageBox::information(nullptr,tr("Error openning collection file"),RsCollection::errorString(code));
+        QMessageBox::information(nullptr,tr("Error opening collection file"),RsCollection::errorString(code));
 }
 
 void TransfersDialog::collAutoOpen(const RsFileHash& hash)
