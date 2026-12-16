@@ -99,11 +99,12 @@ Log::close()
 /** Creates a log message with severity <b>level</b> and initial message
  * contents <b>message</b>. The log message can be appended to until the
  * returned LogMessage's destructor is called, at which point the complete
- * message is written to the log file. */
+ * message is written to the log file. Nothing is written below the log
+ * level, nor while no log file is open. */
 inline Log::LogMessage
 Log::log(LogLevel level)
 {
-  if (level < _logLevel)
+  if (level < _logLevel || !_logFile.isOpen())
     return LogMessage(level, 0);
   return LogMessage(level, &_logFile);
 }
