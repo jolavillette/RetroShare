@@ -45,6 +45,9 @@ public:
 
     // Open existing collection for download
     static bool downloadFiles(const RsCollection& collection);
+
+    // Download every file of the collection into the download directory, without showing the collection
+    static void downloadAllFiles(const RsCollection& collection);
 protected:
     static QString errorString(RsCollection::RsCollectionErrorCode code);
 
@@ -81,6 +84,8 @@ signals:
 private:
 	void processSettings(bool bLoad) ;
     void addSelection(bool recursive) ;
+
+    static void requestFiles(const RsCollection& collection, RsCollectionModel *model, const std::string& dest_dir) ;
 
 	Ui::RsCollectionDialog ui;
 
