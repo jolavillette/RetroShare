@@ -48,6 +48,11 @@
 #include "util/rsdebug.h"
 #include "util/retroshare-service_path.h"
 
+/* RS_SERVICE_VERSION, written at build time from the super-project commit */
+#ifdef RS_SERVICE_VERSION_BUILD_HEADER
+#	include "rsserviceversion_build.h"
+#endif
+
 #ifdef RS_JSONAPI
 #	include "retroshare/rsjsonapi.h"
 
@@ -551,6 +556,14 @@ int main(int argc, char* argv[])
 		RsFatal() << "Failed to get executable path" << std::endl;
 		return 1;
 	}
+
+	/* Friends see "RetroShare service <commits>-g<commit>" followed by " lib "
+	 * and the libretroshare version (RsInit::sharedVersion()) */
+#ifdef RS_SERVICE_VERSION
+	conf.appVersion = "RetroShare service " RS_SERVICE_VERSION;
+#else
+	conf.appVersion = "RetroShare service";
+#endif
 
 	int initResult = RsInit::InitRetroShare(conf);
 
