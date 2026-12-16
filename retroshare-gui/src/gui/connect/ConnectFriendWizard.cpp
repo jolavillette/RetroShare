@@ -257,7 +257,7 @@ QString ConnectFriendWizard::getErrorString(uint32_t error_code)
 {
 	switch(error_code)
 	{
-		case CERTIFICATE_PARSING_ERROR_SIZE_ERROR: 					return tr("Abnormal size read is bigger than memory block.") ;
+		case CERTIFICATE_PARSING_ERROR_SIZE_ERROR: 					return tr("This is not a valid RetroShare ID (it may be incomplete).") ;
 		case CERTIFICATE_PARSING_ERROR_INVALID_LOCATION_ID: 		return tr("Invalid node id.") ;
 		case CERTIFICATE_PARSING_ERROR_INVALID_EXTERNAL_IP: 		return tr("Invalid external IP.") ;
 		case CERTIFICATE_PARSING_ERROR_INVALID_LOCAL_IP: 			return tr("Invalid local IP.") ;
