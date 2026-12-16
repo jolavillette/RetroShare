@@ -679,7 +679,10 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
     //Rshare rshare(args, argc, argv,  QString::fromUtf8(RsAccounts::ConfigDirectory().c_str()));
     RsApplication rshare(conf);
 
-    if(!setLanguage(language))
+    /* RsApplication has set the language: the one of -L when it is valid, else the one
+       saved by the last used node, else the one of the system. Only an unknown -L is
+       left to report. */
+    if(!language.empty() && !setLanguage(language))
         return 1;
 
 #ifdef __APPLE__
