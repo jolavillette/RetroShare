@@ -296,11 +296,17 @@ void AudioWizard::startAudio()
 	outputProcessor->open(QIODevice::ReadOnly | QIODevice::Unbuffered) ;
 	connect(outputProcessor, SIGNAL(playingFrame(QByteArray*)), inputProcessor, SLOT(addEchoFrame(QByteArray*))) ;
 
-	inputDevice = AudioDeviceHelper::createInputDevice(selectedInputDevice(), this) ;
-	inputDevice->start(inputProcessor) ;
+	// A missing device is not opened: it could only fail to open, and onTicker()
+	// would then replace the warning above with an open error.
+	if (!inInfo.isNull()) {
+		inputDevice = AudioDeviceHelper::createInputDevice(selectedInputDevice(), this) ;
+		inputDevice->start(inputProcessor) ;
+	}
 
-	outputDevice = AudioDeviceHelper::createOutputDevice(selectedOutputDevice(), this) ;
-	outputDevice->start(outputProcessor) ;
+	if (!outInfo.isNull()) {
+		outputDevice = AudioDeviceHelper::createOutputDevice(selectedOutputDevice(), this) ;
+		outputDevice->start(outputProcessor) ;
+	}
 
 	iMaxPeak = 0 ;
 	iTicks = 0 ;
@@ -640,10 +646,13 @@ void AudioWizard::onTicker()
 		return ;
 
 	// ---- device errors ----
+	QStringList openErrors ;
 	if (inputDevice && inputDevice->error() == QAudio::OpenError)
-		qlAudioStatus->setText(errorText(tr("Cannot open the microphone. It may be used by another application or unplugged."))) ;
+		openErrors << tr("Cannot open the microphone. It may be used by another application or unplugged.") ;
 	if (outputDevice && outputDevice->error() == QAudio::OpenError)
-		qlAudioStatus->setText(errorText(tr("Cannot open the output device. It may be used by another application or unplugged."))) ;
+		openErrors << tr("Cannot open the output device. It may be used by another application or unplugged.") ;
+	if (!openErrors.isEmpty())
+		qlAudioStatus->setText(errorText(openErrors.join("<br/>"))) ;
 
 	// ---- delayed local echo ----
 	const qint64 now = echoClock.elapsed() ;
