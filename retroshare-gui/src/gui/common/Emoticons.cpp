@@ -52,6 +52,8 @@ static QHash<QString, QString> tooltipcache;
 static QHash<QString, QPixmap> iconcache;
 QStringList Emoticons::recentSmileys;
 int Emoticons::lastTabIndex = 0; // Initialize to 0 (the first tab)
+// Whether the recent tab was in the popup that took lastTabIndex
+static bool lastPopupHadRecent = false;
 
 void Emoticons::load()
 {
@@ -325,6 +327,13 @@ void Emoticons::showSmileyWidget(QWidget *parent, QWidget *button, const char *s
         }
     });
     
+    // The recent tab comes in front once a first smiley was picked: an index taken while it was not there
+    // is one tab further now (it reopened on the tab before the one last used)
+    const bool recentShown = !recentSmileys.isEmpty();
+    if (recentShown && !lastPopupHadRecent && lastTabIndex >= 0)
+        ++lastTabIndex;
+    lastPopupHadRecent = recentShown;
+
     // RESTORE LAST TAB INDEX
     if (lastTabIndex >= 0 && lastTabIndex < smTab->count()) {
         smTab->setCurrentIndex(lastTabIndex);
