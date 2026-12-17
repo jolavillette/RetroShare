@@ -40,6 +40,8 @@
 #include "util/RsFile.h"
 #include "util/qtthreadsutils.h"
 #include "util/DateTime.h"
+#include "util/rsthreads.h"
+#include "TransfersWorker.h"
 
 #include "retroshare/rsdisc.h"
 #include "retroshare/rsfiles.h"
@@ -55,12 +57,15 @@
 #include <QInputDialog>
 #include <QMenu>
 #include <QMessageBox>
+#include <QPointer>
 #include <QShortcut>
 #include <QStandardItemModel>
 
 #include <algorithm>
 #include <limits>
+#include <map>
 #include <math.h>
+#include <memory>
 
 /* Images for context menu icons */
 #define IMAGE_INFO                 ":/images/fileinfo.png"
@@ -331,6 +336,7 @@ public:
 		}
 
 		const FileInfo& finfo(mDownloads[entry]) ;
+		const FileChunksInfo *chunks = entry < mChunks.size() ? mChunks[entry].get() : nullptr ;
 
 #ifdef DEBUG_DOWNLOADLIST
 		std::cerr << " [ok]" << std::endl;
@@ -340,7 +346,7 @@ public:
 		{
 		case Qt::DisplayRole:    return displayRole   (finfo,source_id,index.column()) ;
 		case Qt::DecorationRole: return decorationRole(finfo,source_id,index.column()) ;
-		case Qt::UserRole:       return userRole      (finfo,source_id,index.column()) ;
+		case Qt::UserRole:       return userRole      (finfo,chunks,source_id,index.column()) ;
 		default:
 			return QVariant();
 		}
@@ -419,30 +425,13 @@ public:
 
             case DLListDelegate::COLUMN_REMAINING:       return QVariant((qlonglong)(fileInfo.size - fileInfo.transfered));
             case DLListDelegate::COLUMN_DOWNLOADTIME:    return QVariant((qlonglong)(fileInfo.tfRate > 0)?( (fileInfo.size - fileInfo.transfered) / (fileInfo.tfRate * 1024.0) ) : 0);
-            case DLListDelegate::COLUMN_LASTDL:
-			{
-				qint64 qi64LastDL = fileInfo.lastTS ;
-
-				if (qi64LastDL == 0)	// file is complete, or any raison why the time has not been set properly
-				{
-					QFileInfo file;
-
-					if (fileInfo.downloadStatus == FT_STATE_COMPLETE)
-						file = QFileInfo(QString::fromUtf8(fileInfo.path.c_str()), QString::fromUtf8(fileInfo.fname.c_str()));
-					else
-						file = QFileInfo(QString::fromUtf8(rsFiles->getPartialsDirectory().c_str()), QString::fromUtf8(fileInfo.hash.toStdString().c_str()));
-
-					//Get Last Access on File
-					if (file.exists())
-						qi64LastDL = DateTime::DateTimeToTime_t(file.lastModified());
-				}
-				return QVariant(qi64LastDL) ;
-			}
+            case DLListDelegate::COLUMN_LASTDL:	// when the core has no time, fetch_transfers() puts the file's in
+				return QVariant((qint64)fileInfo.lastTS) ;
             case DLListDelegate::COLUMN_PATH:
 			{
 				QString strPath = QString::fromUtf8(fileInfo.path.c_str());
 				QString strPathAfterDL = strPath;
-                strPathAfterDL.replace(QString::fromUtf8(rsFiles->getDownloadDirectory().c_str()),"[Download Dir]");
+                strPathAfterDL.replace(QString::fromUtf8(mDownloadDir.c_str()),"[Download Dir]");
 
 				return QVariant(strPathAfterDL);
 			}
@@ -523,16 +512,17 @@ public:
 		return QVariant("[ERROR]");
 	}
 
-	virtual QVariant userRole(const FileInfo& fileInfo,int source_id,int col) const
+	// chunks: the chunk map last read by fetch_transfers(), null if the core had none
+	virtual QVariant userRole(const FileInfo& fileInfo,const FileChunksInfo *chunks,int source_id,int col) const
 	{
 		if(source_id == -1)
 			switch(col)
 			{
             case DLListDelegate::COLUMN_PROGRESS:
 			{
-				FileChunksInfo fcinfo;
-				if (!rsFiles->FileDownloadChunksDetails(fileInfo.hash, fcinfo))
+				if (!chunks)
 					return QVariant();
+				const FileChunksInfo& fcinfo(*chunks);
 
 				FileProgressInfo pinfo;
 				pinfo.cmap = fcinfo.chunks;
@@ -566,12 +556,15 @@ public:
 			{
             case DLListDelegate::COLUMN_PROGRESS:
 			{
-				FileChunksInfo fcinfo;
-				if (!rsFiles->FileDownloadChunksDetails(fileInfo.hash, fcinfo))
+				if (!chunks)
 					return QVariant();
+				const FileChunksInfo& fcinfo(*chunks);
 
 				RsPeerId pid = fileInfo.peers[source_id].peerId;
-				CompressedChunkMap& cmap(fcinfo.compressed_peer_availability_maps[pid]) ;
+				CompressedChunkMap cmap;
+				auto mapIt = fcinfo.compressed_peer_availability_maps.find(pid);
+				if (mapIt != fcinfo.compressed_peer_availability_maps.end())
+					cmap = mapIt->second;
 
 				FileProgressInfo pinfo;
 				pinfo.cmap = cmap;
@@ -609,14 +602,77 @@ public:
 			return QVariant();
 	}
 
-	void update_transfers()
+	// One download as read from the core: its hash, and its details and chunk map if the core still had them
+	struct Fetched
 	{
+		RsFileHash hash;
+		FileInfo info;
+		bool ok = false;
+		std::shared_ptr<const FileChunksInfo> chunks;
+	};
+
+	// Reads the downloads from the core, off the GUI thread: the core can hold its transfer locks for seconds
+	// while a busy disk takes the data of a download. downloadDir gets the download directory.
+	static std::vector<Fetched> fetch_transfers(std::string& downloadDir)
+	{
+		downloadDir = rsFiles->getDownloadDirectory();
+		const QString partialsDir = QString::fromUtf8(rsFiles->getPartialsDirectory().c_str());
+
 		std::list<RsFileHash> downHashes;
 		rsFiles->FileDownloads(downHashes);
 
+		std::vector<Fetched> fetched(downHashes.size());
+		size_t i = 0;
+
+		for(const RsFileHash& hash: downHashes)
+		{
+			fetched[i].hash = hash;
+			fetched[i].ok = rsFiles->FileDetails(hash, RS_FILE_HINTS_DOWNLOAD, fetched[i].info);
+
+			FileInfo& info(fetched[i].info);
+			if(fetched[i].ok && info.lastTS == 0)	// file is complete, or any raison why the time has not been set properly
+			{
+				QFileInfo file;
+
+				if (info.downloadStatus == FT_STATE_COMPLETE)
+					file = QFileInfo(QString::fromUtf8(info.path.c_str()), QString::fromUtf8(info.fname.c_str()));
+				else
+					file = QFileInfo(partialsDir, QString::fromUtf8(info.hash.toStdString().c_str()));
+
+				//Get Last Access on File
+				if (file.exists())
+					info.lastTS = DateTime::DateTimeToTime_t(file.lastModified());
+			}
+
+			FileChunksInfo chunks;
+			if(rsFiles->FileDownloadChunksDetails(hash, chunks))
+				fetched[i].chunks = std::make_shared<const FileChunksInfo>(std::move(chunks));
+			++i;
+		}
+		return fetched;
+	}
+
+	// The details of a download as shown, without asking the core
+	bool fileInfo(const RsFileHash& hash, FileInfo& info) const
+	{
+		for(const FileInfo& f: mDownloads)
+			if(f.hash == hash)
+			{
+				info = f;
+				return true;
+			}
+		return false;
+	}
+
+	// GUI thread: shows the downloads read by fetch_transfers()
+	void update_transfers(const std::vector<Fetched>& fetched, const std::string& downloadDir)
+	{
+		mDownloadDir = downloadDir;
+
         size_t old_size = mDownloads.size();
 
-		mDownloads.resize(downHashes.size()) ;
+		mDownloads.resize(fetched.size()) ;
+		mChunks.resize(fetched.size()) ;
 
         if(old_size < mDownloads.size())
         {
@@ -633,12 +689,13 @@ public:
 
 		uint32_t i=0;
 
-		for(auto it(downHashes.begin());it!=downHashes.end();++it,++i)
+		for(auto it(fetched.begin());it!=fetched.end();++it,++i)
 		{
 			FileInfo fileInfo(mDownloads[i]);	// we dont update the data itself but only a copy of it....
 			int old_peers_size = fileInfo.peers.size() ;
 
-			rsFiles->FileDetails(*it, RS_FILE_HINTS_DOWNLOAD, fileInfo);
+			if(it->ok)
+				fileInfo = it->info;
 
 			int new_size = fileInfo.peers.size() ;
 
@@ -662,6 +719,9 @@ public:
 			}
 
 			uint32_t old_status = mDownloads[i].downloadStatus ;
+
+			if(it->chunks || !(mDownloads[i].hash == it->hash))	// keep the last map only while the row shows the same file
+				mChunks[i] = it->chunks ;
 
 			mDownloads[i] = fileInfo ; // ... because insertRows() calls rowCount() which needs to be consistent with the *old* number of rows.
 
@@ -738,6 +798,8 @@ private:
 	}
 
 	std::vector<FileInfo> mDownloads ;	// store the list of downloads, updated from rsFiles.
+	std::vector<std::shared_ptr<const FileChunksInfo> > mChunks ;	// their chunk maps, same order
+	std::string mDownloadDir ;	// as read by fetch_transfers()
 };
 
 class SortByNameItem : public QStandardItem
@@ -1291,8 +1353,8 @@ void TransfersDialog::downloadListCustomPopupMenu( QPoint /*point*/ )
 			RsFileHash fileHash = *it;
 
 			//Look only for first column == File  List
-			//Get Info for current  item
-			if (rsFiles->FileDetails(fileHash, RS_FILE_HINTS_DOWNLOAD, info)) {
+			//Get Info for current  item, as last read for the list
+			if (DLListModel->fileInfo(fileHash, info)) {
 					/*const uint32_t FT_STATE_FAILED        = 0x0000;
 					 *const uint32_t FT_STATE_OKAY          = 0x0001;
 					 *const uint32_t FT_STATE_WAITING       = 0x0002;
@@ -1541,8 +1603,25 @@ void TransfersDialog::setDestinationDirectory()
 	}
 }
 
-int TransfersDialog::addULItem(int row, const FileInfo &fileInfo)
+// An upload as read from the core, with the chunk map of each of its peers
+struct TransfersUpload
 {
+	FileInfo info;
+	std::map<RsPeerId, CompressedChunkMap> chunkMaps;
+};
+
+// The downloads and uploads read from the core in one go
+struct TransfersSnapshot
+{
+	std::vector<RsDownloadListModel::Fetched> downloads;
+	std::string downloadDir;
+	std::map<RsFileHash, TransfersUpload> uploads;	// the uploads whose details the core still had
+};
+
+int TransfersDialog::addULItem(int row, const TransfersUpload &upload)
+{
+	const FileInfo &fileInfo(upload.info);
+
 	if (fileInfo.peers.empty())
 		return -1; //No Peers, nothing to do.
 
@@ -1594,8 +1673,10 @@ int TransfersDialog::addULItem(int row, const FileInfo &fileInfo)
 		double peerULSpeed = transferInfo.tfRate * 1024.0;
 
 		FileProgressInfo peerpinfo ;
-		if(!rsFiles->FileUploadChunksDetails(fileInfo.hash, transferInfo.peerId, peerpinfo.cmap) )
+		auto mapIt = upload.chunkMaps.find(transferInfo.peerId);
+		if(mapIt == upload.chunkMaps.end())
 			continue ;
+		peerpinfo.cmap = mapIt->second ;
 
 		// Estimate the completion. We need something more accurate, meaning that we need to
 		// transmit the completion info.
@@ -1719,14 +1800,57 @@ int TransfersDialog::addPeerToULItem(QStandardItem *ulItem, const RsPeerId& peer
 void TransfersDialog::updateDisplay()
 {
 	insertTransfers();
-	updateDetailsDialog ();
 }
 
 void TransfersDialog::insertTransfers() 
 {
+	/* The core is read off the GUI thread, on the transfers page worker: it can hold its transfer locks for
+	 * seconds while a busy disk takes the data of a download. One read at a time; a refresh asked meanwhile is
+	 * dropped, the next tick brings it. */
+	if(mTransfersFetchPending)
+		return;
+	mTransfersFetchPending = true;
+
+	QPointer<TransfersDialog> self(this);
+	runOnTransfersWorker([self]()
+	{
+		auto snapshot = std::make_shared<TransfersSnapshot>();
+		snapshot->downloads = RsDownloadListModel::fetch_transfers(snapshot->downloadDir);
+
+		std::list<RsFileHash> upHashes;
+		rsFiles->FileUploads(upHashes);
+
+		for(const RsFileHash& hash: upHashes)
+		{
+			TransfersUpload upload;
+			if(!rsFiles->FileDetails(hash, RS_FILE_HINTS_UPLOAD, upload.info))
+				continue;
+
+			for(const TransferInfo& peer: upload.info.peers)
+			{
+				CompressedChunkMap cmap;
+				if(rsFiles->FileUploadChunksDetails(hash, peer.peerId, cmap))
+					upload.chunkMaps[peer.peerId] = cmap;
+			}
+			snapshot->uploads[hash] = upload;
+		}
+
+		RsQThreadUtils::postToObject([self, snapshot]()
+		{
+			if(!self)
+				return;
+
+			self->mTransfersFetchPending = false;
+			self->showTransfers(*snapshot);
+		});
+	});
+}
+
+void TransfersDialog::showTransfers(const TransfersSnapshot& snapshot)
+{
 	// Since downloads use an AstractItemModel, we just need to update it, while saving the selected and expanded items.
 
-	DLListModel->update_transfers();
+	DLListModel->update_transfers(snapshot.downloads, snapshot.downloadDir);
 
 	// Now show upload hashes. Here we use the "old" way, since the number of uploads is generally not so large.
 	//
@@ -1734,16 +1858,7 @@ void TransfersDialog::insertTransfers()
 	/* disable for performance issues, enable after insert all transfers */
     ui.uploadsList->setSortingEnabled(false);
 
-	/* get the upload lists */
-	std::list<RsFileHash> upHashes;
-	rsFiles->FileUploads(upHashes);
-
-	/* build set for quick search */
-	std::set<RsFileHash> hashs;
-
-	for(std::list<RsFileHash>::iterator it = upHashes.begin(); it != upHashes.end(); ++it) {
-		hashs.insert(*it);
-	}
+	std::map<RsFileHash, TransfersUpload> hashs(snapshot.uploads);
 
 	/* add uploads, first iterate all rows in list */
 
@@ -1752,24 +1867,18 @@ void TransfersDialog::insertTransfers()
 	for (int row = 0; row < rowCount; ) {
         RsFileHash hash ( ULListModel->item(row, ULListDelegate::COLUMN_UHASH)->data(Qt::UserRole).toString().toStdString());
 
-		std::set<RsFileHash>::iterator hashIt = hashs.find(hash);
+		auto hashIt = hashs.find(hash);
 		if (hashIt == hashs.end()) {
-			// remove not existing uploads
+			// remove not existing uploads, and those the core has no details for
 			ULListModel->removeRow(row);
 			rowCount = ULListModel->rowCount();
 			continue;
 		}
 
-		FileInfo fileInfo;
-		if (!rsFiles->FileDetails(hash, RS_FILE_HINTS_UPLOAD, fileInfo)) {
-			ULListModel->removeRow(row);
-			rowCount = ULListModel->rowCount();
-			continue;
-		}
-
+		const TransfersUpload upload(std::move(hashIt->second));
 		hashs.erase(hashIt);
 
-		if (addULItem(row, fileInfo) < 0) {
+		if (addULItem(row, upload) < 0) {
 			ULListModel->removeRow(row);
 			rowCount = ULListModel->rowCount();
 			continue;
@@ -1780,16 +1889,8 @@ void TransfersDialog::insertTransfers()
 
 	/* then add new uploads to the list */
 
-	for (std::set<RsFileHash>::iterator hashIt = hashs.begin()
-	     ; hashIt != hashs.end(); ++hashIt)
-	{
-		FileInfo fileInfo;
-		if (!rsFiles->FileDetails(*hashIt, RS_FILE_HINTS_UPLOAD, fileInfo)) {
-			continue;
-		}
-
-		addULItem(-1, fileInfo);
-	}
+	for (const auto& upload: hashs)
+		addULItem(-1, upload.second);
 
 	ui.uploadsList->setSortingEnabled(true);
 	
@@ -1799,6 +1900,7 @@ void TransfersDialog::insertTransfers()
 	ui.tabWidget->setTabText(0, downloads);
 	ui.tabWidget_UL->setTabText(0, uploads);
 
+	updateDetailsDialog ();
 }
 
 QString TransfersDialog::getPeerName(const RsPeerId& id, QString &iconName, QString &tooltip)
@@ -1836,25 +1938,23 @@ void TransfersDialog::forceCheck()
 
 void TransfersDialog::cancel()
 {
-	bool first = true;
-
     std::set<RsFileHash> items;
-    std::set<RsFileHash>::iterator it;
 	getDLSelectedItems(&items, NULL);
-	for (it = items.begin(); it != items.end(); ++it) {
-		if (first) {
-			first = false;
-			QString queryWrn2;
-			queryWrn2.clear();
-			queryWrn2.append(tr("Are you sure that you want to cancel and delete these files?"));
+	if (items.empty())
+		return;
 
-			if ((QMessageBox::question(this, tr("RetroShare"),queryWrn2,QMessageBox::Yes|QMessageBox::No, QMessageBox::Yes)) == QMessageBox::No) {
-				break;
-			}
-		}
+	QString queryWrn2;
+	queryWrn2.append(tr("Are you sure that you want to cancel and delete these files?"));
 
-		rsFiles->FileCancel(*it);
-	}
+	if ((QMessageBox::question(this, tr("RetroShare"),queryWrn2,QMessageBox::Yes|QMessageBox::No, QMessageBox::Yes)) == QMessageBox::No)
+		return;
+
+	// Off the GUI thread: a cancel waits for the transfer locks, then removes the partial files
+	RsThread::async([items]()
+	{
+		for (const RsFileHash& hash: items)
+			rsFiles->FileCancel(hash);
+	});
 }
 
 //void TransfersDialog::handleDownloadRequest(const QString& url)
@@ -1946,7 +2046,14 @@ void TransfersDialog::updateDetailsDialog()
 	std::set<RsFileHash> items;
 	getDLSelectedItems(&items, NULL);
 
-	if (!items.empty())
+	if (items.empty())
+		return;
+
+	// The details as last read for the list, not asked again from the core on the GUI thread
+	FileInfo info;
+	if (DLListModel->fileInfo(*items.begin(), info))
+		detailsDialog()->setFileInfo(info);
+	else
 		detailsDialog()->setFileHash(*items.begin());
 }
 
