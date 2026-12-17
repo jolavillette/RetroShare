@@ -304,6 +304,14 @@ QWidget *PostedPostDelegate::createEditor(QWidget *parent, const QStyleOptionVie
 	return w;
 }
 
+// The post open in the list is a widget made when it was opened: when the model refreshes the post (a vote
+// counted, a comment, its read status), the widget takes the new values.
+void PostedPostDelegate::setEditorData(QWidget *editor, const QModelIndex& index) const
+{
+	if(auto *w = dynamic_cast<BoardPostDisplayWidgetBase*>(editor))
+		w->updatePost(index.data(Qt::UserRole).value<RsPostedPost>());
+}
+
 void PostedPostDelegate::updateEditorGeometry(QWidget *editor, const QStyleOptionViewItem &option, const QModelIndex &/* index */) const
 {
 	editor->setGeometry(option.rect);
