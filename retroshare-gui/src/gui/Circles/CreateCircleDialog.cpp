@@ -56,6 +56,7 @@ CreateCircleDialog::CreateCircleDialog()
     mIdentitiesLoading = false;
     mCircleLoading = false;
     mCloseRequested = false;
+    mCircleMembersAdded = false;
 
     /* Invoke the Qt Designer generated object setup routine */
 	ui.setupUi(this);
@@ -877,6 +878,13 @@ void CreateCircleDialog::fillIdentitiesList(const std::vector<PreparedIdentity>&
 	QTreeWidget *tree = ui.treeWidget_IdList;
 	tree->clear();
 
+	// The members of the loaded circle go into the member list at the first fill after the circle is loaded only:
+	// the list is filled again at each filter or distribution change, and must not bring back a member the user removed.
+	const bool addCircleMembers = mIsExistingCircle && !mCircleLoading && !mCircleMembersAdded;
+
+	if (addCircleMembers)
+		mCircleMembersAdded = true;
+
 	bool acceptAll = ui.radioButton_ListAll->isChecked();
 	bool acceptOnlySignedIdentities = ui.radioButton_ListAllPGP->isChecked();
 	bool acceptOnlyIdentitiesSignedByFriend = ui.radioButton_ListFriendPGP->isChecked();
@@ -915,7 +923,7 @@ void CreateCircleDialog::fillIdentitiesList(const std::vector<PreparedIdentity>&
 		items.append(item);
 
 		// External Circle.
-		if (mIsExistingCircle)
+		if (addCircleMembers)
 		{
 			// check if its in the circle.
 
