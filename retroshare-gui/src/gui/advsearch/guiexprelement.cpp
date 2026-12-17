@@ -30,6 +30,32 @@
 #define DATE_FIELDS_MIN_WFACTOR 10.0
 #define FIELDS_MIN_HFACTOR       1.2
 
+namespace
+{
+/* A date field in the date format of Preferences > Appearance, wide enough for
+ * every date when that format spells out the month and weekday names. */
+void setDateEditFormat(QDateEdit *dateEdit)
+{
+	/* The names come from the system locale, as in DateTime::formatDate() */
+	dateEdit->setLocale(QLocale::system());
+	dateEdit->setDisplayFormat(DateTime::dateEditFormat());
+
+	const QString format = dateEdit->displayFormat();
+	const QLocale locale = dateEdit->locale();
+	const QFontMetrics fm = dateEdit->fontMetrics();
+	auto textWidth = [&](const QDate &date) { return fm.horizontalAdvance(locale.toString(date, format) + ' '); };
+
+	/* QDateTimeEdit::sizeHint() measures the minimum and maximum dates only */
+	const int measured = std::max(textWidth(dateEdit->minimumDate()), textWidth(dateEdit->maximumDate()));
+	int widest = measured;
+	for (int month = 1; month <= 12; ++month)
+		for (int day = 22; day <= 28; ++day)	/* one of each weekday */
+			widest = std::max(widest, textWidth(QDate(2099, month, day)));
+
+	dateEdit->setMinimumWidth(std::max(dateEdit->minimumWidth(), dateEdit->sizeHint().width() + widest - measured));
+}
+}
+
 const int GuiExprElement::AND_INDEX         = 0;
 const int GuiExprElement::OR_INDEX          = 1;
 const int GuiExprElement::XOR_INDEX         = 2;
@@ -444,10 +470,10 @@ void ExprParamElement::adjustForSearchType(ExprSearchType type)
 		QDateEdit * dateEdit = new QDateEdit(QDate::currentDate(), this);
 		dateEdit->setMinimumSize(getMinSize(DATE_FIELDS_MIN_WFACTOR, FIELDS_MIN_HFACTOR));
 		dateEdit->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
-		dateEdit->setDisplayFormat(tr("yyyy-MM-dd"));
 		dateEdit->setObjectName("param1");
 		dateEdit->setMinimumDate(QDate(1970, 1, 1));
 		dateEdit->setMaximumDate(QDate(2099, 12,31));
+		setDateEditFormat(dateEdit);
 		hbox->addWidget(dateEdit, Qt::AlignLeft);
 		hbox->addStretch();
 		setMinimumSize(dateEdit->minimumSize());
@@ -514,10 +540,10 @@ void ExprParamElement::setRangedSearch(bool ranged)
             QDateEdit * dateEdit = new QDateEdit(QDate::currentDate(), this);
             dateEdit->setMinimumSize(getMinSize(DATE_FIELDS_MIN_WFACTOR, FIELDS_MIN_HFACTOR));
             dateEdit->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
-            dateEdit->setDisplayFormat(tr("yyyy-MM-dd"));
             dateEdit->setObjectName("param2");
             dateEdit->setMinimumDate(QDate(1970, 1, 1));
             dateEdit->setMaximumDate(QDate(2099, 12,31));
+            setDateEditFormat(dateEdit);
             
             hbox->addSpacing(9);
             hbox->addWidget(toLbl, Qt::AlignLeft);
