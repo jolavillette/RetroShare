@@ -309,6 +309,10 @@ UserNotify *ChatLobbyWidget::createUserNotify(QObject *parent)
 	myChatLobbyUserNotify = new ChatLobbyUserNotify(parent);
 	connect(myChatLobbyUserNotify, SIGNAL(countChanged(ChatLobbyId,uint)), this, SLOT(updateNotify(ChatLobbyId,uint)));
 
+	// The unread lines of the distant chat rooms count on the Chats button too.
+	connect(mDistantRooms, &DistantRoomsPane::unreadChanged, myChatLobbyUserNotify, &ChatLobbyUserNotify::setDistantRoomsUnread);
+	myChatLobbyUserNotify->setDistantRoomsUnread(mDistantRooms->unreadCount());
+
 	return myChatLobbyUserNotify;
 }
 
