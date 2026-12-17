@@ -2358,10 +2358,10 @@ void IdDialog::modifyReputation()
 	std::cerr << std::endl;
 #endif
 
-	// trigger refresh when finished.
-	// basic / anstype are not needed.
-    //updateIdentity();
-    //updateIdList();
+	// The new opinion changes the overall reputation: show it in the details and in the list, as the
+	// context menu entries do.
+    updateIdentity();
+    updateIdListRequest();
 
 	return;
 }
