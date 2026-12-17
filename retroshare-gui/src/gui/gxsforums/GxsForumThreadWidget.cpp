@@ -463,7 +463,12 @@ void GxsForumThreadWidget::scheduleForumReload()
 
 void GxsForumThreadWidget::showForumInfo()
 {
+    // Forget the forum's last selected post too: the next reload of the thread list (a new
+    // post, a read status change) selects it again otherwise, and its text replaces the
+    // information page the user asked for.
     mThreadId.clear();
+    mOrigThreadId.clear();
+    mLastSelectedPosts.erase(groupId());
     ui->threadTreeWidget->selectionModel()->clear();
     updateForumDescription(true);
 }
