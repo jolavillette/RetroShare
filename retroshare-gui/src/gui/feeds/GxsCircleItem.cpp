@@ -130,7 +130,7 @@ void GxsCircleItem::setup()
 		{
             if(circleDetails.mAmIAdmin)
 			{
-				ui->titleLabel->setText(idName + tr(" which you invited, has joined this circle you're administrating."));
+				ui->titleLabel->setText(tr("%1, which you invited, has joined this circle you're administrating.").arg(idName));
 				ui->inviteeButton->setHidden(false);
 				ui->inviteeButton->setText(tr("Revoke membership"));
 				ui->inviteeButton->setToolTip(tr("Revoke membership for that identity"));
