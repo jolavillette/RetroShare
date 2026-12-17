@@ -447,6 +447,10 @@ void GxsForumThreadWidget::showForumInfo()
     mOrigThreadId.clear();
     mLastSelectedPosts.erase(groupId());
     ui->threadTreeWidget->selectionModel()->clear();
+    // Tell the view that no row is current on purpose. Otherwise, when the thread tree gets the
+    // keyboard focus other than by a click (the window activated again, Tab), Qt makes its first
+    // row current, and changedSelection() opens that post in place of the information page.
+    ui->threadTreeWidget->setCurrentIndex(QModelIndex());
     updateForumDescription(true);
 }
 
@@ -1994,6 +1998,8 @@ void GxsForumThreadWidget::postForumLoading()
 			ui->threadTreeWidget->selectionModel()->clear();
 			ui->threadTreeWidget->selectionModel()->reset();
 			mThreadId.clear();
+			// The reload reset the view: no row current on purpose again, see showForumInfo().
+			ui->threadTreeWidget->setCurrentIndex(QModelIndex());
 			//blank();
 		}
 		// we also need to restore expanded threads
@@ -2025,7 +2031,9 @@ void GxsForumThreadWidget::updateGroupData()
     // ui->threadTreeWidget->selectionModel()->reset();
     // mThreadProxyModel->clear();
 
-    if(mThreadId.isNull())
+    // "Loading..." only when the page shows another forum: a reload of the same forum (a new post,
+    // a read status change) keeps its information page until the new data replaces it.
+    if(mThreadId.isNull() && mForumGroup.mMeta.mGroupId != groupId())
         setForumDescriptionLoading();
 
     RsThread::async([this]()
