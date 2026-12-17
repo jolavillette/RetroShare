@@ -23,6 +23,7 @@
 #include <QModelIndex>
 #include <QIcon>
 #include <QPointer>
+#include <QTimer>
 
 #include <memory>
 
@@ -862,7 +863,7 @@ void RsGxsForumModel::setPosts(const RsGxsForumGroup& group, const std::vector<F
 	emit forumLoaded();
 }
 
-void RsGxsForumModel::update_posts(const RsGxsGroupId& group_id)
+void RsGxsForumModel::update_posts(const RsGxsGroupId& group_id, uint32_t attempt)
 {
 	if(group_id.isNull())
 		return;
@@ -872,8 +873,25 @@ void RsGxsForumModel::update_posts(const RsGxsGroupId& group_id)
 	QPointer<RsGxsForumModel> self(this);
 	const uint32_t request = ++mLoadRequest;
 
-	RsThread::async([self, group_id, request]()
+	RsThread::async([self, group_id, request, attempt]()
 	{
+		// The forum could not be read: the data store can be held longer than the request waits (right after a
+		// subscription, for instance). Try again a few times, unless another load was asked for meanwhile.
+		auto retry_later = [self, group_id, request, attempt]()
+		{
+			RsQThreadUtils::postToObject( [self, group_id, request, attempt]()
+			{
+				if(!self || request != self->mLoadRequest || attempt >= 5)
+					return;
+
+				QTimer::singleShot(2000, self.data(), [self, group_id, request, attempt]()
+				{
+					if(self && request == self->mLoadRequest)
+						self->update_posts(group_id, attempt + 1);
+				});
+			}, qApp );
+		};
+
 		// 1 - get message data from p3GxsForums
 
 		std::list<RsGxsGroupId> forumIds;
@@ -884,6 +902,7 @@ void RsGxsForumModel::update_posts(const RsGxsGroupId& group_id)
 		if(!rsGxsForums->getForumsInfo(forumIds,groups) || groups.size() != 1)
 		{
 			std::cerr << __PRETTY_FUNCTION__ << " failed to retrieve forum group info for forum " << group_id << std::endl;
+			retry_later();
 			return;
 		}
 
@@ -896,6 +915,7 @@ void RsGxsForumModel::update_posts(const RsGxsGroupId& group_id)
         if(!rsGxsForums->getForumPostsHierarchy(group,*vect,*post_versions))
         {
             std::cerr << __PRETTY_FUNCTION__ << " failed to retrieve forum hierarchy of message info for forum " << group_id << std::endl;
+            retry_later();
             return;
         }
 
