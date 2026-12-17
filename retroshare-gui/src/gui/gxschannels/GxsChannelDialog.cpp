@@ -37,6 +37,7 @@
 #include "util/qtthreadsutils.h"
 #include "util/misc.h"
 #include "util/RsQtVersion.h"
+#include "gui/gxs/GxsSyncNowButton.h"
 
 // class GxsChannelGroupInfoData : public RsUserdata
 // {
@@ -60,6 +61,8 @@ GxsChannelDialog::GxsChannelDialog(QWidget *parent):
     mUpdateTimer = new QTimer(this);
     mUpdateTimer->setSingleShot(true);
     connect(mUpdateTimer, SIGNAL(timeout()), this, SLOT(timerUpdate()));
+
+    addGxsSyncNowButton(this);
 }
 
 void GxsChannelDialog::handleEvent_main_thread(std::shared_ptr<const RsEvent> event)
