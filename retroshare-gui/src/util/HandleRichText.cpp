@@ -807,6 +807,11 @@ static void colorLinks(QDomElement &element, const QString &color)
 
 /**
  * Save space and tab out of bracket that XML loose.
+ * The spaces and tabs that start a text become no-break spaces, which the XML
+ * parser keeps. Inside a text, every space that follows a space or a no-break
+ * space becomes &#160; too: HTML merges a run of spaces into one, and text
+ * aligned with spaces would lose its columns. The first space of such a run
+ * stays a normal space, where a line can wrap.
  *
  * @param[in] text The text to save space.
  * @return Text with space saved.
@@ -818,6 +823,7 @@ static QString saveSpace(const QString text)
 	QString keyName = "";
 	bool getKeyName = false;
 	bool firstOutBracket = false;
+	bool afterSpace = false;
 
 	for(int i=0;i<savedSpaceText.length();i++){
 		QChar cursChar=savedSpaceText.at(i);
@@ -830,7 +836,10 @@ static QString saveSpace(const QString text)
 			}
 		}
 
-		if(cursChar==QLatin1Char('>'))         {
+		if(cursChar==QLatin1Char(' ') && outBrackets && afterSpace && !firstOutBracket && (keyName!="style")) {
+			// A space that follows a space inside a text
+			savedSpaceText.replace(i, 1, "&#160;"); i+= 5;
+		} else if(cursChar==QLatin1Char('>'))         {
 			if(!echapChar && i>0) {outBrackets=true; firstOutBracket=true;}
  		} else if(cursChar==QLatin1Char('\t')) {
 			if(outBrackets && firstOutBracket && (keyName!="style")) { savedSpaceText.replace(i, 1, "&#160;&#160;"); i+= 11; }
@@ -842,6 +851,7 @@ static QString saveSpace(const QString text)
 			if(!echapChar) {outBrackets=false; getKeyName=true; keyName.clear();}
 		} else firstOutBracket=false;
 		echapChar=(cursChar==QLatin1Char('\\'));
+		afterSpace=(cursChar==QLatin1Char(' ') || cursChar==QChar(0xA0));
 
 	}
 #ifdef DEBUG_SAVESPACE
