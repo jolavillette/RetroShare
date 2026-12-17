@@ -28,7 +28,6 @@ target_sources(${PROJECT_NAME}
 	${PUBLIC_FILESET_HEADERS_FILES}
 
 	${PRIVATE_FILESET_private_HEADERS_FILES}
-	arrow.h
 	edge.h
 	elnode.h
 	graphwidget.h
@@ -36,7 +35,6 @@ target_sources(${PROJECT_NAME}
 	${PRIVATE_FILESET_SOURCES_FILES}
 	graphwidget.cpp
 	edge.cpp
-	arrow.cpp
 	elnode.cpp
 
 	${PRIVATE_FILESET_UI_FILES}
