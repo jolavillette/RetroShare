@@ -74,14 +74,22 @@ private slots:
 	void viewSource();
 	void saveImage();
 	void copyImage();
+	void showImageFullSize();
 
 protected:
 	void paintEvent(QPaintEvent *event);
 	virtual void contextMenuEvent(QContextMenuEvent *event);
+	void mouseDoubleClickEvent(QMouseEvent *event) override;
 
 private:
 	// Hide method from QTextBrowser
 	using QTextBrowser::createStandardContextMenu;
+
+	// Shows the images of the document from position "from" at most as wide
+	// as the view.
+	void fitImagesToWidth(int from);
+	// Shows the image at "pos" (view coordinates) at its own size.
+	void showImageAt(const QPoint &pos);
 
 private:
 	QString mPlaceholderText;
