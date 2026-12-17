@@ -1004,6 +1004,16 @@ static GxsIdChooser::ChosenId_Ret chosenVoter(GxsIdChooser *chooser,RsGxsId& vot
 {
     GxsIdChooser::ChosenId_Ret chosen = chooser->getChosenId(voter_id);
 
+    // Just after "Create new Identity" the box still shows that entry until it lists the identity made, which is then
+    // its default id.
+    const RsGxsId made_id = chooser->defaultId();
+    if(chosen == GxsIdChooser::None && !made_id.isNull()
+            && chooser->findData(QString::fromStdString(made_id.toStdString())) < 0 && rsIdentity->isOwnId(made_id))
+    {
+        voter_id = made_id;
+        chosen = GxsIdChooser::UnKnowId;
+    }
+
     // The box may still say "Loading..." for an identity the identity service has loaded.
     RsIdentityDetails details;
     if(chosen == GxsIdChooser::UnKnowId && !voter_id.isNull() && !RsAutoUpdatePage::eventsLocked()
