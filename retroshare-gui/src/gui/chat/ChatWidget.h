@@ -221,6 +221,8 @@ private slots:
 	void markdownToFormatting();
 	void showFormatBar(bool show);
 	void updateFormatActions();
+	void inputContentsChange(int position, int removed, int added);
+	void insertedTextAsTyped();
 
 private:
 	bool findText(const QString& qsStringToFind);
@@ -306,6 +308,10 @@ private:
 	// before them keep its other members at the same place)
 	QWidget *mFormatBar = nullptr;
 	QToolButton *mFormatButton = nullptr;
+	// The part of the input inserted other than by typing (a paste), made as if typed (insertedTextAsTyped())
+	int mInsertedFrom = -1;
+	int mInsertedTo = -1;
+	bool mInsertedCode = false;
 };
 
 #endif // CHATWIDGET_H

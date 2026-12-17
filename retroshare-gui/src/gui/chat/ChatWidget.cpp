@@ -1944,6 +1944,7 @@ void ChatWidget::setupFormatBar(const QSize &iconSize)
 	mFormatBar->setVisible(show);
 	connect(ui->actionShowFormatBar, &QAction::toggled, this, &ChatWidget::showFormatBar);
 
+	connect(ui->chatTextEdit->document(), &QTextDocument::contentsChange, this, &ChatWidget::inputContentsChange);
 	connect(ui->chatTextEdit, &QTextEdit::currentCharFormatChanged, this, &ChatWidget::updateFormatActions);
 	connect(ui->chatTextEdit, &QTextEdit::cursorPositionChanged, this, &ChatWidget::updateFormatActions);
 	connect(ui->chatTextEdit, &QTextEdit::selectionChanged, this, &ChatWidget::updateFormatActions);
@@ -1975,6 +1976,95 @@ void ChatWidget::updateFormatActions()
 	         << ui->actionStrike << ui->actionCode << ui->actionCodeBlock << ui->actionBulletList)
 		action->setEnabled(rich);
 	ui->actionMarkdownToFormatting->setEnabled(rich && cursor.hasSelection());
+}
+
+/* Text inserted in the input other than by typing (a paste) is made as if typed: with "Code" pressed it becomes code
+ * (rich text pasted keeps its own format otherwise), and smiley images (text copied from a chat view, where the
+ * smileys are shown as images) become their text codes again, so that a friend sees them as smileys in text and as
+ * typed in code, which an image could not be. Done once the change is over, in the same step of undo. */
+void ChatWidget::inputContentsChange(int position, int removed, int added)
+{
+	QTextDocument *document = ui->chatTextEdit->document();
+	// Text added, not a change of format (the same length): "Code" turned off on a selection or a code block stays so
+	const bool code = added > removed && ui->actionCode->isChecked() && !ui->actionSendAsPlainText->isChecked();
+	bool image = false;
+	bool notCode = false;
+	for (int i = position; i < position + added && !image; ++i)
+		image = document->characterAt(i) == QChar::ObjectReplacementCharacter;
+	if (code && !image) {
+		QTextCursor inserted(document);
+		for (int i = position; i < position + added && !notCode; ++i) {
+			if (document->characterAt(i).isSpace())	// the paragraph separators too: the last character is one
+				continue;
+			inserted.setPosition(i + 1);
+			notCode = !isCodeFormat(inserted.charFormat());
+		}
+	}
+	if (!image && !notCode)
+		return;
+
+	const bool queued = mInsertedFrom >= 0;
+	mInsertedFrom = queued ? qMin(mInsertedFrom, position) : position;
+	mInsertedTo = queued ? qMax(mInsertedTo, position + added) : position + added;
+	mInsertedCode = (queued && mInsertedCode) || code;
+	if (!queued)
+		QTimer::singleShot(0, this, &ChatWidget::insertedTextAsTyped);
+}
+
+void ChatWidget::insertedTextAsTyped()
+{
+	QTextDocument *document = ui->chatTextEdit->document();
+	const int from = mInsertedFrom;
+	const int to = qMin(mInsertedTo, document->characterCount() - 1);
+	const bool code = mInsertedCode;
+	mInsertedFrom = mInsertedTo = -1;
+	mInsertedCode = false;
+	if (from < 0 || from >= to)
+		return;
+
+	QTextCursor cursor(document);
+	cursor.joinPreviousEditBlock();
+	if (code) {
+		cursor.setPosition(from);
+		cursor.setPosition(to, QTextCursor::KeepAnchor);
+		cursor.mergeCharFormat(codeCharFormat());
+	}
+
+	struct Smiley { int position; QString code; QTextCharFormat format; };
+	QList<Smiley> smileys;
+	for (QTextBlock block = document->findBlock(from); block.isValid() && block.position() < to; block = block.next()) {
+		for (QTextBlock::iterator it = block.begin(); !it.atEnd(); ++it) {
+			const QTextFragment fragment = it.fragment();
+			if (fragment.position() + fragment.length() <= from || fragment.position() >= to || !fragment.charFormat().isImageFormat())
+				continue;
+			const QString smiley = RsHtml::smileyCode(fragment.charFormat().toImageFormat().name());
+			if (smiley.isEmpty())
+				continue;
+			QTextCharFormat format = fragment.charFormat();
+			format.setObjectType(QTextFormat::NoObject);
+			format.clearProperty(QTextFormat::ImageName);
+			format.clearProperty(QTextFormat::ImageWidth);
+			format.clearProperty(QTextFormat::ImageHeight);
+			for (int i = 0; i < fragment.length(); ++i)
+				smileys << Smiley{fragment.position() + i, smiley, format};
+		}
+	}
+
+	// From the end, so that the positions before stay right. A smiley needs a space (or the line's end) on each side.
+	for (int i = smileys.size() - 1; i >= 0; --i) {
+		const Smiley &smiley = smileys.at(i);
+		const QChar before = smiley.position > 0 ? document->characterAt(smiley.position - 1) : QChar(' ');
+		const QChar after = document->characterAt(smiley.position + 1);
+		QString text = smiley.code;
+		if (!before.isSpace())
+			text.prepend(' ');
+		if (!after.isSpace() && !after.isNull())
+			text.append(' ');
+		cursor.setPosition(smiley.position);
+		cursor.setPosition(smiley.position + 1, QTextCursor::KeepAnchor);
+		cursor.insertText(text, smiley.format);
+	}
+	cursor.endEditBlock();
 }
 
 /* Formats the selection; without one, the word the cursor is in. At the start or the end of a word, as right after a
