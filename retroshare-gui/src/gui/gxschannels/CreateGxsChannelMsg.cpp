@@ -940,7 +940,7 @@ void CreateGxsChannelMsg::loadOriginalChannelPostInfo()
 			}
 
 			self->subjectEdit->setText(QString::fromUtf8(post.mMeta.mMsgName.c_str())) ;
-			self->RichTextEditWidget->setText(QString::fromUtf8(post.mMsg.c_str()));
+			self->RichTextEditWidget->setText(RsHtml::splitLongParagraphs(QString::fromUtf8(post.mMsg.c_str())));
 
 			for(std::list<RsGxsFile>::const_iterator it(post.mFiles.begin());it!=post.mFiles.end();++it)
 				self->addAttachment(it->mHash,it->mName,it->mSize,true,RsPeerId(),true);
