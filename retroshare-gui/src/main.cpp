@@ -553,7 +553,7 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
 #endif // ifdef LOCALNET_TESTING
 
 #ifdef RS_AUTOLOGIN
-    as      >> option('a',"auto-login"       ,conf.autoLogin      ,"AutoLogin (Windows Only) + StartMinimised");
+    as      >> option('a',"auto-login"       ,conf.autoLogin      ,"AutoLogin + StartMinimised");
 #endif // ifdef RS_AUTOLOGIN
     as      >> values<std::string>(std::back_inserter(links_and_files),"links and rscollection files")
             >> help('h',"help",QObject::tr("Display this help").toStdString().c_str());
