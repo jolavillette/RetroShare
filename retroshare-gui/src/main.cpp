@@ -697,10 +697,22 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
             {
                 GenCertDialog gd(false);
 
-                if (gd.exec () == QDialog::Rejected)
-                    return 1;
+                /* Closed without making a profile: back to the login window
+                   when there are profiles, else there is nothing left to do. */
+                bool loggedIn = false;
+                while (gd.exec () == QDialog::Rejected)
+                {
+                    StartDialog sd;
+                    if (accountIds.empty() || sd.exec() == QDialog::Rejected)
+                        return 1;
 
-                sDefaultGXSIdToCreate = gd.getGXSNickname();
+                    loggedIn = !sd.requestedNewCert();
+                    if (loggedIn)
+                        break;
+                }
+
+                if (!loggedIn)
+                    sDefaultGXSIdToCreate = gd.getGXSNickname();
             }
 
             //splashScreen.show();
