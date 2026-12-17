@@ -50,6 +50,7 @@
 #include <retroshare/rsstatus.h>
 #include <retroshare/rsfiles.h>
 #include <retroshare/rsidentity.h>
+#include <retroshare/rschats.h>
 #include <retroshare/rsgxschannels.h>
 #include <retroshare/rsgxsforums.h>
 
@@ -498,10 +499,21 @@ void MessageComposer::processSettings(bool bLoad)
         int index = Settings->value("ShowType", 0).toInt();
         ui.filterComboBox->setCurrentIndex(index);
         
+        // The From of a mail to identities: the identity of the last one, else the default identity of chat rooms
+        // (Preferences, Chats). Without a default the chooser shows the own identity whose id sorts first, which may be
+        // any of them, also one the user never meant to write with (an identity made for a hosted distant room).
         RsGxsId resp_to_id ( Settings->value("LastRespondTo").toString().toStdString());
-        
-       	if(!resp_to_id.isNull())
-		ui.respond_to_CB->setDefaultId(resp_to_id);
+
+        if(resp_to_id.isNull() || !rsIdentity->isOwnId(resp_to_id))
+        {
+            RsGxsId chat_id;
+            rsChats->getDefaultIdentityForChatLobby(chat_id);
+            if(!chat_id.isNull() && rsIdentity->isOwnId(chat_id))
+                resp_to_id = chat_id;
+        }
+
+        if(!resp_to_id.isNull())
+            ui.respond_to_CB->setDefaultId(resp_to_id);
     } else {
         // save settings
 
@@ -515,7 +527,11 @@ void MessageComposer::processSettings(bool bLoad)
         // state of filter combobox
         Settings->setValue("ShowType", ui.filterComboBox->currentIndex());
  
-        Settings->setValue("LastRespondTo",ui.respond_to_CB->itemData(ui.respond_to_CB->currentIndex()).toString());
+        // Only a From the user saw: the chooser is hidden while the mail goes to friend nodes only, and its entry then
+        // is not one the user chose.
+        const QString from = ui.respond_to_CB->itemData(ui.respond_to_CB->currentIndex()).toString();
+        if(!ui.respond_to_CB->isHidden() && !from.isEmpty())
+            Settings->setValue("LastRespondTo", from);
     }
 
     Settings->endGroup();
