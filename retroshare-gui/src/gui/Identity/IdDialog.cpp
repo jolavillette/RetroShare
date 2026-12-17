@@ -484,12 +484,14 @@ IdDialog::IdDialog(QWidget *parent)
 	/* While the name column has the width that fills the list (set at the first showing, see showEvent()), it
 	 * follows the list's width as a Stretch column does: the vertical scroll bar that shows up once the identities
 	 * are more than the list's height shows, a moved splitter, a resized window. Else the list gets a horizontal
-	 * scroll bar and its last column is cut. A width the user gave the column is kept. */
+	 * scroll bar and its last column is cut. A width the user gave the column is kept. The previous width is kept
+	 * here: the resize of a hidden widget reaches it when it is shown, without its old size. */
 	QTreeView *idView = ui->idTreeWidget;
-	new ResizeWatcher(idView->viewport(), [idView](const QResizeEvent *e)
+	new ResizeWatcher(idView->viewport(), [idView, lastWidth = 0](const QResizeEvent *e) mutable
 	{
-		const int oldWidth = e->oldSize().width();
+		const int oldWidth = lastWidth;
 		const int newWidth = e->size().width();
+		lastWidth = newWidth;
 		if(oldWidth <= 0 || newWidth == oldWidth || idView->isColumnHidden(RsIdentityListModel::COLUMN_THREAD_NAME))
 			return;
 
