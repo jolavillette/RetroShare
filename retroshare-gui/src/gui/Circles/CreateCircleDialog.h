@@ -27,6 +27,7 @@
 
 #include <retroshare/rsgxscircles.h>
 #include <QDialog>
+#include <QImage>
 
 class CreateCircleDialog : public QDialog
 {
@@ -62,12 +63,6 @@ private slots:
 	void IdListCustomPopupMenu( QPoint point );
 	void MembershipListCustomPopupMenu( QPoint point);
 
-protected:
-    virtual void keyPressEvent(QKeyEvent *e) override;
-    virtual void accept() override;
-    virtual void reject() override;
-
-    bool tryClose();
 private:
 
 	void updateCircleGUI();
@@ -80,13 +75,32 @@ private:
     bool mReadOnly;
     bool mIdentitiesLoading;
     bool mCircleLoading;
-    bool mCloseRequested;
 
 	void loadCircle(const RsGxsGroupId& groupId);
 	void loadIdentities();
+	void requestCircle(const RsGxsGroupId& groupId, int attemptsLeft);
+	void requestIdentities(int attemptsLeft);
+
+	// A load that fails is tried again every LOAD_RETRY_MS, at most LOAD_ATTEMPTS times.
+	static constexpr int LOAD_ATTEMPTS = 30;
+	static constexpr int LOAD_RETRY_MS = 1000;
 	
 	void filterIds();
-	void fillIdentitiesList(const std::vector<RsGxsIdGroup>& id_groups);
+	// An identity of the list, with everything that does not need the GUI thread
+	// read or decoded on the thread that loads them.
+	struct PreparedIdentity
+	{
+		RsGxsId id;
+		QString keyId;
+		QString nickname;
+		QString idtype;    // name of the signing node
+		QString tooltip;
+		QImage avatar;     // null: none, or not readable
+		bool isSigned = false;
+		bool isSignedByFriendNode = false;
+	};
+
+	void fillIdentitiesList(const std::vector<PreparedIdentity>& identities);
 
 	RsGxsCircleGroup mCircleGroup; // for editting existing Circles.
 	bool mClearList;
