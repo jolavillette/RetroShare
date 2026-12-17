@@ -488,7 +488,8 @@ void GxsIdChooser::indexActivated(int index)
 	if (type == TYPE_CREATE_ID) {
 		IdEditDialog dlg(this);
 		dlg.setupNewId(false, !(mFlags & IDCHOOSER_NON_ANONYMOUS));
-		if (dlg.exec() == QDialog::Accepted) {
+		dlg.exec();
+		if (!dlg.groupId().isNull()) {
 			setDefaultId(RsGxsId(dlg.groupId()));
 		}
 	}
