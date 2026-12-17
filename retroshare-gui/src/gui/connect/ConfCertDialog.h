@@ -86,6 +86,9 @@ private slots:
     /** Called when a child window requests the given help <b>topic</b>. */
     void showHelpDialog(const QString &topic);
 
+    /** Copies the short format ID of the node to the clipboard. */
+    void copyRetroshareId();
+
 private:
     RsPeerId peerId;
     RsPgpId  pgpId;
