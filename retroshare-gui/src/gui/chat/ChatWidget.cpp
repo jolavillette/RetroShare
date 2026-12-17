@@ -1231,6 +1231,9 @@ void ChatWidget::addChatMsg(bool incoming, const QString &name, const RsGxsId gx
 	// Always fix colors
 	formatTextFlag |= RSHTML_FORMATTEXT_FIX_COLORS;
 	qreal desiredContrast = Settings->valueFromGroup("Chat", "MinimumContrast", 4.5).toDouble();
+	// The style sheet gives the text browser its colours when it polishes it, at the latest when the window is
+	// shown: the history and the lines received before are drawn earlier and must be fixed against the same base.
+	ui->textBrowser->ensurePolished();
 	QColor backgroundColor = ui->textBrowser->palette().base().color();
 
 	// Remove font name, size, bold, italics?
