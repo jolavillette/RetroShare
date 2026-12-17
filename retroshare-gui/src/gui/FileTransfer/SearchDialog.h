@@ -120,6 +120,8 @@ private slots:
 	void filterItems();
 
 private:
+	void updateBannedFilesButton();
+
 /** render the results to the tree widget display */
     void initSearchResult(const QString& txt,qulonglong searchId, int fileType, bool advanced) ;
     void resultsToTree(const QString& txt,qulonglong searchId, const std::list<DirDetails>&);
