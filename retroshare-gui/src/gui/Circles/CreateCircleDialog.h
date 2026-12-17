@@ -62,12 +62,6 @@ private slots:
 	void IdListCustomPopupMenu( QPoint point );
 	void MembershipListCustomPopupMenu( QPoint point);
 
-protected:
-    virtual void keyPressEvent(QKeyEvent *e) override;
-    virtual void accept() override;
-    virtual void reject() override;
-
-    bool tryClose();
 private:
 
 	void updateCircleGUI();
@@ -80,11 +74,16 @@ private:
     bool mReadOnly;
     bool mIdentitiesLoading;
     bool mCircleLoading;
-    bool mCloseRequested;
     bool mCircleMembersAdded; // the members of the loaded circle are in the member list, which holds the user's choice from then on
 
 	void loadCircle(const RsGxsGroupId& groupId);
 	void loadIdentities();
+	void requestCircle(const RsGxsGroupId& groupId, int attemptsLeft);
+	void requestIdentities(int attemptsLeft);
+
+	// A load that fails is tried again every LOAD_RETRY_MS, at most LOAD_ATTEMPTS times.
+	static constexpr int LOAD_ATTEMPTS = 30;
+	static constexpr int LOAD_RETRY_MS = 1000;
 	
 	void filterIds();
 	void fillIdentitiesList(const std::vector<RsGxsIdGroup>& id_groups);
