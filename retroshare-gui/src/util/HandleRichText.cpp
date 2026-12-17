@@ -375,6 +375,17 @@ static void keepEmptyLine(QDomDocument &doc, QDomElement &paragraph)
 	paragraph.appendChild(doc.createElement("br"));
 }
 
+// Number of <br> among the direct children of the element.
+static int lineBreakCount(const QDomElement &element)
+{
+	int breaks = 0;
+	for (QDomNode child = element.firstChild(); !child.isNull(); child = child.nextSibling())
+		if (child.isElement() && child.toElement().tagName().toLower() == "br")
+			++breaks;
+
+	return breaks;
+}
+
 // See RsHtml::splitLongParagraphs(). Returns true when a paragraph was split.
 static bool splitLongParagraphs(QDomDocument &doc, QDomElement &currentElement)
 {
@@ -390,12 +401,7 @@ static bool splitLongParagraphs(QDomDocument &doc, QDomElement &currentElement)
 			continue;
 		}
 
-		int breaks = 0;
-		for (QDomNode child = element.firstChild(); !child.isNull(); child = child.nextSibling())
-			if (child.isElement() && child.toElement().tagName().toLower() == "br")
-				++breaks;
-
-		if (breaks < MIN_LINE_BREAKS_TO_SPLIT)
+		if (lineBreakCount(element) < MIN_LINE_BREAKS_TO_SPLIT)
 			continue;
 
 		// Each line goes into a copy of the paragraph inserted before it; the
@@ -432,6 +438,27 @@ static bool splitLongParagraphs(QDomDocument &doc, QDomElement &currentElement)
 	return split;
 }
 
+// The same on the whole document. A text made of one paragraph alone has it as
+// its root element, which has no parent to take the parts: when that paragraph
+// is long, it is first put into <html><body>, the way Qt writes a text.
+static bool splitLongParagraphs(QDomDocument &doc)
+{
+	QDomElement root = doc.documentElement();
+	if (root.tagName().toLower() != "p")
+		return splitLongParagraphs(doc, root);
+
+	if (lineBreakCount(root) < MIN_LINE_BREAKS_TO_SPLIT)
+		return false;
+
+	QDomElement html = doc.createElement("html");
+	QDomElement body = doc.createElement("body");
+	doc.replaceChild(html, root);
+	html.appendChild(body);
+	body.appendChild(root);
+
+	return splitLongParagraphs(doc, body);
+}
+
 QString RsHtml::splitLongParagraphs(const QString &html)
 {
 	if (html.count(QLatin1String("<br"), Qt::CaseInsensitive) < MIN_LINE_BREAKS_TO_SPLIT)
@@ -449,8 +476,7 @@ QString RsHtml::splitLongParagraphs(const QString &html)
 			return html;
 	}
 
-	QDomElement root = doc.documentElement();
-	if (!::splitLongParagraphs(doc, root))
+	if (!::splitLongParagraphs(doc))
 		return html;
 
 	return doc.toString(-1);
@@ -926,8 +952,8 @@ QString RsHtml::formatText(QTextDocument *textDocument, const QString &text, ulo
 
 	timing.lap("parse");
 	QDomElement body = doc.documentElement();
-	if (flag & RSHTML_FORMATTEXT_SPLIT_LONG_PARAGRAPHS)
-		::splitLongParagraphs(doc, body);
+	if ((flag & RSHTML_FORMATTEXT_SPLIT_LONG_PARAGRAPHS) && ::splitLongParagraphs(doc))
+		body = doc.documentElement();	// a paragraph alone is put into <html><body>
 	filterEmbeddedImages(doc, body);	// This should be first, becuse it should not overwrite embedded custom smileys
 	timing.lap("images");
 	if (flag & RSHTML_FORMATTEXT_EMBED_SMILEYS) {
