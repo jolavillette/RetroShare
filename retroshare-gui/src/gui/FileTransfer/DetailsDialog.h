@@ -38,6 +38,7 @@ public:
   ~DetailsDialog() {}
   
     void setFileHash(const RsFileHash &hash) ;
+    void setFileInfo(const FileInfo &nfo) ;
 
 public slots:
   /** Overloaded QWidget.show */
