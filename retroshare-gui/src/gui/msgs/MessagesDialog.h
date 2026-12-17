@@ -136,6 +136,9 @@ private:
 
   void closeTab(const std::string &msgId);
 
+  void removeOpenedMessage(MessageWidget *widget, const std::string &msgId);
+  bool removeMessages(const QList<QString> &msgIds, bool inTrash, bool inOutbox);
+
   bool inProcessSettings;
   bool inChange;
   int lockUpdate; // use with LockUpdate
