@@ -29,6 +29,7 @@
 #include "gui/msgs/MessageComposer.h"
 #include "gui/RetroShareLink.h"
 #include "util/DateTime.h"
+#include "util/misc.h"
 
 #include <retroshare/rspeers.h>
 
@@ -294,11 +295,12 @@ void IdDetailsDialog::loadIdentity(RsGxsIdGroup data)
 		ui->overallOpinion_TF->setText(tr("Neutral")); break;
 	}
 
+	// Showing the opinion must not set it: modifyReputation() is for the user's choice.
 	switch(info.mOwnOpinion)
 	{
-	case RsOpinion::NEGATIVE: ui->ownOpinion_CB->setCurrentIndex(0); break;
-	case RsOpinion::NEUTRAL : ui->ownOpinion_CB->setCurrentIndex(1); break;
-	case RsOpinion::POSITIVE: ui->ownOpinion_CB->setCurrentIndex(2); break;
+	case RsOpinion::NEGATIVE: whileBlocking(ui->ownOpinion_CB)->setCurrentIndex(0); break;
+	case RsOpinion::NEUTRAL : whileBlocking(ui->ownOpinion_CB)->setCurrentIndex(1); break;
+	case RsOpinion::POSITIVE: whileBlocking(ui->ownOpinion_CB)->setCurrentIndex(2); break;
 	default:
 		std::cerr << "Unexpected value in own opinion: "
 		          << static_cast<uint32_t>(info.mOwnOpinion) << std::endl;
