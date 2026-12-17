@@ -22,6 +22,7 @@
 #include <QMessageBox>
 #include <QPointer>
 #include <QToolTip>
+#include <QValidator>
 
 #include "IdEditDialog.h"
 #include "ui_IdEditDialog.h"
@@ -42,6 +43,35 @@
 
 #define IDEDITDIALOG_LOADID   1
 #define IDEDITDIALOG_CREATEID 2
+
+/* QLineEdit::setMaxLength() and QString::left() count UTF-16 units: a character outside the BMP (an emoji) cut at the
+ * limit leaves a lone high surrogate, which toUtf8() turns into "?". */
+static QString withoutCutSurrogate(QString text)
+{
+	if (!text.isEmpty() && text.at(text.size() - 1).isHighSurrogate())
+		text.chop(1);
+	return text;
+}
+
+/* The nickname field: its length limit cuts a typed or pasted emoji in two when the emoji ends past the limit; the
+ * half left in the field (a high surrogate not followed by its low one) is dropped, so the field shows and keeps only
+ * whole characters. */
+class NicknameValidator : public QValidator
+{
+public:
+	explicit NicknameValidator(QObject *parent) : QValidator(parent) {}
+
+	State validate(QString &input, int &pos) const override
+	{
+		for (int i = input.size() - 1; i >= 0; --i)
+			if (input.at(i).isHighSurrogate() && (i + 1 == input.size() || !input.at(i + 1).isLowSurrogate())) {
+				input.remove(i, 1);
+				if (pos > i)
+					--pos;
+			}
+		return Acceptable;
+	}
+};
 
 /** Constructor */
 IdEditDialog::IdEditDialog(QWidget *parent) :
@@ -100,6 +130,7 @@ IdEditDialog::IdEditDialog(QWidget *parent) :
 
 	/* Initialize ui */
 	ui->lineEdit_Nickname->setMaxLength(RSID_MAXIMUM_NICKNAME_SIZE);
+	ui->lineEdit_Nickname->setValidator(new NicknameValidator(ui->lineEdit_Nickname));
 
 	ui->pushButton_Tag->setEnabled(false);
 	ui->pushButton_Tag->hide(); // unfinished
@@ -336,7 +367,7 @@ void IdEditDialog::loadExistingId(const RsGxsIdGroup& id_group)
 	// force - incase it wasn't triggered.
 	idTypeToggled(true);
 
-    ui->lineEdit_Nickname->setText(QString::fromUtf8(mEditGroup.mMeta.mGroupName.c_str()).left(RSID_MAXIMUM_NICKNAME_SIZE));
+    ui->lineEdit_Nickname->setText(withoutCutSurrogate(QString::fromUtf8(mEditGroup.mMeta.mGroupName.c_str()).left(RSID_MAXIMUM_NICKNAME_SIZE)));
 	ui->lineEdit_KeyId->setText(QString::fromStdString(mEditGroup.mMeta.mGroupId.toStdString()));
 
 	if (realid)
@@ -377,7 +408,7 @@ void IdEditDialog::checkNewTag()
 {
 	std::string tag = ui->plainTextEdit_Tag->toPlainText().toStdString();
     RsGxsId id ( ui->lineEdit_KeyId->text().toStdString());
-    std::string name = ui->lineEdit_Nickname->text().left(RSID_MAXIMUM_NICKNAME_SIZE).toUtf8().data();
+    std::string name = withoutCutSurrogate(ui->lineEdit_Nickname->text().left(RSID_MAXIMUM_NICKNAME_SIZE)).toUtf8().data();
 
 	QString desc;
 	bool ok = tagDetails(id, name, tag, desc);
@@ -556,7 +587,7 @@ void IdEditDialog::submit()
 
 void IdEditDialog::createId()
 {
-    QString groupname = ui->lineEdit_Nickname->text();
+    QString groupname = withoutCutSurrogate(ui->lineEdit_Nickname->text());
 
 	if (groupname.size() < RSID_MINIMUM_NICKNAME_SIZE)
 	{
@@ -639,7 +670,7 @@ void IdEditDialog::createId()
 void IdEditDialog::updateId()
 {
 	/* submit updated details */
-    QString groupname = ui->lineEdit_Nickname->text();
+    QString groupname = withoutCutSurrogate(ui->lineEdit_Nickname->text());
 
 	if (groupname.size() < 2)
 	{
