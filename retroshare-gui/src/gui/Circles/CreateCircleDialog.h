@@ -63,12 +63,6 @@ private slots:
 	void IdListCustomPopupMenu( QPoint point );
 	void MembershipListCustomPopupMenu( QPoint point);
 
-protected:
-    virtual void keyPressEvent(QKeyEvent *e) override;
-    virtual void accept() override;
-    virtual void reject() override;
-
-    bool tryClose();
 private:
 
 	void updateCircleGUI();
@@ -81,10 +75,15 @@ private:
     bool mReadOnly;
     bool mIdentitiesLoading;
     bool mCircleLoading;
-    bool mCloseRequested;
 
 	void loadCircle(const RsGxsGroupId& groupId);
 	void loadIdentities();
+	void requestCircle(const RsGxsGroupId& groupId, int attemptsLeft);
+	void requestIdentities(int attemptsLeft);
+
+	// A load that fails is tried again every LOAD_RETRY_MS, at most LOAD_ATTEMPTS times.
+	static constexpr int LOAD_ATTEMPTS = 30;
+	static constexpr int LOAD_RETRY_MS = 1000;
 	
 	void filterIds();
 	// An identity of the list, with everything that does not need the GUI thread
