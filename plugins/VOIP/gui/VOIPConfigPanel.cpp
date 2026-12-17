@@ -101,9 +101,10 @@ VOIPConfigPanel::VOIPConfigPanel(QWidget * parent, Qt::WindowFlags flags)
     videoProcessor = nullptr;
     qtTick = NULL;
 
+    // Push to talk is not offered: it is not implemented, and a stored push to
+    // talk setting is used as voice activity.
     ui.qcbTransmit->addItem(tr("Continuous"), RsVOIP::AudioTransmitContinous);
     ui.qcbTransmit->addItem(tr("Voice Activity"), RsVOIP::AudioTransmitVAD);
-    ui.qcbTransmit->addItem(tr("Push To Talk"), RsVOIP::AudioTransmitPushToTalk);
 
     ui.abSpeech->qcBelow = Qt::red;
     ui.abSpeech->qcInside = Qt::yellow;
@@ -168,9 +169,13 @@ void VOIPConfigPanel::fillAudioCombos()
         whileBlocking(cb)->clear();
 
         RsAudioDevice def = input ? AudioDeviceHelper::inputDeviceInfo(QString()) : AudioDeviceHelper::outputDeviceInfo(QString());
-        whileBlocking(cb)->addItem(def.isNull() ? tr("System default") : tr("System default (%1)").arg(AudioDeviceHelper::deviceLabel(def)), QString());
-
         const QList<RsAudioDevice> devs = input ? AudioDeviceHelper::availableInputDevices() : AudioDeviceHelper::availableOutputDevices();
+
+        if(def.isNull() && devs.isEmpty())
+            whileBlocking(cb)->addItem(input ? tr("[No microphone found]") : tr("[No speakers found]"), QString());
+        else
+            whileBlocking(cb)->addItem(def.isNull() ? tr("System default") : tr("System default (%1)").arg(AudioDeviceHelper::deviceLabel(def)), QString());
+
         for(const RsAudioDevice& dev : devs)
             whileBlocking(cb)->addItem(AudioDeviceHelper::deviceLabel(dev), AudioDeviceHelper::deviceKey(dev));
 
@@ -382,8 +387,10 @@ void VOIPConfigPanel::loadSettings()
 {
     loaded = false;
 
-    ui.qcbTransmit->setCurrentIndex(rsVOIP->getVoipATransmit());
-    on_qcbTransmit_currentIndexChanged(rsVOIP->getVoipATransmit());
+    // A stored push to talk setting shows as voice activity, which it is used as.
+    const int transmit = (rsVOIP->getVoipATransmit() == RsVOIP::AudioTransmitContinous) ? RsVOIP::AudioTransmitContinous : RsVOIP::AudioTransmitVAD;
+    ui.qcbTransmit->setCurrentIndex(transmit);
+    on_qcbTransmit_currentIndexChanged(transmit);
     ui.qsTransmitHold->setValue(rsVOIP->getVoipVoiceHold());
     on_qsTransmitHold_valueChanged(rsVOIP->getVoipVoiceHold());
     ui.qsTransmitMin->setValue(rsVOIP->getVoipfVADmin());
@@ -473,9 +480,6 @@ void VOIPConfigPanel::on_qcbTransmit_currentIndexChanged(int v) {
 			break;
 		case 1:
                         ui.qswTransmit->setCurrentWidget(ui.qwVAD);
-			break;
-		case 2:
-                        ui.qswTransmit->setCurrentWidget(ui.qwPTT);
 			break;
 	}
         if (loaded)
