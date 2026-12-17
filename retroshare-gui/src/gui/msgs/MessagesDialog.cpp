@@ -21,6 +21,7 @@
 #include <QDateTime>
 #include <QKeyEvent>
 #include <QMessageBox>
+#include <QPointer>
 #include <QStandardItemModel>
 #include <QShortcut>
 #include <QTimer>
@@ -866,7 +867,7 @@ void MessagesDialog::openAsWindow()
     }
 
     msgWidget->activateWindow();
-    connect(msgWidget, SIGNAL(messageRemovalRequested(std::string)), this, SLOT(removemessage()));
+    connect(msgWidget, &MessageWidget::messageRemovalRequested, this, [this, msgWidget](const std::string &msgId) { removeOpenedMessage(msgWidget, msgId); });
 
     /* window will destroy itself! */
 }
@@ -886,7 +887,7 @@ void MessagesDialog::openAsTab()
 
     ui.tabWidget->addTab(msgWidget,FilesDefs::getIconFromQtResourcePath(IMAGE_MAIL), msgWidget->subject(true));
     ui.tabWidget->setCurrentWidget(msgWidget);
-    connect(msgWidget, SIGNAL(messageRemovalRequested(std::string)), this, SLOT(removemessage()));
+    connect(msgWidget, &MessageWidget::messageRemovalRequested, this, [this, msgWidget](const std::string &msgId) { removeOpenedMessage(msgWidget, msgId); });
 
     /* window will destroy itself! */
 }
@@ -1204,22 +1205,70 @@ void MessagesDialog::removemessage()
     QList<QString> selectedMessages ;
 	getSelectedMessages(selectedMessages);
 
-    bool doDelete = false;
     int listrow = ui.listWidget->currentRow();
 
-    if(listrow == ROW_TRASHBOX || (QApplication::keyboardModifiers() & Qt::ShiftModifier))
+    if (!removeMessages(selectedMessages, listrow == ROW_TRASHBOX, listrow == ROW_OUTBOX))
+        return;
+
+	lastSelectedIndex = QModelIndex();
+	messageRemoved();
+}
+
+/* Removes the mail shown in a window or tab of its own: the box it is in decides, not the box the list shows.
+ * The window or tab closes once the mail is removed. */
+void MessagesDialog::removeOpenedMessage(MessageWidget *widget, const std::string &msgId)
+{
+    MessageInfo msgInfo;
+    if (!rsMail->getMessage(msgId, msgInfo))
+        return;
+
+    bool inOutbox = false;
+    std::list<Rs::Mail::MsgInfoSummary> outbox;
+    rsMail->getMessageSummaries(Rs::Mail::BoxName::BOX_OUTBOX, outbox);
+    for (const Rs::Mail::MsgInfoSummary &msg : outbox) {
+        if (msg.msgId == msgId) {
+            inOutbox = true;
+            break;
+        }
+    }
+
+    // the widget closes by itself if the mail is delivered while the Outbox confirmation is shown
+    QPointer<MessageWidget> openedWidget(widget);
+
+    if (!removeMessages(QList<QString>() << QString::fromStdString(msgId), msgInfo.msgflags & RS_MSG_TRASH, inOutbox))
+        return;
+
+    if (mCurrMsgId == msgId)
+        insertMsgTxtAndFiles();
+
+    if (!openedWidget)
+        return;
+
+    if (ui.tabWidget->indexOf(openedWidget) >= 0)
+        openedWidget->deleteLater();
+    else
+        openedWidget->window()->close();
+}
+
+/* Moves the mails to the Trash, or deletes them when they are in the Trash, when Shift is held or, after a
+ * confirmation, when they are in the Outbox. Returns false when the user cancels. */
+bool MessagesDialog::removeMessages(const QList<QString> &msgIds, bool inTrash, bool inOutbox)
+{
+    bool doDelete = false;
+
+    if(inTrash || (QApplication::keyboardModifiers() & Qt::ShiftModifier))
         doDelete = true;
 
-    if(listrow == ROW_OUTBOX)
+    if(inOutbox)
     {
         if(QMessageBox::question(nullptr,tr("Deletion is not recommended"),tr("Messages in this box are automatically deleted when received. Manually deleting a message does not guaranty that the message will not be delivered. Messages that cannot be delivered will however stay here indefinitly. Do you want to proceed and delete?"))
                 != QMessageBox::Yes)
-            return ;
+            return false;
 
         doDelete = true;
     }
 
-    foreach (const QString& m, selectedMessages) {
+    foreach (const QString& m, msgIds) {
         if (doDelete) {
             rsMail->MessageDelete(m.toStdString());
         } else {
@@ -1229,8 +1278,8 @@ void MessagesDialog::removemessage()
 
     mMessageModel->updateMessages();
     updateMessageSummaryList();
-	lastSelectedIndex = QModelIndex();
-	messageRemoved();
+
+    return true;
 }
 
 void MessagesDialog::messageRemoved()
