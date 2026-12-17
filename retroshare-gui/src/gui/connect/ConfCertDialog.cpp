@@ -100,6 +100,9 @@ ConfCertDialog::ConfCertDialog(const RsPeerId& id, const RsPgpId &pgp_id, QWidge
     connect(ui._shouldAddSignatures_CB, SIGNAL(toggled(bool)), this, SLOT(loadInvitePage()));
     connect(ui._includeIPHistory_CB, SIGNAL(toggled(bool)), this, SLOT(loadInvitePage()));
     connect(ui._shortFormat_CB, SIGNAL(toggled(bool)), this, SLOT(loadInvitePage()));
+    connect(ui.removeAddress_PB, SIGNAL(clicked()), this, SLOT(removeSelectedAddresses()));
+    connect(ui.cleanAddresses_PB, SIGNAL(clicked()), this, SLOT(cleanAddresses()));
+    connect(ui.ipAddressList, SIGNAL(itemSelectionChanged()), this, SLOT(updateAddressButtons()));
 
     // The ID or certificate shown, as a QR code another node can scan.
     QPushButton *qrCodeButton = new QPushButton(tr("QR code"), this);
@@ -233,6 +236,7 @@ void ConfCertDialog::load()
 	ui.ipAddressList->clear();
 	for(std::list<std::string>::const_iterator it(detail.ipAddressList.begin());it!=detail.ipAddressList.end();++it)
 		ui.ipAddressList->addItem(QString::fromStdString(*it));
+	updateAddressButtons();
 
 	ui.loc->show();
 	ui.label_loc->show();
@@ -256,6 +260,32 @@ void ConfCertDialog::load()
 	ui.stabWidget->setTabEnabled(PageCertificate,true) ;
 
 	loadInvitePage() ;
+}
+
+void ConfCertDialog::updateAddressButtons()
+{
+	ui.removeAddress_PB->setEnabled(!ui.ipAddressList->selectedItems().isEmpty());
+	ui.cleanAddresses_PB->setEnabled(ui.ipAddressList->count() > 0);
+}
+
+void ConfCertDialog::removeSelectedAddresses()
+{
+	int removed = 0;
+	for(QListWidgetItem* item: ui.ipAddressList->selectedItems())
+		if(rsPeers->removeAddressFromHistory(peerId, item->text().toStdString()))
+			++removed;
+
+	ui.addressCleanResult_LB->setText(tr("%n address(es) removed", "", removed));
+	load();
+}
+
+void ConfCertDialog::cleanAddresses()
+{
+	int removed = rsPeers->cleanAddressHistory(peerId);
+	if(removed < 0) removed = 0;
+
+	ui.addressCleanResult_LB->setText(tr("%n address(es) removed", "", removed));
+	load();
 }
 
 void ConfCertDialog::loadInvitePage()
