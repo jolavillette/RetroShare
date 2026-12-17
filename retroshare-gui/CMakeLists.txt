@@ -650,6 +650,14 @@ if(RS_PACKAGE_RUNTIME_DEPENDENCIES AND APPLE)
 			"the runtime dependencies (RS_PACKAGE_RUNTIME_DEPENDENCIES)."
 		)
 	endif()
+	# Qt's own catalogs (qtbase_<language>.qm), which macdeployqt does not copy:
+	# the finish script takes them from there.
+	execute_process(
+		COMMAND "${qmake_location}" -query QT_INSTALL_TRANSLATIONS
+		OUTPUT_VARIABLE RS_QT_TRANSLATIONS_DIR
+		OUTPUT_STRIP_TRAILING_WHITESPACE
+		ERROR_QUIET
+	)
 	set(RS_MACOS_CODESIGN_IDENTITY "-" CACHE STRING
 		"identity to sign the application bundle with; - is an ad-hoc signature"
 	)
