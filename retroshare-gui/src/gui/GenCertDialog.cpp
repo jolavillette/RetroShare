@@ -665,10 +665,14 @@ void GenCertDialog::genPerson()
         // Now clear the cached passphrase
         RsLoginHelper::clearPgpPassphrase();
 
-        /* Message Dialog */
+        /* Message Dialog: the library's text names the cause */
+        QString text = tr("Failed to generate your new node.");
+        if(!err.empty())
+            text += "\n\n" + QString::fromUtf8(err.c_str());
+
         QMessageBox::warning(this,
                              tr("Profile generation failure"),
-                             tr("Failed to generate your new certificate, maybe PGP password is wrong!"),
+                             text,
                              QMessageBox::Ok);
 
         reject();
