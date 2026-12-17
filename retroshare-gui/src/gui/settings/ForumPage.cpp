@@ -42,7 +42,7 @@ ForumPage::ForumPage(QWidget * parent, Qt::WindowFlags flags)
 	connect(ui.loadEmbeddedImages , SIGNAL(toggled(bool)), this, SLOT(updateLoadEmbeddedImages() ));
 	connect(ui.loadEmoticons      , SIGNAL(toggled(bool)), this, SLOT(   updateLoadEmoticons()	 ));
 	connect(ui.minimumFontSize    , SIGNAL(valueChanged(int)), this, SLOT(updateFonts()));
-	connect(ui.minimumContrast    , SIGNAL(valueChanged(int)), this, SLOT(updateFonts()));
+	connect(ui.minimumContrast, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, &ForumPage::updateFonts);
 
     ui.groupFrameSettingsWidget->setType(GroupFrameSettings::Forum) ;
 
