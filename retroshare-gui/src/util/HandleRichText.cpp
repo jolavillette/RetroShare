@@ -24,6 +24,8 @@
 #include <QBuffer>
 #include <QMessageBox>
 #include <QTextDocumentFragment>
+#include <QFontDatabase>
+#include <QFontInfo>
 #include <qmath.h>
 #include <QUrl>
 #include <QRegularExpression>
@@ -995,6 +997,83 @@ static void optimizeHtml(QDomDocument& doc
 }
 
 /**
+ * @brief localFixedFamily: The fixed-pitch font family of this machine.
+ * @return the family of the system fixed font, or of the font drawn for the
+ *         generic monospace family, empty when neither is fixed-pitch.
+ */
+static QString localFixedFamily()
+{
+	static const QString family = [] {
+		QFontInfo info(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+		if (!info.fixedPitch()) {
+			QFont font(QStringLiteral("monospace"));
+			font.setStyleHint(QFont::Monospace);
+			info = QFontInfo(font);
+		}
+		return info.fixedPitch() ? info.family() : QString();
+	}();
+	return family;
+}
+
+/**
+ * @brief fixedFontFamilies: Make a fixed-pitch font-family value draw a
+ *        fixed-pitch font on a machine that does not have its first family.
+ * Qt's rich text tries the families of a list in their order, but only the
+ * installed ones: a generic family that is not first is not resolved, so
+ * 'Menlo',monospace draws the proportional default font where Menlo is
+ * missing. A value is fixed-pitch when it ends with the generic monospace (the
+ * sender's mark) or when its first family is drawn fixed-pitch here. Such a
+ * value gets, before the generic monospace, the family drawn here for its first
+ * family when that one is fixed-pitch, else this machine's fixed-pitch family.
+ * Other values are returned unchanged.
+ * @param val: font-family value of a style, such as 'Menlo' or 'Menlo',monospace
+ * @return the font-family value to use
+ */
+static QString fixedFontFamilies(const QString &val)
+{
+	const QString generic = QStringLiteral("monospace");
+
+	const QStringList items = val.split(',');
+	QStringList families;
+	for (const QString &item : items) {
+		QString family = item.trimmed();
+		if (family.length() >= 2 && (family.startsWith('\'') || family.startsWith('"')) && family.endsWith(family.at(0))) {
+			family = family.mid(1, family.length() - 2).trimmed();
+		}
+		families.append(family);
+	}
+
+	const bool marked = families.size() > 1 && items.last().trimmed() == generic;
+	if (marked) {
+		families.removeLast();
+	}
+	if (families.first().isEmpty()) {
+		return val;
+	}
+
+	const QFontInfo first{QFont(families.first())};
+	if (!marked && !first.fixedPitch()) {
+		return val;
+	}
+
+	const QString fallback = first.fixedPitch() ? first.family() : localFixedFamily();
+	if (!fallback.isEmpty() && !families.contains(fallback, Qt::CaseInsensitive)) {
+		families.append(fallback);
+	}
+
+	QStringList value;
+	for (const QString &family : families) {
+		if (family.isEmpty()) {
+			continue;
+		}
+		const QChar quote = family.contains('\'') ? '"' : '\'';
+		value.append(quote + family + quote);
+	}
+	value.append(generic);
+	return value.join(',');
+}
+
+/**
  * @brief styleCreate: Add styles filtered in QDomDocument.
  * @param doc: QDomDocument containing all text formatted
  * @param stylesList: List of all styles recognized
@@ -1092,6 +1171,10 @@ static void styleCreate(QDomDocument& doc
 				(flag & RSHTML_FORMATTEXT_REMOVE_FONT_WEIGHT && key == "font-weight") ||
 				(flag & RSHTML_FORMATTEXT_REMOVE_FONT_STYLE && key == "font-style")) {
 				continue;
+			}
+
+			if (key == "font-family") {
+				val = fixedFontFamilies(val);
 			}
 
 			if (flag & RSHTML_FORMATTEXT_REMOVE_COLOR) {
