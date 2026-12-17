@@ -350,6 +350,12 @@ Function .onInit
 
   StrCpy $InstDirPortable "${INSTDIR_PORTABLE}"
 
+  ; $INSTDIR already holds the folder given with /D, else the one of the
+  ; previous install (InstallDirRegKey): the folder above is only the default
+  ${If} $INSTDIR != ""
+    StrCpy $InstDirNormal $INSTDIR
+  ${EndIf}
+
   StrCpy $PortableMode 0
   StrCpy $INSTDIR "$InstDirNormal"
   StrCpy $DataDir "${DATADIR_NORMAL}"
