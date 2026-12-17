@@ -45,6 +45,8 @@ public:
 	void setupExistingId(const RsGxsGroupId& keyId);
     	void enforceNoAnonIds() ;
 
+	/// The identity edited, or the one this dialog created (null when it created none). After a creation the
+	/// dialog ends with close(): exec() returns Rejected, so read the new identity here.
 	RsGxsGroupId groupId() { return mGroupId; }
 
 private slots:
