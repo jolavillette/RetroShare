@@ -729,16 +729,38 @@ void RsCollectionDialog::cancel()
 void RsCollectionDialog::download()
 {
 	std::cerr << "Downloading!" << std::endl;
-    bool auto_correct = false;
-    bool auto_skip = false;
 
 	QString dldir = ui.downloadFolder_LE->text();
 
 	std::cerr << "downloading all these files:" << std::endl;
 
+    requestFiles(*mCollection,mCollectionModel,dldir.toUtf8().constData());
+    close();
+}
+
+/**
+ * @brief RsCollectionDialog::downloadAllFiles: Start downloading every file of the collection into the download directory
+ */
+void RsCollectionDialog::downloadAllFiles(const RsCollection& collection)
+{
+    requestFiles(collection,nullptr,rsFiles->getDownloadDirectory());
+}
+
+/**
+ * @brief RsCollectionDialog::requestFiles: Request the files of the collection, each one in its directory of the collection
+ * @param collection: the collection
+ * @param model: when given, only its checked entries are requested, and a file name that is not usable on this system
+ *               asks what to do; when null, every file is requested and such a name is corrected
+ * @param dest_dir: the directory that receives the top level of the collection
+ */
+void RsCollectionDialog::requestFiles(const RsCollection& collection, RsCollectionModel *model, const std::string& dest_dir)
+{
+    bool auto_correct = (model == nullptr);
+    bool auto_skip = false;
+
     std::function<void(RsFileTree::DirIndex,const std::string&)> recursDL = [&](RsFileTree::DirIndex index,const std::string& path)
     {
-        const auto& dirdata(mCollection->fileTree().directoryData(index));
+        const auto& dirdata(collection.fileTree().directoryData(index));
         RsCollectionModel::EntryIndex e;
 
         for(uint32_t i=0;i<dirdata.subdirs.size();++i)
@@ -746,10 +768,10 @@ void RsCollectionDialog::download()
             e.index = dirdata.subdirs[i];
             e.is_file = false;
 
-            if(!mCollectionModel->isChecked(e))
+            if(model && !model->isChecked(e))
                 continue;
 
-            const auto& sdd = mCollection->fileTree().directoryData(e.index);
+            const auto& sdd = collection.fileTree().directoryData(e.index);
             std::string subpath = RsDirUtil::makePath(path,sdd.name);
 
             std::cerr << "Creating subdir " << sdd.name << " to directory " << path << std::endl;
@@ -764,11 +786,11 @@ void RsCollectionDialog::download()
             e.index = dirdata.subfiles[i];
             e.is_file = true;
 
-            if(!mCollectionModel->isChecked(e))
+            if(model && !model->isChecked(e))
                 continue;
 
             std::string subpath = RsDirUtil::makePath(path,dirdata.name);
-            const auto& f(mCollection->fileTree().fileData(dirdata.subfiles[i]));
+            const auto& f(collection.fileTree().fileData(dirdata.subfiles[i]));
 
             std::string corrected_name;
 
@@ -811,8 +833,7 @@ void RsCollectionDialog::download()
         }
     };
 
-    recursDL(mCollection->fileTree().root(),dldir.toUtf8().constData());
-    close();
+    recursDL(collection.fileTree().root(),dest_dir);
 }
 
 /**
