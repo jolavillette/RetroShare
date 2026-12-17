@@ -25,6 +25,7 @@
 #include "PostedUserNotify.h"
 #include "gui/gxs/GxsGroupShareKey.h"
 #include "gui/gxs/GxsIdDetails.h"
+#include "gui/gxs/GxsSyncNowButton.h"
 #include "gui/settings/rsharesettings.h"
 #include "gui/common/GroupTreeWidget.h"
 #include "util/misc.h"
@@ -54,6 +55,8 @@ PostedDialog::PostedDialog(QWidget *parent):
     mUpdateTimer = new QTimer(this);
     mUpdateTimer->setSingleShot(true);
     connect(mUpdateTimer, SIGNAL(timeout()), this, SLOT(timerUpdate()));
+
+    addGxsSyncNowButton(this);
 }
 
 void PostedDialog::handleEvent_main_thread(std::shared_ptr<const RsEvent> event)
