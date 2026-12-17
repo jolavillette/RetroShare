@@ -1492,6 +1492,7 @@ void VOIPChatWidgetHolder::timerAudioRingTimeOut()
 		{
 			addVoipStatusMessage(tr("%1 did not answer.").arg(peerName()));
 			hangupCallAudio();	// the peer reads it as a missed call
+			timerAudioRingTimeOut();	// both ring times are -1 now: reset the ring bar and the button, no tick follows
 			return;
 		}
 		++sendAudioRingTime;
@@ -1515,6 +1516,7 @@ void VOIPChatWidgetHolder::timerAudioRingTimeOut()
 			// The caller gives up first; it may be gone without a word.
 			addVoipStatusMessage(tr("Missed call from %1.").arg(peerName()));
 			hangupCallAudio();
+			timerAudioRingTimeOut();	// both ring times are -1 now: reset the ring bar and the button, no tick follows
 			return;
 		}
 		++recAudioRingTime;
@@ -1572,6 +1574,7 @@ void VOIPChatWidgetHolder::timerVideoRingTimeOut()
 		{
 			addVoipStatusMessage(tr("%1 did not answer.").arg(peerName()));
 			hangupCallVideo();	// the peer reads it as a missed call
+			timerVideoRingTimeOut();	// both ring times are -1 now: reset the ring bar and the button, no tick follows
 			return;
 		}
 		++sendVideoRingTime;
@@ -1595,6 +1598,7 @@ void VOIPChatWidgetHolder::timerVideoRingTimeOut()
 			// The caller gives up first; it may be gone without a word.
 			addVoipStatusMessage(tr("Missed call from %1.").arg(peerName()));
 			hangupCallVideo();
+			timerVideoRingTimeOut();	// both ring times are -1 now: reset the ring bar and the button, no tick follows
 			return;
 		}
 		++recVideoRingTime;
