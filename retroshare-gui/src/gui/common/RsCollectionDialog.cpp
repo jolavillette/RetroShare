@@ -848,7 +848,13 @@ void RsCollectionDialog::save()
 
     mCollectionModel->preMods();
     mCollection->cleanup();
-    mCollection->save(ui._filename_TL->text());
+
+    if(!mCollection->save(ui._filename_TL->text()))
+    {
+        mCollectionModel->postMods();
+        QMessageBox::warning(this,tr("Collection not saved"),tr("The collection could not be saved to %1.").arg(ui._filename_TL->text()));
+        return;
+    }
     close();
 }
 
@@ -904,7 +910,10 @@ bool RsCollectionDialog::openNewCollection(const RsFileTree& tree)
     }
 
     if(!collection.save(fileName))
+    {
+        QMessageBox::warning(nullptr,tr("Collection not saved"),tr("The collection could not be saved to %1.").arg(fileName));
         return false;
+    }
 
     return RsCollectionDialog(fileName,EDIT).exec();
 }
