@@ -41,5 +41,6 @@ private:
     QLabel *torstatusLabel, *statusTor;
     bool _compactMode;
     bool _updated;
+    quint32 _lastCheck = 0;	// number of the last check of the proxy: older answers are dropped
 };
 
