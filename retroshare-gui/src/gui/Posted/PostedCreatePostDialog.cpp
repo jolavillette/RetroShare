@@ -32,6 +32,8 @@
 
 #include "util/misc.h"
 #include "util/qtthreadsutils.h"
+#include "util/rsthreads.h"
+#include "retroshare/rsgxscircles.h"
 #include "util/RichTextEdit.h"
 #include "gui/feeds/SubFileItem.h"
 #include "util/rsdir.h"
@@ -102,6 +104,60 @@ PostedCreatePostDialog::PostedCreatePostDialog(RsPosted *posted, const RsGxsGrou
 
         // should we save the ID in the settings here? I'm not sure we want this.
     }
+
+	loadCircleInfo();
+}
+
+void PostedCreatePostDialog::loadCircleInfo()
+{
+	// A board restricted to a circle: only the circle's identities (accepted by its admin, and subscribed) may post,
+	// as in a forum (CreateGxsForumMsg::loadCircleInfo).
+
+	QPointer<PostedCreatePostDialog> self(this);
+	const RsGxsGroupId grpId = mGrpId;
+
+	RsThread::async( [grpId,self]()
+	{
+		std::vector<RsPostedGroup> groups;
+
+		if(!rsPosted->getBoardsInfo(std::list<RsGxsGroupId>{ grpId }, groups) || groups.size() != 1)
+			return;
+
+		const RsGroupMetaData& meta(groups[0].mMeta);
+
+		if(meta.mCircleType != GXS_CIRCLE_TYPE_EXTERNAL || meta.mCircleId.isNull())
+			return;
+
+		RsGxsCircleDetails details;
+
+		if(!rsGxsCircles->getCircleDetails(meta.mCircleId, details))
+			return;
+
+		std::set<RsGxsId> ids;
+		const uint32_t mask = GXS_EXTERNAL_CIRCLE_FLAGS_IN_ADMIN_LIST | GXS_EXTERNAL_CIRCLE_FLAGS_SUBSCRIBED;
+
+		for(const auto& it: details.mSubscriptionFlags)
+			if((it.second & mask) == mask)
+				ids.insert(it.first);
+
+		RsQThreadUtils::postToObject( [ids,self]()
+		{
+			if(!self)
+				return;
+
+			self->ui->idChooser->intersectIdConstraintSet(ids);
+			self->ui->idChooser->setFlags(IDCHOOSER_NO_CREATE | self->ui->idChooser->flags());	// a new identity is in no circle
+
+			if(self->ui->idChooser->countEnabledEntries() == 0)
+			{
+				QMessageBox::information(self.data(), tr("No compatible ID for this board"),
+				                         tr("None of your identities is allowed to post in this board: it is limited to a circle that contains none of your identities."));
+
+				if(self)	// the message box runs an event loop
+					self->QDialog::reject();	// nothing typed yet: no "discard your post?" question
+			}
+		}, qApp);
+	});
 }
 
 PostedCreatePostDialog::~PostedCreatePostDialog()
