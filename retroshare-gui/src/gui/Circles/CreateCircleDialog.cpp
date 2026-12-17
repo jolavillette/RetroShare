@@ -23,6 +23,8 @@
 #include <QMessageBox>
 #include <QCloseEvent>
 #include <QMenu>
+#include <QPointer>
+#include <QTimer>
 
 #include <algorithm>
 #include <memory>
@@ -55,7 +57,6 @@ CreateCircleDialog::CreateCircleDialog()
 {
     mIdentitiesLoading = false;
     mCircleLoading = false;
-    mCloseRequested = false;
 
     /* Invoke the Qt Designer generated object setup routine */
 	ui.setupUi(this);
@@ -123,38 +124,6 @@ CreateCircleDialog::CreateCircleDialog()
 
 CreateCircleDialog::~CreateCircleDialog()
 {
-}
-
-bool CreateCircleDialog::tryClose()
-{
-    if(mIdentitiesLoading || mCircleLoading)
-    {
-        std::cerr << "Close() called. Identities or circle currently loading => not actually closing." << std::endl;
-        mCloseRequested = true;
-        return false;
-    }
-    else
-    {
-        std::cerr << "Close() called. Identities not currently loading => closing." << std::endl;
-        return true;
-    }
-}
-
-void CreateCircleDialog::accept()
-{
-    if(tryClose())
-        QDialog::accept();
-}
-void CreateCircleDialog::reject()
-{
-    if(tryClose())
-        QDialog::reject();
-}
-
-void CreateCircleDialog::keyPressEvent(QKeyEvent *e)
-{
-    if(e->key() != Qt::Key_Escape || tryClose())
-        QDialog::keyPressEvent(e);
 }
 
 
@@ -735,23 +704,50 @@ void CreateCircleDialog::loadCircle(const RsGxsGroupId& groupId)
     std::cerr << "Loading circle..."<< std::endl;
     mCircleLoading = true;
 
-	RsThread::async([groupId,this]()
+	requestCircle(groupId, LOAD_ATTEMPTS);
+}
+
+/* One attempt at loading the circle, in a worker. A failed request (cancelled by another group request of the circle
+ * service, right after a start for instance) is tried again every LOAD_RETRY_MS, attemptsLeft times at most.
+ * The dialog lives on its caller's stack and can be closed meanwhile: the results go back through qApp and are
+ * dropped once the dialog is gone. */
+void CreateCircleDialog::requestCircle(const RsGxsGroupId& groupId, int attemptsLeft)
+{
+	QPointer<CreateCircleDialog> self(this);
+
+	RsThread::async([groupId, self, attemptsLeft, this]()
 	{
 		std::vector<RsGxsCircleGroup> circlesInfo ;
 
         if(! rsGxsCircles->getCirclesInfo(std::list<RsGxsGroupId>({ groupId }), circlesInfo) || circlesInfo.size() != 1)
 		{
 			std::cerr << __PRETTY_FUNCTION__ << " failed to retrieve circle info for circle " << groupId << std::endl;
+
+			RsQThreadUtils::postToObject( [groupId, self, attemptsLeft]()
+			{
+				if(!self)
+					return;
+
+				if(attemptsLeft > 1)
+				{
+					QTimer::singleShot(LOAD_RETRY_MS, self.data(), [groupId, self, attemptsLeft]() { self->requestCircle(groupId, attemptsLeft - 1); });
+					return;
+				}
+
+				// The circle could not be read: there is nothing to update.
+				self->mCircleLoading = false;
+				self->ui.postButton->setEnabled(false);
+			}, qApp );
 			return;
         }
 
         RsGxsCircleGroup grp(circlesInfo[0]);
 
-		RsQThreadUtils::postToObject( [grp,this]()
+		// this is only used on the GUI thread, after self has shown that the dialog still exists.
+		RsQThreadUtils::postToObject( [grp, self, this]()
 		{
-			/* Here it goes any code you want to be executed on the Qt Gui
-			 * thread, for example to update the data model with new information
-			 * after a blocking call to RetroShare API complete */
+			if(!self)
+				return;
 
 			mCircleGroup = grp;
 
@@ -764,30 +760,54 @@ void CreateCircleDialog::loadCircle(const RsGxsGroupId& groupId)
 
             std::cerr << "finished loading circle..."<< std::endl;
 
-            if(mCloseRequested && !mIdentitiesLoading)
-            {
-                std::cerr << "Close() previously called, so closing now." << std::endl;
-                close();
-            }
-
-        }, this );
+        }, qApp );
 	});
 
 }
 
 void CreateCircleDialog::loadIdentities()
 {
+	// One load at a time: a second request would cancel the running one (RsGxsIfaceHelper cancels the older group
+	// request of a service), and the running one fills the list with the filter chosen when it ends.
+	if(mIdentitiesLoading)
+		return;
+
     std::cerr << "Loading identities..." << std::endl;
 
     mIdentitiesLoading = true;
 
-	RsThread::async([this]()
+	requestIdentities(LOAD_ATTEMPTS);
+}
+
+/* One attempt at loading the identities, in a worker: failed requests are tried again and results dropped once the
+ * dialog is gone, as in requestCircle(). mIdentitiesLoading stays set until the list is filled or the last attempt
+ * fails. */
+void CreateCircleDialog::requestIdentities(int attemptsLeft)
+{
+	QPointer<CreateCircleDialog> self(this);
+
+	auto notLoaded = [self, attemptsLeft]()
+	{
+		RsQThreadUtils::postToObject( [self, attemptsLeft]()
+		{
+			if(!self)
+				return;
+
+			if(attemptsLeft > 1)
+				QTimer::singleShot(LOAD_RETRY_MS, self.data(), [self, attemptsLeft]() { self->requestIdentities(attemptsLeft - 1); });
+			else
+				self->mIdentitiesLoading = false;
+		}, qApp );
+	};
+
+	RsThread::async([self, notLoaded, this]()
 	{
 		std::list<RsGroupMetaData> ids_meta;
 
 		if(!rsIdentity->getIdentitiesSummaries(ids_meta))
 		{
 			RS_ERR("failed to retrieve identities ids for all identities");
+			notLoaded();
 			return;
 		}
 
@@ -804,14 +824,18 @@ void CreateCircleDialog::loadIdentities()
 		{
 			RS_ERR("failed to retrieve identities group info for all identities");
             delete id_groups;
+			notLoaded();
 			return;
 		}
 
-        RsQThreadUtils::postToObject( [id_groups, this]()
+		// this is only used on the GUI thread, after self has shown that the dialog still exists.
+        RsQThreadUtils::postToObject( [id_groups, self, this]()
 		{
-			/* Here it goes any code you want to be executed on the Qt Gui
-			 * thread, for example to update the data model with new information
-			 * after a blocking call to RetroShare API complete */
+			if(!self)
+			{
+				delete id_groups;
+				return;
+			}
 
 			fillIdentitiesList(*id_groups);
 
@@ -820,13 +844,7 @@ void CreateCircleDialog::loadIdentities()
             std::cerr << "Identities finished loading." << std::endl;
             mIdentitiesLoading = false;
 
-            if(mCloseRequested && !mCircleLoading)
-            {
-                std::cerr << "Close() previously called, so closing now." << std::endl;
-                close();
-            }
-
-        }, this );
+        }, qApp );
 	});
 
 }
