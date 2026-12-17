@@ -203,8 +203,10 @@ LanguageSupport::translate(const QString &languageCode)
 
   /* Attempt to load the translations for Qt's internal widgets from their installed Qt directory, then from the
    * translations directory in the exe dir, then from the one in the data dir. In each directory the qt_ catalog is
-   * tried first, then qtbase_ (some packages ship only the qtbase_ files). */
-  QTranslator *systemQtTranslator = new QTranslator(rApp);
+   * tried first, then qtbase_ (some packages ship only the qtbase_ files).
+   * No parent, as retroshareTranslator: the login splash has an application object of its own, destroyed before
+   * RsApplication is made; a child of it would be deleted with it and qtTranslator would be left dangling. */
+  QTranslator *systemQtTranslator = new QTranslator();
   Q_CHECK_PTR(systemQtTranslator);
 
   const QStringList qtTranslationDirs = { QLibraryInfo::location(QLibraryInfo::TranslationsPath),
