@@ -869,21 +869,19 @@ void SharedFilesDialog::collCreate()
 
     auto RemoteMode = isRemote();
 
-    QString dir_name;
-
-    if(!RemoteMode)
-    {
-        if(!dirVec.empty())
-        {
-            const DirDetails& details = dirVec[0];
-            dir_name = QDir(QString::fromUtf8(details.name.c_str())).dirName();
-        }
-    }
-
     RsFileTree tree;
 
     for(uint32_t i=0;i<dirVec.size();++i)
-        tree.addFileTree(tree.root(),*RsFileTree::fromDirDetails(dirVec[i],RemoteMode,true));
+    {
+        RsFileTree::DirIndex parent = tree.root();
+
+        // fromDirDetails() makes a folder the root of its tree: the folder is added under the root of the
+        // collection, so that the collection keeps it, with its files inside.
+        if(dirVec[i].type == DIR_TYPE_DIR)
+            parent = tree.addDirectory(tree.root(),QDir(QString::fromUtf8(dirVec[i].name.c_str())).dirName().toUtf8().constData());
+
+        tree.addFileTree(parent,*RsFileTree::fromDirDetails(dirVec[i],RemoteMode,true));
+    }
 
     RsCollectionDialog::openNewCollection(tree);
 
