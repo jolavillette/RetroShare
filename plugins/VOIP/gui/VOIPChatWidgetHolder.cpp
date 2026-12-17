@@ -770,7 +770,8 @@ void VOIPChatWidgetHolder::toggleVideoCapture()
 		fullscreenToggleButtonFS->setEnabled(false);
 		fullscreenToggleButtonFS->setChecked(false);
 		toggleFullScreen();
-		videoCaptureToggleButton->setToolTip(tr("Activate camera"));
+		// The video call is over: the button starts a new one.
+		videoCaptureToggleButton->setToolTip(tr("Start Video Call"));
 		if (!audioCaptureToggleButton->isChecked()) {
 			hangupButton->hide();
 			hangupButtonFS->hide();
