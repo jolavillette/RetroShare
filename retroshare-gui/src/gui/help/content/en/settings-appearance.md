@@ -78,9 +78,6 @@ elements:
   are waiting. On by default.
 - **Show Network Rate Status**: the **Down:** and **Up:** transfer rates. On by
   default.
-- **Show Operating Mode Status**: the list that switches the node between
-  **Normal Mode**, **No Anon D/L**, **Gaming Mode** and **Low Traffic**. Off by
-  default.
 - **Show Sound Status**: the button that mutes and unmutes all sounds. On by
   default.
 - **Show Toaster Disable**: the button that disables and enables all
