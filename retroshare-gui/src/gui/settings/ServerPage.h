@@ -99,6 +99,8 @@ private slots:
     void updateTunnelRelayStats() ;
     void toggleTunnelConnection(bool) ;
     void clearKnownAddressList() ;
+    void cleanOldAddresses() ;
+    void saveAddressMaxAges() ;
     void handleNetworkReply(QNetworkReply *reply);
     void updateInProxyIndicator();
 
