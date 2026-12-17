@@ -1092,7 +1092,9 @@ static void findBestColor(QString &val, qreal bglum, qreal desiredContrast)
 				maxl = midl;
 			}
 		} while (maxl - minl > 0.01);
-		c.setHslF(c.hslHueF(), c.hslSaturationF(), minl);
+		// Keep the bound that gives the contrast: the darker one when searching down, the lighter one
+		// when searching up (the other bound is the last lightness found too close to the background).
+		c.setHslF(c.hslHueF(), c.hslSaturationF(), searchDown ? minl : maxl);
 		val = c.name();
 	}
 #endif // QT_VERSION < 0x040600
