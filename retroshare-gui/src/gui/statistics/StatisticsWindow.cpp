@@ -103,9 +103,14 @@ StatisticsWindow::StatisticsWindow(QWidget *parent) :
     ui(new Ui::StatisticsWindow)
 {
     ui->setupUi(this);
-   
+
+    // The size set by the .ui is the smallest the window opens at: the pages
+    // get no minimum size of their own, and in a smaller window the values of
+    // the DHT page lose their wrapped lines.
+    const QSize defaultSize = size();
     Settings->loadWidgetInformation(this);
-    
+    resize(size().expandedTo(defaultSize));
+
     // Ensure the window is NOT destroyed on close to preserve temporal curves
     // and avoid async race conditions.
     this->setAttribute(Qt::WA_DeleteOnClose, false);
