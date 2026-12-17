@@ -39,6 +39,10 @@ public:
 	virtual void setNotifyEnabled(bool /*enabled*/);
 	virtual FeedItem *feedItem(FeedHolder */*parent*/);
 	virtual FeedItem *testFeedItem(FeedHolder */*parent*/);
+
+signals:
+	/* Emitted when feedItem() has items to hand out. */
+	void feedItemsPending();
 };
 
 #endif // FEEDNOTIFY_H
