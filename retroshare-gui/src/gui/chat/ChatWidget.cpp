@@ -54,6 +54,7 @@
 #include <QColorDialog>
 #include <QKeyEvent>
 #include <QMenu>
+#include <QFontDatabase>
 #include <QMessageBox>
 #include <QPainter>
 #include <QRegularExpression>
@@ -84,6 +85,28 @@
 
 // The font family of code, inline or in a block. Qt draws <pre> and <tt> in it too.
 static const QString CODE_FONT_FAMILY = QStringLiteral("monospace");
+
+/* Linux resolves the generic family "monospace" to its fixed-width font; macOS and Windows do not know the name and
+ * draw their proportional default font for it. There the name is mapped, for the whole application, to the
+ * fixed-width font Qt picks for the Monospace style hint (Menlo, Courier New), else to the system fixed font, so that
+ * code, <pre> and <tt> are drawn fixed-width in the input and in the messages, sent and received. */
+static void resolveCodeFontFamily()
+{
+	static bool done = false;
+	if (done)
+		return;
+	done = true;
+
+	if (QFontInfo(QFont(CODE_FONT_FAMILY)).fixedPitch())
+		return;
+	QFont hinted(CODE_FONT_FAMILY);
+	hinted.setStyleHint(QFont::Monospace);
+	QFontInfo fixed(hinted);
+	if (!fixed.fixedPitch())
+		fixed = QFontInfo(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+	if (fixed.fixedPitch())
+		QFont::insertSubstitution(CODE_FONT_FAMILY, fixed.family());
+}
 
 static void setFormatFamily(QTextCharFormat &format, const QString &family)
 {
@@ -238,6 +261,7 @@ ChatWidget::ChatWidget(QWidget *parent)
   , completer(NULL), imBrowser(NULL), notify(NULL)
   , ui(new Ui::ChatWidget)
 {
+	resolveCodeFontFamily();
 	ui->setupUi(this);
 
 	int iconHeight = QFontMetricsF(font()).height();
