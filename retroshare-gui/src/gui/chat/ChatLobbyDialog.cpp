@@ -643,6 +643,9 @@ void ChatLobbyDialog::init(const ChatId &/*id*/, const QString &/*title*/)
 
     // load settings
     processSettings(true);
+
+    // participants already known to the core, the own identity of a new room included
+    updateParticipantsList();
 }
 
 /* Shows the nickname of the identity used in this room. Right after the start that identity
