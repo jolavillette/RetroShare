@@ -37,4 +37,10 @@
 // prompt is shown and cb is invoked on the main thread once the user answers.
 void requestMacCameraAccess(std::function<void(bool)> cb);
 
+// The same for the microphone. Opened while its access is undetermined, the
+// microphone makes macOS ask the user, and CoreAudio waits for the answer on
+// the thread that opens it; asked through this function first, the answer
+// comes to cb and the calling thread goes on.
+void requestMacMicrophoneAccess(std::function<void(bool)> cb);
+
 #endif // MAC_CAMERA_PERMISSION_H

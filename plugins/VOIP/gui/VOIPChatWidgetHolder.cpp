@@ -23,6 +23,7 @@
 //Qt
 #include <QIcon>
 #include <QLayout>
+#include <QPointer>
 #include <QPropertyAnimation>
 #include <QToolButton>
 //VOIP
@@ -45,6 +46,12 @@
 #include <QGuiApplication>
 #include <QKeyEvent>
 #include <QScreen>
+
+#include <functional>
+
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0) && defined(Q_OS_MACOS)
+#  include "MacCameraPermission.h"
+#endif
 
 #define CALL_START ":/images/call-start.png"
 #define CALL_STOP  ":/images/call-stop.png"
@@ -230,6 +237,7 @@ VOIPChatWidgetHolder::VOIPChatWidgetHolder(ChatWidget *chatWidget, VOIPNotify *n
 
 	audioInputBytesAtStart = 0 ;
 	audioInputProblemShown = false ;
+	microphoneAccessGranted = false ;
 	audioOutputProblemShown = false ;
 	timerAudioInputCheck = new QTimer(this) ;
 	timerAudioInputCheck->setInterval(AUDIO_INPUT_CHECK_DELAY_MS) ;
@@ -609,20 +617,7 @@ void VOIPChatWidgetHolder::toggleAudioCapture()
 		hangupButton->show();
 		hangupButtonFS->show();
 
-		//activate audio input
-		if (!inputAudioProcessor) {
-			inputAudioProcessor = new QtSpeex::SpeexInputProcessor();
-			if (outputAudioProcessor) {
-				connect(outputAudioProcessor, SIGNAL(playingFrame(QByteArray*)), inputAudioProcessor, SLOT(addEchoFrame(QByteArray*)));
-			}
-			inputAudioProcessor->open(QIODevice::WriteOnly | QIODevice::Unbuffered);
-		}
-		if (!inputAudioDevice) {
-			inputAudioDevice = AudioDeviceHelper::getPreferedInputDevice();
-		}
-		connect(inputAudioProcessor, SIGNAL(networkPacketReady()), this, SLOT(sendAudioData()));
-		inputAudioDevice->start(inputAudioProcessor);
-		checkAudioDevicesAtCallStart();
+		startAudioInput();
 
 
 		deleteButtonMap(RS_VOIP_FLAGS_AUDIO_DATA);
@@ -959,6 +954,60 @@ void VOIPChatWidgetHolder::showAudioInputProblem(const QString& text)
 
 	audioInputProblemShown = true;
 	addVoipStatusMessage(text);
+}
+
+// The use of the microphone, where the system asks the user for it (macOS):
+// cb(true) when allowed, cb(false) when refused, on the GUI thread, at once when
+// the answer is already known, else once the user answers. Elsewhere cb(true)
+// at once.
+static void requestMicrophoneAccess(std::function<void(bool)> cb)
+{
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0) && defined(Q_OS_MACOS)
+	requestMacMicrophoneAccess(cb);
+#else
+	cb(true);
+#endif
+}
+
+// macOS asks the user the first time an application uses the microphone, and
+// CoreAudio waits for the answer on the thread that opens it, here the GUI
+// thread: the whole window would wait as long as the system's question stays
+// open. The access is asked first; the microphone opens once it is granted, if
+// the call still wants it.
+void VOIPChatWidgetHolder::startAudioInput()
+{
+	if (!microphoneAccessGranted) {
+		QPointer<VOIPChatWidgetHolder> self(this);
+		requestMicrophoneAccess([self](bool granted)
+		{
+			if (!self)
+				return;
+			if (!granted) {
+				self->audioInputProblemShown = true;
+				self->addVoipStatusMessage(tr("Access to the microphone is refused. Allow it in the privacy settings of the system."));
+				return;
+			}
+			self->microphoneAccessGranted = true;
+			// still in the call: not hung up, nor a new call ringing
+			if (self->audioCaptureToggleButton->isChecked() && self->sendAudioRingTime < 0 && self->recAudioRingTime < 0)
+				self->startAudioInput();
+		});
+		return;
+	}
+
+	if (!inputAudioProcessor) {
+		inputAudioProcessor = new QtSpeex::SpeexInputProcessor();
+		if (outputAudioProcessor) {
+			connect(outputAudioProcessor, SIGNAL(playingFrame(QByteArray*)), inputAudioProcessor, SLOT(addEchoFrame(QByteArray*)));
+		}
+		inputAudioProcessor->open(QIODevice::WriteOnly | QIODevice::Unbuffered);
+	}
+	if (!inputAudioDevice) {
+		inputAudioDevice = AudioDeviceHelper::getPreferedInputDevice();
+	}
+	connect(inputAudioProcessor, SIGNAL(networkPacketReady()), this, SLOT(sendAudioData()));
+	inputAudioDevice->start(inputAudioProcessor);
+	checkAudioDevicesAtCallStart();
 }
 
 void VOIPChatWidgetHolder::checkAudioDevicesAtCallStart()

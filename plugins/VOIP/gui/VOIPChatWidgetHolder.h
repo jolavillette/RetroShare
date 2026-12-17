@@ -176,6 +176,10 @@ private:
 	QString peerName(const RsPeerId& peer_id = RsPeerId());
 	void checkAudioDevicesAtCallStart();
 	void showAudioInputProblem(const QString& text);
+	// The call's microphone, opened once the system allows its use (macOS asks
+	// the user the first time).
+	void startAudioInput();
+	bool microphoneAccessGranted;
 
 	QTimer *timerAudioInputCheck;
 	qint64 audioInputBytesAtStart;
