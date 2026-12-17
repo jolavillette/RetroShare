@@ -164,6 +164,7 @@ ChatLobbyWidget::ChatLobbyWidget(QWidget *parent, Qt::WindowFlags flags)
 
 	RSElidedItemDelegate *itemDelegate = new RSElidedItemDelegate(this);
 	itemDelegate->setSpacing(QSize(W/2, H/4));
+	itemDelegate->setOnlyPlainText(true);
 	ui.lobbyTreeWidget->setItemDelegate(itemDelegate);
 
 	ui.lobbyTreeWidget->setColumnCount(COLUMN_COUNT);
