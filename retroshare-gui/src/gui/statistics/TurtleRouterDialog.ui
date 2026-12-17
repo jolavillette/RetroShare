@@ -92,7 +92,7 @@
          </property>
          <column>
           <property name="text">
-           <string>Hashes \ Tunnel ID</string>
+           <string>Files \ Tunnel ID</string>
           </property>
          </column>
          <column>
