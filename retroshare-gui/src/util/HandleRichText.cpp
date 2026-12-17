@@ -583,6 +583,8 @@ void RsHtml::embedHtml(QTextDocument *textDocument, QDomDocument& doc, QDomEleme
 				// skip it
 			} else if(element.tagName().toLower() == "style") {
 				// skip it
+			} else if (embedInfos.myType == Img && (element.tagName().toLower() == "pre" || element.tagName().toLower() == "tt" || element.tagName().toLower() == "code")) {
+				// code is shown as typed: no smileys in it, "(b)" or ":D" stay text
 			} else if (element.tagName().toLower() == "a") {
 				// skip it
 				if (embedInfos.myType == Ahref) {
