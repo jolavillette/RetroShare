@@ -1868,26 +1868,26 @@ void ChatWidget::messageHistory()
 	imBrowser->show();
 }
 
+// The file pickers below belong to this widget: their callbacks never run once it is gone
 void ChatWidget::addExtraFile()
 {
-	QStringList files;
-	if (misc::getOpenFileNames(this, RshareSettings::LASTDIR_EXTRAFILE, tr("Add Extra File"), "", files)) {
+	misc::openFileNames(this, RshareSettings::LASTDIR_EXTRAFILE, tr("Add Extra File"), "", [this](const QStringList& files)
+	{
 		ui->hashBox->addAttachments(files,mDefaultExtraFileFlags /*, 0*/);
-	}
+	});
 }
 
 void ChatWidget::addExtraPicture()
 {
-	// select a picture file
-	QString file;
-	if (misc::getOpenFileName(window(), RshareSettings::LASTDIR_IMAGES, tr("Load Picture File"), "Pictures (*.png *.xpm *.jpg *.jpeg *.gif *.webp )", file)) {
+	misc::openFileName(this, RshareSettings::LASTDIR_IMAGES, tr("Load Picture File"), "Pictures (*.png *.xpm *.jpg *.jpeg *.gif *.webp )", [this](const QString& file)
+	{
 		QString encodedImage;
 		uint32_t maxMessageSize = this->maxMessageSize();
         if (RsHtml::makeEmbeddedImage(file, encodedImage, 640*480, maxMessageSize - 200)) {		//-200 for the html stuff
 			QTextDocumentFragment fragment = QTextDocumentFragment::fromHtml(encodedImage);
 			ui->chatTextEdit->textCursor().insertFragment(fragment);
 		}
-	}
+	});
 }
 
 void ChatWidget::fileHashingFinished(QList<HashedFile> hashedFiles)
