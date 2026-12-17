@@ -757,13 +757,15 @@ bool AppUpdater::launchInstaller(QString& error)
 	}
 	// A portable copy: once this process is gone, the package is unpacked
 	// aside, the program's files are copied into .update-old (the profile,
-	// Data, the runtime logs, log, and the portable mark are not touched),
-	// the new files written over them, the old ones they do not replace
-	// removed, and the new version started. Any failure copies the previous
-	// files back from .update-old, which is removed only once all of them
-	// are back, and starts them again. A file in use is tried again for 12 s;
-	// before each start, a missing program, zlib1.dll or Qt DLL is logged and
-	// copied back when a copy of it is there.
+	// Data, the runtime logs, log, and the portable mark are not touched,
+	// but for the package's plugins in Data\extensions6, the only folder a
+	// portable copy loads them from), the new files written over them, the
+	// old ones they do not replace removed, and the new version started.
+	// Any failure copies the previous files back from .update-old, which is
+	// removed only once all of them are back, and starts them again. A file
+	// in use is tried again for 12 s; before each start, a missing program,
+	// zlib1.dll or Qt DLL is logged and copied back when a copy of it is
+	// there.
 	const QString dir = QDir::toNativeSeparators(QCoreApplication::applicationDirPath());
 	const QString backup = dir + "\\.update-old";
 	if(!writeState(from, mVersion, backup))
@@ -796,6 +798,17 @@ function Files($Root) {
 	foreach ($i in (Get-ChildItem -LiteralPath $Root -Force | Where-Object { $Keep -notcontains $_.Name })) {
 		if ($i.PSIsContainer) { Get-ChildItem -LiteralPath $i.FullName -Recurse -Force -File | ForEach-Object { $_.FullName.Substring($Cut) } }
 		else { $i.Name }
+	}
+}
+# The plugins under $Root\Data\extensions6, as paths relative to $Root: a
+# portable copy loads its plugins only from there. Those of the package are
+# program files, written over the previous ones; a plugin the package does
+# not have is left alone.
+$Plugins = 'Data\extensions6'
+function PluginFiles($Root) {
+	$d = Join-Path $Root $Plugins
+	if (Test-Path -LiteralPath $d -PathType Container) {
+		Get-ChildItem -LiteralPath $d -Force -File | ForEach-Object { Join-Path $Plugins $_.Name }
 	}
 }
 # Both files are there, with the same content.
@@ -865,9 +878,9 @@ function Launch($Need, $Src) {
 # every file of it is back; the ones that are not are logged.
 function Restore {
 	try {
-		$Old = @(Files $Backup)
+		$Old = @(Files $Backup) + @(PluginFiles $Backup)
 		if ($Old.Count -eq 0) { Say "$Backup holds no file: nothing put back"; return $false }
-		foreach ($f in @(Files $Dir)) {
+		foreach ($f in @(Files $Dir) + $NewPlugins) {
 			if ($Old -notcontains $f) { DropItem (Join-Path $Dir $f) | Out-Null }
 		}
 		$Left = @()
@@ -900,6 +913,7 @@ $Found = Get-ChildItem -LiteralPath $Temp -Recurse -Filter $Name | Select-Object
 if (-not $Found) { DropItem $Temp | Out-Null; Fail "the package has no $Name"; Launch $OldNeed $Backup | Out-Null; exit 1 }
 $New = $Found.DirectoryName
 $NewNeed = Needed $New
+$NewPlugins = @(PluginFiles $New)
 # The previous version is copied into .update-old, not moved: its files stay
 # in place until the new ones are written over them.
 try {
@@ -907,7 +921,7 @@ try {
 		Say 'removing the .update-old of an earlier update'
 		if (-not (DropItem $Backup)) { throw 'cannot remove the .update-old of an earlier update' }
 	}
-	foreach ($f in @(Files $Dir)) {
+	foreach ($f in @(Files $Dir) + @($NewPlugins | Where-Object { Test-Path -LiteralPath (Join-Path $Dir $_) -PathType Leaf })) {
 		if (-not (PutFile (Join-Path $Dir $f) (Join-Path $Backup $f))) { throw "cannot copy $f" }
 	}
 } catch {
@@ -921,7 +935,7 @@ try {
 Say "previous version copied into $Backup"
 try {
 	$NewFiles = @(Files $New)
-	foreach ($f in $NewFiles) {
+	foreach ($f in $NewFiles + $NewPlugins) {
 		if (-not (PutFile (Join-Path $New $f) (Join-Path $Dir $f))) { throw "cannot write $f" }
 	}
 } catch {
