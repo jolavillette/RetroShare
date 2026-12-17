@@ -19,6 +19,7 @@
  *******************************************************************************/
 
 #include <unistd.h>
+#include <functional>
 #include <memory>
 
 #include <QCheckBox>
@@ -28,6 +29,7 @@
 #include <QWidgetAction>
 #include <QStyledItemDelegate>
 #include <QPainter>
+#include <QResizeEvent>
 #include <QTimer>
 
 #include "IdDialog.h"
@@ -128,6 +130,43 @@
 #define CIRCLE_MEMBERSHIP_CATEGORIES 1
 
 static const uint32_t SortRole = Qt::UserRole+1 ;
+
+// The width of the identity list's name column that makes the visible columns fill a viewport this wide, not less
+// than ten lines of text.
+static int nameColumnFillWidth(QTreeView *view, int viewportWidth)
+{
+	int others = 0;
+	for(int i=0;i<RsIdentityListModel::COLUMN_THREAD_NB_COLUMNS;++i)
+		if(i != RsIdentityListModel::COLUMN_THREAD_NAME && !view->isColumnHidden(i))
+			others += view->columnWidth(i);
+
+	const int minimum = 10 * QFontMetricsF(view->font()).height();
+	return std::max(minimum, viewportWidth - others);
+}
+
+namespace {
+// Calls a function at each resize of the widget it watches; the widget handles the resize as usual.
+class ResizeWatcher : public QObject
+{
+public:
+	ResizeWatcher(QWidget *watched, std::function<void(const QResizeEvent *)> onResize)
+	    : QObject(watched), mOnResize(std::move(onResize))
+	{
+		watched->installEventFilter(this);
+	}
+
+protected:
+	bool eventFilter(QObject *, QEvent *e) override
+	{
+		if(e->type() == QEvent::Resize)
+			mOnResize(static_cast<const QResizeEvent *>(e));
+		return false;
+	}
+
+private:
+	std::function<void(const QResizeEvent *)> mOnResize;
+};
+}
 
 #ifdef TO_REMOVE
 // quick solution for RSID_COL_VOTES sorting
@@ -441,6 +480,22 @@ IdDialog::IdDialog(QWidget *parent)
 	};
 	setIdHeaderModes();
 	connect(mProxyModel, &QAbstractItemModel::modelReset, this, setIdHeaderModes);
+
+	/* While the name column has the width that fills the list (set at the first showing, see showEvent()), it
+	 * follows the list's width as a Stretch column does: the vertical scroll bar that shows up once the identities
+	 * are more than the list's height shows, a moved splitter, a resized window. Else the list gets a horizontal
+	 * scroll bar and its last column is cut. A width the user gave the column is kept. */
+	QTreeView *idView = ui->idTreeWidget;
+	new ResizeWatcher(idView->viewport(), [idView](const QResizeEvent *e)
+	{
+		const int oldWidth = e->oldSize().width();
+		const int newWidth = e->size().width();
+		if(oldWidth <= 0 || newWidth == oldWidth || idView->isColumnHidden(RsIdentityListModel::COLUMN_THREAD_NAME))
+			return;
+
+		if(idView->columnWidth(RsIdentityListModel::COLUMN_THREAD_NAME) == nameColumnFillWidth(idView, oldWidth))
+			idView->setColumnWidth(RsIdentityListModel::COLUMN_THREAD_NAME, nameColumnFillWidth(idView, newWidth));
+	});
 
     mStateHelper->setActive(IDDIALOG_IDDETAILS, false);
     mStateHelper->setActive(IDDIALOG_REPLIST, false);
@@ -1069,14 +1124,8 @@ void IdDialog::showEvent(QShowEvent *s)
 		// No saved width: the name column takes the width the other visible columns leave, once the page has its size.
 		QTimer::singleShot(0, this, [this]()
 		{
-			int others = 0;
-			for(int i=0;i<RsIdentityListModel::COLUMN_THREAD_NB_COLUMNS;++i)
-				if(i != RsIdentityListModel::COLUMN_THREAD_NAME && !ui->idTreeWidget->isColumnHidden(i))
-					others += ui->idTreeWidget->columnWidth(i);
-
-			int minimum = 10 * QFontMetricsF(ui->idTreeWidget->font()).height();
 			ui->idTreeWidget->setColumnWidth(RsIdentityListModel::COLUMN_THREAD_NAME,
-			                                 std::max(minimum, ui->idTreeWidget->viewport()->width() - others));
+			                                 nameColumnFillWidth(ui->idTreeWidget, ui->idTreeWidget->viewport()->width()));
 		});
 	}
 }
