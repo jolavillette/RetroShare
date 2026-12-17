@@ -172,7 +172,9 @@ void RttStatistics::updateRttValues()
         RsPeerDetails details;
         rsPeers->getPeerDetails(*it, details);
         QString peerName = QString::fromUtf8(details.name.c_str());
-        QString ipAddress = QString::fromStdString(details.extAddr);
+        // The address the friend is connected from (extAddr is the address it announces, INVALID_IP for a
+        // friend on the local network); a hidden node keeps "hidden".
+        QString ipAddress = QString::fromStdString(details.isHiddenNode || details.connectAddr.empty() ? details.extAddr : details.connectAddr);
 
         // 2. Take the item from the map. 
         // This removes it from the 'existingItems' hash so it won't be deleted later.
