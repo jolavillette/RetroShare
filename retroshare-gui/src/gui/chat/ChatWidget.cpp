@@ -62,6 +62,7 @@
 #include <QApplication>
 #include <QBuffer>
 #include <QColorDialog>
+#include <QElapsedTimer>
 #include <QKeyEvent>
 #include <QMenu>
 #include <QMessageBox>
@@ -467,6 +468,9 @@ void ChatWidget::init(const ChatId &chat_id, const QString &title)
         ui->headerBFrame->setVisible(false);
     }
 
+	// The history lines go to mHeldChatMsgs (addChatMsg()) and are drawn by drawHeldChatMsgs()
+	mHoldChatMsgs = true;
+
 	if (rsHistory->getEnable(hist_chat_type))
 	{
 		// get chat messages from history
@@ -507,7 +511,34 @@ void ChatWidget::init(const ChatId &chat_id, const QString &title)
 		}
 	}
 
+	mHoldChatMsgs = false;
+	drawHeldChatMsgs();
+
 	processSettings(true);
+}
+
+void ChatWidget::drawHeldChatMsgs()
+{
+	// Lines until the batch took 50 ms, one at least: a line costs from under a ms to tens of ms (links, long
+	// messages, smileys), and the whole history of a window in one event can keep the GUI frozen most of a second.
+	QElapsedTimer batchClock;
+	batchClock.start();
+
+	while (!mHeldChatMsgs.empty())
+	{
+		const std::function<void()> draw = std::move(mHeldChatMsgs.front());
+		mHeldChatMsgs.pop_front();
+
+		mDrawingHeldChatMsg = true;
+		draw();
+		mDrawingHeldChatMsg = false;
+
+		if (batchClock.elapsed() >= 50)
+			break;
+	}
+
+	if (!mHeldChatMsgs.empty())
+		QTimer::singleShot(0, this, SLOT(drawHeldChatMsgs()));
 }
 
 ChatId ChatWidget::getChatId()
@@ -1147,6 +1178,14 @@ void ChatWidget::addChatMsg(bool incoming, const QString &name, const RsGxsId gx
                             , const QDateTime &sendTime, const QDateTime &recvTime
                             , const QString &message, MsgType chatType, const RsChatMsgRef &msgRef)
 {
+	// While the history read by init() is drawn a few lines at a time, a message waits behind it, to stay below it
+	if (!mDrawingHeldChatMsg && (mHoldChatMsgs || !mHeldChatMsgs.empty()))
+	{
+		mHeldChatMsgs.push_back([this, incoming, name, gxsId, sendTime, recvTime, message, chatType, msgRef]()
+		        { addChatMsg(incoming, name, gxsId, sendTime, recvTime, message, chatType, msgRef); });
+		return;
+	}
+
 #ifdef CHAT_DEBUG
 	std::cout << "ChatWidget::addChatMsg message : " << message.toStdString() << std::endl;
 #endif
@@ -1805,6 +1844,7 @@ void ChatWidget::sendSticker()
 void ChatWidget::clearChatHistory()
 {
 	ui->textBrowser->clear();
+	mHeldChatMsgs.clear();
 	on_searchButton_clicked(false);
 	ui->markButton->setChecked(false);
 	if (chatType() == CHATTYPE_LOBBY) {
