@@ -189,6 +189,15 @@ LanguageSupport::translate(const QString &languageCode)
     removePluginTranslation();
   }
 
+  /* The translator of Qt's own texts (the buttons of the message boxes, the file dialogs...) is replaced too: the
+   * language is set twice at start, for the login window, then for the node opened, which may speak another one. */
+  static QTranslator *qtTranslator = NULL;
+  if (qtTranslator) {
+    QApplication::removeTranslator(qtTranslator);
+    delete qtTranslator;
+    qtTranslator = NULL;
+  }
+
   if (languageCode == "en")
     return true;
 
@@ -212,6 +221,7 @@ LanguageSupport::translate(const QString &languageCode)
 
   if (qtTranslationLoaded) {
     QApplication::installTranslator(systemQtTranslator);
+    qtTranslator = systemQtTranslator;
   } else {
     delete systemQtTranslator;
   }
