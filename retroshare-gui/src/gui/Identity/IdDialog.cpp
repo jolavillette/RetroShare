@@ -2616,6 +2616,8 @@ void IdDialog::chatIdentity(const RsGxsId& toGxsId)
 	QAction* action = qobject_cast<QAction*>(QObject::sender());
 	if(!action)
 	{
+		// A double-click names no identity: chat as the one chosen in Preferences, Chats ("Default identity for chat
+		// rooms"). The first of the own identities is only the one whose id sorts first, whichever the user meant.
 		std::list<RsGxsId> ownIdentities;
 		rsIdentity->getOwnIds(ownIdentities);
 		if(ownIdentities.empty())
@@ -2624,7 +2626,13 @@ void IdDialog::chatIdentity(const RsGxsId& toGxsId)
 			          << " is empty!" << std::endl;
 			return;
 		}
-		else fromGxsId = ownIdentities.front();
+
+		RsGxsId defaultId;
+		rsChats->getDefaultIdentityForChatLobby(defaultId);
+		if(!defaultId.isNull() && rsIdentity->isOwnId(defaultId))
+			fromGxsId = defaultId;
+		else
+			fromGxsId = ownIdentities.front();
 	}
 	else fromGxsId = RsGxsId(action->data().toString().toStdString());
 
