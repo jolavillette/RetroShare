@@ -1358,10 +1358,17 @@ static void optimizeHtml(QDomDocument& doc
 					className = QString("S%1").arg(knownStyle.count());
 					knownStyle.insert(style, className);
 
-					// Now add this for each attribute values
+					// Now add this for each attribute values. Only the spaces around the
+					// property name and around its value go: a value keeps its own spaces
+					// (font-family:'Courier New', margin:0px 0px 0px 0px).
 					QStringList styles = style.split(';');
 					foreach (QString pair, styles) {
-						pair.replace(" ","");
+						const int colon = pair.indexOf(':');
+						if (colon >= 0) {
+							pair = pair.left(colon).trimmed() + QLatin1Char(':') + pair.mid(colon + 1).trimmed();
+						} else {
+							pair = pair.trimmed();
+						}
 						if (!pair.isEmpty()) {
 							QStringList& stylesListItem = stylesList[pair];
 							
