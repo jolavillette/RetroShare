@@ -700,11 +700,12 @@ void RemoteSharedFilesDialog::spawnCustomPopupMenu( QPoint point )
 
                 contextMenu->addSeparator() ;//------------------------------------
 
-                QMenu collectionMenu(tr("Collection"), this);
-                collectionMenu.setIcon(QIcon(IMAGE_LIBRARY));
-                collectionMenu.addAction(collCreateAct);
-                collectionMenu.addAction(collOpenAct);
-                contextMenu->addMenu(&collectionMenu) ;
+                // Owned by contextMenu, so that it lives until contextMenu is shown and deleted.
+                QMenu *collectionMenu = new QMenu(tr("Collection"), contextMenu);
+                collectionMenu->setIcon(QIcon(IMAGE_LIBRARY));
+                collectionMenu->addAction(collCreateAct);
+                collectionMenu->addAction(collOpenAct);
+                contextMenu->addMenu(collectionMenu) ;
 
             }
 
@@ -964,6 +965,7 @@ void SharedFilesDialog::collOpen()
                 if (qinfo.absoluteFilePath().endsWith(RsCollection::ExtensionString)) {
 
                     RsCollectionDialog::openExistingCollection(qinfo.absoluteFilePath(),true);
+                    return;
                 }
             }
         }
@@ -980,6 +982,8 @@ void SharedFilesDialog::collOpen()
 
     if(err == RsCollection::RsCollectionErrorCode::COLLECTION_NO_ERROR)
         RsCollectionDialog::downloadFiles(collection);
+    else
+        QMessageBox::information(nullptr,tr("Error opening collection file"),RsCollection::errorString(err));
 }
 
 void LocalSharedFilesDialog::playselectedfiles()
