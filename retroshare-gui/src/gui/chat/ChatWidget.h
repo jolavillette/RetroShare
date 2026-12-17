@@ -218,6 +218,7 @@ private slots:
 	void textCode();
 	void textCodeBlock();
 	void textBulletList();
+	void markdownToFormatting();
 	void showFormatBar(bool show);
 	void updateFormatActions();
 

@@ -75,6 +75,13 @@
 #define FMM_SMALLER 1.8
 #define FMM_THRESHOLD 25
 
+// "Markdown to formatting" reads the selection with Qt's own Markdown reader (Qt 5.14 and later, when built with it)
+#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+#	if QT_CONFIG(textmarkdownreader)
+#		define RS_CHAT_MARKDOWN 1
+#	endif
+#endif
+
 // The font family of code, inline or in a block. Qt draws <pre> and <tt> in it too.
 static const QString CODE_FONT_FAMILY = QStringLiteral("monospace");
 
@@ -148,6 +155,10 @@ static void setCodeBlock(const QTextCursor &cursor, bool on, const QTextCharForm
 			blockFormat.setTopMargin(0);
 			blockFormat.setBottomMargin(0);
 			blockFormat.setIndent(0);
+#ifdef RS_CHAT_MARKDOWN
+			blockFormat.clearProperty(QTextFormat::BlockCodeFence);
+			blockFormat.clearProperty(QTextFormat::BlockCodeLanguage);
+#endif
 		}
 		QTextCursor line(block);
 		line.setBlockFormat(blockFormat);
@@ -1795,8 +1806,8 @@ void ChatWidget::setFont()
 	PeerSettings->setPrivateChatFont(chatId, currentFont.toString());
 }
 
-/* The formatting toolbar, above the input: bold, italic, underline, strikethrough, code, code block and bullet
- * list. The button beside the font button shows or hides it (setting "Chat/ShowFormatBar").
+/* The formatting toolbar, above the input: bold, italic, underline, strikethrough, code, code block, bullet list and
+ * "Markdown to formatting". The button beside the font button shows or hides it (setting "Chat/ShowFormatBar").
  * The shortcuts (Ctrl+B, Ctrl+I, Ctrl+U) work in the input, the toolbar shown or not. */
 void ChatWidget::setupFormatBar(const QSize &iconSize)
 {
@@ -1816,6 +1827,11 @@ void ChatWidget::setupFormatBar(const QSize &iconSize)
 	QList<QList<QAction*> > groups;
 	groups << (QList<QAction*>() << ui->actionBold << ui->actionItalic << ui->actionUnderline << ui->actionStrike);
 	groups << (QList<QAction*>() << ui->actionCode << ui->actionCodeBlock << ui->actionBulletList);
+#ifdef RS_CHAT_MARKDOWN
+	connect(ui->actionMarkdownToFormatting, &QAction::triggered, this, &ChatWidget::markdownToFormatting);
+	groups << (QList<QAction*>() << ui->actionMarkdownToFormatting);
+	ui->chatTextEdit->addContextMenuAction(ui->actionMarkdownToFormatting);
+#endif
 
 	const int buttonIcon = QFontMetricsF(font()).height();
 	mFormatBar = new QFrame(this);
@@ -1886,6 +1902,7 @@ void ChatWidget::updateFormatActions()
 	foreach (QAction *action, QList<QAction*>() << ui->actionBold << ui->actionItalic << ui->actionUnderline
 	         << ui->actionStrike << ui->actionCode << ui->actionCodeBlock << ui->actionBulletList)
 		action->setEnabled(rich);
+	ui->actionMarkdownToFormatting->setEnabled(rich && cursor.hasSelection());
 }
 
 /* Formats the selection; without one, the word the cursor is in. At the start or the end of a word, as right after a
@@ -1976,6 +1993,79 @@ void ChatWidget::textBulletList()
 	cursor.endEditBlock();
 	ui->chatTextEdit->setFocus();
 	updateFormatActions();
+}
+
+/* Markdown to formatting: the selected text, read as Markdown, replaced by the formatting it describes, in one step
+ * of undo. The text keeps the chat font and colour; code (inline and blocks) gets the format of the toolbar's Code
+ * and Code block, and the lines keep no margin, as typed lines. */
+void ChatWidget::markdownToFormatting()
+{
+#ifdef RS_CHAT_MARKDOWN
+	QTextCursor cursor = ui->chatTextEdit->textCursor();
+	if (!cursor.hasSelection())
+		return;
+
+	QTextDocument markdown;
+	markdown.setMarkdown(cursor.selection().toPlainText());
+
+	QTextCharFormat text;
+	text.setForeground(currentColor);
+	text.setFont(currentFont);
+	const QTextCharFormat code = codeCharFormat();
+
+	struct Run { int position; int length; QTextCharFormat format; };
+	QList<Run> runs;
+	QList<QTextBlock> codeBlocks;
+	QList<QTextBlock> emptyCodeEnds;	// the empty line Qt 5 leaves at the end of a code block
+	for (QTextBlock block = markdown.begin(); block.isValid(); block = block.next()) {
+		const QTextBlockFormat blockFormat = block.blockFormat();
+		const bool codeBlock = blockFormat.nonBreakableLines() || blockFormat.hasProperty(QTextFormat::BlockCodeFence)
+		                       || blockFormat.hasProperty(QTextFormat::BlockCodeLanguage);
+		if (codeBlock) {
+			const QTextBlockFormat next = block.next().blockFormat();
+			const bool nextIsCode = block.next().isValid() && (next.nonBreakableLines() || next.hasProperty(QTextFormat::BlockCodeFence)
+			                                                   || next.hasProperty(QTextFormat::BlockCodeLanguage));
+			if (block.length() <= 1 && !nextIsCode && block != markdown.begin())
+				emptyCodeEnds << block;
+			else
+				codeBlocks << block;
+		}
+		for (QTextBlock::iterator it = block.begin(); !it.atEnd(); ++it) {
+			const QTextFragment fragment = it.fragment();
+			QTextCharFormat format = text;
+			format.merge(fragment.charFormat());
+			if (codeBlock || isCodeFormat(fragment.charFormat()))
+				format.merge(code);
+			runs << Run{fragment.position(), fragment.length(), format};
+		}
+	}
+
+	QTextCursor edit(&markdown);
+	foreach (const Run &run, runs) {
+		edit.setPosition(run.position);
+		edit.setPosition(run.position + run.length, QTextCursor::KeepAnchor);
+		edit.setCharFormat(run.format);
+	}
+	for (QTextBlock block = markdown.begin(); block.isValid(); block = block.next()) {
+		QTextBlockFormat blockFormat = block.blockFormat();
+		blockFormat.setTopMargin(0);
+		blockFormat.setBottomMargin(0);
+		QTextCursor(block).setBlockFormat(blockFormat);
+	}
+	foreach (const QTextBlock &block, codeBlocks)
+		setCodeBlock(QTextCursor(block), true, code);
+	for (int i = emptyCodeEnds.size() - 1; i >= 0; --i) {
+		QTextCursor end(emptyCodeEnds.at(i));
+		end.movePosition(QTextCursor::PreviousCharacter, QTextCursor::KeepAnchor);
+		end.removeSelectedText();
+	}
+
+	cursor.beginEditBlock();
+	cursor.insertFragment(QTextDocumentFragment(&markdown));
+	cursor.endEditBlock();
+	ui->chatTextEdit->setTextCursor(cursor);
+	ui->chatTextEdit->setFocus();
+#endif
 }
 
 void ChatWidget::smileyWidget()

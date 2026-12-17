@@ -1013,6 +1013,18 @@ border-image: url(:/images/closepressed.png)
     <string>Bullet list</string>
    </property>
   </action>
+  <action name="actionMarkdownToFormatting">
+   <property name="icon">
+    <iconset resource="../icons.qrc">
+     <normaloff>:/icons/png/markdown-mark.png</normaloff>:/icons/png/markdown-mark.png</iconset>
+   </property>
+   <property name="text">
+    <string>Markdown to formatting</string>
+   </property>
+   <property name="toolTip">
+    <string>Formats the selected text written in Markdown: **bold**, *italic*, `code`, ``` code blocks ```, lists</string>
+   </property>
+  </action>
   <action name="actionShowFormatBar">
    <property name="checkable">
     <bool>true</bool>
