@@ -244,7 +244,7 @@ ChatPage::ChatPage(QWidget * parent, Qt::WindowFlags flags)
 	connect(ui.minimumFontSize,               SIGNAL(valueChanged(int)),        this, SLOT(updateFontsAndEmotes()));
 	connect(ui.checkBox_enableBold,           SIGNAL(toggled(bool)),            this, SLOT(updateFontsAndEmotes()));
 	connect(ui.checkBox_enableItalics,        SIGNAL(toggled(bool)),            this, SLOT(updateFontsAndEmotes()));
-	connect(ui.minimumContrast,               SIGNAL(valueChanged(int)),        this, SLOT(updateFontsAndEmotes()));
+	connect(ui.minimumContrast, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, &ChatPage::updateFontsAndEmotes);
 
 	connect(ui.distantChatComboBox,        SIGNAL(currentIndexChanged(int)), this, SLOT(updateChatParams()));
 	connect(ui.sendMessageWithCtrlReturn,  SIGNAL(toggled(bool)),            this, SLOT(updateChatParams()));
