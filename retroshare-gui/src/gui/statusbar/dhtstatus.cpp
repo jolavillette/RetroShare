@@ -147,7 +147,8 @@ void DHTStatus::setSizeEstimate(const QString &prefix)
 void DHTStatus::getDHTStatus()
 {
 	statusDHT->setVisible(!_compactMode);
-	QString text = _compactMode?statusDHT->text():"";
+	// compact mode: the light's tooltip starts with the hidden label, then a space and the state
+	QString text = _compactMode ? statusDHT->text() + " " : QString();
 
 	/* now the extra bit .... switch on check boxes */
 	RsConfigNetStatus config;
