@@ -340,8 +340,8 @@ void HomePage::copyId()
 
 void HomePage::saveCert()
 {
-    QString fileName = QFileDialog::getSaveFileName(this, tr("Save as..."), "", tr("RetroShare Certificate (*.rsc );;All Files (*)"));
-    if (fileName.isEmpty())
+    QString fileName;
+    if (!misc::getSaveFileName(this, RshareSettings::LASTDIR_CERT, tr("Save as..."), tr("RetroShare Certificate (*.rsc );;All Files (*)"), fileName))
         return;
 
     QFile file(fileName);
