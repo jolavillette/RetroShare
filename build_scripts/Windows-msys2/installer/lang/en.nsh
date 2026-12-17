@@ -20,6 +20,8 @@
 ;!insertmacro LANG_STRING Section_Link_Desc "Associate ${APPNAME} with .pqi file extension."
 !insertmacro LANG_STRING Section_AutoStart "Auto Startup"
 !insertmacro LANG_STRING Section_AutoStart_Desc "Auto-Run at startup."
+!insertmacro LANG_STRING Section_Firewall "Allow ${APPNAME} in the Windows firewall"
+!insertmacro LANG_STRING Section_Firewall_Desc "Connections from friends and local network discovery, on private and domain networks (not public ones). The uninstaller removes the rule."
 !insertmacro LANG_STRING Page_InstallMode "Installation Mode"
 !insertmacro LANG_STRING Page_InstallMode_Desc "Choose how you want to install ${APPNAME}."
 !insertmacro LANG_STRING Page_InstallMode_Standard "&Standard installation"
