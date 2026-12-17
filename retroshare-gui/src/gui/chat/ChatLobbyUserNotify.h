@@ -30,14 +30,16 @@
 
 struct ActionTag {
 	ChatLobbyId cli;
-	QString timeStamp;
+	QString timeStamp;	// key of the line in the unread list
 	bool removeALL;
+	QString anchor;		// anchor of the line in the chat widget
 };
 Q_DECLARE_METATYPE(ActionTag)
 
 struct MsgData {
 	QString text;
 	bool unread;
+	QString anchor;		// anchor of the line in the chat widget, shared by the lines of a same second
 };
 Q_DECLARE_METATYPE(MsgData)
 
