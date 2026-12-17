@@ -44,6 +44,7 @@
 #define RSHTML_FORMATTEXT_CLEANSTYLE          (RSHTML_FORMATTEXT_REMOVE_FONT | RSHTML_FORMATTEXT_REMOVE_COLOR)
 #define RSHTML_FORMATTEXT_NO_EMBED            0x0400//1024
 #define RSHTML_FORMATTEXT_USE_CMARK           0x0800//2048
+#define RSHTML_FORMATTEXT_SPLIT_LONG_PARAGRAPHS 0x1000//4096	/* See RsHtml::splitLongParagraphs() */
 /* Flags for RsHtml::optimizeHtml */
 #define RSHTML_OPTIMIZEHTML_MASK              (RSHTML_FORMATTEXT_CLEANSTYLE | RSHTML_FORMATTEXT_FIX_COLORS | RSHTML_FORMATTEXT_OPTIMIZE)
 
@@ -69,6 +70,15 @@ public:
 	static void    optimizeHtml(QTextEdit *textEdit, QString &text, unsigned int flag = 0);
 	static void    optimizeHtml(QString &text, unsigned int flag = 0, const QColor &backgroundColor = Qt::white, qreal desiredContrast = 1.0, int desiredMinimumFontSize = 10);
 	static QString toHtml(QString text, bool realHtml = true);
+
+	// Splits at its line breaks every paragraph holding many <br> directly, so
+	// that the text is laid out as it is shown instead of all at once. Qt lays
+	// out the blocks of a text that are visible first and the others in small
+	// steps later, but each block whole: a weekly changelog post written as one
+	// <p> of 88 KB with 666 <br> took 300 ms to show on Windows, at every showing.
+	// The parts keep the paragraph's attributes and no margin between them, so
+	// the text looks the same. Returns the text unchanged when there is nothing to split.
+	static QString splitLongParagraphs(const QString &html);
 	static bool    makeEmbeddedImage(const QString &fileName, QString &embeddedImage, const int maxPixels, const int maxBytes = -1, const QString &cssClass = QString());
 
     static bool    makeEmbeddedImage(const QImage &originalImage, QString &embeddedImage, const int maxPixels, const int maxBytes = -1, const QString &cssClass = QString());
