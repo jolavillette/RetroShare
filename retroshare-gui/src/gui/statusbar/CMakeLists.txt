@@ -32,7 +32,6 @@ target_sources(${PROJECT_NAME}
 	discstatus.h
 	hashingstatus.h
 	natstatus.h
-	OpModeStatus.h
 	peerstatus.h
 	ratesstatus.h
 	SoundStatus.h
@@ -49,7 +48,6 @@ target_sources(${PROJECT_NAME}
 	hashingstatus.cpp
 	discstatus.cpp
 	SoundStatus.cpp
-	OpModeStatus.cpp
 	ToasterDisable.cpp
 	SysTrayStatus.cpp
 
