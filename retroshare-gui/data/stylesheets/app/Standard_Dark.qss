@@ -2319,6 +2319,18 @@ QLabel#avatarLabel{
 	border-radius: 4px;
 }
 
+/* Informative objects (name starting by info_): default.qss draws them light yellow with black text */
+QObject[objectName^="info_"]:enabled {
+	color: #E0E1E3;
+	border: 1px solid #A39A3E;
+	background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #4A4628, stop:1 #3D3920);
+}
+QFrame[objectName^="info_"] > QLabel
+{
+	color: #E0E1E3;
+	background: transparent;
+}
+
 
 /* HeaderFrame & TitleBarFrame */
 
