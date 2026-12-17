@@ -719,6 +719,17 @@ void ChatLobbyWidget::updateDisplay()
 #ifdef CHAT_LOBBY_GUI_DEBUG
 	std::cerr << "got " << visibleLobbies.size() << " visible lobbies" << std::endl;
 #endif
+	// The rooms listed follow the search in the field: filterItems() runs again once the tree is up to date,
+	// when this function returns.
+	struct FilterWhenDone
+	{
+		ChatLobbyWidget *w;
+		~FilterWhenDone()
+		{
+			if (!w->ui.filterLineEdit->text().isEmpty())
+				w->filterItems(w->ui.filterLineEdit->text());
+		}
+	} filterWhenDone{this};
 
 	// The tree is not sorted while it is refreshed: every change of a sorted item puts it back
 	// in its place at once, with comparisons that convert numbers to text. It is sorted once at
@@ -1630,9 +1641,25 @@ void ChatLobbyWidget::filterItems(const QString &text)
 {
 	int filterColumn = ui.filterLineEdit->currentFilter();
 
+	// The top level items are the folders. While a search is active, a folder is shown only when it holds a row
+	// found; with no search, the subscribed folders are shown when they hold a room, the other folders always.
 	int count = ui.lobbyTreeWidget->topLevelItemCount ();
 	for (int index = 0; index < count; ++index) {
-		filterItem(ui.lobbyTreeWidget->topLevelItem(index), text, filterColumn);
+		QTreeWidgetItem *folder = ui.lobbyTreeWidget->topLevelItem(index);
+
+		int visibleChildCount = 0;
+		int childCount = folder->childCount();
+		for (int child = 0; child < childCount; ++child) {
+			if (filterItem(folder->child(child), text, filterColumn)) {
+				++visibleChildCount;
+			}
+		}
+
+		if (text.isEmpty()) {
+			folder->setHidden((folder == privateSubLobbyItem || folder == publicSubLobbyItem) && childCount == 0);
+		} else {
+			folder->setHidden(visibleChildCount == 0);
+		}
 	}
 }
 
