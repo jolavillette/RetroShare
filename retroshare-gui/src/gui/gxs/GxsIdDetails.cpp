@@ -689,8 +689,12 @@ void GxsIdDetails::checkCleanImagesCache()
         cleanupIconCache(mDefaultGroupIconCache, now, nb_deleted, size_deleted, total_size, "group");
 
         mLastIconCacheCleaning = now;
+#ifdef DEBUG_GXSIDDETAILS
+        // Debug only: this runs on the GUI thread while items are painted, and a write to a log file on a
+        // busy disk blocked it for 2.3 s.
         std::cerr << "(II) Removed " << nb_deleted << " (" << size_deleted << " bytes) unused icons. Cache contains "
                   << (mDefaultIconCache.size() + mDefaultGroupIconCache.size()) << " icons (" << total_size << " bytes)"<< std::endl;
+#endif
     }
 }
 
