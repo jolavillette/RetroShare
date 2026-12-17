@@ -992,12 +992,73 @@ void PostedListWidgetWithModel::subscribeGroup(bool subscribe)
 	} );
 }
 
+// A vote is signed with the key of the identity chosen in the box above the posts. An identity just made from that box
+// is listed there as "Loading..." until the identity service has loaded it with its key, a second or two: a vote made
+// meanwhile waits for it, the post's vote buttons greyed, and is sent once the identity is loaded. A vote that cannot
+// be signed says so, and the reload of the posts puts the vote buttons back.
+
+#define VOTE_VOTER_RETRY_INTERVAL_MS	500
+#define VOTE_VOTER_MAX_WAIT_S		60
+
+static GxsIdChooser::ChosenId_Ret chosenVoter(GxsIdChooser *chooser,RsGxsId& voter_id)
+{
+    GxsIdChooser::ChosenId_Ret chosen = chooser->getChosenId(voter_id);
+
+    // The box may still say "Loading..." for an identity the identity service has loaded.
+    RsIdentityDetails details;
+    if(chosen == GxsIdChooser::UnKnowId && !voter_id.isNull() && !RsAutoUpdatePage::eventsLocked()
+            && rsIdentity->getIdDetails(voter_id,details))
+        chosen = GxsIdChooser::KnowId;
+
+    return chosen;
+}
+
+void PostedListWidgetWithModel::voteWhenVoterLoaded(const RsGxsGrpMsgIdPair& msg,bool up_or_down,bool retry)
+{
+    auto it = mVotesWaitingForVoter.find(msg);
+
+    if(!retry && it != mVotesWaitingForVoter.end())
+        return;	// already waiting: a click on the post drawn again meanwhile
+    if(retry && it == mVotesWaitingForVoter.end())
+        return;
+
+    RsGxsId voter_id;
+    const GxsIdChooser::ChosenId_Ret chosen = chosenVoter(ui->idChooser,voter_id);
+    const rstime_t now = time(nullptr);
+
+    if(retry && chosen == GxsIdChooser::KnowId)
+    {
+        mVotesWaitingForVoter.erase(it);
+        voteMsg(msg,up_or_down);
+        return;
+    }
+
+    if((chosen == GxsIdChooser::KnowId || chosen == GxsIdChooser::UnKnowId)
+            && (!retry || it->second + VOTE_VOTER_MAX_WAIT_S > now))
+    {
+        if(!retry)
+            mVotesWaitingForVoter[msg] = now;
+
+        QTimer::singleShot(VOTE_VOTER_RETRY_INTERVAL_MS,this,[this,msg,up_or_down]() { voteWhenVoterLoaded(msg,up_or_down,true); });
+        return;
+    }
+
+    if(retry)
+        mVotesWaitingForVoter.erase(it);
+
+    std::cerr << "(EE) Vote not sent: no loaded identity to sign it." << std::endl;
+    QMessageBox::warning(this,tr("Could not vote"),(chosen == GxsIdChooser::UnKnowId)
+                         ? tr("The identity chosen to vote with could not be loaded. Try again in a moment.")
+                         : tr("Choose an identity to vote with, in the box above the posts."));
+    updateDisplay(true);
+}
+
 void PostedListWidgetWithModel::voteMsg(RsGxsGrpMsgIdPair msg,bool up_or_down)
 {
     RsGxsId voter_id ;
-    if(ui->idChooser->getChosenId(voter_id) != GxsIdChooser::KnowId)
+    if(chosenVoter(ui->idChooser,voter_id) != GxsIdChooser::KnowId)
     {
-        std::cerr << "(EE) No id returned by GxsIdChooser. Somthing's wrong?" << std::endl;
+        voteWhenVoterLoaded(msg,up_or_down,false);
         return;
     }
 
