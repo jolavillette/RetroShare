@@ -710,6 +710,8 @@ void IdDialog::updateCirclesDisplay()
 
 void IdDialog::updateCircles()
 {
+	mCirclesLoading = true;
+
 	RsThread::async([this]()
 	{
 		/* Use shared_ptr to avoid memory leaks if the dialog is destroyed before the callback */
@@ -723,9 +725,22 @@ void IdDialog::updateCircles()
 
 		RsQThreadUtils::postToObject( [circle_metas, this]()
 		{
+			mCirclesLoading = false;
+
 			if (isVisible()) {
 				loadCircles(*circle_metas);
+
+				// A circle asked for while the list was being filled: the link that asked could not tell if it is there
+				if (!mCircleToNavigate.isNull()) {
+					RsGxsCircleId circleId = mCircleToNavigate;
+					mCircleToNavigate.clear();
+
+					if (!navigateToCircle(circleId))
+						QMessageBox::information(this, tr("Circle not found"), tr("This circle is not known to your node."));
+				}
 			}
+			else
+				needUpdateCirclesOnNextShow = true;	// the list was not filled: it is when the page is shown
 		}, this );
 	});
 }
@@ -2826,9 +2841,15 @@ void IdDialog::copyRetroshareCircleLink()
     }
 }
 
-void IdDialog::navigateToCircle(const RsGxsCircleId& circleId)
+bool IdDialog::navigateToCircle(const RsGxsCircleId& circleId)
 {
     ui->rightTabWidget->setCurrentWidget(ui->circleTab);
+
+    // The list is being filled again: the circle is looked for once it is filled, see updateCircles()
+    if (mCirclesLoading || updateCirclesTimer.isActive()) {
+        mCircleToNavigate = circleId;
+        return true;
+    }
 
     QTreeWidgetItemIterator it(ui->treeWidget_membership);
     while (*it) {
@@ -2838,11 +2859,15 @@ void IdDialog::navigateToCircle(const RsGxsCircleId& circleId)
             if (item_id == item_circle_id && item_id == RsGxsCircleId(circleId)) {
                 ui->treeWidget_membership->setCurrentItem(*it);
                 ui->treeWidget_membership->scrollToItem(*it);
-                break;
+                return true;
             }
         }
         ++it;
     }
+
+    // Not in the list: the circle selected before must not look like the one asked for
+    ui->treeWidget_membership->clearSelection();
+    return false;
 }
 
 void IdDialog::chatIdentityItem(const QModelIndex& proxy_indx)
