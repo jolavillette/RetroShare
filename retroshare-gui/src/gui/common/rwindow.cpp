@@ -23,7 +23,10 @@
 #include <QSize>
 #include <QShortcut>
 #include <QByteArray>
+#include <QDataStream>
+#include <QGuiApplication>
 #include <QKeySequence>
+#include <QScreen>
 #include <rshare.h>
 #include "rwindow.h"
 
@@ -66,6 +69,30 @@ RWindow::saveWindowState()
 #endif
 }
 
+/** Reads the normal geometry and the maximized state of a window from a
+ * geometry saved by QWidget::saveGeometry() (format versions 1 to 3). */
+static bool readSavedGeometry(const QByteArray& geo, QRect& normal, bool& maximized)
+{
+  QDataStream stream(geo);
+  stream.setVersion(QDataStream::Qt_4_0);
+
+  quint32 magic = 0;
+  quint16 major = 0, minor = 0;
+  stream >> magic >> major >> minor;
+  if (stream.status() != QDataStream::Ok || magic != 0x1D9D0CB || major < 1 || major > 3)
+    return false;
+
+  QRect frame;
+  qint32 screenNumber = 0;
+  quint8 max = 0, full = 0;
+  stream >> frame >> normal >> screenNumber >> max >> full;
+  if (stream.status() != QDataStream::Ok || !normal.isValid())
+    return false;
+
+  maximized = max != 0;
+  return true;
+}
+
 /** Restores the last size and location of the window. */
 void
 RWindow::restoreWindowState()
@@ -74,7 +101,33 @@ RWindow::restoreWindowState()
 
 #if QT_VERSION >= 0x040200
   QByteArray geo = getSetting("Geometry", QByteArray()).toByteArray();
-  if (geo.isEmpty())
+  /* restoreGeometry() refuses a geometry saved on a screen whose width differs
+   * too much from the current one (another screen, or another display scale):
+   * the window then keeps the size and the maximized state it was left with,
+   * within the screen, and without a saved geometry it gets its first-start size. */
+  bool restored = !geo.isEmpty() && restoreGeometry(geo);
+  QRect normal;
+  bool maximized = false;
+  if (!restored && !geo.isEmpty() && readSavedGeometry(geo, normal, maximized))
+  {
+    QScreen *screen = QGuiApplication::screenAt(normal.center());
+    if (!screen)
+      screen = QGuiApplication::primaryScreen();
+
+    QSize size = normal.size();
+    if (screen)
+    {
+      QRect avail = screen->availableGeometry();
+      size = size.boundedTo(avail.size()).expandedTo(minimumSize());
+      if (avail.contains(QRect(normal.topLeft(), size)))
+        move(normal.topLeft());
+    }
+    resize(size);
+    if (maximized)
+      setWindowState(windowState() | Qt::WindowMaximized);
+    restored = true;
+  }
+  if (!restored)
   {
     adjustSize();
     QRect rect = geometry();
@@ -85,8 +138,6 @@ RWindow::restoreWindowState()
       setGeometry(rect);
     }
   }
-  else
-    restoreGeometry(geo);
 #else
   QRect screen = QDesktopWidget().availableGeometry();
 
