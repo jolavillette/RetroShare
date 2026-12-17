@@ -7355,6 +7355,129 @@ et l&apos;utiliser au moyen du bouton d&apos;importation afin de le charger</tra
         <source>Minimize to Tray Icon</source>
         <translation>Réduire dans la zone de notification</translation>
     </message>
+    <message>
+        <source>retroshare:// links</source>
+        <translation>Liens retroshare://</translation>
+    </message>
+    <message>
+        <source>Could not make this RetroShare open the retroshare:// links.</source>
+        <translation>Impossible de faire ouvrir les liens retroshare:// par ce RetroShare.</translation>
+    </message>
+    <message>
+        <source>Unknown: %1</source>
+        <translation>Inconnu : %1</translation>
+    </message>
+    <message>
+        <source>Open retroshare:// links with this RetroShare</source>
+        <translation>Ouvrir les liens retroshare:// avec ce RetroShare</translation>
+    </message>
+    <message>
+        <source>If RetroShare is already running, open the link there instead of starting another RetroShare</source>
+        <translation>Si RetroShare est déjà ouvert, y ouvrir le lien au lieu de lancer un autre RetroShare</translation>
+    </message>
+    <message>
+        <source>Also for collection files opened from outside RetroShare.</source>
+        <translation>Aussi pour les fichiers de collection ouverts hors de RetroShare.</translation>
+    </message>
+    <message>
+        <source>YES, but each link starts another RetroShare: tick the box below.</source>
+        <translation>OUI, mais chaque lien lance un autre RetroShare : cochez la case ci-dessous.</translation>
+    </message>
+    <message>
+        <source>YES: a link clicked in a web browser or a mail opens in this RetroShare.</source>
+        <translation>OUI : un lien cliqué dans un navigateur ou un mail s&apos;ouvre dans ce RetroShare.</translation>
+    </message>
+    <message>
+        <source>macOS keeps it so until another application takes the links.</source>
+        <translation>macOS le garde ainsi tant qu&apos;une autre application ne prend pas les liens.</translation>
+    </message>
+    <message>
+        <source>NO: the links open with another program, %1</source>
+        <translation>NON : les liens s&apos;ouvrent avec un autre programme, %1</translation>
+    </message>
+    <message>
+        <source>NO: the links open with a program that does not exist any more, %1</source>
+        <translation>NON : les liens s&apos;ouvrent avec un programme qui n&apos;existe plus, %1</translation>
+    </message>
+    <message>
+        <source>NO: no program opens the links.</source>
+        <translation>NON : aucun programme n&apos;ouvre les liens.</translation>
+    </message>
+    <message>
+        <source>The box was ticked, but the system does not choose this RetroShare.</source>
+        <translation>La case a été cochée, mais le système ne choisit pas ce RetroShare.</translation>
+    </message>
+    <message>
+        <source>Checking...</source>
+        <translation>Vérification...</translation>
+    </message>
+    <message>
+        <source>YES, but not for every application: untick and tick the box again.</source>
+        <translation>OUI, mais pas pour toutes les applications : décochez puis recochez la case.</translation>
+    </message>
+    <message>
+        <source>Set outside RetroShare: it cannot be removed from here.</source>
+        <translation>Réglé en dehors de RetroShare : impossible à retirer d&apos;ici.</translation>
+    </message>
+</context>
+<context>
+    <name>UrlSchemeHandler</name>
+    <message>
+        <source>Could not write the registry key %1.</source>
+        <translation>Impossible d&apos;écrire la clé de registre %1.</translation>
+    </message>
+    <message>
+        <source>xdg-mime is not installed (package xdg-utils).</source>
+        <translation>xdg-mime n&apos;est pas installé (paquet xdg-utils).</translation>
+    </message>
+    <message>
+        <source>xdg-mime failed: %1</source>
+        <translation>Échec de xdg-mime : %1</translation>
+    </message>
+    <message>
+        <source>Not supported on this system.</source>
+        <translation>Non pris en charge sur ce système.</translation>
+    </message>
+    <message>
+        <source>Application chosen by LaunchServices for retroshare:// links</source>
+        <translation>Application choisie par LaunchServices pour les liens retroshare://</translation>
+    </message>
+    <message>
+        <source>Choosing the application that opens retroshare:// links needs macOS 12 or newer.</source>
+        <translation>Choisir l&apos;application qui ouvre les liens retroshare:// demande macOS 12 ou plus récent.</translation>
+    </message>
+    <message>
+        <source>the desktop file %1 was not found</source>
+        <translation>le fichier desktop %1 est introuvable</translation>
+    </message>
+    <message>
+        <source>The path %1 has characters that a desktop file cannot hold.</source>
+        <translation>Le chemin %1 contient des caractères impossibles dans un fichier desktop.</translation>
+    </message>
+    <message>
+        <source>Could not write %1.</source>
+        <translation>Impossible d&apos;écrire %1.</translation>
+    </message>
+    <message>
+        <source>Could not remove %1.</source>
+        <translation>Impossible de supprimer %1.</translation>
+    </message>
+    <message>
+        <source>xdg-mime did not answer.</source>
+        <translation>xdg-mime n&apos;a pas répondu.</translation>
+    </message>
+    <message>
+        <source>%1 is a symbolic link or is read-only: another tool manages it.</source>
+        <translation>%1 est un lien symbolique ou est en lecture seule : un autre outil le gère.</translation>
+    </message>
+    <message>
+        <source>The path %1 has characters that the registry cannot hold.</source>
+        <translation>Le chemin %1 contient des caractères impossibles dans le registre.</translation>
+    </message>
+    <message>
+        <source>The links now open with another RetroShare, %1</source>
+        <translation>Les liens s&apos;ouvrent maintenant avec un autre RetroShare, %1</translation>
+    </message>
 </context>
 <context>
     <name>GetStartedDialog</name>
