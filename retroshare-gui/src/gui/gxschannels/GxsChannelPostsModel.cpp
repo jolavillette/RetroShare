@@ -91,9 +91,53 @@ void RsGxsChannelPostsModel::initEmptyHierarchy()
 void RsGxsChannelPostsModel::preMods()
 {
 	emit layoutAboutToBeChanged();
+
+	// Remember which post each persistent index (the view's current post, its selection)
+	// points to: the changes made between preMods() and postMods() may move posts to
+	// other cells, and the views must keep following the same posts.
+
+	mPersistentIndexesBefore = persistentIndexList();
+	mPersistentMsgIds.clear();
+	mPersistentMsgIds.reserve(mPersistentIndexesBefore.size());
+
+	for(const QModelIndex& i: mPersistentIndexesBefore)
+	{
+		uint32_t entry = 0;
+
+		if(i.isValid() && i.internalId() != 0 && convertRefPointerToTabEntry(i.internalId(),entry)
+		        && entry < mFilteredPosts.size() && mFilteredPosts[entry] < (int)mPosts.size())
+			mPersistentMsgIds.push_back(mPosts[mFilteredPosts[entry]].mMeta.mMsgId);
+		else
+			mPersistentMsgIds.push_back(RsGxsMessageId());
+	}
 }
 void RsGxsChannelPostsModel::postMods()
 {
+	// Move every persistent index to the cell where its post is now (a newer version of
+	// it counts as the same post), or drop it when the post is gone.
+
+	QModelIndexList to;
+	to.reserve(mPersistentIndexesBefore.size());
+
+	for(int k=0;k<mPersistentIndexesBefore.size();++k)
+	{
+		QModelIndex new_index;
+
+		if(!mPersistentMsgIds[k].isNull())
+			new_index = getIndexOfMessage(mPersistentMsgIds[k]);
+
+		// In list mode every column of a row shows the same post: keep the column.
+		if(new_index.isValid() && mTreeMode != TREE_MODE_GRID && mPersistentIndexesBefore[k].column() < columnCount())
+			new_index = createIndex(new_index.row(),mPersistentIndexesBefore[k].column(),new_index.internalId());
+
+		to.push_back(new_index);
+	}
+
+	changePersistentIndexList(mPersistentIndexesBefore,to);
+
+	mPersistentIndexesBefore.clear();
+	mPersistentMsgIds.clear();
+
 	emit layoutChanged();
 }
 void RsGxsChannelPostsModel::triggerViewUpdate(bool data_changed, bool layout_changed)
@@ -149,6 +193,16 @@ void RsGxsChannelPostsModel::updateFilter(uint32_t& count)
 {
 	preMods();
 
+	filterPosts(count);
+
+	postMods();
+}
+
+void RsGxsChannelPostsModel::filterPosts(uint32_t& count)
+{
+	// Rebuilds the row<->post mapping: call it between preMods() and postMods(), which
+	// signal the layout change and move the views' current post and selection along.
+
 	mFilteredPosts.clear();
 
     for(size_t i=0;i<mPosts.size();++i)
@@ -156,11 +210,6 @@ void RsGxsChannelPostsModel::updateFilter(uint32_t& count)
                 mFilteredPosts.push_back(i);
 
     count = mFilteredPosts.size();
-
-	// The row<->post mapping is fully rebuilt above (posts may have been added,
-	// removed or reordered by the caller), so we signal a layout change through the
-	// preMods()/postMods() pair hereafter.
-	postMods();
 }
 
 int RsGxsChannelPostsModel::rowCount(const QModelIndex& parent) const
@@ -469,7 +518,12 @@ void RsGxsChannelPostsModel::updateSinglePost(const RsGxsChannelPost& post,std::
     added_files.clear();
     removed_files.clear();
 
-    // The layout change is signaled by updateFilter() below.
+    // preMods() reads the post each persistent index (current post, selection) shows
+    // through mPosts: it must run before mPosts changes, or the current index would
+    // stay on its row and land on the post sorted there, which showPostDetails() then
+    // marks read. postMods() below moves the indexes to the new rows of their posts.
+
+    preMods();
 
     // linear search. Not good at all, but normally this is just for a single post.
 
@@ -568,7 +622,9 @@ void RsGxsChannelPostsModel::updateSinglePost(const RsGxsChannelPost& post,std::
     std::sort(mPosts.begin(),mPosts.end());
 
     uint32_t count;
-    updateFilter(count);
+    filterPosts(count);
+
+    postMods();
 
     triggerViewUpdate(true,false);
 }
