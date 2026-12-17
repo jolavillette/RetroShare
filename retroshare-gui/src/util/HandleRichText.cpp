@@ -175,6 +175,9 @@ public:
 /* global instance for embedding emoticons */
 static EmbedInHtmlImg defEmbedImg;
 
+/* the first code of each smiley image, e.g. ":beer:" for the image of ":beer:|(B)|(b)" */
+static QHash<QString,QString> smileyCodes;
+
 RsHtml::RsHtml()
 {
 }
@@ -197,6 +200,8 @@ void RsHtml::initEmoticons(const QHash<QString, QPair<QVector<QString>, QHash<QS
 					continue;
 				}
 				defEmbedImg.smileys.insert(smile, it.value());
+				if (!smileyCodes.contains(it.value()))
+					smileyCodes.insert(it.value(), smile);
 				//check if smiley is using standard format :new-format: or (old-format) and don't make a new regexp for it
 				if(!genericrx.exactMatch(smile)) {
 					// add space around smileys
@@ -233,6 +238,17 @@ void RsHtml::initEmoticons(const QHash<QString, QPair<QVector<QString>, QHash<QS
 	QRegExp emojimatcher(newRE + genericpattern);
 	emojimatcher.setMinimal(true);
 	defEmbedImg.myREs.append(emojimatcher);
+}
+
+/**
+ * @brief smileyCode: The text code of a smiley image, the first one of its
+ *        codes (":beer:" for the image of ":beer:", "(B)" and "(b)").
+ * @param imageName: the image source of the smiley, such as :/emojione/1F37A.png
+ * @return the code, empty when the image is not a smiley
+ */
+QString RsHtml::smileyCode(const QString &imageName)
+{
+	return smileyCodes.value(imageName);
 }
 
 bool RsHtml::canReplaceAnchor(QDomDocument &/*doc*/, QDomElement &/*element*/, const RetroShareLink &link)
@@ -583,6 +599,8 @@ void RsHtml::embedHtml(QTextDocument *textDocument, QDomDocument& doc, QDomEleme
 				// skip it
 			} else if(element.tagName().toLower() == "style") {
 				// skip it
+			} else if (embedInfos.myType == Img && (element.tagName().toLower() == "pre" || element.tagName().toLower() == "tt" || element.tagName().toLower() == "code")) {
+				// code is shown as typed: no smileys in it, "(b)" or ":D" stay text
 			} else if (element.tagName().toLower() == "a") {
 				// skip it
 				if (embedInfos.myType == Ahref) {
