@@ -101,7 +101,8 @@ static QTextCharFormat codeCharFormat()
 	QTextCharFormat format;
 	setFormatFamily(format, CODE_FONT_FAMILY);
 	format.setFontFixedPitch(true);
-	format.setFontStyleHint(QFont::TypeWriter);
+	// Monospace, not TypeWriter: on macOS a TypeWriter hint resolves to American Typewriter, which is proportional.
+	format.setFontStyleHint(QFont::Monospace);
 	return format;
 }
 
