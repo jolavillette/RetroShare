@@ -14486,7 +14486,7 @@ Voulez-vous enregistrer votre message ?</translation>
     <message>
         <location line="+3"/>
         <source>Forward</source>
-        <translation type="unfinished">Suivant</translation>
+        <translation>Transférer</translation>
     </message>
     <message>
         <location line="+20"/>
