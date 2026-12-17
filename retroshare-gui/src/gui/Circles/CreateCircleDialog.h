@@ -75,6 +75,7 @@ private:
     bool mReadOnly;
     bool mIdentitiesLoading;
     bool mCircleLoading;
+    bool mCircleMembersAdded; // the members of the loaded circle are in the member list, which holds the user's choice from then on
 
 	void loadCircle(const RsGxsGroupId& groupId);
 	void loadIdentities();
