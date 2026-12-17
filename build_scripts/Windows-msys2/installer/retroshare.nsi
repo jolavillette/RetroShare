@@ -359,6 +359,8 @@ Function .onInit
   StrCpy $PortableMode 0
   StrCpy $INSTDIR "$InstDirNormal"
   StrCpy $DataDir "${DATADIR_NORMAL}"
+  ; dir_leave sets both again; a silent install skips the pages and keeps these
+  StrCpy $StyleSheetDir $DataDir
 
   InitPluginsDir
   Push $R1
