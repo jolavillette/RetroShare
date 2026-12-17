@@ -1858,6 +1858,8 @@ void ChatWidget::setupFormatBar(const QSize &iconSize)
 		}
 	}
 	layout->addStretch();
+	// One row of buttons: the bar keeps its height when the splitter gives the input more or less room.
+	mFormatBar->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
 	ui->chatTextVLayout->insertWidget(ui->chatTextVLayout->indexOf(ui->chatTextEditHSplitter), mFormatBar);
 
 	mFormatButton = new QToolButton(ui->toolBar);
