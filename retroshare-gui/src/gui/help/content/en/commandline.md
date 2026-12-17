@@ -43,12 +43,6 @@ the list of options and stops.
   network interfaces.
 - `-u`, `--udp`: does not open the listening port for incoming TCP
   connections; the node is reached through UDP only.
-- `-o <mode>`, `--opmode <mode>`: starts in the given operating mode: `Full`,
-  `NoTurtle`, `Gaming` or `Minimal`. They are the modes **Normal Mode**, **No
-  Anon D/L**, **Gaming Mode** and **Low Traffic** of the status bar, see
-  [Main window, tray icon and status bar](mainwindow.md). Given while
-  RetroShare is already running, the option changes the mode of the running
-  RetroShare.
 - `-t <path>`, `--tor <path>`: for a hidden node that uses the bundled Tor,
   the full path of the Tor program to run instead of the one RetroShare finds
   by itself.
@@ -88,15 +82,13 @@ passed to the RetroShare that is already running, see below.
 ## Passing a link to a running RetroShare
 
 When RetroShare is already running and you start `retroshare-gui` again with
-a link, a collection file or `-o`, the second program does not start. It hands
+a link or a collection file, the second program does not start. It hands
 its arguments to the running RetroShare and stops. The running RetroShare then
 opens each link as if you had clicked it, and opens each collection file in
 the collection dialog. See [RetroShare links](links.md) for what each kind of
 link does.
 
 `retroshare-gui "retroshare://file?name=...&size=...&hash=..."`
-
-`retroshare-gui -o Gaming`
 
 This is what happens when you click a `retroshare://` link in your web
 browser once the protocol is registered.
