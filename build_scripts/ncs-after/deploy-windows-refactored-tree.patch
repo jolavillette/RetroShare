@@ -1,0 +1,58 @@
+diff --git a/build_scripts/Windows-msys2/deploy-windows.sh b/build_scripts/Windows-msys2/deploy-windows.sh
+index 33565adc24..1a359b2a1a 100755
+--- a/build_scripts/Windows-msys2/deploy-windows.sh
++++ b/build_scripts/Windows-msys2/deploy-windows.sh
+@@ -217,8 +217,12 @@ fi
+ find "$BUILD_DIR" -path "$BUILD_DIR/RetroShare-*" -prune -o -name "librnp.dll" -exec cp {} "$DEPLOY_DIR/" \; 2>/dev/null || true
+ 
+ echo ">>> Copying RetroShare plugins..."
+-if [ -d "$BUILD_DIR/plugins" ]; then
+-    find "$BUILD_DIR/plugins" -name "*.dll" -exec cp {} "$DEPLOY_DIR/Data/extensions6/" \; 2>/dev/null || true
++# The CMake build of the refactored tree puts the plugins where the engine looks
++# for them, <build>/lib/retroshare/extensions6; the older one in <build>/plugins.
++PLUGIN_BUILD_DIR="$BUILD_DIR/plugins"
++[ -d "$BUILD_DIR/lib/retroshare/extensions6" ] && PLUGIN_BUILD_DIR="$BUILD_DIR/lib/retroshare/extensions6"
++if [ -d "$PLUGIN_BUILD_DIR" ]; then
++    find "$PLUGIN_BUILD_DIR" -name "*.dll" -exec cp {} "$DEPLOY_DIR/Data/extensions6/" \; 2>/dev/null || true
+     echo "  Plugins copied to Data/extensions6."
+ else
+     echo "  WARNING: Plugins directory not found. Skipping plugins."
+@@ -227,6 +231,27 @@ fi
+ # 6. Copy RetroShare's static assets (QSS, sounds, etc.)
+ echo ">>> Copying RetroShare static assets..."
+ 
++# The refactored tree keeps its data under retroshare-gui/data and installs it
++# with CMake: take the data files from a scratch `cmake --install` instead of
++# from source paths, so they are the ones the build installs.
++INSTALLED_DATA=""
++if [ -d "retroshare-gui/data/stylesheets" ]; then
++    INSTALL_STAGE="${BUILD_DIR%/}.deploy-install-stage"   # beside the build directory: the find steps above must not see it
++    rm -rf "$INSTALL_STAGE"
++    if cmake --install "$BUILD_DIR" --prefix "$INSTALL_STAGE" > "$BUILD_DIR/deploy-install.log" 2>&1 &&
++       [ -d "$INSTALL_STAGE/share/retroshare" ]; then
++        INSTALLED_DATA="$INSTALL_STAGE/share/retroshare"
++        for d in qss stylesheets sounds; do
++            [ -d "$INSTALLED_DATA/$d" ] && cp -r "$INSTALLED_DATA/$d/." "$DEPLOY_DIR/$d/"
++        done
++        [ -f "$INSTALLED_DATA/bdboot.txt" ] && cp "$INSTALLED_DATA/bdboot.txt" "$DEPLOY_DIR/"
++        echo "  Data files taken from cmake --install ($INSTALLED_DATA)."
++    else
++        echo "ERROR: cmake --install failed, see $BUILD_DIR/deploy-install.log"
++        exit 1
++    fi
++fi
++
+ if [ -d "retroshare-gui/src/qss" ]; then
+     cp -r retroshare-gui/src/qss/* "$DEPLOY_DIR/qss/" 2>/dev/null || true
+ fi
+@@ -488,7 +513,9 @@ echo ">>> Deploying WebUI static assets..."
+ # build tree; its older build script writes them into retroshare-webui/webui.
+ # Pick by which one this checkout has, so that a folder left by an earlier
+ # build of the other kind is never shipped.
+-if [ -f "retroshare-webui/mk/build-app.cmake" ]; then
++if [ -n "$INSTALLED_DATA" ] && [ -f "$INSTALLED_DATA/webui/index.html" ]; then
++    WEBUI_OUT="$INSTALLED_DATA/webui"
++elif [ -f "retroshare-webui/mk/build-app.cmake" ]; then
+     WEBUI_OUT="$BUILD_DIR/webui/webui"
+ else
+     WEBUI_OUT="retroshare-webui/webui"
