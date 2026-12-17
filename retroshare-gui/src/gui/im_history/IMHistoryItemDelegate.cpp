@@ -43,7 +43,7 @@ QSize IMHistoryItemDelegate::sizeHint(const QStyleOptionViewItem &option, const 
 {
     if (index.data().canConvert<IMHistoryItemPainter>()) {
         IMHistoryItemPainter painter = index.data().value<IMHistoryItemPainter>();
-        return painter.sizeHint();
+        return painter.sizeHint(option);
     } else {
         return QItemDelegate::sizeHint(option, index);
     }
