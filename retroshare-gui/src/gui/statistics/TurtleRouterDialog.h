@@ -26,6 +26,9 @@
 #include <retroshare-gui/RsAutoUpdatePage.h>
 
 #include <QTreeWidgetItem>
+#include <ctime>
+#include <map>
+#include <set>
 #include "ui_TurtleRouterDialog.h"
 #include "ui_TurtleRouterStatistics.h"
 
@@ -107,10 +110,34 @@ class TurtleRouterDialog: public RsAutoUpdatePage, public Ui::TurtleRouterDialog
 		virtual void updateDisplay() ;
 		QTreeWidgetItem *findParentHashItem(const std::string& hash) ;
 
+		// The name of a tunnel end: our own node by its name, as the core names friends.
+		QString tunnelEndName(const std::string& end) ;
+
+		// Shows the file of a tunnel hash on its row: its name when known, else the hash.
+		void showFileOfHash(QTreeWidgetItem *item, const std::string& hash) ;
+
+		// Looks up the files of the given tunnel hashes off the GUI thread.
+		void lookUpFilesOfHashes(const std::set<std::string>& hashes) ;
+
 		std::map<std::string,QTreeWidgetItem*> top_level_hashes ;
 		QTreeWidgetItem *top_level_unknown_hashes ;
 		QTreeWidgetItem *top_level_s_requests ;
 		QTreeWidgetItem *top_level_t_requests ;
+
+		// The file of a tunnel hash: a download, or a file we share for a tunnel we serve.
+		// An empty name means that no download nor shared file has this hash.
+		struct TunnelFile
+		{
+			QString name ;
+			std::string file_hash ;
+			time_t looked_up ;
+		};
+
+		std::map<std::string,TunnelFile> mTunnelFiles ;	// by tunnel hash
+		bool mFileLookupRunning ;
+
+		std::string mOwnId ;
+		QString mOwnName ;
 
 protected:
 	void hideEvent(QHideEvent *event) override;
