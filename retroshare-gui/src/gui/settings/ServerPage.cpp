@@ -1690,7 +1690,7 @@ void ServerPage::taskFinished(taskTicket *&ticket)
 		addr = static_cast<i2p::address *>(ticket->data);
 
 		if (ticket->types.front() != autoProxyType::I2PSAM3)
-      RS_WARN("auto proxy task finished but not for SAM, not exptected! Also not a serious problem.");
+      RS_WARN("auto proxy task finished but not for SAM, not expected! Also not a serious problem.");
 		else {
 			// update settings
 			auto copy = *addr;
@@ -1801,7 +1801,7 @@ void ServerPage::updateStatusSam()
 			                       arg(QString::fromStdString(signingKeyType)).
 			                       arg(QString::fromStdString(cryptoKeyType)));
 		else
-			ui.samKeyInfo->setText(tr("unkown key type"));
+			ui.samKeyInfo->setText(tr("unknown key type"));
 
 		if (!mSamSettings.address.privateKey.empty()) {
             // we have an addr -> show fields
@@ -1833,12 +1833,13 @@ void ServerPage::updateStatusSam()
 	                         ss.sessionName.empty() ? tr("unknown") :
 	                                                  QString::fromStdString(ss.sessionName)));
 
-	// update SAM UI based on state
+	// update SAM UI based on state: the key and the SAM switch can be changed
+	// only while no SAM tunnel runs
 	QString s;
 	QString icon;
 	switch (ss.state) {
 	case samStatus::samState::offline:
-		enableSamElements(false);
+		enableSamElements(true);
 
 		ui.pbBobStart->setEnabled(true);
 		ui.pbBobRestart->setEnabled(false);
@@ -1868,13 +1869,13 @@ void ServerPage::updateStatusSam()
 		icon = ICON_STATUS_WORKING;
 		break;
 	case samStatus::samState::online:
-		enableSamElements(true);
+		enableSamElements(false);
 
 		ui.pbBobStart->setEnabled(false);
 		ui.pbBobRestart->setEnabled(true);
 		ui.pbBobStop->setEnabled(true);
 
-		s = tr("Online, SAM is working as exptected\n");
+		s = tr("Online, SAM is working as expected\n");
 		icon = ICON_STATUS_OK;
 		break;
 	}
@@ -1889,11 +1890,11 @@ void ServerPage::updateStatusSam()
     // disable elements when BOB is not accessible
 	if (!mSamAccessible) {
         ui.pbBobStart->setEnabled(false);
-		ui.pbBobStart->setToolTip("SAMv3 is not accessible");
+		ui.pbBobStart->setToolTip(tr("SAMv3 is not accessible"));
         ui.pbBobRestart->setEnabled(false);
-		ui.pbBobRestart->setToolTip("SAMv3 is not accessible");
+		ui.pbBobRestart->setToolTip(tr("SAMv3 is not accessible"));
 		// don't disable the stop button! (in case SAM is running you are otherwise unable to stop and disable it)
-		ui.pbBobStop->setToolTip("SAMv3 is not accessible");
+		ui.pbBobStop->setToolTip(tr("SAMv3 is not accessible"));
     } else {
         ui.pbBobStart->setToolTip("");
         ui.pbBobRestart->setToolTip("");
@@ -1919,7 +1920,7 @@ void ServerPage::setUpSamElements()
 			                       arg(QString::fromStdString(signingKeyType)).
 			                       arg(QString::fromStdString(cryptoKeyType)));
 		else
-			ui.samKeyInfo->setText(tr("unkown key type"));
+			ui.samKeyInfo->setText(tr("unknown key type"));
 
         // cast to int to avoid problems
         int li, lo, qi, qo, vi, vo;
