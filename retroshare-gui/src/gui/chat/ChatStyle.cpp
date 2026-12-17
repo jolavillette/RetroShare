@@ -44,6 +44,7 @@
    ooutgoing.htm - outgoing offline messages (private chat)
    system.htm    - system messages
    main.css      - stylesheet
+   dark.css      - colours for the Standard_Dark stylesheet, after main.css and the variant (optional)
 
    variants      - directory with variants (optional)
    +- *.css      - Stylesheets for the variants
@@ -258,6 +259,16 @@ static QString getStyle(const QDir &styleDir, const QString &styleVariant, enumG
             fileCssVariant.close();
 
             css += "\n" + cssVariant;
+        }
+
+        if (Settings->getSheetName() == ":Standard_Dark") {
+            QFile fileCssDark(QFileInfo(styleDir, "dark.css").absoluteFilePath());
+            if (fileCssDark.open(QIODevice::ReadOnly)) {
+                QString cssDark = fileCssDark.readAll();
+                fileCssDark.close();
+
+                css += "\n" + cssDark;
+            }
         }
 
         style.replace("%css-style%", css).replace("%style-dir%", "file:///" + styleDir.absolutePath());
