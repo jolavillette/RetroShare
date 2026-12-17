@@ -21,6 +21,7 @@
 #include "PostedPage.h"
 #include "ui_PostedPage.h"
 #include "rsharesettings.h"
+#include "gui/settings/ResetSyncButton.h"
 
 PostedPage::PostedPage(QWidget * parent, Qt::WindowFlags flags)
     : ConfigPage(parent, flags),
@@ -31,6 +32,11 @@ PostedPage::PostedPage(QWidget * parent, Qt::WindowFlags flags)
 
 	/* Initialize GroupFrameSettingsWidget */
 	ui->groupFrameSettingsWidget->setOpenAllInNewTabText(tr("Open each board in a new tab"));
+
+#ifdef RS_POSTED_RESET_SYNCHRONIZATION
+	addResetSyncButton(this, QCoreApplication::translate("ResetSyncButton", "boards"),
+	                   []() { if (rsPosted) rsPosted->resetSynchronization(); });
+#endif
 	ui->groupFrameSettingsWidget->setType(GroupFrameSettings::Posted);
 }
 
