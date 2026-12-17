@@ -35,8 +35,6 @@ set(CMAKE_AUTOUIC ON)
 set(VOIP_SOURCES
     VOIPPlugin.cpp
     gui/VOIPConfigPanel.cpp
-    services/p3VOIP.cc
-    services/rsVOIPItems.cc
     gui/AudioStats.cpp
     gui/AudioWizard.cpp
     gui/SpeexProcessor.cpp
@@ -63,15 +61,6 @@ if(APPLE AND QT_VERSION_MAJOR EQUAL 6)
     # grabber.
     set_source_files_properties(gui/MacCameraPermission.mm gui/MacCameraCapture.mm
                                 PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
-endif()
-
-# RsTurtleVOIPBridge implements distant (gxsid<->gxsid) VOIP. It is now a client
-# of p3GxsTunnelService (libretroshare) for the encrypted E2E transport and no
-# longer uses OpenSSL directly, so no extra crypto link is required. It is still
-# added conditionally so the plugin builds on a tree without the bridge (e.g.
-# master).
-if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/services/RsTurtleVOIPBridge.cpp")
-    list(APPEND VOIP_SOURCES services/RsTurtleVOIPBridge.cpp)
 endif()
 
 set(VOIP_FORMS
@@ -156,9 +145,9 @@ target_link_directories(VOIP PRIVATE
     ${SPEEXDSP_LIBRARY_DIRS}
 )
 
-# NOTE: the VOIP plugin makes no direct use of OpenSSL. All cryptography for
-# distant VOIP is delegated to libretroshare's p3GxsTunnelService, so the plugin
-# stays OpenSSL-free.
+# NOTE: the VOIP plugin makes no direct use of OpenSSL. The VOIP service, distant
+# calls included, is in libretroshare (option RS_VOIP, set by the top-level
+# CMakeLists.txt when the plugins are built): the plugin is its desktop front end.
 target_link_libraries(VOIP PRIVATE
     Qt${QT_VERSION_MAJOR}::Core
     Qt${QT_VERSION_MAJOR}::Widgets
@@ -192,7 +181,6 @@ endif()
 target_include_directories(VOIP PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/gui
-    ${CMAKE_CURRENT_SOURCE_DIR}/services
     ${CMAKE_CURRENT_SOURCE_DIR}/interface
     ${CMAKE_SOURCE_DIR}/libretroshare/src
     ${CMAKE_SOURCE_DIR}/retroshare-gui/src

@@ -29,7 +29,7 @@
 #include "gui/qtmultimedia_compat.h"
 #include "gui/VOIPNotify.h"
 #include <gui/SpeexProcessor.h>
-#include "services/rsVOIPItems.h"
+#include "interface/rsVOIP.h"
 //retroshare-gui
 #include <gui/chat/ChatWidget.h>
 #include <gui/common/RsButtonOnText.h>
