@@ -165,7 +165,7 @@ QString RsCollection::errorString(RsCollectionErrorCode code)
     default: [[fallthrough]] ;
     case RsCollectionErrorCode::UNKNOWN_ERROR:                 return QObject::tr("Unknown error");
     case RsCollectionErrorCode::COLLECTION_NO_ERROR:           return QObject::tr("No error");
-    case RsCollectionErrorCode::FILE_READ_ERROR:               return QObject::tr("Error while openning file");
+    case RsCollectionErrorCode::FILE_READ_ERROR:               return QObject::tr("Error while opening file");
     case RsCollectionErrorCode::FILE_CONTAINS_HARMFUL_STRINGS: return QObject::tr("Collection file contains potentially harmful code");
     case RsCollectionErrorCode::INVALID_ROOT_NODE:             return QObject::tr("Invalid root node. RsCollection node was expected.");
     case RsCollectionErrorCode::XML_PARSING_ERROR:             return QObject::tr("XML parsing error in collection file");
