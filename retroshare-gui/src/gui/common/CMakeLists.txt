@@ -28,6 +28,7 @@ target_sources(${PROJECT_NAME}
 	${PUBLIC_FILESET_HEADERS_FILES}
 
 	${PRIVATE_FILESET_private_HEADERS_FILES}
+	AppUpdater.h
 	AvatarDefs.h
 	AvatarDialog.h
 	AvatarWidget.h
@@ -46,6 +47,7 @@ target_sources(${PROJECT_NAME}
 	GroupFlagsWidget.h
 	GroupSelectionBox.h
 	GroupTreeWidget.h
+	GuidedTour.h
 	HashBox.h
 	HeaderFrame.h
 	LineEditClear.h
@@ -74,6 +76,7 @@ target_sources(${PROJECT_NAME}
 	RSTextEdit.h
 	RSTreeView.h
 	RSTreeWidget.h
+	QrCodeDialog.h
 	RSTreeWidgetItem.h
 	rwindow.h
 	StatusDefs.h
@@ -95,6 +98,7 @@ target_sources(${PROJECT_NAME}
 	RsUrlHandler.cpp
 	rwindow.cpp
 	rshtml.cpp
+	AppUpdater.cpp
 	AvatarDefs.cpp
 	AvatarDialog.cpp
 	GroupFlagsWidget.cpp
@@ -109,6 +113,7 @@ target_sources(${PROJECT_NAME}
 	RSTextEdit.cpp
 	RSPlainTextEdit.cpp
 	RSTreeWidget.cpp
+	QrCodeDialog.cpp
 	RSTreeWidgetItem.cpp
 	RSFeedWidget.cpp
 	RSTabWidget.cpp
@@ -119,6 +124,7 @@ target_sources(${PROJECT_NAME}
 	PopularityDefs.cpp
 	RsBanListDefs.cpp
 	GroupTreeWidget.cpp
+	GuidedTour.cpp
 	RSTreeView.cpp
 	AvatarWidget.cpp
 	FriendListModel.cpp
