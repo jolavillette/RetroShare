@@ -122,6 +122,9 @@ public:
 
   /** Returns the current GUI style. */
   static QString style() { return options.guiStyle; }
+  /** The platform's own style, read at start before RetroShare sets one and a style sheet wraps it: the style in
+   * use when the saved one does not exist in this Qt. */
+  static QString defaultStyle() { return mDefaultStyle; }
   /** Returns the current GUI stylesheet. */
   static QString stylesheet() { return options.guiStyleSheetFile; }
   /** Returns the current language. */
@@ -208,6 +211,7 @@ private:
   bool mBlink;
   static QLocalServer* localServer;
   static RsGUIConfigOptions options;
+  static QString mDefaultStyle;
   static Log log_output;
 };
 
