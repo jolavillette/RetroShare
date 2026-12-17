@@ -64,7 +64,7 @@ bool MimeTextEdit::canInsertFromMimeData(const QMimeData* source) const
 {
 #if QT_VERSION >= 0x040700
 	// embedded images are not supported before QT 4.7.0
-	if (source != NULL) {
+	if (source != NULL && !mOnlyPlainText) {
 		if (source->hasImage()) {
 			return true;
 		}
@@ -78,7 +78,9 @@ void MimeTextEdit::insertFromMimeData(const QMimeData* source)
 {
 #if QT_VERSION >= 0x040700
 	// embedded images are not supported before QT 4.7.0
-	if (source != NULL) {
+	// In plain-text mode the text is read back with toPlainText(), which drops
+	// images, link targets and formatting: only plain text is inserted.
+	if (source != NULL && !mOnlyPlainText) {
 		if (source->hasImage()) {
 			// insert as embedded image
 			QImage image = qvariant_cast<QImage>(source->imageData());
@@ -102,10 +104,15 @@ void MimeTextEdit::insertFromMimeData(const QMimeData* source)
 	{
 		for(int i = 0; i < links.size(); ++i)
 			if (mOnlyPlainText)
-				insertPlainText(links[i].toString());
+				insertPlainText((i > 0 ? "\n" : "") + links[i].toString());
 			else
 				insertHtml(links[i].toHtml() + "<br>");
 
+		return;
+	}
+
+	if (mOnlyPlainText) {
+		insertPlainText(source->text().remove(QChar(QChar::ObjectReplacementCharacter)));
 		return;
 	}
 
@@ -302,7 +309,10 @@ void MimeTextEdit::contextMenuEvent(QContextMenuEvent *e)
 
 void MimeTextEdit::pasteLink()
 {
-	insertHtml(RSLinkClipboard::toHtml()) ;
+	if (mOnlyPlainText)
+		insertPlainText(RSLinkClipboard::toString());
+	else
+		insertHtml(RSLinkClipboard::toHtml()) ;
 }
 
 void MimeTextEdit::pasteOwnCertificateLink()
@@ -310,9 +320,13 @@ void MimeTextEdit::pasteOwnCertificateLink()
 	RsPeerId ownId = rsPeers->getOwnId();
 	RetroShareLink link = RetroShareLink::createCertificate(ownId);
 
-	if (link.valid()) {
+	if (!link.valid())
+		return;
+
+	if (mOnlyPlainText)
+		insertPlainText(link.toString() + " ");
+	else
 		insertHtml(link.toHtml() + " ");
-	}
 }
 
 void MimeTextEdit::pastePlainText()
