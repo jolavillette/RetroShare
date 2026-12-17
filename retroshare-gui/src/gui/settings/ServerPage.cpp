@@ -1325,7 +1325,6 @@ void ServerPage::loadHiddenNode()
     switch (mHiddenType) {
     case RS_HIDDEN_TYPE_I2P:
         ui.l_serviceAddress->setText(tr("I2P Address"));
-        ui.l_incomingTestResult->setText(tr("I2P incoming ok"));
 
         expected += "http://127.0.0.1:7657/i2ptunnelmgr - I2P Hidden Services\n";
         expected += tr("Points at: ");
@@ -1335,7 +1334,6 @@ void ServerPage::loadHiddenNode()
         break;
     case RS_HIDDEN_TYPE_TOR:
         ui.l_serviceAddress->setText(tr("Onion Address"));
-        ui.l_incomingTestResult->setText(tr("Tor incoming ok"));
 
         expected += "HiddenServiceDir </your/path/to/hidden/directory/service>\n";
         expected += "HiddenServicePort ";
@@ -1347,7 +1345,6 @@ void ServerPage::loadHiddenNode()
         break;
     default:
         ui.l_serviceAddress->setText(tr("Service Address"));
-        ui.l_incomingTestResult->setText(tr("incoming ok"));
 
         expected += "Please fill in a service address";
 
@@ -1541,6 +1538,7 @@ void ServerPage::updateInProxyIndicator()
     QMovie *movie = new QMovie(":/images/loader/circleball-16.gif");
     ui.iconlabel_service_incoming->setMovie(movie);
     movie->start();
+    ui.l_incomingTestResult->clear();	// the result comes with updateInProxyIndicatorResult()
 
 	if (mHiddenType == RS_HIDDEN_TYPE_I2P && mSamSettings.enable) {
 		// there is no inproxy for SAMv3, since every connection goes through sam itself
@@ -2008,6 +2006,19 @@ void ServerPage::updateInProxyIndicatorResult(bool success)
         ui.iconlabel_service_incoming->setPixmap(FilesDefs::getPixmapFromQtResourcePath(ICON_STATUS_UNKNOWN)) ;
         ui.iconlabel_service_incoming->setToolTip(tr("The proxy is not enabled or broken.\nAre all services up and running fine??\nAlso check your ports!")) ;
     }
+
+    switch (mHiddenType) {
+    case RS_HIDDEN_TYPE_I2P:
+        ui.l_incomingTestResult->setText(success ? tr("I2P incoming ok") : tr("I2P incoming failed"));
+        break;
+    case RS_HIDDEN_TYPE_TOR:
+        ui.l_incomingTestResult->setText(success ? tr("Tor incoming ok") : tr("Tor incoming failed"));
+        break;
+    default:
+        ui.l_incomingTestResult->setText(success ? tr("incoming ok") : tr("incoming failed"));
+        break;
+    }
+
     // delete movie
     delete ui.iconlabel_service_incoming->movie();
 }
