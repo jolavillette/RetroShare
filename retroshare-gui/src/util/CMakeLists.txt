@@ -40,6 +40,9 @@ target_sources(${PROJECT_NAME}
 	imageutil.h
 	log.h
 	misc.h
+	qrcodegen/qrcodegen.hpp
+	quirc/quirc.h
+	quirc/quirc_internal.h
 	MouseEventFilter.h
 	NonCopyable.h
 	ObjectPainter.h
@@ -60,6 +63,7 @@ target_sources(${PROJECT_NAME}
 	rsutildll.h
 	stringutil.h
 	Widget.h
+	WinGraphicsWarmUp.h
 
 	${PRIVATE_FILESET_SOURCES_FILES}
 	AspectRatioPixmapLabel.cpp
@@ -71,6 +75,11 @@ target_sources(${PROJECT_NAME}
 	imageutil.cpp
 	log.cpp
 	misc.cpp
+	qrcodegen/qrcodegen.cpp
+	quirc/decode.c
+	quirc/identify.c
+	quirc/quirc.c
+	quirc/version_db.c
 	MouseEventFilter.cpp
 	ObjectPainter.cpp
 	PixmapMerging.cpp
@@ -86,6 +95,7 @@ target_sources(${PROJECT_NAME}
 	stringutil.cpp
 	WidgetBackgroundImage.cpp
 	Widget.cpp
+	WinGraphicsWarmUp.cpp
 
 	${PRIVATE_FILESET_UI_FILES}
 	RichTextEdit.ui
@@ -127,3 +137,19 @@ if(RS_FRAMECATCHER)
 	)
 	target_compile_definitions(${PROJECT_NAME} PUBLIC CHANNELS_FRAME_CATCHER)
 endif(RS_FRAMECATCHER)
+
+if(APPLE)
+	target_sources(${PROJECT_NAME}
+		${PRIVATE_FILESET_private_HEADERS_FILES}
+		MacAppNap.h
+
+		${PRIVATE_FILESET_SOURCES_FILES}
+		MacAppNap.mm
+		MacUrlEvents.mm
+	)
+	set_property(SOURCE MacAppNap.mm MacUrlEvents.mm
+		TARGET_DIRECTORY ${PROJECT_NAME}
+		PROPERTY
+		COMPILE_FLAGS "-x objective-c++"
+	)
+endif()
