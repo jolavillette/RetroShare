@@ -188,6 +188,7 @@ private:
 //    QAction *mAutoDownloadAction;
 
     RsGxsChannelGroup mGroup;
+	RsGxsMessageId mPostInDetails;	// the post the details show, marked read when it comes there
 	bool mUseThread;
     RsEventsHandlerId_t mEventHandlerId ;
 
