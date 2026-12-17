@@ -663,7 +663,8 @@ void VOIPChatWidgetHolder::toggleAudioCapture()
 		audioListenToggleButton->setChecked(false);
 		audioListenToggleButtonFS->setEnabled(false);
 		audioListenToggleButtonFS->setChecked(false);
-		audioCaptureToggleButton->setToolTip(tr("Resume Call"));
+		// The call is over (hung up, declined or cancelled): the button starts a new one.
+		audioCaptureToggleButton->setToolTip(tr("Start Call"));
 		if (!videoCaptureToggleButton->isChecked()) {
 			hangupButton->hide();
 			hangupButtonFS->hide();
