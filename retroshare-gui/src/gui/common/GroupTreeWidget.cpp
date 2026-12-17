@@ -33,11 +33,14 @@
 
 #include <QTextDocument>
 #include <QMenu>
+#include <QMouseEvent>
+#include <QTimer>
 #include <QToolButton>
 #include <QScreen>
 #include <QHash>
 #include <QSet>
 
+#include <algorithm>
 #include <stdint.h>
 
 Q_GUI_EXPORT int qt_defaultDpi();
@@ -54,7 +57,8 @@ Q_GUI_EXPORT int qt_defaultDpi();
 #define FILTER_DESC_INDEX  1
 
 GroupTreeWidget::GroupTreeWidget(QWidget *parent) :
-		QWidget(parent), ui(new Ui::GroupTreeWidget)
+		QWidget(parent), mNameColumnByUser(false), mHeaderMouseDown(false), mFittingNameColumn(false),
+		mFitNameColumnPending(false), ui(new Ui::GroupTreeWidget)
 {
 	ui->setupUi(this);
 
@@ -124,24 +128,37 @@ GroupTreeWidget::GroupTreeWidget(QWidget *parent) :
 	/* Set header resize modes and initial section sizes */
 	QHeaderView *header = ui->treeWidget->header ();
 	header->setStretchLastSection(true);
-	QHeaderView_setSectionResizeModeColumn(header, GTW_COLUMN_NAME, QHeaderView::Interactive);
-	header->resizeSection(GTW_COLUMN_NAME, 40*W) ;
-	QHeaderView_setSectionResizeModeColumn(header, GTW_COLUMN_UNREAD, QHeaderView::Interactive);
-	header->resizeSection(GTW_COLUMN_UNREAD, 3*W+4) ;
-	QHeaderView_setSectionResizeModeColumn(header, GTW_COLUMN_POSTS, QHeaderView::Interactive);
-	header->resizeSection(GTW_COLUMN_POSTS, 3*W+4) ;
-	header->setSectionHidden(GTW_COLUMN_POSTS, true);
-	QHeaderView_setSectionResizeModeColumn(header, GTW_COLUMN_POPULARITY, QHeaderView::Interactive);
-	header->resizeSection(GTW_COLUMN_POPULARITY, 3*W) ;
-	QHeaderView_setSectionResizeModeColumn(header, GTW_COLUMN_LAST_POST, QHeaderView::Interactive);
-	header->resizeSection(GTW_COLUMN_LAST_POST, D+4) ;
-	header->setSectionHidden(GTW_COLUMN_LAST_POST, true);
-	QHeaderView_setSectionResizeModeColumn(header, GTW_COLUMN_SEARCH_SCORE, QHeaderView::Interactive);
-	header->resizeSection(GTW_COLUMN_SEARCH_SCORE, 3*W+4) ;
-	header->setSectionHidden(GTW_COLUMN_SEARCH_SCORE, true);
-	QHeaderView_setSectionResizeModeColumn(header, GTW_COLUMN_DESCRIPTION, QHeaderView::Interactive);
-	header->resizeSection(GTW_COLUMN_DESCRIPTION, 40*W+4) ;
-	header->setSectionHidden(GTW_COLUMN_DESCRIPTION, true);
+	auto setColumn = [this, header](int column, int width, bool hidden)
+	{
+		QHeaderView_setSectionResizeModeColumn(header, column, QHeaderView::Interactive);
+		header->resizeSection(column, width);
+		header->setSectionHidden(column, hidden);
+		mColumnWidth[column] = width;
+	};
+	setColumn(GTW_COLUMN_NAME, 40*W, false);
+	setColumn(GTW_COLUMN_UNREAD, 3*W+4, false);
+	setColumn(GTW_COLUMN_POSTS, 3*W+4, true);
+	setColumn(GTW_COLUMN_POPULARITY, 3*W, false);
+	setColumn(GTW_COLUMN_LAST_POST, D+4, true);
+	setColumn(GTW_COLUMN_SEARCH_SCORE, 3*W+4, true);
+	setColumn(GTW_COLUMN_DESCRIPTION, 40*W+4, true);
+
+	/* The pane of the list has a fixed width (GxsGroupFrameDialog), the columns a width made from the font, and the
+	 * style gives each column a minimum width (wider in the Windows style). The name column takes the width the other
+	 * visible columns leave, and follows the list's width (a vertical scroll bar, a moved splitter, a style or a font
+	 * change), as a Stretch column does: else the list gets a horizontal scroll bar for a few pixels. A width the user
+	 * gives it with the mouse is kept. */
+	connect(header, &QHeaderView::sectionResized, this, [this](int column, int, int)
+	{
+		if (column == GTW_COLUMN_NAME) {
+			if (mHeaderMouseDown && !mFittingNameColumn)
+				mNameColumnByUser = true;
+			return;
+		}
+		fitNameColumnLater();
+	});
+	ui->treeWidget->viewport()->installEventFilter(this);
+	header->viewport()->installEventFilter(this);
 
 	/* add filter actions */
 	ui->filterLineEdit->addFilter(QIcon(), tr("Title"), FILTER_NAME_INDEX , tr("Search Title"));
@@ -181,10 +198,88 @@ void GroupTreeWidget::changeEvent(QEvent *e)
 		break;
 	case QEvent::StyleChange:
 		updateColors();
+		fitNameColumnLater();
+		break;
+	case QEvent::FontChange:
+		fitNameColumnLater();
 		break;
 	default:
 		// remove compiler warnings
 		break;
+	}
+}
+
+bool GroupTreeWidget::eventFilter(QObject *object, QEvent *event)
+{
+	if (object == ui->treeWidget->header()->viewport()) {
+		// A resize of the name column made while the left mouse button is down on the header is the user's (a drag
+		// of the column's edge, a double click on it)
+		switch (event->type()) {
+		case QEvent::MouseButtonPress:
+		case QEvent::MouseButtonDblClick:
+		case QEvent::MouseButtonRelease:
+			if (static_cast<QMouseEvent *>(event)->button() == Qt::LeftButton) {
+				mHeaderMouseDown = (event->type() != QEvent::MouseButtonRelease);
+			}
+			break;
+		default:
+			break;
+		}
+	} else if (object == ui->treeWidget->viewport() && (event->type() == QEvent::Resize || event->type() == QEvent::Show)) {
+		fitNameColumnLater();
+	}
+
+	return QWidget::eventFilter(object, event);
+}
+
+void GroupTreeWidget::fitNameColumnLater()
+{
+	if (mFitNameColumnPending) {
+		return;
+	}
+	mFitNameColumnPending = true;
+
+	QTimer::singleShot(0, this, [this]()
+	{
+		mFitNameColumnPending = false;
+		fitNameColumn();
+	});
+}
+
+void GroupTreeWidget::fitNameColumn()
+{
+	QHeaderView *header = ui->treeWidget->header();
+	if (mNameColumnByUser || !ui->treeWidget->isVisible() || header->isSectionHidden(GTW_COLUMN_NAME)) {
+		return;
+	}
+
+	// The last visible column stretches to the list's edge: it counts at the width it was given, at least the
+	// style's minimum.
+	int last = -1;
+	for (int visual = header->count() - 1; visual >= 0 && last < 0; --visual) {
+		if (!header->isSectionHidden(header->logicalIndex(visual))) {
+			last = header->logicalIndex(visual);
+		}
+	}
+	if (last < 0 || last == GTW_COLUMN_NAME || last >= GTW_COLUMN_COUNT) {
+		return;
+	}
+
+	int others = 0;
+	for (int column = 0; column < header->count() && column < GTW_COLUMN_COUNT; ++column) {
+		if (column == GTW_COLUMN_NAME || header->isSectionHidden(column)) {
+			continue;
+		}
+		others += (column == last) ? std::max(header->minimumSectionSize(), mColumnWidth[column]) : header->sectionSize(column);
+	}
+
+	// Not narrower than ten times the height of a line: a narrower list gets its horizontal scroll bar
+	const int minimum = 10 * QFontMetricsF(ui->treeWidget->font()).height();
+	const int width = std::max(minimum, ui->treeWidget->viewport()->width() - others);
+	if (header->sectionSize(GTW_COLUMN_NAME) != width) {
+		mFittingNameColumn = true;
+		header->resizeSection(GTW_COLUMN_NAME, width);
+		mFittingNameColumn = false;
 	}
 }
 
@@ -218,6 +313,14 @@ void GroupTreeWidget::processSettings(bool load)
 
 	ui->treeWidget->setSettingsVersion(2);//Change it when modifing column properties
 	ui->treeWidget->processSettings(load);
+
+	// Whether the name column has a width the user gave it, or follows the list's width (see fitNameColumn())
+	if (load) {
+		mNameColumnByUser = Settings->value("NameColumnWidthByUser", false).toBool();
+		fitNameColumnLater();
+	} else {
+		Settings->setValue("NameColumnWidthByUser", mNameColumnByUser);
+	}
 }
 
 void GroupTreeWidget::updateColors()
