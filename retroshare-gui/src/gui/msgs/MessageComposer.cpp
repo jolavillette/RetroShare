@@ -307,7 +307,11 @@ MessageComposer::MessageComposer(QWidget *parent, Qt::WindowFlags flags)
     	ui.filterComboBox->setCurrentIndex(3);
 
     connect(ui.comboStyle, SIGNAL(activated(int)),this, SLOT(changeFormatType(int)));
+#if QT_VERSION >= QT_VERSION_CHECK(5,14,0)
+    connect(ui.comboFont,  SIGNAL(textActivated(QString)), this, SLOT(textFamily(QString)));
+#else
     connect(ui.comboFont,  SIGNAL(activated(QString)), this, SLOT(textFamily(QString)));
+#endif
 
 #if QT_VERSION < QT_VERSION_CHECK(5,11,0)
     ui.comboFont->setMaximumWidth(QFontMetrics(ui.comboFont->font()).width("_")*20);
@@ -337,7 +341,11 @@ MessageComposer::MessageComposer(QWidget *parent, Qt::WindowFlags flags)
     ui.comboSize->setMaximumWidth(sh.width());
     ui.comboSize->view()->setMinimumWidth(sh.width() + ui.comboSize->view()->verticalScrollBar()->minimumWidth() + 4);
 
+#if QT_VERSION >= QT_VERSION_CHECK(5,14,0)
+    connect(ui.comboSize, SIGNAL(textActivated(QString)),this, SLOT(textSize(QString)));
+#else
     connect(ui.comboSize, SIGNAL(activated(QString)),this, SLOT(textSize(QString)));
+#endif
     ui.comboSize->setCurrentIndex(ui.comboSize->findText(QString::number(QApplication::font().pointSize())));
 
     ui.toolBarFrame->setMinimumHeight(  ui.comboStyle->height()
