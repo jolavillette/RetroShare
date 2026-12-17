@@ -161,6 +161,45 @@ static QTextCharFormat formattingOf(const QTextCharFormat &format)
 	return formatting;
 }
 
+/* Merges a font and colour (the chat font chosen, a colour) into the selection of the input, or into the text typed
+ * next without one. Code stays code: it keeps the code font family and stays marked as code, so that it is still sent
+ * as code (in a fixed-width font, no smileys in it). */
+static void mergeKeepingCode(QTextEdit *edit, const QTextCharFormat &format)
+{
+	QTextCharFormat code = format;
+	code.merge(codeCharFormat());
+
+	const QTextCursor cursor = edit->textCursor();
+	if (!cursor.hasSelection()) {
+		edit->mergeCurrentCharFormat(isCodeFormat(edit->currentCharFormat()) ? code : format);
+		return;
+	}
+
+	struct Run { int start; int end; bool code; };
+	QList<Run> runs;
+	const int start = cursor.selectionStart();
+	const int end = cursor.selectionEnd();
+	QTextDocument *document = edit->document();
+	for (QTextBlock block = document->findBlock(start); block.isValid() && block.position() < end; block = block.next()) {
+		for (QTextBlock::iterator it = block.begin(); !it.atEnd(); ++it) {
+			const QTextFragment fragment = it.fragment();
+			const int from = qMax(start, fragment.position());
+			const int to = qMin(end, fragment.position() + fragment.length());
+			if (from < to)
+				runs << Run{from, to, isCodeFormat(fragment.charFormat())};
+		}
+	}
+
+	QTextCursor run(document);
+	run.beginEditBlock();
+	foreach (const Run &r, runs) {
+		run.setPosition(r.start);
+		run.setPosition(r.end, QTextCursor::KeepAnchor);
+		run.mergeCharFormat(r.code ? code : format);
+	}
+	run.endEditBlock();
+}
+
 /* Turns the lines the cursor covers into a code block (on) or back into text (off), and gives their text the
  * character format given. A code block is lines that do not wrap: Qt writes each of them as a <pre>, which every
  * receiver, old ones included, draws in a fixed-width font with its spaces kept. */
@@ -1770,9 +1809,12 @@ void ChatWidget::chooseFont()
 				selCurs.setPosition(++pos);
 				if (selCurs.charFormat() != lastCurs.charFormat())
 				{
-					// New char format, format last block.
+					// New char format, format last block. Code keeps the code font.
 					QTextCharFormat charFormat = lastCurs.charFormat();
+					const bool code = isCodeFormat(charFormat);
 					charFormat.setFont(font);
+					if (code)
+						charFormat.merge(codeCharFormat());
 					lastCurs.setCharFormat(charFormat);
 					// Last block formated, start it to current char.
 					lastCurs.setPosition(pos-1);
@@ -1785,7 +1827,10 @@ void ChatWidget::chooseFont()
 			if (lastCurs.selectionStart() != lastCurs.selectionEnd())
 			{
 				QTextCharFormat charFormat = lastCurs.charFormat();
+				const bool code = isCodeFormat(charFormat);
 				charFormat.setFont(font);
+				if (code)
+					charFormat.merge(codeCharFormat());
 				lastCurs.setCharFormat(charFormat);
 			}
 		}
@@ -1810,7 +1855,7 @@ void ChatWidget::setColorAndFont(bool both)
 	QTextCharFormat format;
 	format.setForeground(currentColor);
 	format.setFont(currentFont);
-	ui->chatTextEdit->mergeCurrentCharFormat(format);
+	mergeKeepingCode(ui->chatTextEdit, format);
 
 	if (both)
 	{
