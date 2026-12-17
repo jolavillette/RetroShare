@@ -29,8 +29,8 @@
 #include "retroshare/rsinit.h"
 #include "retroshare/rspeers.h"
 #include "retroshare/rstor.h"
-#include <QTcpSocket>
 #include "util/misc.h"
+#include "util/RsNetUtil.h"
 
 #include "gui/common/FilesDefs.h"
 
@@ -151,14 +151,11 @@ void TorStatus::getTorStatus()
 			std::string proxyaddr;
 			uint16_t proxyport;
 			uint32_t status ;
-			QTcpSocket socket ;
 			if(hiddentype == RS_HIDDEN_TYPE_TOR)
 			{
 				rsPeers->getProxyServer(RS_HIDDEN_TYPE_TOR, proxyaddr, proxyport, status);
-				socket.connectToHost(QString::fromStdString(proxyaddr),quint16(proxyport));
-				if(socket.waitForConnected(500))
+				if(RsNetUtil::tcpServerAnswers(QString::fromStdString(proxyaddr),quint16(proxyport),500))
 				{
-					socket.disconnectFromHost();
 					torstatusLabel->setPixmap(FilesDefs::getPixmapFromQtResourcePath(":/icons/tor-on.png").scaledToHeight(S,Qt::SmoothTransformation));
 					torstatusLabel->setToolTip( text + tr("Tor proxy is OK"));
 				}
@@ -172,10 +169,8 @@ void TorStatus::getTorStatus()
 			{
 				statusTor->setText("<strong>" + tr("I2P") + ":</strong>");
 				rsPeers->getProxyServer(RS_HIDDEN_TYPE_I2P, proxyaddr, proxyport, status);
-				socket.connectToHost(QString::fromStdString(proxyaddr),quint16(proxyport));
-				if(socket.waitForConnected(500))
+				if(RsNetUtil::tcpServerAnswers(QString::fromStdString(proxyaddr),quint16(proxyport),500))
 				{
-					socket.disconnectFromHost();
 					torstatusLabel->setPixmap(FilesDefs::getPixmapFromQtResourcePath(":/icons/i2p-128.png").scaledToHeight(S,Qt::SmoothTransformation));
 					torstatusLabel->setToolTip( text + tr("i2p proxy is OK"));
 				}
