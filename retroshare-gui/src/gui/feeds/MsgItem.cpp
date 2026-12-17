@@ -351,7 +351,7 @@ void MsgItem::deleteMsg()
 #endif
 	if (rsMail)
 	{
-		rsMail->MessageDelete(mMsgId);
+		rsMail->MessageToTrash(mMsgId, true);	// as the Mail page does
 
 		removeItem();
 	}
