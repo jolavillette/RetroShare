@@ -272,16 +272,113 @@ static void chatInputHtml(QTextEdit *edit, QString &text, unsigned int flag = 0)
 	RsHtml::optimizeHtml(text, flag);
 }
 
-// The icon of "Code block": the code icon in a frame.
-static QIcon codeBlockIcon()
+/* The colour of the chat toolbar icons, read from the font button's icon. The formatting icons are drawn in it, so they
+ * match the icon set whatever its colour. */
+static QColor chatIconColor()
+{
+	static QColor color;
+	if (!color.isValid()) {
+		const QImage image = QImage(":/icons/png/font.png").convertToFormat(QImage::Format_ARGB32);
+		for (int y = 0; y < image.height() && !color.isValid(); ++y)
+			for (int x = 0; x < image.width(); ++x)
+				if (qAlpha(image.pixel(x, y)) == 255) {
+					color = QColor(image.pixel(x, y));
+					break;
+				}
+		if (!color.isValid())
+			color = QColor(0x03, 0x9b, 0xd5);
+	}
+	return color;
+}
+
+// Draws the shape of the glyph in the given colour, centred in the rectangle, its aspect ratio kept.
+static void drawGlyph(QPainter &painter, const QRectF &rect, const QImage &glyph, const QColor &color)
+{
+	QImage tinted = glyph.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+	QPainter tint(&tinted);
+	tint.setCompositionMode(QPainter::CompositionMode_SourceIn);
+	tint.fillRect(tinted.rect(), color);
+	tint.end();
+	const QSizeF size = QSizeF(tinted.size()).scaled(rect.size(), Qt::KeepAspectRatio);
+	painter.drawImage(QRectF(rect.center() - QPointF(size.width() / 2, size.height() / 2), size), tinted);
+}
+
+/* The icon of a formatting button, as wide as its glyph needs: the glyph in the colour of the chat icons; checked, the
+ * glyph in white on a rounded square of that colour, which shows the state with every style. */
+static QIcon formatIcon(const QImage &glyph)
+{
+	const QColor color = chatIconColor();
+	const int height = 128;
+	const int width = glyph.height() > 0 ? qMax(height, height * glyph.width() / glyph.height()) : height;
+	const QRectF glyphRect = QRectF(0, 0, width, height).adjusted(16, 16, -16, -16);
+
+	QPixmap off(width, height);
+	off.fill(Qt::transparent);
+	QPainter painter(&off);
+	painter.setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform);
+	drawGlyph(painter, glyphRect, glyph, color);
+	painter.end();
+
+	QPixmap on(width, height);
+	on.fill(Qt::transparent);
+	painter.begin(&on);
+	painter.setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform);
+	painter.setPen(Qt::NoPen);
+	painter.setBrush(color);
+	painter.drawRoundedRect(QRectF(0, 0, width, height).adjusted(2, 2, -2, -2), 22, 22);
+	drawGlyph(painter, glyphRect, glyph, Qt::white);
+	painter.end();
+
+	// Disabled: the same, faint. The pixmap Qt makes from the palette is light on a dark style sheet.
+	auto faint = [](const QPixmap &pixmap) {
+		QPixmap result(pixmap.size());
+		result.fill(Qt::transparent);
+		QPainter faintPainter(&result);
+		faintPainter.setOpacity(0.35);
+		faintPainter.drawPixmap(0, 0, pixmap);
+		faintPainter.end();
+		return result;
+	};
+
+	QIcon icon;
+	icon.addPixmap(off, QIcon::Normal, QIcon::Off);
+	icon.addPixmap(on, QIcon::Normal, QIcon::On);
+	icon.addPixmap(faint(off), QIcon::Disabled, QIcon::Off);
+	icon.addPixmap(faint(on), QIcon::Disabled, QIcon::On);
+	return icon;
+}
+
+// The glyph of "Code block": the code glyph in a frame.
+static QImage codeBlockGlyph(const QImage &code)
+{
+	QImage image(128, 128, QImage::Format_ARGB32_Premultiplied);
+	image.fill(Qt::transparent);
+	QPainter painter(&image);
+	painter.setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform);
+	painter.setPen(QPen(Qt::black, 10));
+	painter.drawRoundedRect(QRectF(5, 5, 118, 118), 20, 20);
+	painter.drawImage(QRectF(26, 26, 76, 76), code);
+	painter.end();
+	return image;
+}
+
+// The icon of the button that shows the formatting toolbar: "Aa" over a bar, in the colour of the chat icons.
+static QIcon formatBarToggleIcon()
 {
 	QPixmap pixmap(128, 128);
 	pixmap.fill(Qt::transparent);
 	QPainter painter(&pixmap);
-	painter.setRenderHint(QPainter::Antialiasing);
-	painter.setPen(QPen(QColor(0x7f, 0x7f, 0x7f), 8));
-	painter.drawRoundedRect(QRectF(8, 8, 112, 112), 16, 16);
-	painter.drawPixmap(QRect(26, 26, 76, 76), QPixmap(":/icons/textedit/code.png"));
+	painter.setRenderHints(QPainter::Antialiasing | QPainter::TextAntialiasing);
+	QFont font = painter.font();
+	font.setBold(true);
+	font.setPixelSize(92);
+	const qreal textWidth = QFontMetricsF(font).horizontalAdvance("Aa");
+	if (textWidth > 120)
+		font.setPixelSize(int(92 * 120 / textWidth));
+	painter.setFont(font);
+	painter.setPen(chatIconColor());
+	painter.drawText(QRectF(0, 0, 128, 104), Qt::AlignCenter, "Aa");
+	painter.fillRect(QRectF(10, 108, 108, 14), chatIconColor());
 	painter.end();
 	return QIcon(pixmap);
 }
@@ -1884,7 +1981,6 @@ void ChatWidget::setupFormatBar(const QSize &iconSize)
 	ui->actionBold->setShortcut(QKeySequence::Bold);
 	ui->actionItalic->setShortcut(QKeySequence::Italic);
 	ui->actionUnderline->setShortcut(QKeySequence::Underline);
-	ui->actionCodeBlock->setIcon(codeBlockIcon());
 
 	connect(ui->actionBold, &QAction::triggered, this, &ChatWidget::textBold);
 	connect(ui->actionItalic, &QAction::triggered, this, &ChatWidget::textItalic);
@@ -1903,16 +1999,28 @@ void ChatWidget::setupFormatBar(const QSize &iconSize)
 	ui->chatTextEdit->addContextMenuAction(ui->actionMarkdownToFormatting);
 #endif
 
-	const int buttonIcon = QFontMetricsF(font()).height();
+	// The buttons are a little smaller than those of the toolbar below the input, with the same spacing; a line
+	// separates the groups.
+	const int buttonIcon = qRound(iconSize.height() * 0.85);
 	mFormatBar = new QFrame(this);
 	mFormatBar->setObjectName("formatBar");
 	QHBoxLayout *layout = new QHBoxLayout(mFormatBar);
-	layout->setContentsMargins(0, 0, 0, 0);
-	layout->setSpacing(1);
+	layout->setContentsMargins(0, 3, 0, 3);
+	layout->setSpacing(3);
 	foreach (const QList<QAction*> &group, groups) {
-		if (layout->count() > 0)
-			layout->addSpacing(buttonIcon / 2);
+		if (layout->count() > 0) {
+			QFrame *separator = new QFrame(mFormatBar);
+			separator->setFrameShape(QFrame::VLine);
+			separator->setFrameShadow(QFrame::Sunken);
+			separator->setFixedHeight(buttonIcon);
+			layout->addSpacing(2);
+			layout->addWidget(separator);
+			layout->addSpacing(2);
+		}
 		foreach (QAction *action, group) {
+			// The glyph of the .ui icon, drawn again in the colour of the chat icons.
+			const QImage glyph = action->icon().pixmap(256, 256).toImage();
+			action->setIcon(formatIcon(action == ui->actionCodeBlock ? codeBlockGlyph(glyph) : glyph));
 			if (!action->shortcut().isEmpty())
 				action->setToolTip(QString("%1 (%2)").arg(action->toolTip(), action->shortcut().toString(QKeySequence::NativeText)));
 			action->setShortcutContext(Qt::WidgetShortcut);
@@ -1923,7 +2031,7 @@ void ChatWidget::setupFormatBar(const QSize &iconSize)
 			button->setDefaultAction(action);
 			button->setAutoRaise(true);
 			button->setFocusPolicy(Qt::NoFocus);
-			button->setIconSize(QSize(buttonIcon, buttonIcon));
+			button->setIconSize(action->icon().actualSize(QSize(4 * buttonIcon, buttonIcon)));
 			layout->addWidget(button);
 		}
 	}
@@ -1932,6 +2040,7 @@ void ChatWidget::setupFormatBar(const QSize &iconSize)
 	mFormatBar->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
 	ui->chatTextVLayout->insertWidget(ui->chatTextVLayout->indexOf(ui->chatTextEditHSplitter), mFormatBar);
 
+	ui->actionShowFormatBar->setIcon(formatBarToggleIcon());
 	mFormatButton = new QToolButton(ui->toolBar);
 	mFormatButton->setObjectName("formatButton");
 	mFormatButton->setDefaultAction(ui->actionShowFormatBar);
