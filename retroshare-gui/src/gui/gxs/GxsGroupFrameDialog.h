@@ -178,6 +178,12 @@ private:
 	void updateGroupSummary();
 	void loadGroupSummary(const std::list<RsGxsGenericGroupData *> &groupInfo);
 
+	// End of a group list load on the GUI thread, see updateGroupSummary(): retried when it failed.
+	void groupSummaryJobEnded(bool collected);
+	bool mGroupSummaryJobRunning = false;	// a load runs or waits to be retried
+	bool mGroupSummaryAskedAgain = false;	// updateGroupSummary() called meanwhile
+	int mGroupSummaryRetries = 0;		// failed loads in a row
+
 	virtual uint32_t requestGroupSummaryType() { return GXS_REQUEST_TYPE_GROUP_META; } // request only meta data
 
 	// subscribe/unsubscribe ack.

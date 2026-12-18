@@ -20,6 +20,7 @@
 
 #include <QMenu>
 #include <QMessageBox>
+#include <QTimer>
 #include <QToolButton>
 #include <QPointer>
 
@@ -1090,6 +1091,16 @@ void GxsGroupFrameDialog::updateGroupSummary()
 {
 	if (!mInitialized) return;//UI not yet initialized
 
+	// One load at a time: two requests for the groups of the service would cancel each other. A call while a load
+	// runs, or waits to be retried, is answered by the next load, which starts after the call.
+	if(mGroupSummaryJobRunning)
+	{
+		mGroupSummaryAskedAgain = true;
+		return;
+	}
+	mGroupSummaryJobRunning = true;
+	mGroupSummaryAskedAgain = false;
+
  	RsThread::async([this]()
 	{
 		auto groupInfo = new std::list<RsGxsGenericGroupData*>() ;
@@ -1098,17 +1109,21 @@ void GxsGroupFrameDialog::updateGroupSummary()
 		{
 			std::cerr << __PRETTY_FUNCTION__ << " failed to collect group info." << std::endl;
             delete groupInfo;
+			RsQThreadUtils::postToObject( [this]() { groupSummaryJobEnded(false); }, this );
 			return;
 		}
         if(groupInfo->empty())
         {
 			std::cerr << __PRETTY_FUNCTION__ << " no group info collected." << std::endl;
             delete groupInfo;
+			RsQThreadUtils::postToObject( [this]() { groupSummaryJobEnded(true); }, this );
             return;
         }
 
 		RsQThreadUtils::postToObject( [this,groupInfo]()
 		{
+			groupSummaryJobEnded(true);
+
 			/* Here it goes any code you want to be executed on the Qt Gui
 			 * thread, for example to update the data model with new information
 			 * after a blocking call to RetroShare API complete, note that
@@ -1154,6 +1169,36 @@ void GxsGroupFrameDialog::updateGroupSummary()
 
         }, this );
 	});
+}
+
+void GxsGroupFrameDialog::groupSummaryJobEnded(bool collected)
+{
+	mGroupSummaryJobRunning = false;
+
+	if(collected)
+		mGroupSummaryRetries = 0;
+	else if(mGroupSummaryRetries < 3)
+	{
+		// Any other request for the groups of the service cancels this one (RsGxsIfaceHelper::requestGroupInfo):
+		// load again 1, 2 then 4 seconds later, so that the list ends up current.
+		int delay_ms = 1000 << mGroupSummaryRetries;
+		++mGroupSummaryRetries;
+
+		std::cerr << "GxsGroupFrameDialog: group list load failed, loading again in " << delay_ms << " ms." << std::endl;
+
+		mGroupSummaryJobRunning = true;
+		QTimer::singleShot(delay_ms, this, [this]()
+		{
+			mGroupSummaryJobRunning = false;
+			updateGroupSummary();
+		});
+		return;
+	}
+	else
+		mGroupSummaryRetries = 0;	// given up: the next call has its own retries
+
+	if(mGroupSummaryAskedAgain)
+		updateGroupSummary();
 }
 
 /*********************** **** **** **** ***********************/
