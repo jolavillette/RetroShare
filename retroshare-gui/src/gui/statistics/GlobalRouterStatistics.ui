@@ -44,7 +44,7 @@
          </column>
          <column>
           <property name="text">
-           <string>Destinaton</string>
+           <string>Destination</string>
           </property>
          </column>
          <column>
