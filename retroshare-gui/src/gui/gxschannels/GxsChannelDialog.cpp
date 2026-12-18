@@ -414,6 +414,11 @@ void GxsChannelDialog::groupInfoToGroupItemInfo(const RsGxsGenericGroupData *gro
 {
     GxsGroupFrameDialog::groupInfoToGroupItemInfo(groupData, groupItemInfo);
 
+    // Only the publishers post in a channel: a publisher whose identities are not in the channel's
+    // circle misses no post, so it gets no "not in circle" warning.
+    if(groupItemInfo.publishKey || groupItemInfo.adminKey)
+        groupItemInfo.circle_warning.clear();
+
     const RsGxsChannelGroup *channelGroupData = dynamic_cast<const RsGxsChannelGroup*>(groupData);
 
     if (!channelGroupData)
