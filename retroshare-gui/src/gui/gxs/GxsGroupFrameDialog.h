@@ -31,6 +31,8 @@
 
 #include <inttypes.h>
 
+class QTimer;
+
 #include "GxsIdTreeWidgetItem.h"
 #include "GxsGroupDialog.h"
 
@@ -218,9 +220,11 @@ protected:
 private:
 	GxsMessageFrameWidget *currentWidget() const;
 	bool useTabs();
+	void scheduleMallocTrim();
 
 	bool mInitialized;
 	bool mInFill;
+	QTimer *mMallocTrimTimer;
 
 	RsEventsHandlerId_t mCircleEventHandlerId;
 	// The subscribed groups of the list restricted to a circle: their circle and the warning they were listed with.
