@@ -300,6 +300,7 @@ GxsForumThreadWidget::GxsForumThreadWidget(const RsGxsGroupId &forumId, QWidget 
     connect(ui->versions_CB, SIGNAL(currentIndexChanged(int)), this, SLOT(changedVersion()));
     connect(ui->threadTreeWidget, SIGNAL(customContextMenuRequested(QPoint)), this, SLOT(threadListCustomPopupMenu(QPoint)));
     connect(ui->forumName, SIGNAL(clicked(QPoint)), this, SLOT(showForumInfo()));
+    ui->forumName->setOnlyPlainText(true);
 
     ui->subscribeToolButton->hide() ;
     connect(ui->subscribeToolButton, SIGNAL(subscribe(bool)), this, SLOT(subscribeGroup(bool)));
@@ -1113,7 +1114,7 @@ void GxsForumThreadWidget::updateForumDescription(bool success)
     if(IS_GROUP_PGP_KNOWN_AUTHED(mForumGroup.mMeta.mSignFlags)) anti_spam_features1 = tr("Anonymous/unknown posts forwarded if reputation is positive");
     else if(IS_GROUP_PGP_AUTHED(mForumGroup.mMeta.mSignFlags)) anti_spam_features1 = tr("Anonymous posts forwarded if reputation is positive");
 
-    forum_description = QString("<b>%1: \t</b>%2<br/>").arg(tr("Forum name"), QString::fromUtf8( group.mMeta.mGroupName.c_str()));
+    forum_description = QString("<b>%1: \t</b>%2<br/>").arg(tr("Forum name"), QString::fromUtf8( group.mMeta.mGroupName.c_str()).toHtmlEscaped());
     forum_description += QString("<b>%1: </b>%2<br/>").arg(tr("Description"), group.mDescription.empty()? tr("[None]<br/>") :(QString::fromUtf8(group.mDescription.c_str())+"<br/>"));
     forum_description += QString("<b>%1: \t</b>%2<br/>").arg(tr("Subscribers")).arg(group.mMeta.mPop);
     forum_description += QString("<b>%1: \t</b>%2<br/>").arg(tr("Posts (at neighbor nodes)")).arg(group.mMeta.mVisibleMsgCount);
@@ -1146,7 +1147,7 @@ void GxsForumThreadWidget::updateForumDescription(bool success)
             // !! What we need here is some sort of CircleLabel, which loads the circle and updates the label when done.
 
         if(rsGxsCircles->getCircleDetails(group.mMeta.mCircleId,det))
-            distrib_string = tr("Restricted to members of circle \"")+QString::fromUtf8(det.mCircleName.c_str()) +"\"";
+            distrib_string = tr("Restricted to members of circle \"")+QString::fromUtf8(det.mCircleName.c_str()).toHtmlEscaped() +"\"";
         else
             distrib_string = tr("Restricted to members of circle ")+QString::fromStdString(group.mMeta.mCircleId.toStdString()) ;
     }
@@ -1160,7 +1161,7 @@ void GxsForumThreadWidget::updateForumDescription(bool success)
 
         QString desc;
         GroupChooser::makeNodeGroupDesc(ginfo, desc);
-        distrib_string += desc ;
+        distrib_string += desc.toHtmlEscaped() ;
     }
         break ;
 
@@ -1171,7 +1172,7 @@ void GxsForumThreadWidget::updateForumDescription(bool success)
     }
 
     forum_description += QString("<b>%1: \t</b>%2<br/>").arg(tr("Distribution"), distrib_string);
-    forum_description += QString("<b>%1: \t</b>%2<br/>").arg(tr("Owner"), author);
+    forum_description += QString("<b>%1: \t</b>%2<br/>").arg(tr("Owner"), author.toHtmlEscaped());
 
        if(!anti_spam_features1.isNull())
             forum_description += QString("<b>%1: \t</b>%2<br/>").arg(tr("Anti-spam"),anti_spam_features1);
@@ -1188,7 +1189,7 @@ void GxsForumThreadWidget::updateForumDescription(bool success)
             RsIdentityDetails det ;
 
             rsIdentity->getIdDetails(*it,det);
-            admin_list_str += (admin_list_str.isNull()?"":", ") + QString::fromUtf8(det.mNickname.c_str()) ;
+            admin_list_str += (admin_list_str.isNull()?"":", ") + QString::fromUtf8(det.mNickname.c_str()).toHtmlEscaped() ;
         }
 
         forum_description += QString("<b>%1: </b>%2").arg(tr("Moderators"), admin_list_str);
