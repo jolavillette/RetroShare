@@ -117,6 +117,7 @@ void RshareSettings::initSettings()
 	setDefault(SETTING_STYLE, "GTK+");
 #else
 #if defined(Q_OS_MAC)
+	// Not the native macOS style: it hides some input boxes, and on macOS 26 it draws the tab icons over their text.
 	setDefault(SETTING_STYLE, "Fusion");
 #else
 	static QStringList styles = QStyleFactory::keys();
@@ -196,7 +197,14 @@ void RshareSettings::setLanguageCode(const QString& languageCode)
 /** Gets the interface style key (e.g., "windows", "motif", etc.) */
 QString RshareSettings::getInterfaceStyle()
 {
-	return value(SETTING_STYLE, "fusion").toString();
+	QString style = value(SETTING_STYLE, "fusion").toString();
+#if defined(Q_OS_MAC)
+	// Mac profiles made by earlier versions saved "cleanlooks" at their first start: a Qt 4 style that Qt 5 and 6
+	// lack, so QApplication::setStyle() would keep the native macOS style. Read it as the macOS default.
+	if (style.compare(QLatin1String("cleanlooks"), Qt::CaseInsensitive) == 0)
+		style = QStringLiteral("Fusion");
+#endif
+	return style;
 }
 
 /** Sets the interface style key. */
