@@ -24,6 +24,7 @@
 #include <QShortcut>
 #include <QByteArray>
 #include <QKeySequence>
+#include <QScreen>
 #include <rshare.h>
 #include "rwindow.h"
 
@@ -83,6 +84,20 @@ RWindow::restoreWindowState()
     {
       rect.setHeight(h);
       setGeometry(rect);
+    }
+
+    /* adjustSize() keeps a new window within 2/3 of the screen width, which can
+     * be less than its content needs (the toolbar and the Home page of the main
+     * window on a 1024 px wide screen). The window takes the width of its size
+     * hint when the free area of its screen holds it, else it opens maximized. */
+    int w = sizeHint().width();
+    if (w > width())
+    {
+      QScreen *scr = screen();
+      if (scr && w > scr->availableGeometry().width())
+        setWindowState(windowState() | Qt::WindowMaximized);
+      else
+        resize(w, height());
     }
   }
   else
