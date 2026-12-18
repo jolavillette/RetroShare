@@ -105,6 +105,20 @@ __declspec(dllexport) __cdecl BOOL _OPENSSL_isservice(void)
 #endif
 #endif
 
+#ifdef WINDOWS_SYS
+/* The Windows builds other than Release are console programs (WIN32_EXECUTABLE in
+ * retroshare-gui/CMakeLists.txt). Started from Explorer, a browser or a retroshare:// link,
+ * such a program gets a console window of its own, which would stay open with the log
+ * scrolling: it is closed at once. Started from a terminal or under a debugger, the program
+ * shares that console with them and keeps it. */
+static void freeOwnConsoleWindow()
+{
+    DWORD pids[2];
+    if(GetConsoleWindow() != nullptr && GetConsoleProcessList(pids, 2) == 1)
+        FreeConsole();
+}
+#endif
+
 #include <util/stringutil.h>
 #include <retroshare/rsinit.h>
 #include <retroshare/rsiface.h>
@@ -299,6 +313,9 @@ QString filedialog_existing_directory_hook(QWidget *parent, const QString &capti
 
 int main(int argc, char *argv[])
 {
+#ifdef WINDOWS_SYS
+    freeOwnConsoleWindow();
+#endif
     /* On Windows argv[0] does not always contain the full path, so the real
        one is fetched below through QCoreApplication::applicationFilePath(). */
     QString applicationFilePath = QString::fromLocal8Bit(argv[0]);
