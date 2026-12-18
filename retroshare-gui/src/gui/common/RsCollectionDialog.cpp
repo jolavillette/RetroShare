@@ -490,11 +490,17 @@ void RsCollectionDialog::changeFileName()
 
             RsCollection qddOldFileCollection(fileName,err);
 
-            if(err != RsCollection::RsCollectionErrorCode::COLLECTION_NO_ERROR)
+            if(err == RsCollection::RsCollectionErrorCode::COLLECTION_NO_ERROR)
             {
                 mCollectionModel->preMods();
                 mCollection->merge_in(qddOldFileCollection.fileTree());
                 mCollectionModel->postMods();
+            }
+            else
+            {
+                // Keep the current file name: a Save would replace the entries that could not be merged.
+                QMessageBox::warning(this,tr("Collection not merged"),RsCollection::errorString(err));
+                return;
             }
         }
         else if(mb.clickedButton()==btnCancel)
