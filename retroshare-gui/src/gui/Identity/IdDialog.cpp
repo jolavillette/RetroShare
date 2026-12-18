@@ -71,6 +71,15 @@
 #include <algorithm>
 #include <memory>
 
+/* QString::left() counts UTF-16 units: a character outside the BMP (an emoji) cut at the limit leaves a lone high
+ * surrogate, shown as a broken character. */
+static QString withoutCutSurrogate(QString text)
+{
+	if (!text.isEmpty() && text.at(text.size() - 1).isHighSurrogate())
+		text.chop(1);
+	return text;
+}
+
 /******
  * #define ID_DEBUG 1
  *****/
@@ -1757,7 +1766,7 @@ bool IdDialog::fillIdListItem(const RsGxsIdGroup& data, QTreeWidgetItem *&item, 
 		item = new TreeWidgetItem();
 
 
-	item->setText(RSID_COL_NICKNAME, QString::fromUtf8(data.mMeta.mGroupName.c_str()).left(RSID_MAXIMUM_NICKNAME_SIZE));
+	item->setText(RSID_COL_NICKNAME, withoutCutSurrogate(QString::fromUtf8(data.mMeta.mGroupName.c_str()).left(RSID_MAXIMUM_NICKNAME_SIZE)));
 	item->setData(RSID_COL_NICKNAME, Qt::UserRole, QString::fromStdString(data.mMeta.mGroupId.toStdString()));
 	item->setText(RSID_COL_KEYID, QString::fromStdString(data.mMeta.mGroupId.toStdString()));
 
@@ -1934,7 +1943,7 @@ void IdDialog::loadIdentity(RsGxsIdGroup data, const QString& usage_txt)
 
     time_t now = time(NULL) ;
     ui->lineEdit_LastUsed->setText(getHumanReadableDuration(now - data.mLastUsageTS)) ;
-    ui->headerTextLabel_Person->setText(QString::fromUtf8(data.mMeta.mGroupName.c_str()).left(RSID_MAXIMUM_NICKNAME_SIZE));
+    ui->headerTextLabel_Person->setText(withoutCutSurrogate(QString::fromUtf8(data.mMeta.mGroupName.c_str()).left(RSID_MAXIMUM_NICKNAME_SIZE)));
 
     QPixmap pixmap ;
 
