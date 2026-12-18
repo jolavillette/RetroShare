@@ -41,8 +41,9 @@
 #  endif
 #else
 #  include <QCameraInfo>
-#  include <QCameraImageCapture>
+#  include <QCameraViewfinderSettings>
 #endif
+#include <cstdlib>
 #include "QVideoDevice.h"
 #include "VideoProcessor.h"
 
@@ -52,12 +53,30 @@
 // with it; Qt6 uses it to sample the continuous frame stream of the camera.
 static const int VIDEO_GRAB_PERIOD_MS = 50 ;	// 20 images per second.
 
+// A started camera that has sent no picture after this long is reported. Some
+// cameras need a few seconds to start, and a slow machine adds to it.
+static const int CAMERA_NO_FRAME_DELAY_MS = 10000 ;
+
 QVideoInputDevice::QVideoInputDevice(QWidget *parent)
   :QObject(parent)
 {
 	_capture_device = NULL ;
 	_video_processor = NULL ;
 	_echo_output_device = NULL ;
+	_frames_received = 0 ;
+	_camera_error_reported = false ;
+
+	// Connected once: start() can fail before it reaches the capture setup.
+	QObject::connect(this,SIGNAL(cameraCaptureInfo(CameraStatus,QCamera::Error)),this,SLOT(errorHandling(CameraStatus,QCamera::Error)));
+
+	_no_frame_timer = new QTimer(this) ;
+	_no_frame_timer->setSingleShot(true) ;
+	_no_frame_timer->setInterval(CAMERA_NO_FRAME_DELAY_MS) ;
+	QObject::connect(_no_frame_timer, &QTimer::timeout, this, [this]()
+	{
+		if(!stopped() && _frames_received == 0)
+			reportCameraError(tr("The camera sends no picture. Another application may be using it.")) ;
+	});
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
 	_capture_session = NULL ;
 	_video_sink = NULL ;
@@ -66,8 +85,7 @@ QVideoInputDevice::QVideoInputDevice(QWidget *parent)
 	_mac_capture = NULL ;
 #  endif
 #else
-	_timer = NULL ;
-	_image_capture = NULL;
+	_grabber = NULL ;
 #endif
 }
 
@@ -96,6 +114,8 @@ void QVideoInputDevice::stop()
 {
     _current_camera_description.clear();
     _frame_throttle.invalidate() ;
+    _frames_received = 0 ;
+    _no_frame_timer->stop() ;
 
 #if defined(Q_OS_MACOS)
     // Keep the AVFoundation object around (cheap) so it can be restarted.
@@ -138,6 +158,7 @@ void QVideoInputDevice::start(const QString& description)
 	// make sure everything is re-initialised
 	//
 	stop() ;
+	_camera_error_reported = false ;
 
 #if defined(Q_OS_MACOS)
     // Qt6's QPermission API never contacts the OS for the camera on macOS
@@ -161,7 +182,10 @@ void QVideoInputDevice::start(const QString& description)
                 self->start(description) ;	// re-enter, now authorized
             }
             else
+            {
                 std::cerr << "VOIP: [mac] camera access not granted, no video." << std::endl;
+                self->reportCameraError(tr("Access to the camera is refused. Allow it in the privacy settings of the system."));
+            }
         });
         return;
     }
@@ -175,10 +199,13 @@ void QVideoInputDevice::start(const QString& description)
 
     _current_camera_description = description;
 
-    QObject::connect(this,SIGNAL(cameraCaptureInfo(CameraStatus,QCamera::Error)),this,SLOT(errorHandling(CameraStatus,QCamera::Error)));
+    const bool prefer_wide = rsVOIP != NULL && rsVOIP->getVoipVideoWideMode() == RsVOIP::VideoWideNative ;
 
-    if(_mac_capture->start(description, [this](const QImage& image){ handleMacFrame(image); }))
+    if(_mac_capture->start(description, prefer_wide, [this](const QImage& image){ handleMacFrame(image); }))
+    {
         emit cameraCaptureInfo(CAMERA_IS_READY, QCamera::NoError);
+        startNoFrameWatch() ;
+    }
     else
         emit cameraCaptureInfo(CANNOT_INITIALIZE_CAMERA, QCamera::NoError);
 
@@ -202,7 +229,10 @@ void QVideoInputDevice::start(const QString& description)
                     start(description) ;	// re-enter, now authorized
                 }
                 else
+                {
                     std::cerr << "VOIP: camera permission not granted, no video." << std::endl;
+                    reportCameraError(tr("Access to the camera is refused. Allow it in the privacy settings of the system."));
+                }
             });
         return;
     }
@@ -224,6 +254,7 @@ void QVideoInputDevice::start(const QString& description)
     if(caminfo.isNull())
     {
         std::cerr << "No video camera available in this system!" << std::endl;
+        reportCameraError(tr("No camera found on this system."));
         return ;
     }
     _current_camera_description = caminfo.description();
@@ -237,20 +268,56 @@ void QVideoInputDevice::start(const QString& description)
     }
 
     // QCamera can silently stay inactive when no capture format is selected.
-    // Pick one explicitly, preferring a 640-1280 wide format, else the first.
+    // Pick one explicitly. Video is encoded 640 pixels wide, so prefer 640x480,
+    // then any other 4:3 format 640-1280 wide, then any 640-1280 wide format,
+    // else the first one. When the user sends wide pictures whole
+    // (RsVOIP::VideoWideNative), a 16:9 format 640-1280 wide comes first.
+    // Formats under 15 fps are only taken as a last resort. A picture wider than
+    // 4:3 is otherwise cropped to 4:3 (VideoProcessor::pictureToSend()).
     {
         const QList<QCameraFormat> formats = caminfo.videoFormats();
 
         if(!formats.isEmpty())
         {
-            QCameraFormat chosen = formats.first();
+            const bool prefer_wide = rsVOIP != NULL && rsVOIP->getVoipVideoWideMode() == RsVOIP::VideoWideNative ;
 
-            for(const QCameraFormat& f : formats)
-                if(f.resolution().width() >= 640 && f.resolution().width() <= 1280)
+            auto inRange = [](const QCameraFormat& f) {
+                return f.resolution().width() >= 640 && f.resolution().width() <= 1280; };
+            auto is4by3 = [](const QCameraFormat& f) {
+                return f.resolution().width() * 3 == f.resolution().height() * 4; };
+            auto is16by9 = [](const QCameraFormat& f) {
+                return f.resolution().width() * 9 == f.resolution().height() * 16; };
+            auto is640x480 = [](const QCameraFormat& f) {
+                return f.resolution() == QSize(640, 480); };
+
+            const std::function<bool(const QCameraFormat&)> preferences[] = {
+                [&](const QCameraFormat& f) { return prefer_wide && inRange(f) && is16by9(f); },
+                is640x480,
+                [&](const QCameraFormat& f) { return inRange(f) && is4by3(f); },
+                inRange };
+
+            QCameraFormat chosen = formats.first();
+            bool found = false;
+
+            for(bool need_fps : { true, false })
+            {
+                for(const auto& accept : preferences)
                 {
-                    chosen = f;
-                    break;
+                    for(const QCameraFormat& f : formats)
+                        if(accept(f) && (!need_fps || f.maxFrameRate() >= 15.0f))
+                        {
+                            chosen = f;
+                            found = true;
+                            break;
+                        }
+                    if(found) break;
                 }
+                if(found) break;
+            }
+
+            std::cerr << "VOIP: camera format " << chosen.resolution().width() << "x"
+                      << chosen.resolution().height() << " @ " << chosen.maxFrameRate()
+                      << " fps" << std::endl;
 
             _capture_device->setCameraFormat(chosen);
         }
@@ -269,14 +336,16 @@ void QVideoInputDevice::start(const QString& description)
     // QCamera reports start failures asynchronously through errorOccurred(), not
     // through error() right after construction.
     QObject::connect(_capture_device, &QCamera::errorOccurred, this,
-        [](QCamera::Error err, const QString& msg)
-        { std::cerr << "VOIP: camera error " << (int)err << ": " << msg.toStdString() << std::endl; });
-
-    QObject::connect(this,SIGNAL(cameraCaptureInfo(CameraStatus,QCamera::Error)),this,SLOT(errorHandling(CameraStatus,QCamera::Error)));
+        [this](QCamera::Error err, const QString& msg)
+        {
+            std::cerr << "VOIP: camera error " << (int)err << ": " << msg.toStdString() << std::endl;
+            reportCameraError(msg.isEmpty() ? tr("Camera error %1").arg((int)err) : msg);
+        });
 
     emit cameraCaptureInfo(CAMERA_IS_READY,QCamera::NoError);
 
     _capture_device->start();
+    startNoFrameWatch() ;
 #endif // Q_OS_MACOS
 }
 
@@ -357,34 +426,128 @@ void QVideoInputDevice::handleMacFrame(const QImage& image)
 
 #else // Qt5
 
+// =====================================================================================
+//                              VideoFrameGrabber (Qt5)
+// =====================================================================================
+
+VideoFrameGrabber::VideoFrameGrabber(QObject *parent)
+    : QAbstractVideoSurface(parent)
+{
+}
+
+QList<QVideoFrame::PixelFormat> VideoFrameGrabber::supportedPixelFormats(QAbstractVideoBuffer::HandleType type) const
+{
+    if(type != QAbstractVideoBuffer::NoHandle)
+        return QList<QVideoFrame::PixelFormat>() ;
+
+    // Formats that convert directly to QImage first, so that the backend picks them if it can.
+    QList<QVideoFrame::PixelFormat> formats ;
+    formats << QVideoFrame::Format_RGB32
+            << QVideoFrame::Format_ARGB32
+            << QVideoFrame::Format_ARGB32_Premultiplied
+            << QVideoFrame::Format_RGB24
+            << QVideoFrame::Format_RGB565
+            << QVideoFrame::Format_RGB555
+            << QVideoFrame::Format_BGR32
+            << QVideoFrame::Format_BGRA32
+            << QVideoFrame::Format_BGR24
+            << QVideoFrame::Format_Jpeg ;
+#if QT_VERSION >= QT_VERSION_CHECK(5, 15, 0)
+    // QVideoFrame::image() (Qt >= 5.15) also converts YUV formats.
+    formats << QVideoFrame::Format_YUYV
+            << QVideoFrame::Format_UYVY
+            << QVideoFrame::Format_YUV420P
+            << QVideoFrame::Format_YV12
+            << QVideoFrame::Format_NV12
+            << QVideoFrame::Format_NV21 ;
+#endif
+    return formats ;
+}
+
+bool VideoFrameGrabber::present(const QVideoFrame& input)
+{
+    if(!input.isValid())
+        return false ;
+
+    // The camera runs at its native rate; keep one frame per grab period.
+    if(_last_frame_time.isValid() && _last_frame_time.elapsed() < VIDEO_GRAB_PERIOD_MS)
+        return true ;
+
+    _last_frame_time.restart() ;
+
+    QVideoFrame frame(input) ;
+    QImage img ;
+
+#if QT_VERSION >= QT_VERSION_CHECK(5, 15, 0)
+    img = frame.image() ;	// deep copy; handles RGB, YUV and JPEG
+#else
+    if(!frame.map(QAbstractVideoBuffer::ReadOnly))
+        return true ;
+
+    if(frame.pixelFormat() == QVideoFrame::Format_Jpeg)
+        img.loadFromData(frame.bits(), frame.mappedBytes(), "JPG") ;
+    else
+    {
+        QImage::Format f = QVideoFrame::imageFormatFromPixelFormat(frame.pixelFormat()) ;
+
+        if(f != QImage::Format_Invalid)
+            img = QImage(frame.bits(), frame.width(), frame.height(), frame.bytesPerLine(), f).copy() ;
+    }
+    frame.unmap() ;
+#endif
+
+    if(img.isNull())
+    {
+#ifdef DEBUG_QVIDEODEVICE
+        std::cerr << "Cannot convert camera frame to image. Pixel format: " << (int)frame.pixelFormat() << std::endl;
+#endif
+        return true ;
+    }
+
+    // Some backends (e.g. DirectShow) deliver images bottom-up.
+    if(surfaceFormat().scanLineDirection() == QVideoSurfaceFormat::BottomToTop)
+        img = img.mirrored(false,true) ;
+
+    emit frameAvailable(img) ;
+    return true ;
+}
+
+// =====================================================================================
+//                              QVideoInputDevice (Qt5)
+// =====================================================================================
+
 bool QVideoInputDevice::stopped() const
 {
-    return _timer == NULL ;
+    return _capture_device == NULL ;
 }
 
 void QVideoInputDevice::stop()
 {
     _capture_device_info = QCameraInfo();
+    _frames_received = 0 ;
+    _no_frame_timer->stop() ;
 
-	if(_timer != NULL)
-	{
-        _capture_device->stop();
-		_timer->stop() ;
-		delete _timer ;
-		_timer = NULL ;
-	}
+    if(_grabber != NULL)
+        _grabber->disconnect(this) ;	// no more frames to us from now on
+
 	if(_capture_device != NULL)
 	{
-		// the camera will be deinitialized automatically in VideoCapture destructor
-        delete _image_capture ;
-        delete _capture_device ;
+        _capture_device->disconnect(this) ;
+        _capture_device->stop();
 
+        // The QCamera destructor unloads the camera and releases the viewfinder.
+        delete _capture_device ;
 		_capture_device = NULL ;
-        _image_capture = NULL ;
+    }
+    if(_grabber != NULL)
+    {
+        _grabber->deleteLater() ;	// a queued frame may still reference it
+        _grabber = NULL ;
     }
     if(_echo_output_device != NULL)
         _echo_output_device->showFrameOff() ;
 }
+
 void QVideoInputDevice::getAvailableDevices(QList<QString>& device_desc)
 {
     device_desc.clear();
@@ -400,10 +563,11 @@ void QVideoInputDevice::start(const QString& description)
 	// make sure everything is re-initialised
 	//
 	stop() ;
+	_camera_error_reported = false ;
 
     QCameraInfo caminfo ;
 
-    if(description.isNull())
+    if(description.isEmpty())
         caminfo = QCameraInfo::defaultCamera();
     else
     {
@@ -412,11 +576,18 @@ void QVideoInputDevice::start(const QString& description)
         for(auto& s:cam_list)
             if(s.deviceName() == description)
                 caminfo = s;
+
+        if(caminfo.isNull())
+        {
+            std::cerr << "Camera \"" << description.toStdString() << "\" not found. Using default camera." << std::endl;
+            caminfo = QCameraInfo::defaultCamera();
+        }
     }
 
     if(caminfo.isNull())
     {
         std::cerr << "No video camera available in this system!" << std::endl;
+        reportCameraError(tr("No camera found on this system."));
         return ;
     }
     _capture_device_info = caminfo;
@@ -424,63 +595,83 @@ void QVideoInputDevice::start(const QString& description)
 
     if(_capture_device->error() != QCamera::NoError)
     {
-        emit cameraCaptureInfo(CANNOT_INITIALIZE_CAMERA,_capture_device->error());
+        QCamera::Error err = _capture_device->error() ;
+        reportCameraError(_capture_device->errorString());
+        stop() ;
+        emit cameraCaptureInfo(CANNOT_INITIALIZE_CAMERA,err);
         std::cerr << "Cannot initialise camera. Something's wrong." << std::endl;
         return;
     }
-    _capture_device->setCaptureMode(QCamera::CaptureStillImage);
 
-    if(_capture_device->error() == QCamera::NoError)
-        emit cameraCaptureInfo(CAMERA_IS_READY,QCamera::NoError);
+    QObject::connect(_capture_device,SIGNAL(error(QCamera::Error)),this,SLOT(cameraError(QCamera::Error)));
 
-    _image_capture = new QCameraImageCapture(_capture_device);
+    _grabber = new VideoFrameGrabber ;
+    QObject::connect(_grabber,SIGNAL(frameAvailable(QImage)),this,SLOT(grabImage(QImage)),Qt::QueuedConnection);
 
-    if(!_image_capture->isCaptureDestinationSupported(QCameraImageCapture::CaptureToBuffer))
+    _capture_device->setViewfinder(_grabber);
+    _capture_device->setCaptureMode(QCamera::CaptureViewfinder);
+
+    // Pick a resolution close to 640x480 (640x360 when the user sends wide pictures
+    // whole): cameras default to their highest resolution, which is a waste of CPU
+    // since the encoder downscales anyway.
+    // (load() is synchronous with the DirectShow backend; with others the list may
+    // still be empty here, then the default resolution is kept.)
+    _capture_device->load();
+
+    const QList<QSize> resolutions = _capture_device->supportedViewfinderResolutions();
+    if(!resolutions.isEmpty())
     {
-        emit cameraCaptureInfo(CAMERA_IS_READY,QCamera::NoError);
+        const int target_h = (rsVOIP != NULL && rsVOIP->getVoipVideoWideMode() == RsVOIP::VideoWideNative) ? 360 : 480 ;
+        QSize best ;
+        int best_score = -1 ;
 
-        delete _capture_device;
-        delete _image_capture;
-        return;
+        for(const QSize& sz:resolutions)
+        {
+            int score = std::abs(sz.width() - 640) + std::abs(sz.height() - target_h) ;
+            if(best_score < 0 || score < best_score)
+            {
+                best = sz ;
+                best_score = score ;
+            }
+        }
+        QCameraViewfinderSettings settings = _capture_device->viewfinderSettings();
+        settings.setResolution(best);
+        _capture_device->setViewfinderSettings(settings);
     }
-
-    _image_capture->setCaptureDestination(QCameraImageCapture::CaptureToBuffer);
-
-    QObject::connect(_image_capture,SIGNAL(imageAvailable(int,QVideoFrame)),this,SLOT(grabFrame(int,QVideoFrame)));
-    QObject::connect(this,SIGNAL(cameraCaptureInfo(CameraStatus,QCamera::Error)),this,SLOT(errorHandling(CameraStatus,QCamera::Error)));
-
-    _timer = new QTimer ;
-    QObject::connect(_timer,SIGNAL(timeout()),_image_capture,SLOT(capture())) ;
-
-    _timer->start(VIDEO_GRAB_PERIOD_MS) ;
 
     _capture_device->start();
-}
 
-void QVideoInputDevice::grabFrame(int id,QVideoFrame frame)
-{
-    if(frame.size().isEmpty())
+    if(_capture_device->error() != QCamera::NoError)
     {
-        std::cerr << "Empty frame!" ;
-        return;
+        QCamera::Error err = _capture_device->error() ;
+        reportCameraError(_capture_device->errorString());
+        stop() ;
+        emit cameraCaptureInfo(CANNOT_INITIALIZE_CAMERA,err);
+        return ;
     }
 
-    frame.map(QAbstractVideoBuffer::ReadOnly);
-    QByteArray data((const char *)frame.bits(), frame.mappedBytes());
-    QBuffer buffer;
-    buffer.setData(data);
-    buffer.open(QIODevice::ReadOnly);
-    QImageReader reader(&buffer, "JPG");
-    reader.setScaledSize(QSize(640,480));
-    QImage image(reader.read());
+    emit cameraCaptureInfo(CAMERA_IS_READY,QCamera::NoError);
+    startNoFrameWatch() ;
+}
 
-#ifdef DEBUG_QVIDEODEVICE
-    std::cerr << "Frame " << id << ". Pixel format: " << frame.pixelFormat() << ". Size: " << image.size().width() << " x " << image.size().height() << std::endl; // if(frame.pixelFormat() != QVideoFrame::Format_Jpeg)
-#else
-    Q_UNUSED(id);
-#endif
+void QVideoInputDevice::grabImage(const QImage& image)
+{
+    if(_capture_device == NULL || image.isNull())	// frame arrived after stop()
+        return ;
 
-    processImage(image) ;
+    processImage((image.width() > 640) ? image.scaled(640, 480, Qt::KeepAspectRatio) : image) ;
+}
+
+void QVideoInputDevice::cameraError(QCamera::Error error)
+{
+    if(error == QCamera::NoError)
+        return ;
+
+    QString s = _capture_device ? _capture_device->errorString() : QString() ;
+    std::cerr << "VOIP: camera error " << (int)error << ": " << s.toStdString() << std::endl;
+
+    reportCameraError(s.isEmpty() ? tr("Camera error %1").arg((int)error) : s);
+    emit cameraCaptureInfo(CANNOT_INITIALIZE_CAMERA,error);
 }
 
 #endif // Qt5
@@ -495,19 +686,112 @@ void QVideoInputDevice::errorHandling(CameraStatus status,QCamera::Error error)
     if(status == CANNOT_INITIALIZE_CAMERA)
     {
         std::cerr << "Cannot initialize camera. Make sure the QtMultimedia camera backend is installed (package libqt5multimedia5-plugins on Qt5), as this is a common cause for camera not being found." << std::endl;
+        reportCameraError(tr("The camera could not be started."));
     }
+}
+
+void QVideoInputDevice::reportCameraError(const QString& msg)
+{
+    if(_camera_error_reported)
+        return ;
+
+    _camera_error_reported = true ;
+    _no_frame_timer->stop() ;
+    std::cerr << "VOIP: camera problem reported: " << msg.toStdString() << std::endl;
+
+    emit cameraErrorString(msg) ;
+}
+
+void QVideoInputDevice::startNoFrameWatch()
+{
+    if(!_camera_error_reported)
+        _no_frame_timer->start() ;
 }
 
 void QVideoInputDevice::processImage(const QImage& image)
 {
+    ++_frames_received ;
+
     if(_video_processor != NULL)
     {
         _video_processor->processImage(image) ;
 
         emit networkPacketReady() ;
     }
+    // The self-view shows what the peer gets (same crop, see
+    // VideoProcessor::pictureToSend()), mirrored like in other video call
+    // applications. The frame sent to the peer is not mirrored.
     if(_echo_output_device != NULL)
-        _echo_output_device->showFrame(image) ;
+        _echo_output_device->showFrame(VideoProcessor::pictureToSend(image).mirrored(true, false)) ;
+}
+
+// =====================================================================================
+//                                   Camera selection
+// =====================================================================================
+
+void QVideoInputDevice::getAvailableDevices(QList<QPair<QString,QString> >& devices)
+{
+    devices.clear();
+
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+    // Qt6 (and macOS) identify cameras by their description (see start()).
+    QList<QString> names;
+    getAvailableDevices(names);
+
+    for(const QString& n : names)
+        devices.push_back(qMakePair(n, n));
+#else
+    for(const QCameraInfo& cam : QCameraInfo::availableCameras())
+        devices.push_back(qMakePair(cam.deviceName(), cam.description().isEmpty() ? cam.deviceName() : cam.description()));
+#endif
+}
+
+QString QVideoInputDevice::defaultCameraLabel()
+{
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+#  if defined(Q_OS_MACOS)
+    QList<QString> names;
+    getAvailableDevices(names);
+    return names.isEmpty() ? QString() : names.front();
+#  else
+    return QMediaDevices::defaultVideoInput().description();
+#  endif
+#else
+    return QCameraInfo::defaultCamera().description();
+#endif
+}
+
+bool QVideoInputDevice::cameraExists(const QString& id)
+{
+    QList<QString> ids;
+    getAvailableDevices(ids);
+    return ids.contains(id);
+}
+
+QString QVideoInputDevice::preferredCamera()
+{
+    if(!rsVOIP)
+        return QString();
+
+    const QString id = QString::fromStdString(rsVOIP->getVoipVideoInputDevice());
+
+    if(id.isEmpty())
+        return QString();	// null string: default camera
+
+    if(cameraExists(id))
+        return id;
+
+    std::cerr << "VOIP: selected camera \"" << id.toStdString() << "\" is not available. Using default camera." << std::endl;
+    return QString();
+}
+
+QString QVideoInputDevice::currentCameraHumanName() const
+{
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+    return _current_camera_description;
+#else
+    return _capture_device_info.description().isEmpty() ? _capture_device_info.deviceName() : _capture_device_info.description();
+#endif
 }
 
 bool QVideoInputDevice::getNextEncodedPacket(RsVOIPDataChunk& chunk)
@@ -523,7 +807,7 @@ bool QVideoInputDevice::getNextEncodedPacket(RsVOIPDataChunk& chunk)
 
 uint32_t QVideoInputDevice::currentBandwidth() const
 {
-    if(stopped())
+    if(stopped() || _video_processor == NULL)
         return 0;
     else
         return _video_processor->currentBandwidthOut() ;
