@@ -1998,6 +1998,11 @@ void MainWindow::setCompactStatusMode(bool compact)
 
 Gui_InputDialogReturn MainWindow::guiInputDialog(const QString& windowTitle, const QString& labelText, QLineEdit::EchoMode textEchoMode, bool modal)
 {
+	return inputDialog(windowTitle, labelText, textEchoMode, modal);
+}
+
+/*static*/ Gui_InputDialogReturn MainWindow::inputDialog(const QString& windowTitle, const QString& labelText, QLineEdit::EchoMode textEchoMode, bool modal)
+{
 	QWidget *activeModal = qApp->activeModalWidget();
 	if (!activeModal) {
 		activeModal = qApp->focusWidget();
@@ -2006,7 +2011,7 @@ Gui_InputDialogReturn MainWindow::guiInputDialog(const QString& windowTitle, con
 		activeModal = qApp->activeWindow();
 	}
 	if (!activeModal) {
-		activeModal = this;
+		activeModal = _instance;	// null before the login: then the dialog has no parent
 	}
 
 	QInputDialog dialog(activeModal);
