@@ -18,6 +18,7 @@
  *                                                                             *
  *******************************************************************************/
 
+#include <QApplication>
 #include <QDateTime>
 #include <QMenu>
 #include <QStyle>
@@ -237,7 +238,7 @@ void BoardPostDisplayWidgetBase::baseSetup()
         {
             QString siteurl = url.toEncoded();
 
-            label->setStyleSheet("text-decoration: underline; color:#2255AA;");
+            label->setStyleSheet("text-decoration: underline; color:" + QApplication::palette().color(QPalette::Link).name() + ";");
             label->setCursor(QCursor(Qt::PointingHandCursor));
             label->setToolTip(siteurl);
 
