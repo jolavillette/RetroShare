@@ -298,7 +298,9 @@ void TurtleRouterStatisticsWidget::updateTunnelStatistics(const std::vector<std:
 	setFixedHeight(maxHeight);
 
 	QPainter painter(&tmppixmap);
-	painter.begin(this);
+	// The painter draws on the pixmap, with the font and text colour of the widget
+	painter.setFont(font());
+	painter.setPen(palette().color(foregroundRole()));
 
 
         // extracts the height of the fonts in pixels. This is used to callibrate the size of the objects to draw.
