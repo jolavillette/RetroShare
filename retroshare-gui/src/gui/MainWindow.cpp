@@ -793,9 +793,49 @@ void MainWindow::createMenuBar()
     connect(actionCloseWindow,SIGNAL(triggered()),this,SLOT(closeWindow())) ;
 
     menuBar = new QMenuBar(this);
-    QMenu *fileMenu = menuBar->addMenu("");
-    fileMenu->addAction(actionMinimize);
-    fileMenu->addAction(actionCloseWindow);
+
+    // About, Preferences and Quit are moved by Qt to the application menu, next to the Apple menu.
+    QAction *aboutAction = new QAction(tr("About RetroShare"), this);
+    aboutAction->setMenuRole(QAction::AboutRole);
+    connect(aboutAction, SIGNAL(triggered()), this, SLOT(showabout()));
+
+    QAction *preferencesAction = new QAction(tr("Preferences..."), this);
+    preferencesAction->setMenuRole(QAction::PreferencesRole);
+    preferencesAction->setShortcut(QKeySequence::Preferences);
+    connect(preferencesAction, SIGNAL(triggered()), this, SLOT(showSettings()));
+
+    QAction *quitAction = new QAction(tr("Quit RetroShare"), this);
+    quitAction->setMenuRole(QAction::QuitRole);
+    quitAction->setShortcut(QKeySequence::Quit);
+    connect(quitAction, SIGNAL(triggered()), this, SLOT(doQuit()));
+
+    // The pages of the toolbar, with the toolbar's own actions: their unread counts show here too.
+    QMenu *viewMenu = menuBar->addMenu(tr("View"));
+    int pageNumber = 0;
+
+    for(QAction *pageAction : ui->toolBarPage->actions())
+    {
+        if(pageAction->isSeparator() || !pageAction->isCheckable())
+            continue;
+
+        if(++pageNumber <= 9)
+            pageAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key(Qt::Key_0 + pageNumber)));
+
+        viewMenu->addAction(pageAction);
+    }
+
+    QMenu *toolsMenu = menuBar->addMenu(tr("Tools"));
+    toolsMenu->addAction(tr("Statistics"), this, SLOT(showStatisticsWindow()));
+    toolsMenu->addAction(preferencesAction);
+    toolsMenu->addAction(quitAction);
+
+    QMenu *windowMenu = menuBar->addMenu(tr("Window"));
+    windowMenu->addAction(actionMinimize);
+    windowMenu->addAction(actionCloseWindow);
+
+    QMenu *helpMenu = menuBar->addMenu(tr("Help"));
+    helpMenu->addAction(tr("RetroShare Help"), this, SLOT(showHelpDialog()));
+    helpMenu->addAction(aboutAction);
 
     dockMenu = new QMenu(this);
     dockMenu->setAsDockMenu();
