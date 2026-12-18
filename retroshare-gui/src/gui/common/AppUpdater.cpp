@@ -63,7 +63,9 @@
 static const char UPDATE_CHANNEL[] = RS_UPDATE_CHANNEL;
 
 bool AppUpdater::hasChannel() { return UPDATE_CHANNEL[0] != '\0'; }
-static const int POSTS_LOOKED_AT = 20;
+// Each version posts a package per platform: a platform that gets one now and
+// then (Windows 8.1) is still found some versions later.
+static const int POSTS_LOOKED_AT = 60;
 
 static const char SETTINGS_GROUP[] = "Updates";
 static const char SETTINGS_AUTOMATIC[] = "Automatic";
@@ -214,7 +216,13 @@ QString AppUpdater::ownVersion()
 QString AppUpdater::platformName()
 {
 #if defined(Q_OS_WIN)
+#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
+	// Qt6 needs Windows 10: a Qt5 build (Windows 8.1) takes the Qt5 packages
+	// only, and the other Windows builds never take them.
+	return "windows-qt5";
+#else
 	return "windows";
+#endif
 #elif defined(Q_OS_MACOS)
 	return "macos";
 #elif defined(Q_OS_LINUX)

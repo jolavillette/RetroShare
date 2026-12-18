@@ -31,13 +31,14 @@ class Idle;
 /* The application updates itself from a RetroShare channel, as the Android
  * app does. Each new package is posted in the update channel with a text that
  * starts with "key: value" lines:
- *   platform: linux | windows | macos
+ *   platform: linux | windows | windows-qt5 | macos
  *   package:  appimage | installer | portable | dmg
  *   abi:      x86_64 | arm64
  *   version:  <commits>-g<commit> lib <commits>-g<commit>
  *   md5:      <md5 of the package>
  * and carries the package. Posts of other platforms, packages or processors
- * are ignored.
+ * are ignored. windows-qt5 is the platform of the Qt5 builds (Windows 8.1, which
+ * has no Qt6): a Qt5 build takes those only, the others never do.
  *
  * Check looks at the newest posts. A newer package is downloaded through
  * RetroShare like any file of a channel post, its md5 checked, then Install
