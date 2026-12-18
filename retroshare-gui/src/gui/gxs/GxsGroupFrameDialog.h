@@ -103,8 +103,11 @@ protected:
 
     virtual const std::set<TurtleRequestId> getSearchRequests() const { return std::set<TurtleRequestId>(); } // overload this for subclasses that provide distant search
 
-    // This needs to be overloaded by subsclasses, possibly calling the blocking API, since it is used asynchroneously.
-    virtual bool getGroupData(std::list<RsGxsGenericGroupData*>& groupInfo) =0;
+    // This needs to be overloaded by subclasses, calling the blocking API, since it is used asynchronously.
+    // It gives a function of the subclass that needs no dialog: the job runs in a worker thread,
+    // and the dialog may be deleted before the job ends (at shutdown).
+    typedef bool (*GroupListLoader)(std::list<RsGxsGenericGroupData*>& groupInfo);
+    virtual GroupListLoader groupListLoader() const = 0;
 
     void updateMessageSummaryListReal(RsGxsGroupId groupId);
 
