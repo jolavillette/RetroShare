@@ -15310,7 +15310,7 @@ au moins un contact n&apos;a pas été ajouté au groupe</translation>
     <message>
         <location filename="../gui/NewsFeed.h" line="+71"/>
         <source>Activity</source>
-        <translation type="unfinished"></translation>
+        <translation>Activité</translation>
     </message>
 </context>
 <context>
@@ -15413,7 +15413,7 @@ au moins un contact n&apos;a pas été ajouté au groupe</translation>
     <message>
         <location line="-36"/>
         <source>Activity</source>
-        <translation type="unfinished"></translation>
+        <translation>Activité</translation>
     </message>
     <message>
         <location line="+71"/>
