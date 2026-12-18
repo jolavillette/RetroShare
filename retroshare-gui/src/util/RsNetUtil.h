@@ -38,6 +38,9 @@ public:
 	static bool parseAddrFromQString(const QString& s, struct sockaddr_storage& addr, int& bytes);
 	static QString printAddr(const struct sockaddr_storage& addr);
 	static QString printAddrRange(const struct sockaddr_storage& addr, uint8_t masked_bytes);
+
+	/* Whether a TCP server accepts connections at host:port, waiting at most msecs. */
+	static bool tcpServerAnswers(const QString& host, quint16 port, int msecs);
 };
 
 #endif
