@@ -19,6 +19,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.       *
  *                                                                             *
  *******************************************************************************/
+#include "gui/chat/ChatTiming.h"
 #include "ChatWidget.h"
 #include "ui_ChatWidget.h"
 
@@ -1189,6 +1190,7 @@ void ChatWidget::addChatMsg(bool incoming, const QString &name, const RsGxsId gx
 #ifdef CHAT_DEBUG
 	std::cout << "ChatWidget::addChatMsg message : " << message.toStdString() << std::endl;
 #endif
+	ChatTiming chatTiming("chat widget", message.size());
 
 	unsigned int formatTextFlag = RSHTML_FORMATTEXT_EMBED_LINKS | RSHTML_FORMATTEXT_OPTIMIZE;
 	unsigned int formatFlag = 0;
@@ -1251,6 +1253,7 @@ void ChatWidget::addChatMsg(bool incoming, const QString &name, const RsGxsId gx
 		formatFlag |= CHAT_FORMATMSG_SYSTEM;
 	}
 
+	chatTiming.lap("settings");
 	QString formattedMessage = RsHtml().formatText(ui->textBrowser->document(), message, formatTextFlag, backgroundColor, desiredContrast, desiredMinimumFontSize);
 
 	if (!incoming && chatType == MSGTYPE_NORMAL && msgRef.id != 0)
@@ -1260,6 +1263,7 @@ void ChatWidget::addChatMsg(bool incoming, const QString &name, const RsGxsId gx
 	/* Same text as the anchor of ChatLobbyUserNotify::chatLobbyNewMessage(), which shows it in its menu */
 	QString timeStamp = DateTime::formatDate(dtTimestamp.date()) + " " + DateTime::formatTimeWithSeconds(dtTimestamp.time());
 
+	chatTiming.lap("format");
 	//replace Date and Time anchors
 	formatMsg.replace(QString("<a name=\"date\">"),QString("<a name=\"%1\">").arg(timeStamp));
 	formatMsg.replace(QString("<a name=\"time\">"),QString("<a name=\"%1\">").arg(timeStamp));
@@ -1270,17 +1274,28 @@ void ChatWidget::addChatMsg(bool incoming, const QString &name, const RsGxsId gx
 
 		QString strGxsId = QString::fromStdString(gxsId.toStdString());
 		rsIdentity->getIdDetails(gxsId, details);
+		chatTiming.lap("name identity");
 		bool isUnsigned = !(details.mFlags & RS_IDENTITY_FLAGS_PGP_LINKED);
-		if(isUnsigned && ui->textBrowser->getShowImages()) {
+		const bool unsignedIcon = isUnsigned && ui->textBrowser->getShowImages();
+		if(unsignedIcon) {
+			// Logged alone for the first three icons of the process, then from 20 ms:
+			// tells a first-call cost (code paged in) from a cost at every message.
+			static int unsignedIconCount = 0;
+			++unsignedIconCount;
+			ChatTiming iconTiming("unsigned author icon", message.size(), unsignedIconCount <= 3 ? 0 : 20);
+			iconTiming.note("icon " + std::to_string(unsignedIconCount) + " since start");
             QIcon icon = FilesDefs::getIconFromQtResourcePath(":/icons/anonymous_blue_128.png");
 			int height = ui->textBrowser->fontMetrics().height()*0.8;
 			QImage image(icon.pixmap(height,height).toImage());
 			QByteArray byteArray;
 			QBuffer buffer(&byteArray);
+			iconTiming.lap("pixmap");
             image.save(&buffer, "PNG"); // writes the image in PNG format inside the buffer
+			iconTiming.lap("png");
 			QString iconBase64 = QString::fromLatin1(byteArray.toBase64().data());
 			strPreName = QString("<img src=\"data:image/png;base64,%1\" alt=\"[unsigned]\" />").arg(iconBase64);
 		}
+		chatTiming.lap(unsignedIcon ? "name icon (unsigned)" : "name icon");
 
 		formatMsg.replace(QString("<a name=\"name\">")
 		                  ,QString(strPreName).append("<a name=\"").append(PERSONID).append("%1 %2\">").arg(strGxsId, isUnsigned ? tr(" Unsigned"):""));
@@ -1288,19 +1303,23 @@ void ChatWidget::addChatMsg(bool incoming, const QString &name, const RsGxsId gx
 		formatMsg.replace(QString("<a name=\"name\">"),"");
 	}
 
+	chatTiming.lap("name anchor");
 	QTextCursor textCursor = QTextCursor(ui->textBrowser->textCursor());
 	textCursor.movePosition(QTextCursor::End);
 	textCursor.setBlockFormat(QTextBlockFormat ());
 	ui->textBrowser->append(formatMsg);
 	QTimer::singleShot(0, this, SLOT(checkVisibleAnchors()));	// shown without scrolling if the room has no scroll bar
 
+	chatTiming.lap("append");
 	if (ui->leSearch->isVisible()) {
 		QString qsTextToFind=ui->leSearch->text();
 		findText(qsTextToFind);
 	}
 
+	chatTiming.lap("search");
 	resetStatusBar();
 
+	chatTiming.lap("status bar");
 	if (incoming && chatType == MSGTYPE_NORMAL) {
 		emit newMessage(this);
 
