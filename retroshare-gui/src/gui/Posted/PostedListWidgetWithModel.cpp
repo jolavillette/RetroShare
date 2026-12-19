@@ -28,6 +28,9 @@
 #include <QClipboard>
 #include <QMessageBox>
 
+#include <chrono>
+#include <thread>
+
 #include "retroshare/rsgxscircles.h"
 
 #include "ui_PostedListWidgetWithModel.h"
@@ -660,24 +663,45 @@ void PostedListWidgetWithModel::updateGroupData()
 	// "no posts" text back once the board is loaded.
 	ui->postsTree->setPlaceholderText(tr("Loading..."));
 
-	RsThread::async([this]()
+	// The replies are posted to the widget itself: they are dropped if it is closed meanwhile.
+	const RsGxsGroupId grpId = groupId();
+
+	RsThread::async([this, grpId]()
 	{
 		std::vector<RsPostedGroup> groups;
 
-		if(!rsPosted->getBoardsInfo(std::list<RsGxsGroupId>{ groupId() }, groups))
+		// Right after a post is published, the board's info can fail for a moment, as in
+		// RsPostedPostsModel::update_posts(): ask again before giving up.
+		bool ok = false;
+
+		for(int attempt=0; attempt<6 && !ok; ++attempt)
 		{
-			std::cerr << __PRETTY_FUNCTION__ << " failed to get boards group value for group: " << groupId() << std::endl;
+			if(attempt)
+				std::this_thread::sleep_for(std::chrono::milliseconds(250));
+
+			groups.clear();
+			ok = rsPosted->getBoardsInfo(std::list<RsGxsGroupId>{ grpId }, groups) && groups.size() == 1;
+		}
+
+		if(!ok)
+		{
+			RsErr() << __PRETTY_FUNCTION__ << " cannot retrieve the info of board " << grpId << std::endl;
+
+			// Load the posts anyway, under the board info already shown: the list must not
+			// stay on "Loading...", which only the end of a post load takes away.
+			RsQThreadUtils::postToObject( [this, grpId]()
+			{
+				if(grpId == groupId())
+					mPostedPostsModel->updateBoard(grpId);
+			}, this );
 			return;
 		}
 
-		if(groups.size() != 1)
-		{
-			RsErr() << __PRETTY_FUNCTION__ << " cannot retrieve posted group data for group ID " << groupId() << ": ERROR." << std::endl;
-			return;
-		}
-
-		RsQThreadUtils::postToObject( [this,groups]()
+		RsQThreadUtils::postToObject( [this, grpId, groups]()
         {
+            if(grpId != groupId())
+                return;	// another board was opened meanwhile
+
             bool group_changed = (groups[0].mMeta.mGroupId!=mGroup.mMeta.mGroupId);
 
             mGroup = groups[0];
@@ -691,7 +715,7 @@ void PostedListWidgetWithModel::updateGroupData()
 
             emit groupDataLoaded();
             emit groupChanged(this);		// signals the parent widget to e.g. update the group tab name
-        } );
+        }, this );
 	});
 }
 
