@@ -19,6 +19,7 @@
  *******************************************************************************/
 
 #include <unistd.h>
+#include <functional>
 #include <memory>
 
 #include <QCheckBox>
@@ -28,6 +29,8 @@
 #include <QWidgetAction>
 #include <QStyledItemDelegate>
 #include <QPainter>
+#include <QResizeEvent>
+#include <QTimer>
 
 #include "IdDialog.h"
 #include "ui_IdDialog.h"
@@ -128,6 +131,43 @@
 
 static const uint32_t SortRole = Qt::UserRole+1 ;
 
+// The width of the identity list's name column that makes the visible columns fill a viewport this wide, not less
+// than ten lines of text.
+static int nameColumnFillWidth(QTreeView *view, int viewportWidth)
+{
+	int others = 0;
+	for(int i=0;i<RsIdentityListModel::COLUMN_THREAD_NB_COLUMNS;++i)
+		if(i != RsIdentityListModel::COLUMN_THREAD_NAME && !view->isColumnHidden(i))
+			others += view->columnWidth(i);
+
+	const int minimum = 10 * QFontMetricsF(view->font()).height();
+	return std::max(minimum, viewportWidth - others);
+}
+
+namespace {
+// Calls a function at each resize of the widget it watches; the widget handles the resize as usual.
+class ResizeWatcher : public QObject
+{
+public:
+	ResizeWatcher(QWidget *watched, std::function<void(const QResizeEvent *)> onResize)
+	    : QObject(watched), mOnResize(std::move(onResize))
+	{
+		watched->installEventFilter(this);
+	}
+
+protected:
+	bool eventFilter(QObject *, QEvent *e) override
+	{
+		if(e->type() == QEvent::Resize)
+			mOnResize(static_cast<const QResizeEvent *>(e));
+		return false;
+	}
+
+private:
+	std::function<void(const QResizeEvent *)> mOnResize;
+};
+}
+
 #ifdef TO_REMOVE
 // quick solution for RSID_COL_VOTES sorting
 class TreeWidgetItem : public QTreeWidgetItem
@@ -215,6 +255,8 @@ IdDialog::IdDialog(QWidget *parent)
     , mMyCircleItem(NULL)
     , mLastSortColumn(RsIdentityListModel::COLUMN_THREAD_NAME)
     , mLastSortOrder(Qt::SortOrder::AscendingOrder)
+    , mColumnSizeAlreadySet(false)
+    , mShownSinceStart(false)
     , needUpdateIdsOnNextShow(true), needUpdateCirclesOnNextShow(true) // Update Ids and Circles on first show
     , ui(new Ui::IdDialog)
 {
@@ -411,15 +453,48 @@ IdDialog::IdDialog(QWidget *parent)
 	ui->idTreeWidget->setItemDelegate(new RSElidedItemDelegate());
     ui->idTreeWidget->setItemDelegateForColumn( RsIdentityListModel::COLUMN_THREAD_REPUTATION, new ReputationItemDelegate(RsReputationLevel(0xff)));
 
-	/* Set header resize modes and initial section sizes */
-	QHeaderView * idheader = ui->idTreeWidget->header();
-    QHeaderView_setSectionResizeModeColumn(idheader, RsIdentityListModel::COLUMN_THREAD_NAME, QHeaderView::Stretch);
-    QHeaderView_setSectionResizeModeColumn(idheader, RsIdentityListModel::COLUMN_THREAD_ID, QHeaderView::Stretch);
-    QHeaderView_setSectionResizeModeColumn(idheader, RsIdentityListModel::COLUMN_THREAD_OWNER_ID, QHeaderView::Stretch);
-    QHeaderView_setSectionResizeModeColumn(idheader, RsIdentityListModel::COLUMN_THREAD_OWNER_NAME, QHeaderView::Stretch);
-    QHeaderView_setSectionResizeModeColumn(idheader, RsIdentityListModel::COLUMN_THREAD_REPUTATION, QHeaderView::Fixed);
-    ui->idTreeWidget->setColumnWidth(RsIdentityListModel::COLUMN_THREAD_REPUTATION,fm.height());
-    idheader->setStretchLastSection(false);
+	/* Set header resize modes. A reset of the model (the identity list reloads in full) rebuilds the header's
+	 * sections with the default mode, so the modes are set again after each reset. The text columns are
+	 * Interactive: the user resizes them, and applyWhileKeepingTree() keeps their widths across reloads. A
+	 * Stretch column cannot be resized by the user. The name column fills the list at its first showing when
+	 * no saved width exists (see showEvent()). */
+	auto setIdHeaderModes = [this]()
+	{
+		QHeaderView * idheader = ui->idTreeWidget->header();
+		// The list detaches its source model to filter (setSourceModel(nullptr)): that reset leaves the header
+		// without sections, and a mode set on a section that does not exist is written out of Qt's array: it
+		// corrupts the header's length, and then no click finds a row. The next reset sets them.
+		if(idheader->count() < RsIdentityListModel::COLUMN_THREAD_NB_COLUMNS)
+			return;
+
+		QHeaderView_setSectionResizeModeColumn(idheader, RsIdentityListModel::COLUMN_THREAD_NAME, QHeaderView::Interactive);
+		QHeaderView_setSectionResizeModeColumn(idheader, RsIdentityListModel::COLUMN_THREAD_ID, QHeaderView::Interactive);
+		QHeaderView_setSectionResizeModeColumn(idheader, RsIdentityListModel::COLUMN_THREAD_OWNER_ID, QHeaderView::Interactive);
+		QHeaderView_setSectionResizeModeColumn(idheader, RsIdentityListModel::COLUMN_THREAD_OWNER_NAME, QHeaderView::Interactive);
+		QHeaderView_setSectionResizeModeColumn(idheader, RsIdentityListModel::COLUMN_THREAD_REPUTATION, QHeaderView::Fixed);
+		ui->idTreeWidget->setColumnWidth(RsIdentityListModel::COLUMN_THREAD_REPUTATION, QFontMetricsF(ui->idTreeWidget->font()).height());
+		idheader->setStretchLastSection(false);
+	};
+	setIdHeaderModes();
+	connect(mProxyModel, &QAbstractItemModel::modelReset, this, setIdHeaderModes);
+
+	/* While the name column has the width that fills the list (set at the first showing, see showEvent()), it
+	 * follows the list's width as a Stretch column does: the vertical scroll bar that shows up once the identities
+	 * are more than the list's height shows, a moved splitter, a resized window. Else the list gets a horizontal
+	 * scroll bar and its last column is cut. A width the user gave the column is kept. The previous width is kept
+	 * here: the resize of a hidden widget reaches it when it is shown, without its old size. */
+	QTreeView *idView = ui->idTreeWidget;
+	new ResizeWatcher(idView->viewport(), [idView, lastWidth = 0](const QResizeEvent *e) mutable
+	{
+		const int oldWidth = lastWidth;
+		const int newWidth = e->size().width();
+		lastWidth = newWidth;
+		if(oldWidth <= 0 || newWidth == oldWidth || idView->isColumnHidden(RsIdentityListModel::COLUMN_THREAD_NAME))
+			return;
+
+		if(idView->columnWidth(RsIdentityListModel::COLUMN_THREAD_NAME) == nameColumnFillWidth(idView, oldWidth))
+			idView->setColumnWidth(RsIdentityListModel::COLUMN_THREAD_NAME, nameColumnFillWidth(idView, newWidth));
+	});
 
     mStateHelper->setActive(IDDIALOG_IDDETAILS, false);
     mStateHelper->setActive(IDDIALOG_REPLIST, false);
@@ -445,6 +520,8 @@ IdDialog::IdDialog(QWidget *parent)
 
 	// load settings
 	processSettings(true);
+	// A header state saved by an older version restores its Stretch modes: set the modes again.
+	setIdHeaderModes();
 
     // circles stuff
 
@@ -1086,6 +1163,20 @@ void IdDialog::showEvent(QShowEvent *s)
 	needUpdateCirclesOnNextShow = false;
 
 	MainPage::showEvent(s);
+
+	mShownSinceStart = true;
+
+	if(!mColumnSizeAlreadySet)
+	{
+		mColumnSizeAlreadySet = true;
+
+		// No saved width: the name column takes the width the other visible columns leave, once the page has its size.
+		QTimer::singleShot(0, this, [this]()
+		{
+			ui->idTreeWidget->setColumnWidth(RsIdentityListModel::COLUMN_THREAD_NAME,
+			                                 nameColumnFillWidth(ui->idTreeWidget, ui->idTreeWidget->viewport()->width()));
+		});
+	}
 }
 
 void IdDialog::createExternalCircle()
@@ -1439,7 +1530,13 @@ void IdDialog::processSettings(bool load)
     if (load) {
         // load settings
 
-        ui->idTreeWidget->header()->restoreState(Settings->value(objectName()).toByteArray());
+        QByteArray headerState = Settings->value(objectName()).toByteArray();
+        ui->idTreeWidget->header()->restoreState(headerState);
+        // A state saved by a page that was never shown holds Qt's default width, not one the user chose: the name
+        // column then fills the list at the first showing, as on a new profile.
+        mColumnSizeAlreadySet = !headerState.isEmpty() &&
+                ui->idTreeWidget->header()->sectionSize(RsIdentityListModel::COLUMN_THREAD_NAME) !=
+                ui->idTreeWidget->header()->defaultSectionSize();
         ui->idTreeWidget->header()->setHidden(Settings->value(objectName()+"HiddenHeader", false).toBool());
         
         // filterColumn
@@ -1464,14 +1561,17 @@ void IdDialog::processSettings(bool load)
     {
         // save settings
 
-        Settings->setValue(objectName(), ui->idTreeWidget->header()->saveState());
+        // A page not shown since the start has Qt's default column widths and splitter sizes, not the user's:
+        // the saved ones are kept.
+        if(mShownSinceStart)
+        {
+            Settings->setValue(objectName(), ui->idTreeWidget->header()->saveState());
+            Settings->setValue("splitter", ui->mainSplitter->saveState());
+        }
         Settings->setValue(objectName()+"HiddenHeader", ui->idTreeWidget->header()->isHidden());
         
         // filterColumn
         //Settings->setValue("filterColumn", ui->filterLineEdit->currentFilter());
-
-        // state of splitter
-        Settings->setValue("splitter", ui->mainSplitter->saveState());
 
         //save expanding
         Settings->setValue("ExpandAll",        ui->idTreeWidget->isExpanded(mProxyModel->mapFromSource(mIdListModel->getIndexOfCategory(RsIdentityListModel::CATEGORY_ALL))));
