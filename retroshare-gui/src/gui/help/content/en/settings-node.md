@@ -73,8 +73,8 @@ The page is split into three blocks.
 ### Let a friend who uses RetroShare 0.6.7 add you
 
 RetroShare 0.6.7, 0.6.7.1, 0.6.7.2 and 0.6.7.3 cannot read the key of a
-profile created with a version of RetroShare made since the end of 2024. Your
-profile is sound: it is their version that is too old. What your friend sees
+profile created with a version made since the end of 2024. Your profile is
+sound: it is their version that is too old. What your friend sees
 or tells you is one of these:
 
 - the red mark of the Connect Friend Wizard, with the text
@@ -83,8 +83,8 @@ or tells you is one of these:
 - **Could not read key. Format error?** in their log;
 - "corrupt cert", "corrupted certificate" or "invalid certificate" in a chat.
 
-Either your friend updates RetroShare, or you make your key readable for
-them:
+Either your friend moves to a newer version, or you make your key readable
+for them:
 
 1. Open the [Preferences](settings.md), page **Node**. The line
    **RetroShare 0.6.7:** says that friends who use RetroShare 0.6.7 or older
