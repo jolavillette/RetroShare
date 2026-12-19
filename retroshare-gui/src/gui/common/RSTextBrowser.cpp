@@ -30,6 +30,13 @@
 #include <QDialog>
 #include <QDir>
 #include <QGridLayout>
+#include <QImageReader>
+#include <QBuffer>
+#include <QLabel>
+#include <QMouseEvent>
+#include <QScreen>
+#include <QScrollArea>
+#include <QTextBlock>
 #include <QMenu>
 #include <QPointer>
 #include <QPainter>
@@ -59,8 +66,104 @@ void RSTextBrowser::append(const QString &text)
 {
 	//In Win RSTextBrowser don't recognize file:///
 	QString fileText = text;
+	const int start = document()->characterCount() - 1;
 	QTextBrowser::append(fileText.replace("file:///","file://"));
+	fitImagesToWidth(start);
+}
 
+/// The bytes of an image given as a data URL ("data:image/...;base64,..."),
+/// empty for any other name.
+static QByteArray imageBytesOfDataUrl(const QString &name)
+{
+	if (!name.startsWith("data:image", Qt::CaseInsensitive)) return QByteArray();
+	const int start = name.indexOf("base64,");
+	if (start < 0) return QByteArray();
+	return QByteArray::fromBase64(name.mid(start + 7).toLatin1());
+}
+
+// A received image wider than the view showed at its own size and
+// overflowed the chat window. Such an image is now shown at the view's
+// width; the document keeps the image itself, which Save image and Copy
+// image take, and a double click shows it at its own size. An image whose
+// sender gave a width keeps it.
+void RSTextBrowser::fitImagesToWidth(int from)
+{
+	const int maxWidth = viewport()->width() - 2 * int(document()->documentMargin()) - 20;
+	if (maxWidth < 64) return;
+
+	struct Fit { int position; int length; QTextImageFormat format; };
+	QList<Fit> fits;
+	for (QTextBlock block = document()->findBlock(qMax(0, from)); block.isValid(); block = block.next())
+		for (QTextBlock::iterator it = block.begin(); !it.atEnd(); ++it)
+		{
+			const QTextFragment fragment = it.fragment();
+			if (!fragment.isValid() || !fragment.charFormat().isImageFormat()) continue;
+			QTextImageFormat format = fragment.charFormat().toImageFormat();
+			if (format.width() > 0) continue;
+
+			QByteArray bytes = imageBytesOfDataUrl(format.name());
+			if (bytes.isEmpty()) continue;
+			QBuffer buffer(&bytes);
+			QImageReader reader(&buffer);
+			const QSize size = reader.size();	// the header only
+			if (!size.isValid() || size.width() <= maxWidth) continue;
+
+			format.setWidth(maxWidth);
+			format.setHeight(qreal(maxWidth) * size.height() / size.width());
+			fits.append({fragment.position(), fragment.length(), format});
+		}
+
+	for (const Fit &fit : fits)
+	{
+		QTextCursor cursor(document());
+		cursor.setPosition(fit.position);
+		cursor.setPosition(fit.position + fit.length, QTextCursor::KeepAnchor);
+		cursor.setCharFormat(fit.format);
+	}
+}
+
+void RSTextBrowser::showImageAt(const QPoint &pos)
+{
+	QString imageStr;
+	if (!ImageUtil::checkImage(this, pos, imageStr)) return;
+	const int start = imageStr.indexOf("base64,") + 7;
+	const int stop = imageStr.indexOf("\"", start);
+	if (start < 7 || stop <= start) return;
+	const QImage image = QImage::fromData(QByteArray::fromBase64(imageStr.mid(start, stop - start).toLatin1()));
+	if (image.isNull()) return;
+
+	QDialog *dialog = new QDialog(this);
+	dialog->setAttribute(Qt::WA_DeleteOnClose);
+	dialog->setWindowTitle(tr("Image"));
+	QLabel *label = new QLabel;
+	label->setPixmap(QPixmap::fromImage(image));
+	QScrollArea *scroll = new QScrollArea(dialog);
+	scroll->setWidget(label);
+	scroll->setAlignment(Qt::AlignCenter);
+	QGridLayout *layout = new QGridLayout(dialog);
+	layout->setContentsMargins(0, 0, 0, 0);
+	layout->addWidget(scroll, 0, 0, 1, 1);
+	const QSize screen = (window()->screen() ? window()->screen()->availableSize() : QSize(1024, 768)) * 9 / 10;
+	dialog->resize(image.size().boundedTo(screen) + QSize(4, 4));
+	dialog->show();
+}
+
+void RSTextBrowser::mouseDoubleClickEvent(QMouseEvent *event)
+{
+	if (event->button() == Qt::LeftButton && ImageUtil::checkImage(this, event->pos())) {
+		showImageAt(event->pos());
+		return;
+	}
+	QTextBrowser::mouseDoubleClickEvent(event);
+}
+
+void RSTextBrowser::showImageFullSize()
+{
+	QAction *action = dynamic_cast<QAction*>(sender()) ;
+	if (!action) {
+		return;
+	}
+	showImageAt(action->data().toPoint());
 }
 
 void RSTextBrowser::linkClicked(const QUrl &url)
@@ -221,6 +324,7 @@ void RSTextBrowser::showImages()
 	QString html = toHtml();
 	clear();
 	setHtml(html);
+	fitImagesToWidth(0);
 }
 
 void RSTextBrowser::resetImagesStatus(bool load)
@@ -304,6 +408,9 @@ QMenu *RSTextBrowser::createStandardContextMenuFromPoint(const QPoint &widgetPos
 		a->setData(widgetPos);
 
 		a = menu->addAction( tr("Copy image"), this, SLOT(copyImage()));
+		a->setData(widgetPos);
+
+		a = menu->addAction( tr("Show image at full size"), this, SLOT(showImageFullSize()));
 		a->setData(widgetPos);
 	}
 
