@@ -281,3 +281,24 @@ QString StatusDefs::connectStateIpString(const RsPeerDetails &details)
 
 	return stateString;
 }
+
+// The names of the trust level box of the key details window, whose
+// translations they share.
+QString StatusDefs::trustLevelString(uint32_t trustLvl)
+{
+	switch (trustLvl) {
+	case RS_TRUST_LVL_UNDEFINED:
+		return qApp->translate("PGPKeyDialog", "Unset");
+	case RS_TRUST_LVL_NEVER:
+		return qApp->translate("PGPKeyDialog", "No trust");
+	case RS_TRUST_LVL_MARGINAL:
+		return qApp->translate("PGPKeyDialog", "Marginal");
+	case RS_TRUST_LVL_FULL:
+		return qApp->translate("PGPKeyDialog", "Full");
+	case RS_TRUST_LVL_ULTIMATE:
+		return qApp->translate("PGPKeyDialog", "Ultimate");
+	case RS_TRUST_LVL_UNKNOWN:
+	default:
+		return qApp->translate("PGPKeyDialog", "Unknown");
+	}
+}

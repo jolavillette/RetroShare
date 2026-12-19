@@ -91,7 +91,7 @@ void RsGUIEventManager::SetDisableAll(bool bValue)
 	}
 }
 
-RsGUIEventManager::RsGUIEventManager() : cDialog(NULL)
+RsGUIEventManager::RsGUIEventManager() : cDialog(NULL), mHoldEvents(0)
 {
 	runningToasterTimer = new QTimer(this);
 	connect(runningToasterTimer, SIGNAL(timeout()), this, SLOT(runningTick()));
@@ -114,9 +114,42 @@ RsGUIEventManager::RsGUIEventManager() : cDialog(NULL)
                     ||dynamic_cast<const RsSystemEvent*>(event.get())->mEventCode == RsSystemEventCode::NEW_PLUGIN_FOUND))
 
             sync_handleIncomingEvent(event);
+        else if(event->mType == RsEventType::SYSTEM
+                && dynamic_cast<const RsSystemEvent*>(event.get())->mEventCode == RsSystemEventCode::STARTUP_PROGRESS)
+            return;	// for the splash screen only, see main.cpp
         else
-            RsQThreadUtils::postToObject([=](){ async_handleIncomingEvent(event); }, this );
+            postOrHoldEvent(event);
     }, mEventHandlerId);	// No event type means we expect to catch all possible events
+}
+
+void RsGUIEventManager::postOrHoldEvent(std::shared_ptr<const RsEvent> event)
+{
+    // Posted under the mutex, so that the events keep their order around a release.
+    QMutexLocker m(&mHeldEventsMutex);
+
+    if(mHoldEvents > 0)
+        mHeldEvents.push_back(event);
+    else
+        RsQThreadUtils::postToObject([=](){ async_handleIncomingEvent(event); }, this );
+}
+
+void RsGUIEventManager::holdEvents()
+{
+    QMutexLocker m(&mHeldEventsMutex);
+    ++mHoldEvents;
+}
+
+void RsGUIEventManager::releaseEvents()
+{
+    QMutexLocker m(&mHeldEventsMutex);
+
+    if(mHoldEvents == 0 || --mHoldEvents > 0)
+        return;
+
+    for(const std::shared_ptr<const RsEvent>& event: mHeldEvents)
+        RsQThreadUtils::postToObject([=](){ async_handleIncomingEvent(event); }, this );
+
+    mHeldEvents.clear();
 }
 
 bool RsGUIEventManager::GUI_askForPassword(const std::string& title, const std::string& key_details, bool prev_is_bad)
@@ -145,12 +178,18 @@ bool RsGUIEventManager::GUI_askForPassword(const std::string& title, const std::
 	Gui_InputDialogReturn ret = {0, QString()};
 	qRegisterMetaType<Gui_InputDialogReturn>("Gui_InputDialogReturn");
 
+    // The passphrase is also asked at login, before the main window exists.
     if(sameThread)
     {
-        ret = MainWindow::getInstance()->guiInputDialog(windowTitle, labelText, textEchoMode, modal);
+        ret = MainWindow::inputDialog(windowTitle, labelText, textEchoMode, modal);
     }
     else
     {
+#if QT_VERSION >= QT_VERSION_CHECK(5, 10, 0)
+        QMetaObject::invokeMethod( qApp
+                                 , [&]() { ret = MainWindow::inputDialog(windowTitle, labelText, textEchoMode, modal); }
+                                 , Qt::BlockingQueuedConnection );
+#else
         QMetaObject::invokeMethod( MainWindow::getInstance()
                                  , "guiInputDialog"
                                  , Qt::BlockingQueuedConnection
@@ -160,6 +199,7 @@ bool RsGUIEventManager::GUI_askForPassword(const std::string& title, const std::
                                  , Q_ARG(QLineEdit::EchoMode, textEchoMode)
                                  , Q_ARG(bool,                modal)
                                   );
+#endif
     }
 
     //cancelled = false ;
@@ -229,6 +269,28 @@ void RsGUIEventManager::enable()
 	_enabled = true ;
 }
 
+void RsGUIEventManager::notifyDistantChatMessage(ChatDialog *dialog, const ChatMessage &msg, bool newConversation)
+{
+    if(_disableAllToaster || !dialog || !msg.incoming || !msg.chat_id.isDistantChatId())
+        return;
+
+    ChatWidget *chatWidget = dialog->getChatWidget();
+
+    if(chatWidget && chatWidget->isActive())  // do not show when active
+        return;
+
+    // A new distant conversation is always announced: its window opens minimized
+    // and Windows/macOS refuse to bring it to the foreground, so the contact
+    // would otherwise go unnoticed. Later messages follow the private chat setting.
+    if(!newConversation && !(((RsNotifyPopupFlags)Settings->getNotifyFlags()) & RsNotifyPopupFlags::RS_POPUP_CHAT))
+        return;
+
+    ToasterItem *toaster = new ToasterItem(new ChatToaster(msg.chat_id, dialog->getTitle(), QString::fromUtf8(msg.msg.c_str())));
+    toaster->widget->setWindowFlags(Qt::ToolTip | Qt::WindowStaysOnTopHint);
+    waitingToasterList.push_back(toaster);
+    startWaitingToasters();	// not left waiting for the next unrelated event
+}
+
 void RsGUIEventManager::sync_handleIncomingEvent(std::shared_ptr<const RsEvent> event)
 {
     auto ev6 = dynamic_cast<const RsSystemEvent*>(event.get());
@@ -252,6 +314,9 @@ void RsGUIEventManager::async_handleIncomingEvent(std::shared_ptr<const RsEvent>
 
             /* add toaster to waiting list */
             waitingToasterList.push_back(toaster);
+
+            /* show it at once if there is room */
+            startWaitingToasters();
     };
 
     // check for all possibly handled events
@@ -270,7 +335,7 @@ void RsGUIEventManager::async_handleIncomingEvent(std::shared_ptr<const RsEvent>
                 {
                     Rs::Mail::MessageInfo msgInfo;
                     if(rsMail->getMessage(msgid, msgInfo))
-                        insertToaster(new ToasterItem(new MessageToaster(msgInfo.from.toStdString(), QString::fromUtf8(msgInfo.title.c_str()), QString::fromUtf8(msgInfo.msg.c_str()))));
+                        insertToaster(new ToasterItem(new MessageToaster(msgid, QString::fromUtf8(msgInfo.title.c_str()), QString::fromUtf8(msgInfo.msg.c_str()))));
                 }
             }
         }
@@ -330,7 +395,7 @@ void RsGUIEventManager::async_handleIncomingEvent(std::shared_ptr<const RsEvent>
         {
             if (ev5->mCid.isPeerId() && (!!(popupflags & RsNotifyPopupFlags::RS_POPUP_CHAT)) && !_disableAllToaster)
             {
-                // TODO: fix for distant chat, look up if dstant chat uses RS_POPUP_CHAT
+                // Distant chat toasters are handled in notifyDistantChatMessage()
                 ChatDialog *chatDialog = ChatDialog::getChat(ev5->mCid);
                 ChatWidget *chatWidget;
 
@@ -485,6 +550,9 @@ void RsGUIEventManager::testToasters(RsNotifyPopupFlags notifyFlags, /*RshareSet
 			waitingToasterList.push_back(toaster);
 		}
 	}
+
+	/* show the first one at once, runningTick() starts the others while there is room */
+	startWaitingToasters();
 }
 
 void RsGUIEventManager::testToaster(ToasterNotify *toasterNotify, /*RshareSettings::enumToasterPosition*/ int position, QPoint margin)
@@ -505,6 +573,9 @@ void RsGUIEventManager::testToaster(ToasterNotify *toasterNotify, /*RshareSettin
 		/* add toaster to waiting list */
 		//QMutexLocker lock(&waitingToasterMutex);
 		waitingToasterList.push_back(toaster);
+
+		/* show it at once if there is room */
+		startWaitingToasters();
 	}
 }
 
@@ -526,6 +597,9 @@ void RsGUIEventManager::testToaster(QString tag, ToasterNotify *toasterNotify, /
 		/* add toaster to waiting list */
 
 		waitingToasterList.push_back(toaster);
+
+		/* show it at once if there is room */
+		startWaitingToasters();
 	}
 }
 
@@ -586,7 +660,7 @@ void RsGUIEventManager::startWaitingToasters()
 		/* Calculate positions */
 		QSize size = toaster->widget->size();
 
-		QRect desktopGeometry = RsApplication::primaryScreenGeometry();
+		QRect desktopGeometry = RsApplication::availablePrimaryScreenGeometry();
 
 		switch (toaster->position) {
 		case RshareSettings::TOASTERPOS_TOPLEFT:
@@ -681,7 +755,15 @@ void RsGUIEventManager::runningTick()
 		}
 
 		toaster->widget->move(newPos + diff);
-		diff += newPos - toaster->startPos;
+
+		int totalTravel = qAbs(toaster->endPos.y() - toaster->startPos.y());
+		if (totalTravel > 0) {
+			static const int TOASTER_SPACING = 10;
+			int currentTravel = qAbs(newPos.y() - toaster->startPos.y());
+			int pushDist = toaster->widget->height() + TOASTER_SPACING;
+			int direction = (toaster->endPos.y() < toaster->startPos.y()) ? -1 : 1;
+			diff.setY(diff.y() + direction * (currentTravel * pushDist / totalTravel));
+		}
 
 		QRect mask = QRect(0, 0, toaster->widget->width(), qAbs(toaster->startPos.y() - newPos.y()));
 		if (newPos.y() > toaster->startPos.y()) {
@@ -703,6 +785,9 @@ void RsGUIEventManager::runningTick()
 
 		++it;
 	}
+
+	/* Start a waiting toaster if there is room: one ended, or several were queued together */
+	startWaitingToasters();
 
 	if (runningToasterList.size()) {
 		/* There are more running toasters, start the timer again */

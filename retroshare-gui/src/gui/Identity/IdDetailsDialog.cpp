@@ -18,6 +18,8 @@
  *                                                                             *
  *******************************************************************************/
 #include <QDateTime>
+#include <QPointer>
+#include <QTimer>
 
 #include "IdDetailsDialog.h"
 #include "ui_IdDetailsDialog.h"
@@ -29,6 +31,7 @@
 #include "gui/msgs/MessageComposer.h"
 #include "gui/RetroShareLink.h"
 #include "util/DateTime.h"
+#include "util/misc.h"
 
 #include <retroshare/rspeers.h>
 
@@ -294,11 +297,12 @@ void IdDetailsDialog::loadIdentity(RsGxsIdGroup data)
 		ui->overallOpinion_TF->setText(tr("Neutral")); break;
 	}
 
+	// Showing the opinion must not set it: modifyReputation() is for the user's choice.
 	switch(info.mOwnOpinion)
 	{
-	case RsOpinion::NEGATIVE: ui->ownOpinion_CB->setCurrentIndex(0); break;
-	case RsOpinion::NEUTRAL : ui->ownOpinion_CB->setCurrentIndex(1); break;
-	case RsOpinion::POSITIVE: ui->ownOpinion_CB->setCurrentIndex(2); break;
+	case RsOpinion::NEGATIVE: whileBlocking(ui->ownOpinion_CB)->setCurrentIndex(0); break;
+	case RsOpinion::NEUTRAL : whileBlocking(ui->ownOpinion_CB)->setCurrentIndex(1); break;
+	case RsOpinion::POSITIVE: whileBlocking(ui->ownOpinion_CB)->setCurrentIndex(2); break;
 	default:
 		std::cerr << "Unexpected value in own opinion: "
 		          << static_cast<uint32_t>(info.mOwnOpinion) << std::endl;
@@ -337,6 +341,14 @@ void IdDetailsDialog::modifyReputation()
 
 void IdDetailsDialog::loadIdentity()
 {
+	loadIdentityAttempt(LOAD_ATTEMPTS);
+}
+
+/* Loads the identity in a worker. An identity this node has just met can be missing from its database for a
+ * while: the friends online are asked for it, and the load is tried again every LOAD_RETRY_MS, at most
+ * LOAD_ATTEMPTS times, before the dialog says that it was not found. */
+void IdDetailsDialog::loadIdentityAttempt(int attemptsLeft)
+{
     if (mId.isNull())
 	{
 		mStateHelper->setActive(IDDETAILSDIALOG_IDDETAILS, false);
@@ -348,41 +360,69 @@ void IdDetailsDialog::loadIdentity()
 
 	mStateHelper->setLoading(IDDETAILSDIALOG_IDDETAILS, true);
 
-	RsThread::async([this]()
+	// The dialog deletes itself when closed, possibly while the identity loads: the worker uses a copy
+	// of the id, and the result goes back through qApp and is dropped when the dialog is gone.
+	const RsGxsGroupId id(mId);
+	QPointer<IdDetailsDialog> self(this);
+
+	RsThread::async([id, self, attemptsLeft]()
 	{
 #ifdef ID_DEBUG
-        std::cerr << "Retrieving post data for identity " << mThreadId << std::endl;
+        std::cerr << "Retrieving post data for identity " << id << std::endl;
 #endif
 
-        std::set<RsGxsId> ids( { RsGxsId(mId) } ) ;
+        std::set<RsGxsId> ids( { RsGxsId(id) } ) ;
         std::vector<RsGxsIdGroup> ids_data;
 
 		if(!rsIdentity->getIdentitiesInfo(ids,ids_data))
 		{
-			std::cerr << __PRETTY_FUNCTION__ << " failed to retrieve identities group info for id " << mId << std::endl;
+			std::cerr << __PRETTY_FUNCTION__ << " failed to retrieve identities group info for id " << id << std::endl;
+			RsQThreadUtils::postToObject( [self, attemptsLeft]() { if(self) self->identityNotLoaded(attemptsLeft); }, qApp );
 			return;
         }
 
         if(ids_data.size() != 1)
 		{
-			std::cerr << __PRETTY_FUNCTION__ << " failed to retrieve exactly one group info for id " << mId << std::endl;
+			std::cerr << __PRETTY_FUNCTION__ << " failed to retrieve exactly one group info for id " << id << std::endl;
+			RsQThreadUtils::postToObject( [self, attemptsLeft]() { if(self) self->identityNotLoaded(attemptsLeft); }, qApp );
 			return;
         }
         RsGxsIdGroup group(ids_data[0]);
 
-        RsQThreadUtils::postToObject( [group,this]()
+        RsQThreadUtils::postToObject( [group,self]()
 		{
 			/* Here it goes any code you want to be executed on the Qt Gui
 			 * thread, for example to update the data model with new information
 			 * after a blocking call to RetroShare API complete */
 
-            loadIdentity(group);
+			if(!self)
+				return;
 
-		}, this );
+            self->loadIdentity(group);
+
+		}, qApp );
 	});
 
 }
 
+void IdDetailsDialog::identityNotLoaded(int attemptsLeft)
+{
+	if (attemptsLeft > 1)
+	{
+		if (attemptsLeft == LOAD_ATTEMPTS)
+			rsIdentity->requestIdentity(RsGxsId(mId));
+
+		QTimer::singleShot(LOAD_RETRY_MS, this, [this, attemptsLeft]() { loadIdentityAttempt(attemptsLeft - 1); });
+		return;
+	}
+
+	mStateHelper->setLoading(IDDETAILSDIALOG_IDDETAILS, false);
+	mStateHelper->setActive(IDDETAILSDIALOG_IDDETAILS, false);
+	mStateHelper->clear(IDDETAILSDIALOG_IDDETAILS);
+
+	ui->lineEdit_Nickname->setText(tr("Identity not found"));
+	ui->lineEdit_KeyId->setText(QString::fromStdString(mId.toStdString()));
+}
 
 QString IdDetailsDialog::inviteMessage()
 {

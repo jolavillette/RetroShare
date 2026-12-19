@@ -43,10 +43,14 @@ public:
 	/* Uses Application Preferences if defined, otherwise falls back to System Short Format */
 	static QString formatDate(time_t dateValue);
 	static QString formatDate(const QDate &dateValue);
+	/* Display format of a date input field (QDateEdit) matching formatDate(), year in four digits */
+	static QString dateEditFormat();
 
 	/* Standard System Short Format for time */
 	static QString formatTime(time_t timeValue);
 	static QString formatTime(const QTime &timeValue);
+	/* Same convention as formatTime() (ISO, or the system's 12/24 h), with the seconds */
+	static QString formatTimeWithSeconds(const QTime &timeValue);
 
 	/* Combined format: formatDate + formatTime */
 	static QString formatDateTime(time_t datetimeValue);

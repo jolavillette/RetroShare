@@ -90,11 +90,22 @@ private slots:
     // server
     void saveAddresses();
     void saveRates();
+    void showTemporaryRates();
     void toggleUPnP();
     void toggleIpDetermination(bool) ;
+    void toggleRelayForOthers(bool) ;
+    void updateMaxRelayedTRPerFriend(int) ;
+    void updateTunnelRelayStats() ;
     void toggleTunnelConnection(bool) ;
     void clearKnownAddressList() ;
+    void cleanOldAddresses() ;
+    void saveAddressMaxAges() ;
     void handleNetworkReply(QNetworkReply *reply);
+
+    // welcome chat server
+    void saveWelcomeServer();
+    void joinWelcomeServer();
+    void updateWelcomeServerStatus();
     void updateInProxyIndicator();
 
 	// i2p SAMv3
@@ -128,7 +139,8 @@ public:
 private:
 	void loadCommon();
 	void saveCommon();
-	void saveSam();
+	bool saveSam();
+	void warnProxyRefused(const QString& proxyName, const QString& address, int port);
 	void updateStatusSam();
 
 	void setUpSamElements();
@@ -146,9 +158,19 @@ private:
     void updateStatusHiddenNode();
     void saveAddressesHiddenNode();
     void updateOutProxyIndicator();
+    void showOutProxyIndicators();
     void loadFilteredIps() ;
 
+    // Auto-Tor nodes: which tor executable to run, and its version state.
+    void setUpTorExecutableElements();
+    void updateTorVersionLabel();
+    QLineEdit *mTorExecutable_LE = nullptr;
+    QLabel *mTorVersion_LB = nullptr;
+
     Ui::ServerPage ui;
+
+    /** "Serve the phones of my friends", when libretroshare has MobileLink */
+    QCheckBox *mServePhonesCB = nullptr;
 
     QNetworkAccessManager *manager ;
 	int mOngoingConnectivityCheck;
@@ -157,6 +179,9 @@ private:
 	uint32_t mHiddenType;
 	samSettings mSamSettings;
 	bool mSamAccessible; // keeps track wether SAM is accessable or not to en/disable the corresponding buttons
+	bool mTorProxyAnswers = false;	// last answers of the outgoing proxies
+	bool mI2pProxyAnswers = false;
+	uint32_t mOutProxyCheck = 0;	// number of the last check of the proxies: older answers are dropped
 
 	RsEventsHandlerId_t mEventHandlerId;
 	void handleEvent(std::shared_ptr<const RsEvent> event);

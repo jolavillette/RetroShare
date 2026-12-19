@@ -24,6 +24,11 @@
 #include <QScrollBar>
 #include <QPainter>
 #include <QTimer>
+#include <QRegularExpression>
+#include <QTextBlock>
+#include <QTextCursor>
+#include <QTextDocument>
+#include <QPointer>
 
 #include "util/qtthreadsutils.h"
 #include "util/misc.h"
@@ -57,6 +62,8 @@
 
 #include <iostream>
 #include <algorithm>
+
+#include <QPointer>
 
 //#define DEBUG_FORUMS
 
@@ -130,11 +137,9 @@ public:
         case 2: icon = FilesDefs::getIconFromQtResourcePath(IMAGE_WARNING_RED); break;
         }
 
-        QPixmap pix = icon.pixmap(r.size());
-
-        // draw pixmap at center of item
-        const QPoint p = QPoint((r.width() - pix.width())/2, (r.height() - pix.height())/2);
-        painter->drawPixmap(r.topLeft() + p, pix);
+        // QIcon::paint() centres the icon in device-independent pixels. Centring by hand
+        // with pix.width() used device pixels and drew the icon half a row too high on HiDPI.
+        icon.paint(painter, r, Qt::AlignCenter);
     }
 
     virtual QSize sizeHint(const QStyleOptionViewItem& option, const QModelIndex& /*index*/) const override
@@ -189,11 +194,9 @@ public:
                 icon = FilesDefs::getIconFromQtResourcePath(":/images/message-state-read.png");
         }
 
-        QPixmap pix = icon.pixmap(r.size());
-
-        // draw pixmap at center of item
-        const QPoint p = QPoint((r.width() - pix.width())/2, (r.height() - pix.height())/2);
-        painter->drawPixmap(r.topLeft() + p, pix);
+        // QIcon::paint() centres the icon in device-independent pixels. Centring by hand
+        // with pix.width() used device pixels and drew the icon half a row too high on HiDPI.
+        icon.paint(painter, r, Qt::AlignCenter);
     }
 
     virtual QSize sizeHint(const QStyleOptionViewItem& option, const QModelIndex& /*index*/) const override
@@ -264,8 +267,10 @@ GxsForumThreadWidget::GxsForumThreadWidget(const RsGxsGroupId &forumId, QWidget 
     //setUpdateWhenInvisible(true);
 
     //mUpdating = false;
+    mForceSearch = false;
     mUnreadCount = 0;
     mNewCount = 0;
+    mNotifiedMissingMsgId = RsGxsMessageId();
 
     mInMsgAsReadUnread = false;
 
@@ -280,6 +285,12 @@ GxsForumThreadWidget::GxsForumThreadWidget(const RsGxsGroupId &forumId, QWidget 
 
     ui->threadTreeWidget->setSortingEnabled(true);
 
+    // Every row of the thread tree has the same height (RsGxsForumModel::sizeHintRole() only
+    // depends on the column). Tell the view, so that it does not ask the delegates for the size
+    // of each row again whenever the model says a range of rows changed: marking a forum read
+    // cost 0.6 to 1.7 s of frozen interface that way, growing with the number of posts shown.
+    ui->threadTreeWidget->setUniformRowHeights(true);
+
     ui->threadTreeWidget->setItemDelegateForColumn(RsGxsForumModel::COLUMN_THREAD_DISTRIBUTION,new DistributionItemDelegate()) ;
     ui->threadTreeWidget->setItemDelegateForColumn(RsGxsForumModel::COLUMN_THREAD_AUTHOR,new GxsIdTreeItemDelegate()) ;
     ui->threadTreeWidget->setItemDelegateForColumn(RsGxsForumModel::COLUMN_THREAD_READ,new ReadStatusItemDelegate()) ;
@@ -289,6 +300,7 @@ GxsForumThreadWidget::GxsForumThreadWidget(const RsGxsGroupId &forumId, QWidget 
     connect(ui->versions_CB, SIGNAL(currentIndexChanged(int)), this, SLOT(changedVersion()));
     connect(ui->threadTreeWidget, SIGNAL(customContextMenuRequested(QPoint)), this, SLOT(threadListCustomPopupMenu(QPoint)));
     connect(ui->forumName, SIGNAL(clicked(QPoint)), this, SLOT(showForumInfo()));
+    ui->forumName->setOnlyPlainText(true);
 
     ui->subscribeToolButton->hide() ;
     connect(ui->subscribeToolButton, SIGNAL(subscribe(bool)), this, SLOT(subscribeGroup(bool)));
@@ -312,6 +324,7 @@ GxsForumThreadWidget::GxsForumThreadWidget(const RsGxsGroupId &forumId, QWidget 
     connect(ui->downloadButton, SIGNAL(clicked()), this, SLOT(downloadAllFiles()));
 
     connect(ui->filterLineEdit, SIGNAL(textChanged(QString)), this, SLOT(filterItems(QString)));
+    connect(ui->filterLineEdit, SIGNAL(returnPressed()), this, SLOT(triggerSearch()));
     connect(ui->filterLineEdit, SIGNAL(filterChanged(int)), this, SLOT(filterColumnChanged(int)));
 
     connect(ui->threadedView_TB, SIGNAL(toggled(bool)), this, SLOT(toggleThreadedView(bool)));
@@ -328,6 +341,9 @@ GxsForumThreadWidget::GxsForumThreadWidget(const RsGxsGroupId &forumId, QWidget 
     ui->filterLineEdit->addFilter(QIcon(), tr("Title"), RsGxsForumModel::COLUMN_THREAD_TITLE, tr("Search Title"));
     ui->filterLineEdit->addFilter(QIcon(), tr("Date"), RsGxsForumModel::COLUMN_THREAD_DATE, tr("Search Date"));
     ui->filterLineEdit->addFilter(QIcon(), tr("Author"), RsGxsForumModel::COLUMN_THREAD_AUTHOR, tr("Search Author"));
+#ifdef RS_FORUM_CONTENT_SEARCH
+    ui->filterLineEdit->addFilter(QIcon(), tr("Content"), RsGxsForumModel::COLUMN_THREAD_CONTENT, tr("Search Content"));
+#endif
 
     mLastViewType = -1;
 
@@ -413,6 +429,13 @@ void GxsForumThreadWidget::handleEvent_main_thread(std::shared_ptr<const RsEvent
                 scheduleForumReload();
             break;
 
+        case RsForumEventCode::MODERATOR_LIST_CHANGED:
+            // Only the group data changed (the posts did not): re-read it, the
+            // post menu offers "Edit" to the moderators it lists.
+            if(e->mForumGroupId == mForumGroup.mMeta.mGroupId)
+                updateGroupData();
+            break;
+
         case RsForumEventCode::SUBSCRIBE_STATUS_CHANGED:
             if(e->mForumGroupId == mForumGroup.mMeta.mGroupId)
                 // Re-read the group instead of guessing the new flag by flipping
@@ -440,8 +463,17 @@ void GxsForumThreadWidget::scheduleForumReload()
 
 void GxsForumThreadWidget::showForumInfo()
 {
+    // Forget the forum's last selected post too: the next reload of the thread list (a new
+    // post, a read status change) selects it again otherwise, and its text replaces the
+    // information page the user asked for.
     mThreadId.clear();
+    mOrigThreadId.clear();
+    mLastSelectedPosts.erase(groupId());
     ui->threadTreeWidget->selectionModel()->clear();
+    // Tell the view that no row is current on purpose. Otherwise, when the thread tree gets the
+    // keyboard focus other than by a click (the window activated again, Tab), Qt makes its first
+    // row current, and changedSelection() opens that post in place of the information page.
+    ui->threadTreeWidget->setCurrentIndex(QModelIndex());
     updateForumDescription(true);
 }
 
@@ -528,6 +560,10 @@ void GxsForumThreadWidget::changedSelection(const QModelIndex& current,const QMo
 
 void GxsForumThreadWidget::groupIdChanged()
 {
+    /* The search of the previous forum does not apply to this one: with a
+     * content search, its matches would hide every post of the new forum. */
+    ui->filterLineEdit->clear();
+
     ui->forumName->setText(groupId().isNull () ? "" : tr("Loading..."));
 
     mNewCount = 0;
@@ -1087,7 +1123,7 @@ void GxsForumThreadWidget::updateForumDescription(bool success)
     if(IS_GROUP_PGP_KNOWN_AUTHED(mForumGroup.mMeta.mSignFlags)) anti_spam_features1 = tr("Anonymous/unknown posts forwarded if reputation is positive");
     else if(IS_GROUP_PGP_AUTHED(mForumGroup.mMeta.mSignFlags)) anti_spam_features1 = tr("Anonymous posts forwarded if reputation is positive");
 
-    forum_description = QString("<b>%1: \t</b>%2<br/>").arg(tr("Forum name"), QString::fromUtf8( group.mMeta.mGroupName.c_str()));
+    forum_description = QString("<b>%1: \t</b>%2<br/>").arg(tr("Forum name"), QString::fromUtf8( group.mMeta.mGroupName.c_str()).toHtmlEscaped());
     forum_description += QString("<b>%1: </b>%2<br/>").arg(tr("Description"), group.mDescription.empty()? tr("[None]<br/>") :(QString::fromUtf8(group.mDescription.c_str())+"<br/>"));
     forum_description += QString("<b>%1: \t</b>%2<br/>").arg(tr("Subscribers")).arg(group.mMeta.mPop);
     forum_description += QString("<b>%1: \t</b>%2<br/>").arg(tr("Posts (at neighbor nodes)")).arg(group.mMeta.mVisibleMsgCount);
@@ -1120,7 +1156,7 @@ void GxsForumThreadWidget::updateForumDescription(bool success)
             // !! What we need here is some sort of CircleLabel, which loads the circle and updates the label when done.
 
         if(rsGxsCircles->getCircleDetails(group.mMeta.mCircleId,det))
-            distrib_string = tr("Restricted to members of circle \"")+QString::fromUtf8(det.mCircleName.c_str()) +"\"";
+            distrib_string = tr("Restricted to members of circle \"")+QString::fromUtf8(det.mCircleName.c_str()).toHtmlEscaped() +"\"";
         else
             distrib_string = tr("Restricted to members of circle ")+QString::fromStdString(group.mMeta.mCircleId.toStdString()) ;
     }
@@ -1134,7 +1170,7 @@ void GxsForumThreadWidget::updateForumDescription(bool success)
 
         QString desc;
         GroupChooser::makeNodeGroupDesc(ginfo, desc);
-        distrib_string += desc ;
+        distrib_string += desc.toHtmlEscaped() ;
     }
         break ;
 
@@ -1145,7 +1181,7 @@ void GxsForumThreadWidget::updateForumDescription(bool success)
     }
 
     forum_description += QString("<b>%1: \t</b>%2<br/>").arg(tr("Distribution"), distrib_string);
-    forum_description += QString("<b>%1: \t</b>%2<br/>").arg(tr("Owner"), author);
+    forum_description += QString("<b>%1: \t</b>%2<br/>").arg(tr("Owner"), author.toHtmlEscaped());
 
        if(!anti_spam_features1.isNull())
             forum_description += QString("<b>%1: \t</b>%2<br/>").arg(tr("Anti-spam"),anti_spam_features1);
@@ -1162,7 +1198,7 @@ void GxsForumThreadWidget::updateForumDescription(bool success)
             RsIdentityDetails det ;
 
             rsIdentity->getIdDetails(*it,det);
-            admin_list_str += (admin_list_str.isNull()?"":", ") + QString::fromUtf8(det.mNickname.c_str()) ;
+            admin_list_str += (admin_list_str.isNull()?"":", ") + QString::fromUtf8(det.mNickname.c_str()).toHtmlEscaped() ;
         }
 
         forum_description += QString("<b>%1: </b>%2").arg(tr("Moderators"), admin_list_str);
@@ -1377,10 +1413,134 @@ void GxsForumThreadWidget::insertMessageData(const RsGxsForumMsg &msg)
             , backgroundColor, desiredContrast, desiredMinimumFontSize
         );
     ui->postText->setHtml(extraTxt);
+    highlightContentSearchWords();
 
     QStringList urls;
     RsHtml::findAnchors(ui->postText->toHtml(), urls);
     ui->downloadButton->setEnabled(urls.count() > 0);
+}
+
+/* Fold a text like the forum index does (unicode61 tokenizer with
+ * remove_diacritics=1): canonical decomposition, combining marks dropped, so
+ * "ete" finds the accented forms and the reverse. If map is given, map[i]
+ * is the position in text of the character i of the result. */
+static QString foldDiacritics(const QString& text, QVector<int>* map = nullptr)
+{
+    QString folded;
+    folded.reserve(text.size());
+    if(map) map->reserve(text.size());
+
+    for(int i = 0; i < text.size(); ++i)
+    {
+        const QChar c = text.at(i);
+        if(c.unicode() < 0x80) // fast path, nothing to fold
+        {
+            folded += c;
+            if(map) map->append(i);
+            continue;
+        }
+
+        const int len = ( c.isHighSurrogate() && i + 1 < text.size() &&
+                          text.at(i + 1).isLowSurrogate() ) ? 2 : 1;
+        const QString decomposed =
+                text.mid(i, len).normalized(QString::NormalizationForm_D);
+        for(const QChar d : decomposed)
+            if(d.category() != QChar::Mark_NonSpacing)
+            {
+                folded += d;
+                if(map) map->append(i);
+            }
+        i += len - 1;
+    }
+    return folded;
+}
+
+void GxsForumThreadWidget::highlightContentSearchWords()
+{
+    /* Extra selections are painted over the document without changing it:
+     * copy, links and the post HTML are left untouched. Same matching as the
+     * index: any case, no diacritics, words starting with one of the searched
+     * words, except a single letter word which must match exactly. */
+    QList<QTextEdit::ExtraSelection> selections;
+
+    if(!mContentSearchWords.isEmpty())
+    {
+        // Word characters of the index tokenizer: letters and digits only
+        const QString wordChar("[\\p{L}\\p{N}]");
+
+        QStringList alternatives;
+        for(const QString& w : mContentSearchWords)
+        {
+            // A word with no letter nor digit is no word for the index
+            const QString f = foldDiacritics(w);
+            if(!std::any_of(f.begin(), f.end(),
+                            [](QChar c) { return c.isLetterOrNumber(); }))
+                continue;
+
+            // Same rule as ForumContentIndex::buildMatchExpression()
+            const bool exact = w.toUcs4().size() == 1 && w.toUtf8().size() <= 2;
+            alternatives << QRegularExpression::escape(f) +
+                            (exact ? "(?!" + wordChar + ")" : wordChar + "*");
+        }
+
+        const QRegularExpression re(
+                    "(?<!" + wordChar + ")(?:" + alternatives.join('|') + ")",
+                    QRegularExpression::CaseInsensitiveOption |
+                    QRegularExpression::UseUnicodePropertiesOption );
+
+        // Same colour as the chat search, with a readable text on top of it
+        const QColor background = Settings->getChatSearchFoundColor();
+        QTextCharFormat format;
+        format.setBackground(background);
+        format.setForeground(background.lightness() > 128 ? Qt::black : Qt::white);
+
+        constexpr int MAX_HIGHLIGHTS = 1000;
+        QTextDocument* doc = ui->postText->document();
+
+        // Blocks cover the whole document, table cells included
+        for( QTextBlock block = doc->begin();
+             block.isValid() && !alternatives.isEmpty() &&
+             selections.size() < MAX_HIGHLIGHTS; block = block.next() )
+        {
+            const QString text = block.text();
+            QVector<int> map;
+            const QString folded = foldDiacritics(text, &map);
+
+            QRegularExpressionMatchIterator it = re.globalMatch(folded);
+            while(it.hasNext() && selections.size() < MAX_HIGHLIGHTS)
+            {
+                const QRegularExpressionMatch m = it.next();
+                if(m.capturedLength() <= 0) continue;
+
+                // Back to the positions in the block, combining marks included
+                const int start = map[m.capturedStart()];
+                const int last = map[m.capturedEnd() - 1];
+                int end = qMin( text.size(),
+                                last + (text.at(last).isHighSurrogate() ? 2 : 1) );
+                while(end < text.size() && text.at(end).isMark()) ++end;
+
+                QTextCursor found(doc);
+                found.setPosition(block.position() + start);
+                found.setPosition(block.position() + end, QTextCursor::KeepAnchor);
+
+                QTextEdit::ExtraSelection selection;
+                selection.cursor = found;
+                selection.format = format;
+                selections << selection;
+            }
+        }
+
+        // Bring the first match into view, useful in long posts
+        if(!selections.isEmpty())
+        {
+            QTextCursor first = selections.first().cursor;
+            first.clearSelection();
+            ui->postText->setTextCursor(first);
+            ui->postText->ensureCursorVisible();
+        }
+    }
+
+    ui->postText->setExtraSelections(selections);
 }
 
 void GxsForumThreadWidget::previousMessage()
@@ -1452,25 +1612,56 @@ void GxsForumThreadWidget::downloadAllFiles()
 
 void GxsForumThreadWidget::nextUnreadMessage()
 {
-    QModelIndex index = getCurrentIndex();
+    const QModelIndex start = getCurrentIndex();
+    QModelIndex index;
 
-    if(!index.isValid())
+    auto is_unread = [](const QModelIndex& i)
+    {
+        return IS_MSG_UNREAD(i.sibling(i.row(),RsGxsForumModel::COLUMN_THREAD_DATA).data(RsGxsForumModel::StatusRole).toUInt());
+    };
+    auto is_start = [&start](const QModelIndex& i)
+    {
+        return i.row() == start.row() && i.parent() == start.parent();
+    };
+
+    if(!start.isValid())
         index = mThreadProxyModel->index(0,0);
     else
     {
-        if(index.data(RsGxsForumModel::UnreadChildrenRole).toBool())
-            ui->threadTreeWidget->expand(index);
+        if(start.data(RsGxsForumModel::UnreadChildrenRole).toBool())
+            ui->threadTreeWidget->expand(start);
 
-        index = ui->threadTreeWidget->indexBelow(index);
+        index = ui->threadTreeWidget->indexBelow(start);
     }
 
-    while(index.isValid() && !IS_MSG_UNREAD(index.sibling(index.row(),RsGxsForumModel::COLUMN_THREAD_DATA).data(RsGxsForumModel::StatusRole).toUInt()))
+    while(index.isValid() && !is_unread(index))
     {
         if(index.data(RsGxsForumModel::UnreadChildrenRole).toBool())
             ui->threadTreeWidget->expand(index);
 
         index = ui->threadTreeWidget->indexBelow(index);
     }
+
+    // Nothing unread below the current post: go on from the top, up to it.
+    if(!index.isValid() && start.isValid())
+    {
+        index = mThreadProxyModel->index(0,0);
+
+        while(index.isValid() && !is_start(index) && !is_unread(index))
+        {
+            if(index.data(RsGxsForumModel::UnreadChildrenRole).toBool())
+                ui->threadTreeWidget->expand(index);
+
+            index = ui->threadTreeWidget->indexBelow(index);
+        }
+
+        if(index.isValid() && is_start(index))
+            index = QModelIndex();
+    }
+
+    // No other unread post: keep the current one shown.
+    if(!index.isValid())
+        return;
 
     ui->threadTreeWidget->setCurrentIndex(index);
     ui->threadTreeWidget->scrollTo(ui->threadTreeWidget->currentIndex());//May change if model reloaded
@@ -1544,6 +1735,7 @@ void GxsForumThreadWidget::expandSubtree() {
 
 bool GxsForumThreadWidget::navigate(const RsGxsMessageId &msgId)
 {
+	mNotifiedMissingMsgId.clear();
 	QModelIndex source_index = mThreadModel->getIndexOfMessage(msgId);
 
 	if(!source_index.isValid())
@@ -1551,6 +1743,7 @@ bool GxsForumThreadWidget::navigate(const RsGxsMessageId &msgId)
 		std::cerr << "(EE) Cannot navigate to msg " << msgId << " in forum " << mForumGroup.mMeta.mGroupId << ": index unknown. Setting mNavigatePendingMsgId." << std::endl;
 
 		mNavigatePendingMsgId = msgId;		// not found. That means the forum may not be loaded yet. So we keep that post in mind, for after loading.
+
 		return true;						// we have to return true here, otherwise the caller will intepret the async loading as an error.
 	}
 
@@ -1561,6 +1754,7 @@ bool GxsForumThreadWidget::navigate(const RsGxsMessageId &msgId)
 	ui->threadTreeWidget->setFocus();
 
 	mNavigatePendingMsgId.clear();
+	mNotifiedMissingMsgId.clear();
 
 	return true;
 }
@@ -1701,28 +1895,34 @@ void GxsForumThreadWidget::async_msg_action(const MsgMethod &action)
         return;
     }
 
-    RsThread::async([this,action]()
+    // The forum tab can be closed, and this widget deleted, while the post loads: the worker uses copies of
+    // the ids, and the result goes back through qApp and is dropped when the widget is gone.
+    const RsGxsGroupId forumId = groupId();
+    const RsGxsMessageId threadId = mThreadId;
+    QPointer<GxsForumThreadWidget> self(this);
+
+    RsThread::async([self,forumId,threadId,action]()
     {
         // 1 - get message data from p3GxsForums
 
 #ifdef DEBUG_FORUMS
-        std::cerr << "Retrieving post data for post " << mThreadId << std::endl;
+        std::cerr << "Retrieving post data for post " << threadId << std::endl;
 #endif
 
         std::set<RsGxsMessageId> msgs_to_request ;
         std::vector<RsGxsForumMsg> msgs;
 
-        msgs_to_request.insert(mThreadId);
+        msgs_to_request.insert(threadId);
 
-        if(!rsGxsForums->getForumContent(groupId(),msgs_to_request,msgs))
+        if(!rsGxsForums->getForumContent(forumId,msgs_to_request,msgs))
         {
-            std::cerr << __PRETTY_FUNCTION__ << " failed to retrieve forum message info for forum " << groupId() << " and thread " << mThreadId << std::endl;
+            std::cerr << __PRETTY_FUNCTION__ << " failed to retrieve forum message info for forum " << forumId << " and thread " << threadId << std::endl;
             return;
         }
 
         if(msgs.size() != 1)
         {
-            std::cerr << __PRETTY_FUNCTION__ << " more than 1 or no msgs selected in forum " << groupId() << std::endl;
+            std::cerr << __PRETTY_FUNCTION__ << " more than 1 or no msgs selected in forum " << forumId << std::endl;
             return;
         }
 
@@ -1732,15 +1932,18 @@ void GxsForumThreadWidget::async_msg_action(const MsgMethod &action)
 
         // 3 - update the model in the UI thread.
 
-        RsQThreadUtils::postToObject( [msg,action,this]()
+        RsQThreadUtils::postToObject( [msg,action,self]()
         {
             /* Here it goes any code you want to be executed on the Qt Gui
              * thread, for example to update the data model with new information
              * after a blocking call to RetroShare API complete */
 
-            (this->*action)(msg);
+            if(!self)
+                return;
 
-        }, this );
+            (self.data()->*action)(msg);
+
+        }, qApp );
 
     });
 }
@@ -1802,9 +2005,7 @@ void GxsForumThreadWidget::replyForumMessageData(const RsGxsForumMsg &msg)
     {
     CreateGxsForumMsg *cfm = new CreateGxsForumMsg(groupId(), mThreadId,RsGxsMessageId());
 
-    RsHtml::makeQuotedText(ui->postText);
-
-    cfm->insertPastedText(RsHtml::makeQuotedText(ui->postText)) ;
+    cfm->insertQuotedText(RsHtml::makeQuotedText(ui->postText)) ;
     cfm->show();
 
         /* window will destroy itself! */
@@ -1852,7 +2053,7 @@ void GxsForumThreadWidget::changedViewBox(int view_mode)
 
 void GxsForumThreadWidget::filterColumnChanged(int column)
 {
-    filterItems(ui->filterLineEdit->text());
+    // The search runs on 'Enter' only, see filterItems()
 
     // save index
     Settings->setValueToGroup("ForumThreadWidget", "filterColumn", column);
@@ -1860,13 +2061,86 @@ void GxsForumThreadWidget::filterColumnChanged(int column)
 
 void GxsForumThreadWidget::filterItems(const QString& text)
 {
-    QStringList lst = text.split(" ",QtSkipEmptyParts) ;
+    /* Every search (title, date, author, content) runs on 'Enter' only:
+     * filtering a big forum at each key stroke makes the UI stutter. Clearing
+     * the field still shows the whole forum at once. */
+    if (!text.isEmpty() && !mForceSearch)
+        return;
 
     int filterColumn = ui->filterLineEdit->currentFilter();
+    QStringList lst = text.split(" ",QtSkipEmptyParts) ;
+
+    // A content search still running is now obsolete
+    ++mContentSearchGeneration;
+
+    if(filterColumn == RsGxsForumModel::COLUMN_THREAD_CONTENT && !lst.empty())
+    {
+        /* Split like the forum index does: runs of letters and digits, non
+         * ASCII characters included. Kept to highlight them in the posts. */
+        mContentSearchWords.clear();
+        QString word;
+        for(const QChar c : text)
+        {
+            if(c.isLetterOrNumber() || c.unicode() >= 0x80) word += c;
+            else if(!word.isEmpty()) { mContentSearchWords << word; word.clear(); }
+        }
+        if(!word.isEmpty()) mContentSearchWords << word;
+
+        // Clear the current selection, the shown post may not match
+        mThreadId = RsGxsMessageId();
+        blankPost();
+        insertMessage(); // Will display forum description if mThreadId is null
+
+        ui->filterLineEdit->setToolTip(tr("Searching..."));
+
+        /* The search reads the index and the post metadata through blocking
+         * GXS requests: off the GUI thread. The widget may be closed, or the
+         * search replaced, before it ends: the result is posted to qApp and
+         * dropped unless this widget still waits for it. */
+        const uint32_t generation = mContentSearchGeneration;
+        const RsGxsGroupId forumId = groupId();
+        const std::string query = text.toStdString();
+        QPointer<GxsForumThreadWidget> self(this);
+
+        RsThread::async([self, generation, forumId, query, lst]()
+        {
+            std::map<RsGxsMessageId, std::string> matches; // id -> snippet
+#ifdef RS_FORUM_CONTENT_SEARCH
+            // Post bodies of this forum only, no result limit
+            std::vector<RsGxsSearchResult> results;
+            rsGxsForums->localForumSearch(forumId, query, results, 0);
+
+            for(const auto& res : results)
+                if(!res.mMsgId.isNull())
+                    matches[res.mMsgId] = res.mSearchContext;
+#else
+            (void)query;
+#endif
+            RsQThreadUtils::postToObject(
+                        [self, generation, forumId, lst, matches = std::move(matches)]()
+            {
+                if( !self || generation != self->mContentSearchGeneration ||
+                        forumId != self->groupId() )
+                    return;
+
+                uint32_t count;
+                self->mThreadModel->setContentFilter(matches, lst, count);
+                self->showFilterResult(lst, count);
+            }, qApp );
+        });
+        return;
+    }
+
+    // Title, date or author search, or search cleared
+    mContentSearchWords.clear();
 
     uint32_t count;
-    mThreadModel->setFilter(filterColumn,lst,count) ;
+    mThreadModel->setFilter(filterColumn, lst, count);
+    showFilterResult(lst, count);
+}
 
+void GxsForumThreadWidget::showFilterResult(const QStringList& lst, uint32_t count)
+{
     // We do this in order to trigger a new filtering action in the proxy model.
     QSortFilterProxyModel_setFilterRegularExpression(mThreadProxyModel, QString(RsGxsForumModel::FilterString)) ;
 
@@ -1912,7 +2186,9 @@ void GxsForumThreadWidget::filterItems(const QString& text)
         }
     }
 
-    if(count > 0)
+    if(lst.empty())
+        ui->filterLineEdit->setToolTip(QString());
+    else if(count == 0)
         ui->filterLineEdit->setToolTip(tr("No result.")) ;
     else
         ui->filterLineEdit->setToolTip(tr("Found %1 results.").arg(count)) ;
@@ -1935,7 +2211,26 @@ void GxsForumThreadWidget::postForumLoading()
 #endif
 
 	if (!mNavigatePendingMsgId.isNull())
-		navigate(mNavigatePendingMsgId);
+	{
+		if (mThreadModel->getIndexOfMessage(mNavigatePendingMsgId).isValid())
+		{
+			navigate(mNavigatePendingMsgId);
+		}
+		else if (mNotifiedMissingMsgId != mNavigatePendingMsgId)
+		{
+			mNotifiedMissingMsgId = mNavigatePendingMsgId;
+			if (IS_GROUP_SUBSCRIBED(mForumGroup.mMeta.mSubscribeFlags))
+			{
+				QMessageBox::information(this, tr("RetroShare"),
+				                         tr("The post is missing. Please try again later. You might want to increase the synchronization period."));
+			}
+			else
+			{
+				QMessageBox::information(this, tr("RetroShare"),
+				                         tr("The post is missing. Since you are not subscribed to this forum, please subscribe first and wait for synchronization."));
+			}
+		}
+	}
 
 	else if( (mLastSelectedPosts.count(groupId()) > 0)
 	         && !mLastSelectedPosts[groupId()].isNull()
@@ -1989,6 +2284,8 @@ void GxsForumThreadWidget::postForumLoading()
 			ui->threadTreeWidget->selectionModel()->clear();
 			ui->threadTreeWidget->selectionModel()->reset();
 			mThreadId.clear();
+			// The reload reset the view: no row current on purpose again, see showForumInfo().
+			ui->threadTreeWidget->setCurrentIndex(QModelIndex());
 			//blank();
 		}
 		// we also need to restore expanded threads
@@ -2020,23 +2317,30 @@ void GxsForumThreadWidget::updateGroupData()
     // ui->threadTreeWidget->selectionModel()->reset();
     // mThreadProxyModel->clear();
 
-    if(mThreadId.isNull())
+    // "Loading..." only when the page shows another forum: a reload of the same forum (a new post,
+    // a read status change) keeps its information page until the new data replaces it.
+    if(mThreadId.isNull() && mForumGroup.mMeta.mGroupId != groupId())
         setForumDescriptionLoading();
 
-    RsThread::async([this]()
+    // The forum tab can be closed, and this widget deleted, while the forum loads: the worker uses a copy
+    // of the forum id, and the result goes back through qApp and is dropped when the widget is gone.
+    const RsGxsGroupId forumId = groupId();
+    QPointer<GxsForumThreadWidget> self(this);
+
+    RsThread::async([self,forumId]()
     {
         // 1 - get message data from p3GxsForums
 
         std::list<RsGxsGroupId> forumIds;
         std::vector<RsGxsForumGroup> groups;
 
-        forumIds.push_back(groupId());
+        forumIds.push_back(forumId);
         bool success = false;
 
         if(!rsGxsForums->getForumsInfo(forumIds,groups))
-            std::cerr << __PRETTY_FUNCTION__ << " failed to retrieve forum group info for forum " << groupId() << std::endl;
+            std::cerr << __PRETTY_FUNCTION__ << " failed to retrieve forum group info for forum " << forumId << std::endl;
         else if(groups.size() != 1)
-            std::cerr << __PRETTY_FUNCTION__ << " obtained more than one group info for forum " << groupId() << std::endl;
+            std::cerr << __PRETTY_FUNCTION__ << " obtained more than one group info for forum " << forumId << std::endl;
         else
             success = true;
 
@@ -2048,37 +2352,47 @@ void GxsForumThreadWidget::updateGroupData()
 
             // 3 - update the model in the UI thread.
 
-            RsQThreadUtils::postToObject( [group,this]()
+            RsQThreadUtils::postToObject( [group,self]()
             {
                 /* Here it goes any code you want to be executed on the Qt Gui
              * thread, for example to update the data model with new information
              * after a blocking call to RetroShare API complete */
 
-                mForumGroup = group;
+                // Gone, or another forum shown meanwhile (forums clicked fast): the load of the forum shown is on
+                // its way, and this group must not replace it (the events of the forum shown would be ignored).
+                if(!self || group.mMeta.mGroupId != self->groupId())
+                    return;
+
+                self->mForumGroup = group;
 
                 // Only clear the selected thread if we actually changed forums.
                 // When refreshing the same forum (e.g. new message event),
                 // we want to keep the currently selected post visible.
-                if(group.mMeta.mGroupId != mThreadModel->currentGroupId())
-                    mThreadId.clear();
+                if(group.mMeta.mGroupId != self->mThreadModel->currentGroupId())
+                    self->mThreadId.clear();
 
-                ui->threadTreeWidget->setColumnHidden(RsGxsForumModel::COLUMN_THREAD_DISTRIBUTION, !IS_GROUP_PGP_KNOWN_AUTHED(mForumGroup.mMeta.mSignFlags) && !(IS_GROUP_PGP_AUTHED(mForumGroup.mMeta.mSignFlags)));
-                ui->subscribeToolButton->setHidden(IS_GROUP_SUBSCRIBED(mForumGroup.mMeta.mSubscribeFlags)) ;
+                self->ui->threadTreeWidget->setColumnHidden(RsGxsForumModel::COLUMN_THREAD_DISTRIBUTION, !IS_GROUP_PGP_KNOWN_AUTHED(self->mForumGroup.mMeta.mSignFlags) && !(IS_GROUP_PGP_AUTHED(self->mForumGroup.mMeta.mSignFlags)));
+                self->ui->subscribeToolButton->setHidden(IS_GROUP_SUBSCRIBED(self->mForumGroup.mMeta.mSubscribeFlags)) ;
 
-                updateForumDescription(true);
+                self->updateForumDescription(true);
 
-                emit groupChanged(this);		// signals the parent widget to e.g. update the group tab name
+                emit self->groupChanged(self.data());		// signals the parent widget to e.g. update the group tab name
 
-            }, this );
+            }, qApp );
         }
         else
-            RsQThreadUtils::postToObject( [this]() { updateForumDescription(false); },this);
+            RsQThreadUtils::postToObject( [self,forumId]() { if(self && forumId == self->groupId()) self->updateForumDescription(false); }, qApp);
     });
 }
 
 void GxsForumThreadWidget::updateMessageData(const RsGxsMessageId& msgId)
 {
-    RsThread::async([msgId,this]()
+    // The forum tab can be closed, and this widget deleted, while the post loads: the worker uses a copy
+    // of the forum id, and the result goes back through qApp and is dropped when the widget is gone.
+    const RsGxsGroupId forumId = groupId();
+    QPointer<GxsForumThreadWidget> self(this);
+
+    RsThread::async([msgId,forumId,self]()
     {
         // 1 - get message data from p3GxsForums
 
@@ -2092,9 +2406,9 @@ void GxsForumThreadWidget::updateMessageData(const RsGxsMessageId& msgId)
         msgs_to_request.insert(msgId);
         QString error_string;
 
-        if(!rsGxsForums->getForumContent(groupId(),msgs_to_request,msgs))
+        if(!rsGxsForums->getForumContent(forumId,msgs_to_request,msgs))
         {
-            std::cerr << __PRETTY_FUNCTION__ << " failed to retrieve message info for forum " << groupId() << " and MsgId " << msgId << std::endl;
+            std::cerr << __PRETTY_FUNCTION__ << " failed to retrieve message info for forum " << forumId << " and MsgId " << msgId << std::endl;
             error_string = tr("Failed to retrieve this message. Is the database currently overloaded?");
         }
 
@@ -2121,20 +2435,23 @@ void GxsForumThreadWidget::updateMessageData(const RsGxsMessageId& msgId)
 
             // 3 - update the model in the UI thread.
 
-            RsQThreadUtils::postToObject( [msg,this]()
+            RsQThreadUtils::postToObject( [msg,self]()
             {
                 /* Here it goes any code you want to be executed on the Qt Gui
              * thread, for example to update the data model with new information
              * after a blocking call to RetroShare API complete */
 
-                insertMessageData(msg);
+                if(!self)
+                    return;
 
-                ui->threadTreeWidget->setColumnHidden(RsGxsForumModel::COLUMN_THREAD_DISTRIBUTION, !IS_GROUP_PGP_KNOWN_AUTHED(mForumGroup.mMeta.mSignFlags) && !(IS_GROUP_PGP_AUTHED(mForumGroup.mMeta.mSignFlags)));
-                ui->subscribeToolButton->setHidden(IS_GROUP_SUBSCRIBED(mForumGroup.mMeta.mSubscribeFlags)) ;
-            }, this );
+                self->insertMessageData(msg);
+
+                self->ui->threadTreeWidget->setColumnHidden(RsGxsForumModel::COLUMN_THREAD_DISTRIBUTION, !IS_GROUP_PGP_KNOWN_AUTHED(self->mForumGroup.mMeta.mSignFlags) && !(IS_GROUP_PGP_AUTHED(self->mForumGroup.mMeta.mSignFlags)));
+                self->ui->subscribeToolButton->setHidden(IS_GROUP_SUBSCRIBED(self->mForumGroup.mMeta.mSubscribeFlags)) ;
+            }, qApp );
         }
         else
-            RsQThreadUtils::postToObject( [error_string,this](){ setMessageLoadingError(error_string); } );
+            RsQThreadUtils::postToObject( [error_string,self](){ if(self) self->setMessageLoadingError(error_string); }, qApp );
     });
 }
 
@@ -2154,4 +2471,11 @@ void GxsForumThreadWidget::showAuthorInPeople(const RsGxsForumMsg& msg)
 
     MainWindow::showWindow(MainWindow::People);
     idDialog->navigate(RsGxsId(msg.mMeta.mAuthorId));
+}
+
+void GxsForumThreadWidget::triggerSearch()
+{
+    mForceSearch = true;
+    filterItems(ui->filterLineEdit->text());
+    mForceSearch = false;
 }

@@ -22,6 +22,10 @@
 #include <QFontMetrics>
 #include <QModelIndex>
 #include <QIcon>
+#include <QPointer>
+#include <QTimer>
+
+#include <memory>
 
 #include "gui/common/FilesDefs.h"
 #include "util/qtthreadsutils.h"
@@ -43,7 +47,7 @@ std::ostream& operator<<(std::ostream& o, const QModelIndex& i);// defined elsew
 const QString RsGxsForumModel::FilterString("filtered");
 
 RsGxsForumModel::RsGxsForumModel(QObject *parent)
-    : QAbstractItemModel(parent), mUseChildTS(false),mFilteringEnabled(false),mTreeMode(TREE_MODE_TREE)
+    : QAbstractItemModel(parent), mUseChildTS(false),mFilteringEnabled(false),mContentFilteringEnabled(false),mTreeMode(TREE_MODE_TREE)
 {
     initEmptyHierarchy(mPosts);
     mFont = QApplication::font();
@@ -402,6 +406,8 @@ QVariant RsGxsForumModel::data(const QModelIndex &index, int role) const
     {
         QFont font = mFont;
         font.setBold( (fmpe.mPostFlags & ForumModelPostEntry::FLAG_POST_HAS_UNREAD_CHILDREN) || IS_MSG_UNREAD(fmpe.mMsgStatus));
+        // Ancestor shown only to keep its thread readable, see textColorRole()
+        font.setItalic(isFilterContextOnly(fmpe));
         return QVariant(font);
     }
 
@@ -435,6 +441,12 @@ QVariant RsGxsForumModel::textColorRole(const ForumModelPostEntry& fmpe,int /*co
 {
     if( (fmpe.mPostFlags & ForumModelPostEntry::FLAG_POST_IS_MISSING))
         return QVariant(mTextColorMissing);
+
+    // While filtering, the ancestors of the matching posts are shown to keep
+    // the threads readable: grey them so the matches stand out.
+    if(isFilterContextOnly(fmpe))
+        return QVariant( QApplication::palette().color(
+                             QPalette::Disabled, QPalette::Text ) );
 
     if(fmpe.mPostFlags & ForumModelPostEntry::FLAG_POST_IS_PINNED)
         return QVariant(mTextColorPinned);
@@ -484,7 +496,23 @@ uint32_t RsGxsForumModel::recursUpdateFilterStatus(ForumModelIndex i,int column,
 		break;
 	}
 
-	if(!strings.empty())
+	if(mContentFilteringEnabled)
+    {
+        // The posts found by the search in the forum index
+        bool found = !mPosts[i].mMsgId.isNull() && // null = dummy root
+                mContentMatches.find(mPosts[i].mMsgId) != mContentMatches.end();
+
+        if(found)
+        {
+            mPosts[i].mPostFlags |= ForumModelPostEntry::FLAG_POST_PASSES_FILTER | ForumModelPostEntry::FLAG_POST_CHILDREN_PASSES_FILTER;
+            count++;
+        }
+        else
+        {
+            mPosts[i].mPostFlags &= ~(ForumModelPostEntry::FLAG_POST_PASSES_FILTER | ForumModelPostEntry::FLAG_POST_CHILDREN_PASSES_FILTER);
+        }
+    }
+	else if(!strings.empty())
 	{
 		mPosts[i].mPostFlags &= ~(ForumModelPostEntry::FLAG_POST_PASSES_FILTER | ForumModelPostEntry::FLAG_POST_CHILDREN_PASSES_FILTER);
 
@@ -517,6 +545,22 @@ uint32_t RsGxsForumModel::recursUpdateFilterStatus(ForumModelIndex i,int column,
 
 
 void RsGxsForumModel::setFilter(int column,const QStringList& strings,uint32_t& count)
+{
+    mContentFilteringEnabled = false;
+    mContentMatches.clear();
+    applyFilter(column, strings, count);
+}
+
+void RsGxsForumModel::setContentFilter(
+        const std::map<RsGxsMessageId, std::string>& matches,
+        const QStringList& strings, uint32_t& count )
+{
+    mContentFilteringEnabled = true;
+    mContentMatches = matches;
+    applyFilter(COLUMN_THREAD_CONTENT, strings, count);
+}
+
+void RsGxsForumModel::applyFilter(int column,const QStringList& strings,uint32_t& count)
 {
     preMods();
 
@@ -551,8 +595,31 @@ QVariant RsGxsForumModel::missingRole(const ForumModelPostEntry& fmpe,int /*colu
         return QVariant(false);
 }
 
+bool RsGxsForumModel::isFilterContextOnly(const ForumModelPostEntry& fmpe) const
+{
+    return mFilteringEnabled &&
+            !(fmpe.mPostFlags & ForumModelPostEntry::FLAG_POST_PASSES_FILTER);
+}
+
 QVariant RsGxsForumModel::toolTipRole(const ForumModelPostEntry& fmpe,int column) const
 {
+    if(column == COLUMN_THREAD_TITLE && mFilteringEnabled)
+    {
+        if(isFilterContextOnly(fmpe))
+            return QVariant(tr("Does not match the search, shown because a reply below does"));
+
+        // Content search: show where the words were found
+        auto it = mContentMatches.find(fmpe.mMsgId);
+        if(mContentFilteringEnabled && it != mContentMatches.end() && !it->second.empty())
+        {
+            /* The snippet is plain text with the matches wrapped in <b></b>:
+             * escape it, then restore the markers only. */
+            QString snippet = QString::fromUtf8(it->second.c_str()).toHtmlEscaped();
+            snippet.replace("&lt;b&gt;", "<b>").replace("&lt;/b&gt;", "</b>");
+            return QVariant("<p>" + snippet + "</p>");
+        }
+    }
+
     if(column == COLUMN_THREAD_DISTRIBUTION)
 		switch(fmpe.mReputationWarningLevel)
 		{
@@ -796,13 +863,35 @@ void RsGxsForumModel::setPosts(const RsGxsForumGroup& group, const std::vector<F
 	emit forumLoaded();
 }
 
-void RsGxsForumModel::update_posts(const RsGxsGroupId& group_id)
+void RsGxsForumModel::update_posts(const RsGxsGroupId& group_id, uint32_t attempt)
 {
 	if(group_id.isNull())
 		return;
 
-	RsThread::async([this, group_id]()
+	// The model is deleted with its forum tab, possibly while the posts load: the result goes back through
+	// qApp and is dropped when the model is gone.
+	QPointer<RsGxsForumModel> self(this);
+	const uint32_t request = ++mLoadRequest;
+
+	RsThread::async([self, group_id, request, attempt]()
 	{
+		// The forum could not be read: the data store can be held longer than the request waits (right after a
+		// subscription, for instance). Try again a few times, unless another load was asked for meanwhile.
+		auto retry_later = [self, group_id, request, attempt]()
+		{
+			RsQThreadUtils::postToObject( [self, group_id, request, attempt]()
+			{
+				if(!self || request != self->mLoadRequest || attempt >= 5)
+					return;
+
+				QTimer::singleShot(2000, self.data(), [self, group_id, request, attempt]()
+				{
+					if(self && request == self->mLoadRequest)
+						self->update_posts(group_id, attempt + 1);
+				});
+			}, qApp );
+		};
+
 		// 1 - get message data from p3GxsForums
 
 		std::list<RsGxsGroupId> forumIds;
@@ -813,24 +902,26 @@ void RsGxsForumModel::update_posts(const RsGxsGroupId& group_id)
 		if(!rsGxsForums->getForumsInfo(forumIds,groups) || groups.size() != 1)
 		{
 			std::cerr << __PRETTY_FUNCTION__ << " failed to retrieve forum group info for forum " << group_id << std::endl;
+			retry_later();
 			return;
 		}
 
         // 2 - sort messages into a proper hierarchy
 
-		auto post_versions = new std::map<RsGxsMessageId,std::vector<std::pair<rstime_t, RsGxsMessageId> > >() ;
-        std::vector<ForumPostEntry> *vect = new std::vector<ForumPostEntry>();
+		auto post_versions = std::make_shared<std::map<RsGxsMessageId,std::vector<std::pair<rstime_t, RsGxsMessageId> > > >() ;
+        auto vect = std::make_shared<std::vector<ForumPostEntry> >();
 		RsGxsForumGroup group = groups[0];
 
         if(!rsGxsForums->getForumPostsHierarchy(group,*vect,*post_versions))
         {
             std::cerr << __PRETTY_FUNCTION__ << " failed to retrieve forum hierarchy of message info for forum " << group_id << std::endl;
+            retry_later();
             return;
         }
 
         // 3 - update the model in the UI thread.
 
-		RsQThreadUtils::postToObject( [group,vect,post_versions,this]()
+		RsQThreadUtils::postToObject( [group,vect,post_versions,self,request]()
 		{
 			/* Here it goes any code you want to be executed on the Qt Gui
 			 * thread, for example to update the data model with new information
@@ -838,17 +929,17 @@ void RsGxsForumModel::update_posts(const RsGxsGroupId& group_id)
 			 * Qt::QueuedConnection is important!
 			 */
 
+            // Gone, or a later request (another forum clicked meanwhile) is on its way.
+            if(!self || request != self->mLoadRequest)
+                return;
+
             std::vector<ForumModelPostEntry> psts;
             for(const auto& p:*vect)
                 psts.push_back( ForumModelPostEntry(p));
 
-            setPosts(group,psts,*post_versions) ;
+            self->setPosts(group,psts,*post_versions) ;
 
-            delete vect;
-            delete post_versions;
-
-
-		}, this );
+		}, qApp );
 
 	});
 }
@@ -923,11 +1014,31 @@ void RsGxsForumModel::setMsgReadStatus(const QModelIndex& i,bool read_status,boo
 	}
 	else
 	{
-		// Emit dataChanged only for the changed message and its parents
+		// Emit dataChanged for the changed post and for every one of its
+		// ancestors: their bold state (FLAG_POST_HAS_UNREAD_CHILDREN) may have
+		// changed too.
+		//
+		// The ancestors are walked through the post table, not through
+		// QModelIndex::parent(). In flat view parent() deliberately returns an
+		// invalid index -- the view shows no hierarchy -- so a loop on i.parent()
+		// silently repaints nothing there, and a parent post stayed bold after
+		// its last unread reply had been read until some unrelated repaint. The
+		// has-unread-children flag is computed on the real hierarchy in both view
+		// modes, so the ancestors' rows must be refreshed in both modes as well.
 		emit dataChanged(i, i.sibling(i.row(), COLUMN_THREAD_NB_COLUMNS - 1));
-		for(QModelIndex j = i.parent(); j.isValid(); j = j.parent())
+
+		size_t guard = 0;	// the parent chain always ends at the root sentinel; never trust it blindly
+		for(ForumModelIndex p = mPosts[entry].mParent; p != 0 && p < mPosts.size() && guard < mPosts.size(); p = mPosts[p].mParent, ++guard)
 		{
-			emit dataChanged(j, j.sibling(j.row(), COLUMN_THREAD_NB_COLUMNS - 1));
+			void *pref = nullptr;
+			convertTabEntryToRefPointer(p, pref);
+
+			// Same row convention as getIndexOfMessage(): table slot minus one in
+			// flat view, position among the parent's children in tree view.
+			QModelIndex pi = (mTreeMode == TREE_MODE_FLAT) ? createIndex(p - 1, 0, pref)
+			                                               : createIndex(mPosts[p].prow, 0, pref);
+
+			emit dataChanged(pi, pi.sibling(pi.row(), COLUMN_THREAD_NB_COLUMNS - 1));
 		}
 	}
 }

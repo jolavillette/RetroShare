@@ -3318,7 +3318,7 @@ Avís: En les opcions de Transferència d&apos;arxius, has marcat descarrega dir
         <location line="+24"/>
         <location line="+31"/>
         <location line="+326"/>
-        <source>This is your own certificate! You would not want to make friend with yourself. Wouldn&apos;t you?</source>
+        <source>This is your own certificate. You cannot add yourself as a friend.</source>
         <translation>Aquest és el teu certificat! No vols fer-te amic amb tu mateix, oi?</translation>
     </message>
     <message>
@@ -23122,12 +23122,12 @@ Escull els amics amb qui vols compartir el teu canal.</translation>
     <name>SplashScreen</name>
     <message>
         <location filename="../main.cpp" line="+313"/>
-        <source>Load configuration</source>
+        <source>Loading the configuration</source>
         <translation>Carrega configuració</translation>
     </message>
     <message>
         <location line="+42"/>
-        <source>Create interface</source>
+        <source>Creating the interface</source>
         <translation>Crear interfície</translation>
     </message>
 </context>

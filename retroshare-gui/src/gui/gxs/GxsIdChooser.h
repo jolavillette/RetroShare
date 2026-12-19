@@ -26,11 +26,14 @@
 
 #include "retroshare/rsgxsifacetypes.h"
 
+#include <QTimer>
+
 // This class implement a basic RS functionality which is that ComboBox displaying Id
 // should update regularly. They also should update only when visible, to save CPU time.
 //
 
 class RsGxsUpdateBroadcastBase;
+class QTimer;
 
 #define IDCHOOSER_ID_REQUIRED   0x0001
 #define IDCHOOSER_ANON_DEFAULT  0x0002
@@ -65,9 +68,15 @@ public:
 	bool isInConstraintSet(const RsGxsId& id) const ;
 
 	uint32_t countEnabledEntries() const ;
+
+	// Own anonymous ids left out of the list because of IDCHOOSER_NON_ANONYMOUS.
+	int hiddenAnonymousCount() const { return static_cast<int>(mHiddenAnonymousIds.size()); }
+	void setHiddenAsAnonymous(const RsGxsId& id, bool hidden);
 signals:
     // emitted after first load of own ids
     void idsLoaded();
+    // emitted when the number of own anonymous ids left out of the list changes
+    void hiddenAnonymousCountChanged(int count);
 
 protected:
 	virtual void showEvent(QShowEvent *event);
@@ -80,19 +89,26 @@ private slots:
 
 private:
     void loadPrivateIds();
+    void loadId(const RsGxsId& id);
+    void loadPendingIds();
     void setDefaultItem();
     void handleEvent_main_thread(std::shared_ptr<const RsEvent> event);
 
+	std::set<RsGxsId> mLoadingIds;	// own ids whose details are not loaded yet: asked again by mLoadingTimer
+	QTimer *mLoadingTimer = nullptr;
+	int mLoadingAttempts = 0;
 	uint32_t mFlags;
 	RsGxsId mDefaultId;
 	bool mFirstLoad;
 	uint32_t mAllowedCount ;
 
 	std::set<RsGxsId> mConstraintIdsSet ;
+	std::set<RsGxsId> mHiddenAnonymousIds;
 	bool noIdConstraint;
 //    RsGxsUpdateBroadcastBase *mBase;
 
     RsEventsHandlerId_t mEventHandlerId;
+    QTimer *mIdentityEventTimer;
 };
 
 #endif

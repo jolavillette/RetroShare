@@ -205,12 +205,7 @@ TurtleRouterStatistics::TurtleRouterStatistics(QWidget *parent)
 
     frmGraph->setMinimumHeight(200*fact);
 
-	int graphColor = Settings->valueFromGroup("BandwidthStatsWidget", "cmbGraphColor", 0).toInt();
-
-	if(graphColor==0)
-		frmGraph->resetFlags(RSGraphWidget::RSGRAPH_FLAGS_DARK_STYLE);
-	else
-		frmGraph->setFlags(RSGraphWidget::RSGRAPH_FLAGS_DARK_STYLE);
+	frmGraph->setGraphColor(Settings->valueFromGroup("BandwidthStatsWidget", "cmbGraphColor", 0).toInt());
 
 	// load settings
     processSettings(true);
@@ -298,7 +293,9 @@ void TurtleRouterStatisticsWidget::updateTunnelStatistics(const std::vector<std:
 	setFixedHeight(maxHeight);
 
 	QPainter painter(&tmppixmap);
-	painter.begin(this);
+	// The painter draws on the pixmap, with the font and text colour of the widget
+	painter.setFont(font());
+	painter.setPen(palette().color(foregroundRole()));
 
 
         // extracts the height of the fonts in pixels. This is used to callibrate the size of the objects to draw.
@@ -345,6 +342,9 @@ void TurtleRouterStatisticsWidget::updateTunnelStatistics(const std::vector<std:
 
 	painter.drawText(ox+2*cellx,oy+celly,tr("TR Forward probabilities")+"\t: " + prob_string ) ; 
 	oy += celly ;
+	painter.drawText(ox+2*cellx,oy+celly,tr("TR relay budget")+"\t: " + tr("%1 per second").arg(info.tr_relay_budget,0,'f',0) ) ; oy += celly ;
+	painter.drawText(ox+2*cellx,oy+celly,tr("TR received to relay")+"\t: " + tr("%1 per second").arg(info.tr_received,0,'f',2) ) ; oy += celly ;
+	painter.drawText(ox+2*cellx,oy+celly,tr("TR relayed")+"\t: " + QString::number(100.0f*info.tr_relayed_fraction,'f',2) + " %" ) ; oy += celly ;
 	oy += celly ;
 
 	// update the pixmap

@@ -18,6 +18,7 @@
  *                                                                             *
  *******************************************************************************/
 
+#include <QApplication>
 #include <QDateTime>
 #include <QRegularExpression>
 #include <QTextDocumentFragment>
@@ -25,10 +26,17 @@
 #include <QMenu>
 #include <QSignalMapper>
 #include <QPainter>
+#include <QPointer>
 #include <QClipboard>
 #include <QMessageBox>
+#include <QPointer>
 
+#include <chrono>
+#include <thread>
+
+#include "retroshare/rsidentity.h"
 #include "retroshare/rsgxscircles.h"
+#include "retroshare/rsreputations.h"
 
 #include "ui_PostedListWidgetWithModel.h"
 #include "gui/feeds/GxsChannelPostItem.h"
@@ -59,6 +67,7 @@
 #include "PostedItem.h" // for Q_DECLARE_METATYPE(RsPostedPost)
 
 #include <algorithm>
+#include <QScrollArea>
 
 #define ROLE_PUBLISH FEED_TREEWIDGET_SORTROLE
 
@@ -159,6 +168,8 @@ void PostedPostDelegate::paint(QPainter * painter, const QStyleOptionViewItem & 
 	RS_DBG("DisplayMode=", mDisplayMode == BoardPostDisplayWidget_compact::DISPLAY_MODE_COMPACT? "Compact":"Card", " Title:", post.mMeta.mMsgName.c_str());
 #endif
 	painter->restore();
+
+	painter->restore();	// the save() before the clip, at the top
 }
 
 QSize PostedPostDelegate::sizeHint(const QStyleOptionViewItem&, const QModelIndex& index) const
@@ -167,18 +178,49 @@ QSize PostedPostDelegate::sizeHint(const QStyleOptionViewItem&, const QModelInde
 
 	RsPostedPost post = index.data(Qt::UserRole).value<RsPostedPost>() ;
 
+    // The measure below builds a complete post widget and throws it away. The view asks for it at every layout
+    // and for every row it lays out, so the result is kept, with all the things the size depends on.
+
+    if(mCellSizesFont != QApplication::font() || mCellSizes.size() > 5000)
+    {
+        mCellSizes.clear();
+        mCellSizesFont = QApplication::font();
+    }
+
+    CellSizeEntry e;
+    e.mDisplayMode  = (int)mDisplayMode;
+    e.mDisplayFlags = displayFlags(post.mMeta.mMsgId);
+    e.mRedacted     = (rsReputations->overallReputationLevel(post.mMeta.mAuthorId) == RsReputationLevel::LOCALLY_NEGATIVE);
+    e.mIsNew        = IS_MSG_NEW(post.mMeta.mMsgStatus);
+    e.mComments     = post.mComments;
+    e.mImageSize    = post.mImage.mSize;
+    e.mTitle        = post.mMeta.mMsgName;
+    e.mNotes        = post.mNotes;
+
+    auto it = mCellSizes.find(post.mMeta.mMsgId);
+
+    if(it != mCellSizes.end()
+            && it->second.mDisplayMode  == e.mDisplayMode  && it->second.mDisplayFlags == e.mDisplayFlags
+            && it->second.mRedacted     == e.mRedacted     && it->second.mIsNew        == e.mIsNew
+            && it->second.mComments     == e.mComments     && it->second.mImageSize    == e.mImageSize
+            && it->second.mTitle        == e.mTitle        && it->second.mNotes        == e.mNotes)
+        return it->second.mSize;
+
     if(mDisplayMode == BoardPostDisplayWidget_compact::DISPLAY_MODE_COMPACT)
     {
-        BoardPostDisplayWidget_compact w(post,displayFlags(post.mMeta.mMsgId),nullptr);
+        BoardPostDisplayWidget_compact w(post,e.mDisplayFlags,nullptr);
         w.adjustSize();
-        return w.size();
+        e.mSize = w.size();
     }
     else
     {
-        BoardPostDisplayWidget_card w(post,displayFlags(post.mMeta.mMsgId),nullptr);
+        BoardPostDisplayWidget_card w(post,e.mDisplayFlags,nullptr);
         w.adjustSize();
-        return w.size();
+        e.mSize = w.size();
     }
+
+    mCellSizes[post.mMeta.mMsgId] = e;
+    return e.mSize;
 }
 void PostedPostDelegate::expandItem(RsGxsMessageId msgId,bool expanded)
 {
@@ -213,7 +255,7 @@ QWidget *PostedPostDelegate::createEditor(QWidget *parent, const QStyleOptionVie
 	if(index.column() != RsPostedPostsModel::COLUMN_POSTS)
 		return nullptr;
 
-	QWidget *w ;
+	BoardPostDisplayWidgetBase *w ;
 	RsPostedPost post = index.data(Qt::UserRole).value<RsPostedPost>() ;
 
 #ifdef DEBUG_POSTED
@@ -242,9 +284,15 @@ QWidget *PostedPostDelegate::createEditor(QWidget *parent, const QStyleOptionVie
 	// All other interactions with the widget should cause the msg to be set as read.
 	QObject::connect(w,SIGNAL(thumbnailOpenned()),mPostListWidget,SLOT(markCurrentPostAsRead()));
 	QObject::connect(w,SIGNAL(vote(RsGxsGrpMsgIdPair,bool)),mPostListWidget,SLOT(markCurrentPostAsRead()));
-	QObject::connect(w,SIGNAL(expand(RsGxsMessageId,bool)),this,SLOT(markCurrentPostAsRead()));
 	QObject::connect(w,SIGNAL(commentsRequested(RsGxsMessageId,bool)),mPostListWidget,SLOT(markCurrentPostAsRead()));
-	QObject::connect(w,SIGNAL(shareButtonClicked()),mPostListWidget,SLOT(markCurrentPostAsRead()));
+
+	// The expanded post itself: the current index of the view may be another one.
+	PostedListWidgetWithModel *list = mPostListWidget;
+	QObject::connect(w, &BoardPostDisplayWidgetBase::expand, list, [list](RsGxsMessageId msgId, bool expanded)
+	{
+		if(expanded)
+			list->changeReadStatus(msgId, true);
+	});
 
 	w->setGeometry(option.rect);
 	w->adjustSize();
@@ -257,6 +305,14 @@ QWidget *PostedPostDelegate::createEditor(QWidget *parent, const QStyleOptionVie
         child->setContextMenuPolicy(Qt::NoContextMenu);
 
 	return w;
+}
+
+// The post open in the list is a widget made when it was opened: when the model refreshes the post (a vote
+// counted, a comment, its read status), the widget takes the new values.
+void PostedPostDelegate::setEditorData(QWidget *editor, const QModelIndex& index) const
+{
+	if(auto *w = dynamic_cast<BoardPostDisplayWidgetBase*>(editor))
+		w->updatePost(index.data(Qt::UserRole).value<RsPostedPost>());
 }
 
 void PostedPostDelegate::updateEditorGeometry(QWidget *editor, const QStyleOptionViewItem &option, const QModelIndex &/* index */) const
@@ -276,6 +332,8 @@ PostedListWidgetWithModel::PostedListWidgetWithModel(const RsGxsGroupId& postedI
 	/* Invoke the Qt Designer generated object setup routine */
 	ui->setupUi(this);
 
+	mNotifiedMissingMsgId = RsGxsMessageId();
+
     ui->postsTree->setModel(mPostedPostsModel = new RsPostedPostsModel(POSTS_CHUNK_SIZE));
     ui->postsTree->setItemDelegate(mPostedPostsDelegate = new PostedPostDelegate(this));
     ui->postsTree->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);	// prevents bug on w10, since row size depends on widget width
@@ -287,10 +345,23 @@ PostedListWidgetWithModel::PostedListWidgetWithModel(const RsGxsGroupId& postedI
     ui->postsTree->setAutoSelect(true);
 
     ui->idChooser->setFlags(IDCHOOSER_ID_REQUIRED);
+    ui->namelabel->setOnlyPlainText(true);
 
     connect(ui->tabWidget, SIGNAL(tabCloseRequested(int)), this, SLOT(tabCloseRequested(int)));
     ui->tabWidget->hideCloseButton(0);
     ui->tabWidget->hideCloseButton(1);
+
+	/* The board details scroll when the page is shorter than them: squeezed, their
+	   rows went under the Subscribe button (the window of a new profile is 560 px tall) */
+	{
+		QScrollArea *detailsScroll = new QScrollArea(ui->tab);
+		detailsScroll->setWidgetResizable(true);
+		detailsScroll->setFrameShape(QFrame::NoFrame);
+		delete ui->verticalLayout_3->replaceWidget(ui->infoGroupBox, detailsScroll);
+		detailsScroll->setWidget(ui->infoGroupBox);
+		detailsScroll->viewport()->setAutoFillBackground(false);
+		ui->infoGroupBox->setAutoFillBackground(false);	// setWidget() turned it on: keep the tab's background
+	}
 
     connect(ui->sortStrategy_CB,SIGNAL(currentIndexChanged(int)),this,SLOT(updateSorting(int)));
     connect(ui->nextButton,SIGNAL(clicked()),this,SLOT(nextPosts()));
@@ -299,6 +370,33 @@ PostedListWidgetWithModel::PostedListWidgetWithModel(const RsGxsGroupId& postedI
     connect(ui->viewModeButton,SIGNAL(clicked()),this,SLOT(switchDisplayMode()));
 
     connect(mPostedPostsModel,SIGNAL(boardPostsLoaded()),this,SLOT(postPostLoad()));
+    connect(mPostedPostsModel,SIGNAL(displayedPostsChanged()),this,SLOT(displayedPostsChanged()));
+
+    // A reset of the model (the board loaded again while it is shown) makes the view drop its current row, and with it
+    // the open post: a post clicked just before the reset closed again by itself. The post open before the reset is
+    // opened again when it is still listed (Qt opens no editor in a hidden view: nothing is reopened then).
+    connect(mPostedPostsModel, &QAbstractItemModel::modelAboutToBeReset, this, [this]()
+    {
+        const QModelIndex current = ui->postsTree->currentIndex();
+
+        if(current.isValid())
+            mReopenAfterResetMsgId = current.data(Qt::UserRole).value<RsPostedPost>().mMeta.mMsgId;
+        else
+            mReopenAfterResetMsgId.clear();
+    });
+    connect(mPostedPostsModel, &QAbstractItemModel::modelReset, this, [this]()
+    {
+        const RsGxsMessageId msgId = mReopenAfterResetMsgId;
+        mReopenAfterResetMsgId.clear();
+
+        if(msgId.isNull() || !ui->postsTree->isVisible())
+            return;
+
+        const QModelIndex index = mPostedPostsModel->getIndexOfMessage(msgId);
+
+        if(index.isValid())
+            ui->postsTree->selectionModel()->setCurrentIndex(index,QItemSelectionModel::ClearAndSelect);
+    });
 
 	/* Setup UI helper */
 
@@ -309,7 +407,7 @@ PostedListWidgetWithModel::PostedListWidgetWithModel(const RsGxsGroupId& postedI
 	connect(RsGUIEventManager::getInstance(), SIGNAL(settingsChanged()),this, SLOT(settingsChanged()));
 
 	/* add filter actions */
-    ui->postsTree->setPlaceholderText(tr("No posts available in this board"));
+    ui->postsTree->setPlaceholderText(tr("Loading..."));	// the board is loaded right away, see postPostLoad()
     //ui->postsTree->setMinimumWidth(COLUMN_SIZE_FONT_FACTOR_W*QFontMetricsF(font()).height()+1);
 
     connect(ui->postsTree,SIGNAL(sizeChanged(QSize)),this,SLOT(handlePostsTreeSizeChange(QSize)));
@@ -334,9 +432,6 @@ PostedListWidgetWithModel::PostedListWidgetWithModel(const RsGxsGroupId& postedI
 	settingsChanged();
     setGroupId(postedId);
 
-    mPostedPostsDelegate->setDisplayMode(BoardPostDisplayWidget_compact::DISPLAY_MODE_CARD);
-
-    switchDisplayMode();	// makes everything consistent and chooses classic view as default
     updateSorting(ui->sortStrategy_CB->currentIndex());
 
 	mEventHandlerId = 0;
@@ -345,6 +440,13 @@ PostedListWidgetWithModel::PostedListWidgetWithModel(const RsGxsGroupId& postedI
     {
         RsQThreadUtils::postToObject([=](){ handleEvent_main_thread(event); }, this );
     }, mEventHandlerId, RsEventType::GXS_POSTED );
+
+	// An identity update can be a change of its reputation: the posts of a banned author are drawn redacted
+	mIdentityEventHandlerId = 0;
+	rsEvents->registerEventsHandler( [this](std::shared_ptr<const RsEvent> event)
+	{
+		RsQThreadUtils::postToObject([=](){ handleIdentityEvent_main_thread(event); }, this );
+	}, mIdentityEventHandlerId, RsEventType::GXS_IDENTITY );
 }
 
 void PostedListWidgetWithModel::postContextMenu(const QPoint& point)
@@ -426,20 +528,35 @@ void PostedListWidgetWithModel::postContextMenu(const QPoint& point)
 void PostedListWidgetWithModel::switchDisplayMode()
 {
     if(mPostedPostsDelegate->getDisplayMode() == BoardPostDisplayWidget_compact::DISPLAY_MODE_CARD)
+        setDisplayMode(BoardPostDisplayWidget_compact::DISPLAY_MODE_COMPACT);
+    else
+        setDisplayMode(BoardPostDisplayWidget_compact::DISPLAY_MODE_CARD);
+}
+
+void PostedListWidgetWithModel::setDisplayMode(BoardPostDisplayWidget_compact::DisplayMode mode)
+{
+    if(mode == BoardPostDisplayWidget_compact::DISPLAY_MODE_COMPACT)
     {
         ui->viewModeButton->setIcon(FilesDefs::getIconFromQtResourcePath(":images/classic.png"));
         ui->viewModeButton->setToolTip(tr("Click to switch to card view"));
-
-        mPostedPostsDelegate->setDisplayMode(BoardPostDisplayWidget_compact::DISPLAY_MODE_COMPACT);
     }
     else
     {
         ui->viewModeButton->setIcon(FilesDefs::getIconFromQtResourcePath(":images/card.png"));
         ui->viewModeButton->setToolTip(tr("Click to switch to compact view"));
-
-        mPostedPostsDelegate->setDisplayMode(BoardPostDisplayWidget_compact::DISPLAY_MODE_CARD);
     }
+
+    mPostedPostsDelegate->setDisplayMode(mode);
     mPostedPostsModel->triggerRedraw();
+
+    // The open post is a widget made in the mode it was opened in: close it and open it again in the new mode.
+    const QModelIndex current = ui->postsTree->currentIndex();
+
+    if(current.isValid())
+    {
+        ui->postsTree->selectionModel()->clear();
+        ui->postsTree->selectionModel()->setCurrentIndex(current,QItemSelectionModel::ClearAndSelect);
+    }
 }
 
 void PostedListWidgetWithModel::updateSorting(int s)
@@ -462,14 +579,28 @@ void PostedListWidgetWithModel::handlePostsTreeSizeChange(QSize size)
 
 void PostedListWidgetWithModel::updateShowLabel()
 {
-	if (mPostedPostsModel->rowCount() > 0)
+	// displayedNbPosts() is the requested window: rowCount() lags behind while
+	// the content of a new page is being fetched.
+
+	if (mPostedPostsModel->displayedNbPosts() > 0)
 		whileBlocking(ui->showLabel)->setText(QString::number(mPostedPostsModel->displayedStartPostIndex()+1)
-		                       +" - "+QString::number(mPostedPostsModel->displayedStartPostIndex()+mPostedPostsModel->rowCount()));
+		                       +" - "+QString::number(mPostedPostsModel->displayedStartPostIndex()+mPostedPostsModel->displayedNbPosts()));
 	else
 		whileBlocking(ui->showLabel)->setText(tr("Empty"));
 
 	ui->nextButton->setEnabled(mPostedPostsModel->displayedStartPostIndex() + POSTS_CHUNK_SIZE < mPostedPostsModel->filteredPostsCount());
 	ui->prevButton->setEnabled(mPostedPostsModel->displayedStartPostIndex() > 0);
+}
+
+void PostedListWidgetWithModel::displayedPostsChanged()
+{
+	updateShowLabel();
+
+	// navigate() filters on the post id, which now completes asynchronously:
+	// finish the navigation once the post is displayed.
+
+	if(!mNavigatePendingMsgId.isNull() && mPostedPostsModel->getIndexOfMessage(mNavigatePendingMsgId).isValid())
+		navigate(RsGxsMessageId(mNavigatePendingMsgId));
 }
 
 void PostedListWidgetWithModel::filterItems(QString text)
@@ -504,12 +635,12 @@ void PostedListWidgetWithModel::showAuthorInPeople()
     QModelIndex index = qobject_cast<QAction*>(QObject::sender())->data().toModelIndex();
 
     if(!index.isValid())
-        throw std::runtime_error("No post under mouse!");
+        return;
 
     RsPostedPost post = index.data(Qt::UserRole).value<RsPostedPost>() ;
 
     if(post.mMeta.mMsgId.isNull())
-        throw std::runtime_error("Post has empty MsgId!");
+        return;
 
     if(post.mMeta.mAuthorId.isNull())
     {
@@ -544,7 +675,7 @@ void PostedListWidgetWithModel::copyHttpLink()
             throw std::runtime_error("Post has empty MsgId!");
 
         QApplication::clipboard()->setText(QString::fromStdString(post.mLink)) ;
-        QMessageBox::information(NULL,tr("information"),tr("The Retrohare link was copied to your clipboard.")) ;
+        QMessageBox::information(NULL,tr("Information"),tr("The web link was copied to your clipboard.")) ;
     }
     catch(std::exception& e)
     {
@@ -576,7 +707,7 @@ void PostedListWidgetWithModel::copyMessageLink()
 		QList<RetroShareLink> urls;
 		urls.push_back(link);
 		RSLinkClipboard::copyLinks(urls);
-		QMessageBox::information(NULL,tr("information"),tr("The Retrohare link was copied to your clipboard.")) ;
+		QMessageBox::information(NULL,tr("Information"),tr("The RetroShare link was copied to your clipboard.")) ;
 	}
     catch(std::exception& e)
     {
@@ -594,6 +725,47 @@ void PostedListWidgetWithModel::editPost()
     msgDialog->show();
 }
 #endif
+
+void PostedListWidgetWithModel::handleIdentityEvent_main_thread(std::shared_ptr<const RsEvent> event)
+{
+	const RsGxsIdentityEvent *e = dynamic_cast<const RsGxsIdentityEvent*>(event.get());
+
+	if(!e || e->mIdentityEventCode != RsGxsIdentityEventCode::UPDATED_IDENTITY)
+		return;
+
+	const RsGxsId author_id(e->mIdentityId);
+
+	if(!mPostedPostsModel->hasPostsBy(author_id))
+		return;
+
+	// The rows are measured and drawn again (the posts of a banned author are redacted, and smaller). The open post
+	// is a widget made when it was opened: if it is this author's, it is closed, and opened again if the list is shown
+	// (Qt opens no editor in a hidden view, and the delegate draws nothing for a selected row).
+
+	const QModelIndex current = ui->postsTree->currentIndex();
+	RsGxsMessageId reopen_id;
+
+	if(current.isValid())
+	{
+		const RsPostedPost post = current.data(Qt::UserRole).value<RsPostedPost>();
+
+		if(post.mMeta.mAuthorId == author_id)
+		{
+			reopen_id = post.mMeta.mMsgId;
+			ui->postsTree->selectionModel()->clear();
+		}
+	}
+
+	mPostedPostsModel->triggerRedraw();
+
+	if(!reopen_id.isNull() && ui->postsTree->isVisible())
+	{
+		const QModelIndex index = mPostedPostsModel->getIndexOfMessage(reopen_id);
+
+		if(index.isValid())
+			ui->postsTree->selectionModel()->setCurrentIndex(index,QItemSelectionModel::ClearAndSelect);
+	}
+}
 
 void PostedListWidgetWithModel::handleEvent_main_thread(std::shared_ptr<const RsEvent> event)
 {
@@ -617,17 +789,24 @@ void PostedListWidgetWithModel::handleEvent_main_thread(std::shared_ptr<const Rs
 					t->refresh();
 			}
 		}
-			[[clang::fallthrough]];
-		case RsPostedEventCode::NEW_MESSAGE:             [[fallthrough]];
-		case RsPostedEventCode::NEW_POSTED_GROUP:        [[fallthrough]];
-		case RsPostedEventCode::UPDATED_POSTED_GROUP:    [[fallthrough]];
-		case RsPostedEventCode::UPDATED_MESSAGE:         [[fallthrough]];
-		case RsPostedEventCode::BOARD_DELETED:           [[fallthrough]];
+		Q_FALLTHROUGH();
+		case RsPostedEventCode::NEW_MESSAGE:             Q_FALLTHROUGH();
+		case RsPostedEventCode::NEW_POSTED_GROUP:        Q_FALLTHROUGH();
+		case RsPostedEventCode::UPDATED_POSTED_GROUP:    Q_FALLTHROUGH();
+		case RsPostedEventCode::UPDATED_MESSAGE:         Q_FALLTHROUGH();
+		case RsPostedEventCode::BOARD_DELETED:           Q_FALLTHROUGH();
 		case RsPostedEventCode::SYNC_PARAMETERS_UPDATED:
 		{
 			if(e->mPostedGroupId == groupId())
 				updateDisplay(true);
 		}
+		break;
+
+		case RsPostedEventCode::SUBSCRIBE_STATUS_CHANGED:
+			// "Create Post" is enabled for a subscribed board only: read the board again.
+			if(e->mPostedGroupId == groupId())
+				updateDisplay(true);
+			break;
 
 		default:
 		break;
@@ -639,38 +818,65 @@ void PostedListWidgetWithModel::updateGroupData()
 	if(groupId().isNull())
 		return;
 
-	RsThread::async([this]()
+	// Only visible while the view has no rows. postPostLoad() puts the
+	// "no posts" text back once the board is loaded.
+	ui->postsTree->setPlaceholderText(tr("Loading..."));
+
+	// The board tab can be closed, and this widget deleted, while the board loads: the worker uses a copy of
+	// the board id, and the replies go back through qApp and are dropped when the widget is gone.
+	const RsGxsGroupId grpId = groupId();
+	QPointer<PostedListWidgetWithModel> self(this);
+
+	RsThread::async([self, grpId]()
 	{
 		std::vector<RsPostedGroup> groups;
 
-		if(!rsPosted->getBoardsInfo(std::list<RsGxsGroupId>{ groupId() }, groups))
+		// Right after a post is published, the board's info can fail for a moment, as in
+		// RsPostedPostsModel::update_posts(): ask again before giving up.
+		bool ok = false;
+
+		for(int attempt=0; attempt<6 && !ok; ++attempt)
 		{
-			std::cerr << __PRETTY_FUNCTION__ << " failed to get boards group value for group: " << groupId() << std::endl;
+			if(attempt)
+				std::this_thread::sleep_for(std::chrono::milliseconds(250));
+
+			groups.clear();
+			ok = rsPosted->getBoardsInfo(std::list<RsGxsGroupId>{ grpId }, groups) && groups.size() == 1;
+		}
+
+		if(!ok)
+		{
+			RsErr() << __PRETTY_FUNCTION__ << " cannot retrieve the info of board " << grpId << std::endl;
+
+			// Load the posts anyway, under the board info already shown: the list must not
+			// stay on "Loading...", which only the end of a post load takes away.
+			RsQThreadUtils::postToObject( [self, grpId]()
+			{
+				if(self && grpId == self->groupId())
+					self->mPostedPostsModel->updateBoard(grpId);
+			}, qApp );
 			return;
 		}
 
-		if(groups.size() != 1)
-		{
-			RsErr() << __PRETTY_FUNCTION__ << " cannot retrieve posted group data for group ID " << groupId() << ": ERROR." << std::endl;
-			return;
-		}
-
-		RsQThreadUtils::postToObject( [this,groups]()
+		RsQThreadUtils::postToObject( [self, grpId, groups]()
         {
-            bool group_changed = (groups[0].mMeta.mGroupId!=mGroup.mMeta.mGroupId);
+            if(!self || grpId != self->groupId())
+                return;	// the widget is gone, or another board was opened meanwhile
 
-            mGroup = groups[0];
-			mPostedPostsModel->updateBoard(groupId());
+            bool group_changed = (groups[0].mMeta.mGroupId!=self->mGroup.mMeta.mGroupId);
 
-            insertBoardDetails(mGroup);
+            self->mGroup = groups[0];
+			self->mPostedPostsModel->updateBoard(self->groupId());
+
+            self->insertBoardDetails(self->mGroup);
 
             if(group_changed)
-                while(ui->tabWidget->widget(2) != nullptr)
-                    tabCloseRequested(2);
+                while(self->ui->tabWidget->widget(2) != nullptr)
+                    self->tabCloseRequested(2);
 
-            emit groupDataLoaded();
-            emit groupChanged(this);		// signals the parent widget to e.g. update the group tab name
-        } );
+            emit self->groupDataLoaded();
+            emit self->groupChanged(self.data());		// signals the parent widget to e.g. update the group tab name
+        }, qApp );
 	});
 }
 
@@ -679,10 +885,34 @@ void PostedListWidgetWithModel::postPostLoad()
 #ifdef DEBUG_POSTED
 	std::cerr << "Post channel load..." << std::endl;
 #endif
-	whileBlocking(ui->filter_LE)->setText(QString()); //Clear it before navigate, as it will update it.
+	// The search box shows the model's filter, which a reload of the same board keeps and another board drops.
+	if (mPostedPostsModel->filterStrings().isEmpty())
+		whileBlocking(ui->filter_LE)->setText(QString());
+
+	// If there are no posts, this is what is going to be displayed.
+	ui->postsTree->setPlaceholderText(tr("No posts available in this board"));
 
 	if (!mNavigatePendingMsgId.isNull())
-		navigate(mNavigatePendingMsgId);
+	{
+		if (mPostedPostsModel->hasMessage(mNavigatePendingMsgId))
+		{
+			navigate(mNavigatePendingMsgId);
+		}
+		else if (mNotifiedMissingMsgId != mNavigatePendingMsgId)
+		{
+			mNotifiedMissingMsgId = mNavigatePendingMsgId;
+			if (IS_GROUP_SUBSCRIBED(mGroup.mMeta.mSubscribeFlags))
+			{
+				QMessageBox::information(this, tr("RetroShare"),
+				                         tr("The post is missing. Please try again later. You might want to increase the synchronization period."));
+			}
+			else
+			{
+				QMessageBox::information(this, tr("RetroShare"),
+				                         tr("The post is missing. Since you are not subscribed to this board, please subscribe first and wait for synchronization."));
+			}
+		}
+	}
 #ifdef TO_REMOVE
 	else if( (mLastSelectedPosts.count(groupId()) > 0)
 	         && !mLastSelectedPosts[groupId()].isNull())
@@ -746,6 +976,7 @@ void PostedListWidgetWithModel::updateDisplay(bool complete)
 PostedListWidgetWithModel::~PostedListWidgetWithModel()
 {
 	rsEvents->unregisterEventsHandler(mEventHandlerId);
+	rsEvents->unregisterEventsHandler(mIdentityEventHandlerId);
 	// save settings
 	processSettings(false);
 
@@ -763,6 +994,12 @@ void PostedListWidgetWithModel::processSettings(bool load)
 
         if(!gxs_id.isNull() && rsIdentity->isOwnId(gxs_id))
             ui->idChooser->setChosenId(gxs_id);
+
+        // card or compact view of the posts, compact by default
+        if(Settings->value("DisplayMode", (int)BoardPostDisplayWidget_compact::DISPLAY_MODE_COMPACT).toInt() == BoardPostDisplayWidget_compact::DISPLAY_MODE_CARD)
+            setDisplayMode(BoardPostDisplayWidget_compact::DISPLAY_MODE_CARD);
+        else
+            setDisplayMode(BoardPostDisplayWidget_compact::DISPLAY_MODE_COMPACT);
 	}
 	else
 	{
@@ -771,6 +1008,8 @@ void PostedListWidgetWithModel::processSettings(bool load)
 
         if(ui->idChooser->getChosenId(id))
             Settings->setValue("IDChooser", QString::fromStdString(id.toStdString()));
+
+        Settings->setValue("DisplayMode", (int)mPostedPostsDelegate->getDisplayMode());
     }
 
 	Settings->endGroup();
@@ -839,8 +1078,9 @@ void PostedListWidgetWithModel::markCurrentPostAsRead()
 {
     QModelIndex index = ui->postsTree->selectionModel()->currentIndex();
 
+    // The signal can arrive after the list was loaded again, which drops the current post: nothing to mark then.
     if(!index.isValid())
-        throw std::runtime_error("No post under mouse!");
+        return;
 
     mPostedPostsModel->setMsgReadStatus(index,true);
 }
@@ -941,7 +1181,7 @@ void PostedListWidgetWithModel::insertBoardDetails(const RsPostedGroup& group)
 	case  365: sync_string = tr("1 year");   break;
 	case 1095: sync_string = tr("3 years");  break;
 	case 1825: sync_string = tr("5 years");  break;
-	case   0: sync_string = tr("indefinitly"); break;
+	case   0: sync_string = tr("indefinitely"); break;
     default:
         sync_string = tr("Unknown");
     }
@@ -1007,6 +1247,7 @@ void PostedListWidgetWithModel::blank()
 
 bool PostedListWidgetWithModel::navigate(const RsGxsMessageId& msgId)
 {
+	mNotifiedMissingMsgId.clear();
 	ui->filter_LE->setText("ID:" + QString::fromStdString(msgId.toStdString()));
 
 	QModelIndex index = mPostedPostsModel->getIndexOfMessage(msgId);
@@ -1016,6 +1257,7 @@ bool PostedListWidgetWithModel::navigate(const RsGxsMessageId& msgId)
 		std::cerr << "(EE) Cannot navigate to msg " << msgId << " in board " << mGroup.mMeta.mGroupId << ": index unknown. Setting mNavigatePendingMsgId." << std::endl;
 
 		mNavigatePendingMsgId = msgId;    // not found. That means the forum may not be loaded yet. So we keep that post in mind, for after loading.
+
 		return true;                      // we have to return true here, otherwise the caller will intepret the async loading as an error.
 	}
 
@@ -1024,6 +1266,7 @@ bool PostedListWidgetWithModel::navigate(const RsGxsMessageId& msgId)
 	ui->tabWidget->setCurrentIndex(POSTED_TABS_POSTS);
 
 	mNavigatePendingMsgId.clear();
+	mNotifiedMissingMsgId.clear();
 
 	return true;
 }
@@ -1039,23 +1282,107 @@ void PostedListWidgetWithModel::subscribeGroup(bool subscribe)
 	} );
 }
 
+// A vote is signed with the key of the identity chosen in the box above the posts. An identity just made from that box
+// is listed there as "Loading..." until the identity service has loaded it with its key, a second or two: a vote made
+// meanwhile waits for it, the post's vote buttons greyed, and is sent once the identity is loaded. A vote that cannot
+// be signed says so, and the reload of the posts puts the vote buttons back.
+
+#define VOTE_VOTER_RETRY_INTERVAL_MS	500
+#define VOTE_VOTER_MAX_WAIT_S		60
+
+static GxsIdChooser::ChosenId_Ret chosenVoter(GxsIdChooser *chooser,RsGxsId& voter_id)
+{
+    GxsIdChooser::ChosenId_Ret chosen = chooser->getChosenId(voter_id);
+
+    // Just after "Create new Identity" the box still shows that entry until it lists the identity made, which is then
+    // its default id.
+    const RsGxsId made_id = chooser->defaultId();
+    if(chosen == GxsIdChooser::None && !made_id.isNull()
+            && chooser->findData(QString::fromStdString(made_id.toStdString())) < 0 && rsIdentity->isOwnId(made_id))
+    {
+        voter_id = made_id;
+        chosen = GxsIdChooser::UnKnowId;
+    }
+
+    // The box may still say "Loading..." for an identity the identity service has loaded.
+    RsIdentityDetails details;
+    if(chosen == GxsIdChooser::UnKnowId && !voter_id.isNull() && !RsAutoUpdatePage::eventsLocked()
+            && rsIdentity->getIdDetails(voter_id,details))
+        chosen = GxsIdChooser::KnowId;
+
+    return chosen;
+}
+
+void PostedListWidgetWithModel::voteWhenVoterLoaded(const RsGxsGrpMsgIdPair& msg,bool up_or_down,bool retry)
+{
+    auto it = mVotesWaitingForVoter.find(msg);
+
+    if(!retry && it != mVotesWaitingForVoter.end())
+        return;	// already waiting: a click on the post drawn again meanwhile
+    if(retry && it == mVotesWaitingForVoter.end())
+        return;
+
+    RsGxsId voter_id;
+    const GxsIdChooser::ChosenId_Ret chosen = chosenVoter(ui->idChooser,voter_id);
+    const rstime_t now = time(nullptr);
+
+    if(retry && chosen == GxsIdChooser::KnowId)
+    {
+        mVotesWaitingForVoter.erase(it);
+        voteMsg(msg,up_or_down);
+        return;
+    }
+
+    if((chosen == GxsIdChooser::KnowId || chosen == GxsIdChooser::UnKnowId)
+            && (!retry || it->second + VOTE_VOTER_MAX_WAIT_S > now))
+    {
+        if(!retry)
+            mVotesWaitingForVoter[msg] = now;
+
+        QTimer::singleShot(VOTE_VOTER_RETRY_INTERVAL_MS,this,[this,msg,up_or_down]() { voteWhenVoterLoaded(msg,up_or_down,true); });
+        return;
+    }
+
+    if(retry)
+        mVotesWaitingForVoter.erase(it);
+
+    std::cerr << "(EE) Vote not sent: no loaded identity to sign it." << std::endl;
+    QMessageBox::warning(this,tr("Could not vote"),(chosen == GxsIdChooser::UnKnowId)
+                         ? tr("The identity chosen to vote with could not be loaded. Try again in a moment.")
+                         : tr("Choose an identity to vote with, in the box above the posts."));
+    updateDisplay(true);
+}
+
 void PostedListWidgetWithModel::voteMsg(RsGxsGrpMsgIdPair msg,bool up_or_down)
 {
     RsGxsId voter_id ;
-    if(ui->idChooser->getChosenId(voter_id) != GxsIdChooser::KnowId)
+    if(chosenVoter(ui->idChooser,voter_id) != GxsIdChooser::KnowId)
     {
-        std::cerr << "(EE) No id returned by GxsIdChooser. Somthing's wrong?" << std::endl;
+        voteWhenVoterLoaded(msg,up_or_down,false);
         return;
     }
 
     RsGxsVoteType tvote = up_or_down?(RsGxsVoteType::UP):(RsGxsVoteType::DOWN);
 
-    std::string error_str;
-    RsGxsMessageId vote_id;
-    if(!rsPosted->voteForPost(msg.first,msg.second,voter_id,tvote,vote_id,error_str))
-        QMessageBox::critical(nullptr,tr("Could not vote"), tr("Error occured while voting: ")+QString::fromStdString(error_str));
-    else
-        updateDisplay(true);
+    // voteForPost() waits for the vote to be signed and stored (an fdatasync of the board's database): off the GUI
+    // thread, which it froze for up to a second.
+    QPointer<PostedListWidgetWithModel> self(this);
+    RsThread::async([self,msg,voter_id,tvote]()
+    {
+        std::string error_str;
+        RsGxsMessageId vote_id;
+        const bool ok = rsPosted->voteForPost(msg.first,msg.second,voter_id,tvote,vote_id,error_str);
+
+        RsQThreadUtils::postToObject([self,ok,error_str]()
+        {
+            if(!self)
+                return;
+            if(!ok)
+                QMessageBox::critical(nullptr,tr("Could not vote"), tr("Error occured while voting: ")+QString::fromStdString(error_str));
+            else
+                self->updateDisplay(true);
+        }, qApp);
+    });
 }
 
 void PostedListWidgetWithModel::handleViewGallery(const RsGxsMessageId& startMsgId) 
@@ -1086,9 +1413,13 @@ void PostedListWidgetWithModel::handleViewGallery(const RsGxsMessageId& startMsg
     connect(pv, &PhotoView::postChanged, [this](const RsGxsMessageId& msgId) {
         // Combine Group ID and Message ID into the required pair
         RsGxsGrpMsgIdPair idPair(mGroup.mMeta.mGroupId, msgId);
-        
-        // Call with the correct pair type
-        rsPosted->setPostReadStatus(idPair, true);
+
+        // Off the GUI thread: setPostReadStatus() waits for its GXS request,
+        // seconds on a hard disk when the data service is busy.
+        RsThread::async([idPair]()
+        {
+            rsPosted->setPostReadStatus(idPair, true);
+        });
     });
 
     pv->setPosts(postsWithImages, startIndex);

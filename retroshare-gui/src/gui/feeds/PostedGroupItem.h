@@ -50,7 +50,7 @@ protected:
 	/* GxsGroupFeedItem */
     virtual QString groupName() override;
 	virtual void loadGroup() override;
-    virtual RetroShareLink::enumType getLinkType() override { return RetroShareLink::TYPE_UNKNOWN; }
+    virtual RetroShareLink::enumType getLinkType() override { return RetroShareLink::TYPE_POSTED; }
 
 private slots:
 	void toggle() override;
@@ -59,11 +59,13 @@ private slots:
 private:
 	void fill();
 	void setup();
+	void addEventHandler();
 
 private:
 	RsPostedGroup mGroup;
     bool mLoadingGroup;
     LoadingStatus mLoadingStatus;
+    RsEventsHandlerId_t mEventHandlerId;
 
 	/** Qt Designer generated object */
 	Ui::PostedGroupItem *ui;

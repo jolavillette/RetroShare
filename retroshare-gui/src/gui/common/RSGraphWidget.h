@@ -79,6 +79,10 @@ public:
     // The default is to return v + unitName()
     virtual QString displayValue(float v) const ;
 
+    // Step between the units displayValue() switches to (B/s, KB/s...): grid marks are placed at round
+    // values of these units. Overload for units based on 1024.
+    virtual qreal unitBase() const { return 1000.0 ; }
+
     // return the vector of last values up to date
     virtual void getCurrentValues(std::vector<QPointF>& vals) const ;
 
@@ -161,6 +165,11 @@ public:
 	/** Default Destructor */
 	~RSGraphWidget();
 
+	/** Colours of the graph, as in the "cmbGraphColor" setting (Statistics > Bandwidth): 0 "Default" is dark on
+	 * the Standard_Dark style sheet and light on the others, also after a change of style sheet; 1 "Dark" is
+	 * always dark. Setting or resetting RSGRAPH_FLAGS_DARK_STYLE directly fixes the colour. */
+	void setGraphColor(int graphColor) ;
+
 	// sets the update interval period.
 	//
 	void setTimerPeriod(int miliseconds) ;				
@@ -174,17 +183,20 @@ public:
 	/** Toggles display of data counters. */
 	//void setShowCounters(bool showRSDHT, bool showALLDHT);
 
-	void setShowEntry(uint32_t entry, bool show) ;
+	// Shows or hides the curve of that name, also before it has any point.
+	void setShowEntry(const std::string& name, bool show) ;
 	void setCurvesOpacity(float f) ;
 
 	void setFiltering(bool b) ;
 
     uint32_t getFlags() const { return _flags ; }
-    void setFlags(uint32_t flag) { _flags |= flag ; }
-	void resetFlags(uint32_t flag) { _flags &= ~flag ; }
+    void setFlags(uint32_t flag) { _flags |= flag ; if(flag & RSGRAPH_FLAGS_DARK_STYLE) _followSheet = false ; }
+	void resetFlags(uint32_t flag) { _flags &= ~flag ; if(flag & RSGRAPH_FLAGS_DARK_STYLE) _followSheet = false ; }
 protected:
 	/** Overloaded QWidget::paintEvent() */
 	void paintEvent(QPaintEvent *event);
+	/** Overloaded QWidget::changeEvent(): a graph on the "Default" colour takes the colours of a new style sheet. */
+	void changeEvent(QEvent *event);
 
 //QSize QFrame::sizeHint() const;
 //	virtual QSizeF sizeHint( Qt::SizeHint which, const QSizeF & constraint = QSizeF() ) const;
@@ -251,6 +263,7 @@ private:
 	//bool _showALLDHT;
 
 	uint32_t _flags ;
+	bool _followSheet ; // dark exactly when the style sheet is Standard_Dark (setGraphColor(0))
 	QTimer *_timer ;
 
 	RSGraphSource *_source ;

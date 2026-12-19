@@ -22,6 +22,7 @@
 #include "RsCollectionDialog.h"
 
 #include "RsCollection.h"
+#include "gui/settings/rsharesettings.h"
 #include "util/misc.h"
 #include "util/rsdir.h"
 
@@ -37,6 +38,7 @@
 #include <QTextEdit>
 #include <QTreeView>
 #include <QFileDialog>
+#include <QFileInfo>
 
 #define COLUMN_FILE     0
 #define COLUMN_FILEPATH 1
@@ -160,7 +162,9 @@ void RsCollectionDialog::init(const QString& collectionFileName)
 	setWindowFlags(Qt::Window); // for maximize button
 	setWindowFlags(windowFlags() & ~Qt::WindowMinimizeButtonHint);
 
-    setWindowTitle(QString("%1 - %2").arg(windowTitle()).arg(QFileInfo(collectionFileName).completeBaseName()));
+    // A collection given without its file name keeps the plain title.
+    if(!collectionFileName.isEmpty())
+        setWindowTitle(QString("%1 - %2").arg(windowTitle()).arg(QFileInfo(collectionFileName).completeBaseName()));
 	
 	
     ui.headerFrame->setHeaderImage(FilesDefs::getPixmapFromQtResourcePath(":/icons/collections.png"));
@@ -258,23 +262,23 @@ void RsCollectionDialog::openDestinationDirectoryMenu()
 {
 	QMenu contextMnu( this );
 
-	// pop a menu with existing entries and also a custom entry
-	// Now get the list of existing  directories.
-
-	std::list< SharedDirInfo> dirs ;
-	rsFiles->getSharedDirectories( dirs) ;
-
-	for (std::list<SharedDirInfo>::const_iterator it(dirs.begin());it!=dirs.end();++it){
-		// Check for existence of directory name
-		QFile directory( QString::fromUtf8((*it).filename.c_str())) ;
-
-		if (!directory.exists()) continue ;
-		if (!(directory.permissions() & QFile::WriteOwner)) continue ;
-
-		contextMnu.addAction(QString::fromUtf8((*it).filename.c_str()), this, SLOT(setDestinationDirectory()))->setData(QString::fromUtf8( (*it).filename.c_str() ) ) ;
-	}
-
+	// "Specify...", then the 5 directories chosen lately as destination, the latest first, those that
+	// still exist and can be written to.
     contextMnu.addAction( FilesDefs::getIconFromQtResourcePath(IMAGE_SEARCH),tr("Specify..."),this,SLOT(chooseDestinationDirectory()));
+
+	bool firstRecent = true ;
+	const QStringList recentDirs = Settings->getRecentDownloadDirectories() ;
+	for (QStringList::const_iterator it(recentDirs.begin());it!=recentDirs.end();++it){
+		QFileInfo directory(*it) ;
+		if (!directory.isDir() || !directory.isWritable()) continue ;
+
+		if (firstRecent) {
+			contextMnu.addSeparator() ;
+			firstRecent = false ;
+		}
+
+		contextMnu.addAction(QDir::toNativeSeparators(*it), this, SLOT(setDestinationDirectory()))->setData(*it) ;
+	}
 
 	contextMnu.exec(QCursor::pos()) ;
 }
@@ -282,6 +286,10 @@ void RsCollectionDialog::openDestinationDirectoryMenu()
 void RsCollectionDialog::setDestinationDirectory()
 {
 	QString dest_dir(qobject_cast<QAction*>(sender())->data().toString()) ;
+
+	// The directory chosen becomes the latest of the recent ones.
+	Settings->addRecentDownloadDirectory(dest_dir) ;
+
 	ui.downloadFolder_LE->setText(dest_dir) ;
 }
 
@@ -292,6 +300,7 @@ void RsCollectionDialog::chooseDestinationDirectory()
 	if(dest_dir.isNull())
 		return ;
 
+	Settings->addRecentDownloadDirectory(dest_dir) ;
 	ui.downloadFolder_LE->setText(dest_dir) ;
 }
 /**
@@ -483,11 +492,17 @@ void RsCollectionDialog::changeFileName()
 
             RsCollection qddOldFileCollection(fileName,err);
 
-            if(err != RsCollection::RsCollectionErrorCode::COLLECTION_NO_ERROR)
+            if(err == RsCollection::RsCollectionErrorCode::COLLECTION_NO_ERROR)
             {
                 mCollectionModel->preMods();
                 mCollection->merge_in(qddOldFileCollection.fileTree());
                 mCollectionModel->postMods();
+            }
+            else
+            {
+                // Keep the current file name: a Save would replace the entries that could not be merged.
+                QMessageBox::warning(this,tr("Collection not merged"),RsCollection::errorString(err));
+                return;
             }
         }
         else if(mb.clickedButton()==btnCancel)
@@ -637,7 +652,7 @@ void RsCollectionDialog::remove()
  */
 void RsCollectionDialog::makeDir()
 {
-    QModelIndexList selected_indices = ui._fileEntriesTW->selectionModel()->selectedIndexes();
+    QModelIndexList selected_indices = ui._fileEntriesTW->selectionModel()->selectedRows();
 
     if(selected_indices.size() > 1)
     {
@@ -657,7 +672,11 @@ void RsCollectionDialog::makeDir()
         QMessageBox::information(nullptr,tr("Selected place cannot be a file"),tr("Please select at most one directory where to create the new folder"));
         return;
     }
-    QString childName = QInputDialog::getText(this, tr("New Directory"), tr("Enter the new directory's name"), QLineEdit::Normal);
+    bool ok = false;
+    QString childName = QInputDialog::getText(this, tr("New Directory"), tr("Enter the new directory's name"), QLineEdit::Normal, QString(), &ok);
+
+    if(!ok || childName.trimmed().isEmpty())
+        return;
 
     mCollectionModel->preMods();
     mCollection->merge_in(*RsFileTree::fromDirectory(childName.toUtf8().constData()),e.index);
@@ -716,16 +735,38 @@ void RsCollectionDialog::cancel()
 void RsCollectionDialog::download()
 {
 	std::cerr << "Downloading!" << std::endl;
-    bool auto_correct = false;
-    bool auto_skip = false;
 
 	QString dldir = ui.downloadFolder_LE->text();
 
 	std::cerr << "downloading all these files:" << std::endl;
 
+    requestFiles(*mCollection,mCollectionModel,dldir.toUtf8().constData());
+    close();
+}
+
+/**
+ * @brief RsCollectionDialog::downloadAllFiles: Start downloading every file of the collection into the download directory
+ */
+void RsCollectionDialog::downloadAllFiles(const RsCollection& collection)
+{
+    requestFiles(collection,nullptr,rsFiles->getDownloadDirectory());
+}
+
+/**
+ * @brief RsCollectionDialog::requestFiles: Request the files of the collection, each one in its directory of the collection
+ * @param collection: the collection
+ * @param model: when given, only its checked entries are requested, and a file name that is not usable on this system
+ *               asks what to do; when null, every file is requested and such a name is corrected
+ * @param dest_dir: the directory that receives the top level of the collection
+ */
+void RsCollectionDialog::requestFiles(const RsCollection& collection, RsCollectionModel *model, const std::string& dest_dir)
+{
+    bool auto_correct = (model == nullptr);
+    bool auto_skip = false;
+
     std::function<void(RsFileTree::DirIndex,const std::string&)> recursDL = [&](RsFileTree::DirIndex index,const std::string& path)
     {
-        const auto& dirdata(mCollection->fileTree().directoryData(index));
+        const auto& dirdata(collection.fileTree().directoryData(index));
         RsCollectionModel::EntryIndex e;
 
         for(uint32_t i=0;i<dirdata.subdirs.size();++i)
@@ -733,10 +774,10 @@ void RsCollectionDialog::download()
             e.index = dirdata.subdirs[i];
             e.is_file = false;
 
-            if(!mCollectionModel->isChecked(e))
+            if(model && !model->isChecked(e))
                 continue;
 
-            const auto& sdd = mCollection->fileTree().directoryData(e.index);
+            const auto& sdd = collection.fileTree().directoryData(e.index);
             std::string subpath = RsDirUtil::makePath(path,sdd.name);
 
             std::cerr << "Creating subdir " << sdd.name << " to directory " << path << std::endl;
@@ -751,11 +792,11 @@ void RsCollectionDialog::download()
             e.index = dirdata.subfiles[i];
             e.is_file = true;
 
-            if(!mCollectionModel->isChecked(e))
+            if(model && !model->isChecked(e))
                 continue;
 
             std::string subpath = RsDirUtil::makePath(path,dirdata.name);
-            const auto& f(mCollection->fileTree().fileData(dirdata.subfiles[i]));
+            const auto& f(collection.fileTree().fileData(dirdata.subfiles[i]));
 
             std::string corrected_name;
 
@@ -798,8 +839,7 @@ void RsCollectionDialog::download()
         }
     };
 
-    recursDL(mCollection->fileTree().root(),dldir.toUtf8().constData());
-    close();
+    recursDL(collection.fileTree().root(),dest_dir);
 }
 
 /**
@@ -814,7 +854,13 @@ void RsCollectionDialog::save()
 
     mCollectionModel->preMods();
     mCollection->cleanup();
-    mCollection->save(ui._filename_TL->text());
+
+    if(!mCollection->save(ui._filename_TL->text()))
+    {
+        mCollectionModel->postMods();
+        QMessageBox::warning(this,tr("Collection not saved"),tr("The collection could not be saved to %1.").arg(ui._filename_TL->text()));
+        return;
+    }
     close();
 }
 
@@ -870,7 +916,10 @@ bool RsCollectionDialog::openNewCollection(const RsFileTree& tree)
     }
 
     if(!collection.save(fileName))
+    {
+        QMessageBox::warning(nullptr,tr("Collection not saved"),tr("The collection could not be saved to %1.").arg(fileName));
         return false;
+    }
 
     return RsCollectionDialog(fileName,EDIT).exec();
 }
