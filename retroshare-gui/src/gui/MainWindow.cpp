@@ -289,6 +289,8 @@ MainWindow::MainWindow(QWidget* parent, Qt::WindowFlags flags)
     statusComboBox = new RSComboBox(statusBar());
     statusComboBox->setVisible(Settings->valueFromGroup("StatusBar", "ShowStatus", QVariant(true)).toBool());
     statusComboBox->setFocusPolicy(Qt::ClickFocus);
+    /* Never narrower than its text: the other status bar items give way when the window is short of room */
+    statusComboBox->setSizePolicy(QSizePolicy::Fixed, statusComboBox->sizePolicy().verticalPolicy());
     initializeStatusObject(statusComboBox, true);
 
     QWidget *widget = new QWidget();
