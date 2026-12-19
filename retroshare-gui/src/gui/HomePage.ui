@@ -512,6 +512,9 @@ private and secure decentralized communication platform.
      <property name="frameShadow">
       <enum>QFrame::Plain</enum>
      </property>
+     <property name="visible">
+      <bool>false</bool>
+     </property>
      <layout class="QGridLayout" name="gridLayout_3">
       <property name="verticalSpacing">
        <number>9</number>
