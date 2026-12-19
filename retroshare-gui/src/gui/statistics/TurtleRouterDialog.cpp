@@ -20,9 +20,13 @@
 
 #include <QObject>
 #include <QHideEvent>
+#include <QPointer>
 #include <util/rsprint.h>
+#include <util/rsdir.h>
+#include <util/rsthreads.h>
 #include <retroshare/rsturtle.h>
 #include <retroshare/rspeers.h>
+#include <retroshare/rsfiles.h>
 #include <retroshare/rsgxstunnel.h>
 #include <retroshare/rsservicecontrol.h>
 #include <retroshare/rsidentity.h>
@@ -34,6 +38,7 @@
 #include <time.h>
 
 #include "util/RsQtVersion.h"
+#include "util/qtthreadsutils.h"
 #include "gui/settings/rsharesettings.h"
 
 #define COL_REQ_ID              0
@@ -48,6 +53,9 @@
 #define COL_TUN_TO              4
 
 static const uint MAX_TUNNEL_REQUESTS_DISPLAY = 10 ;
+
+// Delay before a tunnel hash that no download nor shared file had is looked up again.
+static const time_t FILE_LOOKUP_RETRY_DELAY = 10 ;
 
 class FTTunnelsListDelegate: public QAbstractItemDelegate
 {
@@ -135,6 +143,8 @@ TurtleRouterDialog::TurtleRouterDialog(QWidget *parent)
 	setupUi(this) ;
 	
 	m_bProcessSettings = false;
+	mFileLookupRunning = false;
+	mOwnId = rsPeers->getOwnId().toStdString();
 
 	// Init the basic setup.
 	//
@@ -307,7 +317,7 @@ void TurtleRouterDialog::updateTunnelRequests(	const std::vector<std::vector<std
 
 		QTreeWidgetItem *parent = findParentHashItem(hash) ;
 
-		if(parent->text(0).left(14) == tr("Unknown hashes"))
+		if(hash == RsFileHash().toStdString())
 			unknown_hash_found = true ;
 		
 		float num = strtof(tunnels_info[i][5].c_str(), NULL);  // printFloatNumber
@@ -330,8 +340,8 @@ void TurtleRouterDialog::updateTunnelRequests(	const std::vector<std::vector<std
 		tunnel_item->setData(COL_TUN_SPEED,        Qt::UserRole,    strtof(tunnels_info[i][5].c_str(), NULL));
 		tunnel_item->setData(COL_TUN_LASTTRANSFER, Qt::DisplayRole, QString::fromStdString(tunnels_info[i][4]));
 		tunnel_item->setData(COL_TUN_LASTTRANSFER, Qt::UserRole,    (qlonglong)strtol(tunnels_info[i][4].c_str(), NULL, 0));
-		tunnel_item->setData(COL_TUN_FROM,         Qt::DisplayRole, QString::fromUtf8(tunnels_info[i][2].c_str()));
-		tunnel_item->setData(COL_TUN_TO,           Qt::DisplayRole, QString::fromUtf8(tunnels_info[i][1].c_str()));
+		tunnel_item->setData(COL_TUN_FROM,         Qt::DisplayRole, tunnelEndName(tunnels_info[i][2]));
+		tunnel_item->setData(COL_TUN_TO,           Qt::DisplayRole, tunnelEndName(tunnels_info[i][1]));
 
 		tunnel_item->setTextAlignment(COL_TUN_SPEED, Qt::AlignRight);
 		tunnel_item->setTextAlignment(COL_TUN_LASTTRANSFER, Qt::AlignCenter);
@@ -390,11 +400,13 @@ void TurtleRouterDialog::updateTunnelRequests(	const std::vector<std::vector<std
 	QTreeWidgetItem *unknown_hashs_item = findParentHashItem(RsFileHash().toStdString()) ;
 	unknown_hashs_item->setText(0,tr("Unknown hashes") + " (" + QString::number(unknown_hashs_item->childCount())+QString(")")) ;
 
+	const std::string unknown_key = tr("Unknown hashes").toStdString();
+
 	// Cleanup hashes that are no longer active
 	for (auto it = top_level_hashes.begin(); it != top_level_hashes.end(); )
 	{
 		bool found = false;
-		if (it->first == tr("Unknown hashes").toStdString())
+		if (it->first == unknown_key)
 		{
 			if (unknown_hash_found) found = true;
 		}
@@ -424,6 +436,33 @@ void TurtleRouterDialog::updateTunnelRequests(	const std::vector<std::vector<std
 		}
 	}
 
+	// Forget the files of the hashes no longer shown, look up the files of the new ones.
+	for (auto it = mTunnelFiles.begin(); it != mTunnelFiles.end(); )
+		if (top_level_hashes.find(it->first) == top_level_hashes.end())
+			it = mTunnelFiles.erase(it);
+		else
+			++it;
+
+	if (!mFileLookupRunning)
+	{
+		time_t now = time(NULL);
+		std::set<std::string> to_look_up;
+
+		for (const auto& h : top_level_hashes)
+		{
+			if (h.first == unknown_key)
+				continue;
+
+			auto f = mTunnelFiles.find(h.first);
+
+			if (f == mTunnelFiles.end() || (f->second.name.isEmpty() && now >= f->second.looked_up + FILE_LOOKUP_RETRY_DELAY))
+				to_look_up.insert(h.first);
+		}
+
+		if (!to_look_up.empty())
+			lookUpFilesOfHashes(to_look_up);
+	}
+
 	// Restore sorting
 	_f2f_TW->setSortingEnabled(sort_f2f);
 	tunnels_treeWidget->setSortingEnabled(sort_tunnels);
@@ -444,6 +483,114 @@ QTreeWidgetItem *TurtleRouterDialog::findParentHashItem(const std::string& hash)
 	TurtleTreeWidgetItem *item = new TurtleTreeWidgetItem(tunnels_treeWidget,stl) ;
 	tunnels_treeWidget->insertTopLevelItem(0,item) ;
 
+	if (hash != null_hash)
+		showFileOfHash(item, key);
+
 	top_level_hashes[key] = item;
 	return item ;
+}
+
+QString TurtleRouterDialog::tunnelEndName(const std::string& end)
+{
+	// The core names the friends at both ends of a tunnel, and gives our own end as our node id.
+	if (end != mOwnId)
+		return QString::fromUtf8(end.c_str());
+
+	if (mOwnName.isEmpty())
+	{
+		RsPeerDetails details;
+
+		if (!rsPeers->getPeerDetails(rsPeers->getOwnId(), details))
+			return QString::fromUtf8(end.c_str());
+
+		mOwnName = QString::fromUtf8(details.name.c_str()) + " (" + QString::fromUtf8(details.location.c_str()) + ")";
+	}
+
+	return mOwnName;
+}
+
+void TurtleRouterDialog::showFileOfHash(QTreeWidgetItem *item, const std::string& hash)
+{
+	auto it = mTunnelFiles.find(hash);
+
+	if (it == mTunnelFiles.end() || it->second.name.isEmpty())
+	{
+		item->setText(0, QString::fromStdString(hash));
+		item->setToolTip(0, QString());
+		return;
+	}
+
+	item->setText(0, it->second.name);
+	item->setToolTip(0, it->second.name + "\n" + tr("File hash: %1").arg(QString::fromStdString(it->second.file_hash))
+	                 + "\n" + tr("Tunnel hash: %1").arg(QString::fromStdString(hash)));
+}
+
+// Finding the file of a hash takes the file transfer and file list locks, which a busy
+// transfer can hold for seconds: the lookup runs off the GUI thread, and only the names
+// come back to it. They go to qApp, which outlives the lookup: this page may be gone by then.
+
+void TurtleRouterDialog::lookUpFilesOfHashes(const std::set<std::string>& hashes)
+{
+	mFileLookupRunning = true;
+
+	QPointer<TurtleRouterDialog> self(this);
+
+	RsThread::async([self,hashes]()
+	{
+		// A download asks for tunnels by the hash of its file hash, H(H(F)), or by
+		// the file hash itself for tunnels without end-to-end encryption.
+		std::list<RsFileHash> downloads;
+		rsFiles->FileDownloads(downloads);
+
+		std::map<RsFileHash,RsFileHash> download_of_hash;
+
+		for (const RsFileHash& h : downloads)
+		{
+			download_of_hash[RsDirUtil::sha1sum(h.toByteArray(), h.SIZE_IN_BYTES)] = h;
+			download_of_hash[h] = h;
+		}
+
+		time_t now = time(NULL);
+		std::map<std::string,TunnelFile> files;
+
+		for (const std::string& s : hashes)
+		{
+			RsFileHash hash(s);
+			FileInfo info;
+			TunnelFile& file(files[s]);
+
+			file.looked_up = now;
+
+			auto d = download_of_hash.find(hash);
+
+			// Otherwise a tunnel we serve: the shared files are found by H(H(F)) as well.
+			bool found = (d != download_of_hash.end() && rsFiles->FileDetails(d->second, RS_FILE_HINTS_DOWNLOAD, info))
+			        || rsFiles->FileDetails(hash, RS_FILE_HINTS_LOCAL | RS_FILE_HINTS_EXTRA | RS_FILE_HINTS_SPEC_ONLY, info);
+
+			if (found)
+			{
+				file.name = QString::fromUtf8(info.fname.c_str());
+				file.file_hash = info.hash.toStdString();
+			}
+		}
+
+		RsQThreadUtils::postToObject([self,files]()
+		{
+			if (!self)
+				return;
+
+			self->mFileLookupRunning = false;
+
+			for (const auto& f : files)
+			{
+				auto it = self->top_level_hashes.find(f.first);
+
+				if (it == self->top_level_hashes.end())
+					continue;	// no longer shown
+
+				self->mTunnelFiles[f.first] = f.second;
+				self->showFileOfHash(it->second, f.first);
+			}
+		}, qApp);
+	});
 }
