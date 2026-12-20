@@ -209,7 +209,7 @@ void WireNotifyGroupItem::fill()
     if(mGroup.mMeta.mLastPost==0)
         ui->infoLastPost->setText(tr("Never"));
     else
-        ui->infoLastPost->setText(DateTime::formatLongDateTime(mGroup.mMeta.mLastPost));
+        ui->infoLastPost->setText(DateTime::formatDateTime(mGroup.mMeta.mLastPost));
 
     // Set title based on event type
     switch(mEventCode)
