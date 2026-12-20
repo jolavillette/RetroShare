@@ -50,14 +50,15 @@ colour, which depends on the style of the interface.
   text is at least 3 characters long.
 - **Advanced** (tooltip **Advanced Search**): opens the advanced search
   window described below.
+- **Distant files** (tooltip **Multi-hop search at distance 6 in the network
+  (always reports available files)**): sends an anonymous search request
+  through your friends, to their friends and so on, up to 6 hops away. Only
+  files that their owners allow to be searched anonymously are found. The
+  only one checked when RetroShare starts.
 - **Browsable files** (tooltip **Search inside "browsable" files of your
   friends**): looks in the directories that your friends let you see in the
   **Friends files** tab. The answer is immediate, because the lists of these
   files are already on your node.
-- **Distant** (tooltip **Multi-hop search at distance 6 in the network (always
-  reports available files)**): sends an anonymous search request through your
-  friends, to their friends and so on, up to 6 hops away. Only files that
-  their owners allow to be searched anonymously are found.
 - **Own files** (tooltip **Include files from your own file list in the search
   result**): also looks in the files you share.
 - **Clear** (tooltip **Close all Search Results**): removes all the searches
@@ -124,8 +125,8 @@ Right click a search.
 
 The advanced search combines several conditions on the name, the location,
 the date or the size of the files. It looks in the places checked in the
-Search tab: **Browsable files**, **Distant**, **Own files**. The window closes
-when you leave the Search tab.
+Search tab: **Distant files**, **Browsable files**, **Own files**. The window
+closes when you leave the Search tab.
 
 The **Search Criteria** box holds one line per condition. A line is made of:
 
@@ -181,8 +182,8 @@ The list has the columns **Filename**, **Hash**, **Size** and
 
 ### Find and download a file
 
-1. Check **Distant**, and **Browsable files** if you also want the files of
-   your friends.
+1. Leave **Distant files** checked, and check **Browsable files** if you also
+   want the files your friends let you browse.
 2. Type at least 3 characters and press Enter.
 3. Wait for the results, then sort them by **Sources**: a file with more
    sources downloads better.
