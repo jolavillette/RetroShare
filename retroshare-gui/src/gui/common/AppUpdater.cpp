@@ -226,7 +226,13 @@ QString AppUpdater::platformName()
 #elif defined(Q_OS_MACOS)
 	return "macos";
 #elif defined(Q_OS_LINUX)
+#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
+	// The Qt5 AppImage is the one for older systems: the Qt6 one needs a newer
+	// glibc and would not start there.
+	return "linux-qt5";
+#else
 	return "linux";
+#endif
 #else
 	return QString();
 #endif
