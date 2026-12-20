@@ -9,6 +9,15 @@ FROM debian:11
 
 ENV DEBIAN_FRONTEND=noninteractive
 
+# Debian 11 is out of support: its security updates are on archive.debian.org
+# only, whose Release files are past their validity date.
+RUN printf '%s\n' \
+      'deb http://archive.debian.org/debian bullseye main' \
+      'deb http://archive.debian.org/debian-security bullseye-security main' \
+      > /etc/apt/sources.list \
+  && rm -f /etc/apt/sources.list.d/*.sources /etc/apt/sources.list.d/*.list \
+  && echo 'Acquire::Check-Valid-Until "false";' > /etc/apt/apt.conf.d/99archive
+
 # Build toolchain + RetroShare deps (Qt5), mirrors BUILD-cmake.md's Qt5 list,
 # plus what linuxdeploy needs (file, patchelf, desktop-file-utils, wget).
 RUN apt-get update && apt-get install -y --no-install-recommends \
