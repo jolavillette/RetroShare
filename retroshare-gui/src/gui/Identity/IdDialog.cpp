@@ -2595,6 +2595,9 @@ void IdDialog::toggleColumnVisible()
     bool visible = action->isChecked();
 
     ui->idTreeWidget->setColumnHidden(column, !visible);
+
+    // The search looks in the visible columns only: apply it again to the new set of columns.
+    filterIds();
 }
 void IdDialog::IdListCustomPopupMenu( QPoint )
 {
