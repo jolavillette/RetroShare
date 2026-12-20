@@ -101,6 +101,10 @@ void ChatTabWidget::tabInfoChanged(ChatDialog *dialog)
 {
 	int tab = indexOf(dialog);
 	if (tab >= 0) {
+		if (tabText(tab) != dialog->getTitle()) {
+			setTabText(tab, dialog->getTitle());
+		}
+
 		if (dialog->isTyping()) {
 			setBlinking(tab, false);
             setTabIcon(tab, FilesDefs::getIconFromQtResourcePath(IMAGE_TYPING));
