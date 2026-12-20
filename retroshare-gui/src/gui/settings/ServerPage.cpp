@@ -1610,12 +1610,40 @@ void ServerPage::saveAddressesHiddenNode()
     load();
 }
 
+/** Asks the outgoing proxies and SAMv3 whether they answer. Nothing waits for
+ *  them: each answer shows the lights again when it comes. */
 void ServerPage::updateOutProxyIndicator()
 {
     MainWindow::getInstance()->torstatusReset();
 
+    const uint32_t check = ++mOutProxyCheck;
+
+    const auto keepAnswer = [this, check](bool *answer)
+    {
+        return [this, check, answer](bool answers)
+        {
+            if(check != mOutProxyCheck)	// a newer check has started since
+                return;
+
+            *answer = answers;
+            showOutProxyIndicators();
+        };
+    };
+
+    RsNetUtil::checkTcpServer(ui.hiddenpage_proxyAddress_tor->text(), ui.hiddenpage_proxyPort_tor->text().toInt(), 500, this, keepAnswer(&mTorProxyAnswers));
+
+    // With SAMv3 on, the I2P light shows the state of SAM: there is no I2P proxy port to try.
+    if (!(mHiddenType == RS_HIDDEN_TYPE_I2P && mSamSettings.enable))
+        RsNetUtil::checkTcpServer(ui.hiddenpage_proxyAddress_i2p->text(), ui.hiddenpage_proxyPort_i2p->text().toInt(), 500, this, keepAnswer(&mI2pProxyAnswers));
+
+    RsNetUtil::checkTcpServer(ui.hiddenpage_proxyAddress_i2p_2->text(), 7656, 1000, this, keepAnswer(&mSamAccessible));
+}
+
+/** The lights of the outgoing proxies and SAMv3, from the last answers. */
+void ServerPage::showOutProxyIndicators()
+{
     // Tor
-    if(RsNetUtil::tcpServerAnswers(ui.hiddenpage_proxyAddress_tor->text(),ui.hiddenpage_proxyPort_tor->text().toInt(),500))
+    if(mTorProxyAnswers)
     {
         ui.iconlabel_tor_outgoing->setPixmap(FilesDefs::getPixmapFromQtResourcePath(ICON_STATUS_OK)) ;
         ui.iconlabel_tor_outgoing->setToolTip(tr("Proxy seems to work.")) ;
@@ -1649,7 +1677,7 @@ void ServerPage::updateOutProxyIndicator()
 	}
 	else
 	{
-		if(RsNetUtil::tcpServerAnswers(ui.hiddenpage_proxyAddress_i2p->text(),ui.hiddenpage_proxyPort_i2p->text().toInt(),500))
+		if(mI2pProxyAnswers)
 		{
 			ui.iconlabel_i2p_outgoing->setPixmap(FilesDefs::getPixmapFromQtResourcePath(ICON_STATUS_OK)) ;
 			ui.iconlabel_i2p_outgoing->setToolTip(tr("Proxy seems to work.")) ;
@@ -1662,7 +1690,7 @@ void ServerPage::updateOutProxyIndicator()
 			ui.label_i2p_outgoing->setText(tr("I2P proxy is not enabled")) ;
 		}
 	}
-	if(true == (mSamAccessible = RsNetUtil::tcpServerAnswers(ui.hiddenpage_proxyAddress_i2p_2->text(), 7656, 1000)))
+	if(mSamAccessible)
     {
         ui.iconlabel_i2p_outgoing_2->setPixmap(FilesDefs::getPixmapFromQtResourcePath(ICON_STATUS_OK)) ;
 		ui.iconlabel_i2p_outgoing_2->setToolTip(tr("SAMv3 is running and accessible")) ;

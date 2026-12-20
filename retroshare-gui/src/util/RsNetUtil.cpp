@@ -20,8 +20,12 @@
 
 #include <QCoreApplication>
 #include <QHostAddress>
+#include <QPointer>
 #include <QStringList>
 #include <QTcpSocket>
+#include <QTimer>
+
+#include <memory>
 
 #include "RsNetUtil.h"
 
@@ -117,12 +121,47 @@ QString RsNetUtil::printAddrRange(const struct sockaddr_storage& addr, uint8_t m
 	return QCoreApplication::translate("RsNetUtil", "Invalid format");
 }
 
-bool RsNetUtil::tcpServerAnswers(const QString& host, quint16 port, int msecs)
+void RsNetUtil::checkTcpServer(const QString& host, quint16 port, int msecs, QObject *context,
+                               const std::function<void(bool answers)>& answered)
 {
-	QTcpSocket socket;
-	socket.connectToHost(host, port);
+	/* The socket is not a child of context: destroyed with it, it would report
+	 * its end to a context half destroyed. It deletes itself once answered. */
+	QTcpSocket *socket = new QTcpSocket;
+	QTimer *timer = new QTimer(socket);
+	timer->setSingleShot(true);
+
+	QPointer<QObject> guard(context);
+	std::shared_ptr<bool> done = std::make_shared<bool>(false);
+
+	auto finish = [socket, timer, guard, done, answered](bool answers)
+	{
+		if(*done)	// the socket ends with more than one signal
+			return;
+
+		*done = true;
+		timer->stop();
+		socket->deleteLater();
+
+		if(guard)
+			answered(answers);
+	};
 
 	/* A connection counts only with a peer address: Qt on macOS reports a
 	 * connection to a local port nothing listens on as made, without a peer. */
-	return socket.waitForConnected(msecs) && !socket.peerAddress().isNull();
+	QObject::connect(socket, &QTcpSocket::connected, socket, [socket, finish]()
+	{
+		finish(!socket->peerAddress().isNull());
+	});
+
+	/* Refused, unreachable or no such host: the socket is unconnected again. */
+	QObject::connect(socket, &QAbstractSocket::stateChanged, socket, [finish](QAbstractSocket::SocketState state)
+	{
+		if(state == QAbstractSocket::UnconnectedState)
+			finish(false);
+	});
+
+	QObject::connect(timer, &QTimer::timeout, socket, [finish]() { finish(false); });
+
+	timer->start(msecs);
+	socket->connectToHost(host, port);
 }
