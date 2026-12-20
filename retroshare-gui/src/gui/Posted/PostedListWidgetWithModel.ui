@@ -232,7 +232,7 @@ p, li { white-space: pre-wrap; }
                </font>
               </property>
               <property name="text">
-               <string>Created</string>
+               <string>Created:</string>
               </property>
              </widget>
             </item>
