@@ -42,6 +42,7 @@ ENV PATH=/opt/linuxdeploy:/usr/local/bin:$PATH
 # purpose: the big apt layer above stays a cache hit, so adding a package here
 # only installs that package instead of reinstalling the whole toolchain.
 #   libxss-dev  -> xscrnsaver.pc (GUI idle detection, retroshare-gui CMakeLists:408)
+#   libsecret-1-dev -> libsecret-1.pc (RS_AUTOLOGIN, the Remember Password box)
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      libx11-dev libxss-dev libsqlite3-dev \
+      libx11-dev libxss-dev libsqlite3-dev libsecret-1-dev \
   && rm -rf /var/lib/apt/lists/*
