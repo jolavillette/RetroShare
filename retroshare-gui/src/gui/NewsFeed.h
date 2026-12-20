@@ -116,6 +116,7 @@ private:
 
 	void addFeedItem(FeedItem *item);
 	void addFeedItemIfUnique(FeedItem *item, bool replace);
+	void addPluginFeedItems(FeedNotify *feedNotify);
 	void remUniqueFeedItem(FeedItem *item);
 #if 0
 	void addFeedItemBlogNew(const RsFeedItem &fi);
