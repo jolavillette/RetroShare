@@ -5078,6 +5078,85 @@ et utiliser le bouton d&apos;importation pour la charger</translation>
         <source>Node</source>
         <translation>Noeud</translation>
     </message>
+    <message>
+        <location filename="../gui/settings/CryptoPage.cpp" line="+1"/>
+        <source>RetroShare 0.6.7:</source>
+        <translation>RetroShare 0.6.7 :</translation>
+    </message>
+    <message>
+        <location filename="../gui/settings/CryptoPage.cpp" line="+1"/>
+        <source>Friends who use RetroShare 0.6.7 or older cannot add this profile: they are told that your certificate is not valid.</source>
+        <translation>Les amis qui utilisent RetroShare 0.6.7 ou plus ancien ne peuvent pas ajouter ce profil : on leur dit que votre certificat n&apos;est pas valide.</translation>
+    </message>
+    <message>
+        <location filename="../gui/settings/CryptoPage.cpp" line="+1"/>
+        <source>Make readable by RetroShare 0.6.7</source>
+        <translation>Rendre lisible par RetroShare 0.6.7</translation>
+    </message>
+    <message>
+        <location filename="../gui/settings/CryptoPage.cpp" line="+1"/>
+        <source>The key of this profile is signed in the way RetroShare 0.6.7 and older read.</source>
+        <translation>La clé de ce profil est signée de la façon que lisent RetroShare 0.6.7 et les versions plus anciennes.</translation>
+    </message>
+    <message>
+        <location filename="../gui/settings/CryptoPage.cpp" line="+1"/>
+        <source>Put the original signature back</source>
+        <translation>Remettre la signature d&apos;origine</translation>
+    </message>
+    <message>
+        <location filename="../gui/settings/CryptoPage.cpp" line="+1"/>
+        <source>The key of this profile gets back the signature it had when it was created. RetroShare 0.6.7 and older will again refuse your certificate.
+
+The key itself, your profile and your friends stay the same.
+
+Put the original signature back?</source>
+        <translation>La clé de ce profil retrouve la signature qu&apos;elle avait à sa création. RetroShare 0.6.7 et les versions plus anciennes refuseront de nouveau votre certificat.
+
+La clé elle-même, votre profil et vos amis restent les mêmes.
+
+Remettre la signature d&apos;origine ?</translation>
+    </message>
+    <message>
+        <location filename="../gui/settings/CryptoPage.cpp" line="+1"/>
+        <source>The signature was not put back.</source>
+        <translation>La signature n&apos;a pas été remise.</translation>
+    </message>
+    <message>
+        <location filename="../gui/settings/CryptoPage.cpp" line="+1"/>
+        <source>RetroShare 0.6.7 and older cannot read the key of this profile: a friend who uses one of them is told that your certificate is not valid.
+
+Your key can be signed again in the way these versions read. The key itself, your profile and your friends stay the same. Your key files are copied first, and the original signature can be put back from this page at any time.
+
+Afterwards, send your certificate again to the friends who could not add you.
+
+Sign the key again?</source>
+        <translation>RetroShare 0.6.7 et les versions plus anciennes ne savent pas lire la clé de ce profil : un ami qui utilise l&apos;une d&apos;elles se voit dire que votre certificat n&apos;est pas valide.
+
+Votre clé peut être signée de nouveau de la façon que lisent ces versions. La clé elle-même, votre profil et vos amis restent les mêmes. Vos fichiers de clés sont d&apos;abord copiés, et la signature d&apos;origine peut être remise depuis cette page à tout moment.
+
+Ensuite, renvoyez votre certificat aux amis qui n&apos;arrivaient pas à vous ajouter.
+
+Signer la clé de nouveau ?</translation>
+    </message>
+    <message>
+        <location filename="../gui/settings/CryptoPage.cpp" line="+1"/>
+        <source>Profile password needed.</source>
+        <translation>Mot de passe du profil requis.</translation>
+    </message>
+    <message>
+        <location filename="../gui/settings/CryptoPage.cpp" line="+1"/>
+        <source>RetroShare 0.6.7 and older can now read your certificate.
+
+Send your certificate again to the friends who could not add you.</source>
+        <translation>RetroShare 0.6.7 et les versions plus anciennes peuvent maintenant lire votre certificat.
+
+Renvoyez votre certificat aux amis qui n&apos;arrivaient pas à vous ajouter.</translation>
+    </message>
+    <message>
+        <location filename="../gui/settings/CryptoPage.cpp" line="+1"/>
+        <source>The key was not changed.</source>
+        <translation>La clé n&apos;a pas été modifiée.</translation>
+    </message>
 </context>
 <context>
     <name>DHTGraphSource</name>
