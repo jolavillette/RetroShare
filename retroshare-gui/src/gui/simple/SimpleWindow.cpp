@@ -61,6 +61,9 @@
 #include "retroshare/rsfriendserver.h"
 #include "retroshare/rsevents.h"
 #include <QShowEvent>
+#include <QRegularExpression>
+#include <set>
+#include "gui/RetroShareLink.h"
 
 // Posts asked from friends for a followed channel: one year, just under the 372 days posts are kept.
 static const uint32_t SIMPLE_SYNC_PERIOD = 365 * 86400;
@@ -767,6 +770,79 @@ void SimpleNewsPage::fillGrid()
 	                   tr("The latest posts of all the channels you follow. Double-click one to see and download it."));
 }
 
+// One file to get for a post: attached to it, or behind a file or collection link in its text.
+struct SimplePostFile
+{
+	std::string name;
+	RsFileHash hash;
+	uint64_t size;
+	std::string folder;	// under the download folder, for the files of a collection
+};
+
+// A file or folder name from a post, made safe as one component of a path.
+static std::string safeName(const std::string& name)
+{
+	std::string out;
+	for(char c: name)
+		out += (c == '/' || c == '\\' || c == ':')? '_' : c;
+	if(out == "." || out == "..")
+		out = "_";
+	return out;
+}
+
+static void addTree(const RsFileTree& tree, RsFileTree::DirIndex dir, const std::string& folder,
+                    std::vector<SimplePostFile>& out)
+{
+	const RsFileTree::DirData& dd = tree.directoryData(dir);
+	for(uint64_t f: dd.subfiles)
+	{
+		const RsFileTree::FileData& fd = tree.fileData(f);
+		out.push_back({ fd.name, fd.hash, fd.size, folder });
+	}
+	for(uint64_t d: dd.subdirs)
+	{
+		const std::string sub = safeName(tree.directoryData(d).name);
+		addTree(tree, d, folder.empty()? sub : folder + "/" + sub, out);
+	}
+}
+
+// Channels often give their files as retroshare:// links in the text, not as attachments: take both.
+static std::vector<SimplePostFile> filesOfPost(const SimpleNewsPage::Post& p)
+{
+	std::vector<SimplePostFile> out;
+	for(const RsGxsFile& f: p.files)
+		out.push_back({ f.mName, f.mHash, f.mSize, std::string() });
+
+	static const QRegularExpression rx("retroshare://[^\"'<>\\s]+");
+	QRegularExpressionMatchIterator it = rx.globalMatch(p.text);
+	while(it.hasNext())
+	{
+		QString url = it.next().captured(0);
+		url.replace("&amp;", "&");
+		RetroShareLink link(url);
+		if(!link.valid())
+			continue;
+
+		if(link.type() == RetroShareLink::TYPE_FILE || link.type() == RetroShareLink::TYPE_EXTRAFILE)
+			out.push_back({ link.name().toUtf8().constData(), RsFileHash(link.hash().toStdString()), link.size(),
+			                std::string() });
+		else if(link.type() == RetroShareLink::TYPE_FILE_TREE)
+		{
+			std::unique_ptr<RsFileTree> tree = RsFileTree::fromRadix64(link.radix().toStdString());
+			if(tree && tree->numDirs() > 0)
+				addTree(*tree, tree->root(), safeName(link.name().toUtf8().constData()), out);
+		}
+	}
+
+	// Once each, whatever the number of links that name it.
+	std::set<RsFileHash> seen;
+	std::vector<SimplePostFile> unique;
+	for(const SimplePostFile& f: out)
+		if(!f.hash.isNull() && seen.insert(f.hash).second)
+			unique.push_back(f);
+	return unique;
+}
+
 void SimpleNewsPage::open(QListWidgetItem *item)
 {
 	if(!item)
@@ -795,34 +871,40 @@ void SimpleNewsPage::open(QListWidgetItem *item)
 	top->addLayout(right, 1);
 	l->addLayout(top, 1);
 
+	const std::vector<SimplePostFile> to_get = filesOfPost(p);
 	uint64_t total = 0;
 	QListWidget *files = new QListWidget;
-	for(const RsGxsFile& f: p.files)
+	for(const SimplePostFile& f: to_get)
 	{
-		files->addItem(QString::fromUtf8(f.mName.c_str()) + "  (" + misc::friendlyUnit(f.mSize) + ")");
-		total += f.mSize;
+		const std::string shown = f.folder.empty()? f.name : f.folder + "/" + f.name;
+		files->addItem(QString::fromUtf8(shown.c_str()) + "  (" + misc::friendlyUnit(f.size) + ")");
+		total += f.size;
 	}
 	files->setMaximumHeight(120);
 	l->addWidget(files);
 
 	QHBoxLayout *buttons = new QHBoxLayout;
-	QLabel *state = makeHint(p.files.empty()? tr("No file in this post.") : tr("%1 files, %2").arg(p.files.size()).arg(misc::friendlyUnit(total)));
+	QLabel *state = makeHint(to_get.empty()? tr("No file in this post.") : tr("%1 files, %2").arg(to_get.size()).arg(misc::friendlyUnit(total)));
 	QPushButton *dl = new QPushButton(tr("Download"));
 	dl->setObjectName("primary");
-	dl->setEnabled(!p.files.empty());
+	dl->setEnabled(!to_get.empty());
 	QPushButton *close = new QPushButton(tr("Close"));
 	buttons->addWidget(state, 1);
 	buttons->addWidget(dl);
 	buttons->addWidget(close);
 	l->addLayout(buttons);
 
-	const std::vector<RsGxsFile> to_get = p.files;
 	connect(dl, &QPushButton::clicked, &d, [to_get,state,dl]()
 	{
 		int added = 0;
-		for(const RsGxsFile& f: to_get)
-			if(rsFiles && rsFiles->FileRequest(f.mName, f.mHash, f.mSize, "", RS_FILE_REQ_ANONYMOUS_ROUTING, std::list<RsPeerId>()))
+		const std::string base = rsFiles? rsFiles->getDownloadDirectory() : std::string();
+		for(const SimplePostFile& f: to_get)
+		{
+			// The files of a collection go in its own folder, as in the classic interface.
+			const std::string dest = f.folder.empty()? std::string() : base + "/" + f.folder;
+			if(rsFiles && rsFiles->FileRequest(f.name, f.hash, f.size, dest, RS_FILE_REQ_ANONYMOUS_ROUTING, std::list<RsPeerId>()))
 				++added;
+		}
 		state->setText(SimpleNewsPage::tr("%1 files added to your downloads.").arg(added));
 		dl->setEnabled(false);
 	});
