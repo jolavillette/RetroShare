@@ -126,6 +126,7 @@ public:
 		qint64 publishTs = 0;
 		QByteArray thumbnail;
 		std::vector<RsGxsFile> files;
+		QString fileNames;	// of its attachments and linked files, one per line: they tell series and seasons
 	};
 
 private slots:

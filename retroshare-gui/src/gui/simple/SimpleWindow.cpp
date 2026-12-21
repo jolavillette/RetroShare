@@ -879,6 +879,7 @@ void SimpleNewsPage::setFilter()
 }
 
 static void indexPosters(const std::vector<SimpleNewsPage::Post>& posts);
+static QString fileNamesOf(const SimpleNewsPage::Post& p);
 
 void SimpleNewsPage::showPosts(const std::vector<Post>& posts)
 {
@@ -886,7 +887,10 @@ void SimpleNewsPage::showPosts(const std::vector<Post>& posts)
 
 	// Settings are read on the GUI thread only.
 	for(Post& p: mPosts)
-		p.category = postCategory(p.title, p.text, channelCategory(p.channelId, p.channel));
+	{
+		p.fileNames = fileNamesOf(p);
+		p.category = postCategory(p.title, p.fileNames + "\n" + p.text, channelCategory(p.channelId, p.channel));	// file names first: the text is cut
+	}
 
 	indexPosters(mPosts);
 	fillGrid();
@@ -937,6 +941,17 @@ static int seasonOf(const QString& title, const QString& text)
 	return 0;
 }
 
+// The seasons of the episodes a post gives (Show.S02E05.mkv, Show S02 E05...).
+static std::set<int> seasonsOfFiles(const QString& names)
+{
+	static const QRegularExpression rx("\\bS(\\d{1,2})\\s*E\\d{1,3}", QRegularExpression::CaseInsensitiveOption);
+	std::set<int> seasons;
+	QRegularExpressionMatchIterator it = rx.globalMatch(names);
+	while(it.hasNext())
+		seasons.insert(it.next().captured(1).toInt());
+	return seasons;
+}
+
 static QString seasonsText(const std::set<int>& seasons)
 {
 	if(seasons.empty())
@@ -981,8 +996,12 @@ void SimpleNewsPage::fillGrid()
 			const std::vector<int>& posts = mSeries[key];
 			std::set<int> seasons;
 			for(int i: posts)
+			{
 				if(int s = seasonOf(mPosts[i].title, mPosts[i].text))
 					seasons.insert(s);
+				for(int s: seasonsOfFiles(mPosts[i].fileNames))
+					seasons.insert(s);
+			}
 			QString under = seasonsText(seasons);
 			if(posts.size() > 1)
 				under = (under.isEmpty()? QString() : under + " - ") + tr("%1 posts").arg(posts.size());
@@ -1082,6 +1101,14 @@ static std::vector<SimplePostFile> filesOfPost(const SimpleNewsPage::Post& p)
 	return unique;
 }
 
+static QString fileNamesOf(const SimpleNewsPage::Post& p)
+{
+	QStringList names;
+	for(const SimplePostFile& f: filesOfPost(p))
+		names << QString::fromUtf8(f.name.c_str());
+	return names.join("\n");
+}
+
 struct SimplePosterIndex
 {
 	std::map<RsFileHash,QByteArray> byFile;
@@ -1153,7 +1180,16 @@ void SimpleNewsPage::openSeries(const QString& key)
 		return;
 	std::vector<std::pair<int,int>> rows;	// season, post
 	for(int i: found->second)
-		rows.push_back({ seasonOf(mPosts[i].title, mPosts[i].text), i });
+	{
+		int season = seasonOf(mPosts[i].title, mPosts[i].text);
+		if(!season)
+		{
+			const std::set<int> fromFiles = seasonsOfFiles(mPosts[i].fileNames);
+			if(!fromFiles.empty())
+				season = *fromFiles.begin();
+		}
+		rows.push_back({ season, i });
+	}
 	std::stable_sort(rows.begin(), rows.end(), [](const std::pair<int,int>& a, const std::pair<int,int>& b)
 	{ return a.first < b.first; });
 
