@@ -24,10 +24,12 @@
 #include <map>
 
 #include "retroshare/rstypes.h"
+#include "retroshare/rsgxscommon.h"
 
 class QLabel;
 class QLineEdit;
 class QListWidget;
+class QListWidgetItem;
 class QPushButton;
 class QStackedWidget;
 class QTimer;
@@ -96,6 +98,37 @@ private:
 	QListWidget *mFriends;
 	QLabel *mFriendServerState;
 	QTimer *mTimer;
+};
+
+/// The latest posts of all subscribed channels in one grid, with their thumbnails.
+class SimpleNewsPage: public QWidget
+{
+	Q_OBJECT
+public:
+	explicit SimpleNewsPage(QWidget *parent = nullptr);
+
+	struct Post
+	{
+		QString title;
+		QString channel;
+		QString text;
+		qint64 publishTs = 0;
+		QByteArray thumbnail;
+		std::vector<RsGxsFile> files;
+	};
+
+private slots:
+	void refresh();
+	void open(QListWidgetItem *item);
+
+private:
+	void showPosts(const std::vector<Post>& posts);
+
+	QListWidget *mGrid;
+	QLabel *mInfo;
+	QTimer *mTimer;
+	std::vector<Post> mPosts;
+	bool mLoading;
 };
 
 /// The window of the simple interface: a side menu and its pages.

@@ -43,6 +43,16 @@
 #include "util/misc.h"
 
 #include "retroshare/rsfiles.h"
+#include "retroshare/rsgxschannels.h"
+#include "retroshare/rsgxsflags.h"
+#include "util/qtthreadsutils.h"
+#include "util/rsthreads.h"
+
+#include <QPainter>
+#include <QDateTime>
+#include <QDialog>
+#include <QTextBrowser>
+#include <algorithm>
 #include "retroshare/rspeers.h"
 #include "retroshare/rsfriendserver.h"
 
@@ -465,6 +475,229 @@ void SimpleFriendsPage::addFriend()
 }
 
 /******************************************************************************/
+/*                                New releases                                */
+/******************************************************************************/
+
+static const int NEWS_MAX_POSTS = 60;
+static const QSize POSTER_SIZE(150, 210);
+
+// A poster for a post without a thumbnail: a colour from its title, and the title.
+static QPixmap drawnPoster(const QString& title)
+{
+	QPixmap p(POSTER_SIZE);
+	const auto h = qHash(title);
+	p.fill(QColor::fromHsv(int(h % 360), 120, 90));
+	QPainter painter(&p);
+	painter.setPen(QColor("#F2F2F2"));
+	QFont f = painter.font();
+	f.setBold(true);
+	f.setPointSize(13);
+	painter.setFont(f);
+	painter.drawText(QRect(10, 10, POSTER_SIZE.width()-20, POSTER_SIZE.height()-20), Qt::AlignLeft | Qt::AlignBottom | Qt::TextWordWrap, title);
+	return p;
+}
+
+static QPixmap posterOf(const SimpleNewsPage::Post& post)
+{
+	QPixmap thumb;
+
+	if(!post.thumbnail.isEmpty() && thumb.loadFromData(post.thumbnail))
+	{
+		// Fit the poster box, on a dark background.
+		QPixmap p(POSTER_SIZE);
+		p.fill(QColor("#171A21"));
+		QPixmap scaled = thumb.scaled(POSTER_SIZE, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+		QPainter painter(&p);
+		painter.drawPixmap((POSTER_SIZE.width()-scaled.width())/2, (POSTER_SIZE.height()-scaled.height())/2, scaled);
+		return p;
+	}
+	return drawnPoster(post.title);
+}
+
+SimpleNewsPage::SimpleNewsPage(QWidget *parent): QWidget(parent), mLoading(false)
+{
+	QVBoxLayout *l = new QVBoxLayout(this);
+	l->addWidget(makeTitle(tr("New releases")));
+	mInfo = makeHint(tr("The latest posts of all the channels you follow."));
+	l->addWidget(mInfo);
+
+	mGrid = new QListWidget;
+	mGrid->setViewMode(QListView::IconMode);
+	mGrid->setIconSize(POSTER_SIZE);
+	mGrid->setGridSize(QSize(POSTER_SIZE.width()+20, POSTER_SIZE.height()+56));
+	mGrid->setResizeMode(QListView::Adjust);
+	mGrid->setMovement(QListView::Static);
+	mGrid->setWordWrap(true);
+	mGrid->setUniformItemSizes(true);
+	l->addWidget(mGrid, 1);
+
+	connect(mGrid, SIGNAL(itemDoubleClicked(QListWidgetItem*)), this, SLOT(open(QListWidgetItem*)));
+
+	mTimer = new QTimer(this);
+	connect(mTimer, SIGNAL(timeout()), this, SLOT(refresh()));
+	mTimer->start(120000);
+}
+
+void SimpleNewsPage::refresh()
+{
+	if(!rsGxsChannels || !isVisible() || mLoading)
+		return;
+
+	mLoading = true;
+	QPointer<SimpleNewsPage> self(this);
+
+	// Blocking channel calls: not on the GUI thread.
+	RsThread::async([self]()
+	{
+		std::vector<Post> posts;
+		std::list<RsGroupMetaData> channels;
+		rsGxsChannels->getChannelsSummaries(channels);
+
+		struct Ref { qint64 ts; RsGxsGroupId channel; RsGxsMessageId msg; };
+		std::vector<Ref> refs;
+		std::map<RsGxsGroupId,std::string> names;
+
+		for(const RsGroupMetaData& g: channels)
+		{
+			if(!IS_GROUP_SUBSCRIBED(g.mSubscribeFlags))
+				continue;
+
+			names[g.mGroupId] = g.mGroupName;
+			std::vector<RsMsgMetaData> summaries;
+
+			if(!rsGxsChannels->getContentSummaries(g.mGroupId, summaries))
+				continue;
+
+			for(const RsMsgMetaData& m: summaries)
+				if(m.mParentId.isNull())	// posts, not comments
+					refs.push_back({ qint64(m.mPublishTs), g.mGroupId, m.mMsgId });
+		}
+
+		std::sort(refs.begin(), refs.end(), [](const Ref& a, const Ref& b) { return a.ts > b.ts; });
+		if(refs.size() > size_t(NEWS_MAX_POSTS))
+			refs.resize(NEWS_MAX_POSTS);
+
+		std::map<RsGxsGroupId,std::set<RsGxsMessageId>> wanted;
+		for(const Ref& r: refs)
+			wanted[r.channel].insert(r.msg);
+
+		for(const auto& w: wanted)
+		{
+			std::vector<RsGxsChannelPost> channel_posts;
+			std::vector<RsGxsComment> comments;
+			std::vector<RsGxsVote> votes;
+
+			if(!rsGxsChannels->getChannelContent(w.first, w.second, channel_posts, comments, votes))
+				continue;
+
+			for(const RsGxsChannelPost& cp: channel_posts)
+			{
+				Post p;
+				p.title = QString::fromUtf8(cp.mMeta.mMsgName.c_str());
+				p.channel = QString::fromUtf8(names[w.first].c_str());
+				p.text = QString::fromUtf8(cp.mMsg.c_str());
+				p.publishTs = cp.mMeta.mPublishTs;
+				if(!cp.mThumbnail.empty())
+					p.thumbnail = QByteArray(reinterpret_cast<const char*>(cp.mThumbnail.mData), int(cp.mThumbnail.mSize));
+				p.files.assign(cp.mFiles.begin(), cp.mFiles.end());
+				posts.push_back(std::move(p));
+			}
+		}
+
+		std::sort(posts.begin(), posts.end(), [](const Post& a, const Post& b) { return a.publishTs > b.publishTs; });
+
+		RsQThreadUtils::postToObject([self,posts]()
+		{
+			if(!self)
+				return;
+			self->mLoading = false;
+			self->showPosts(posts);
+		}, qApp);
+	});
+}
+
+void SimpleNewsPage::showPosts(const std::vector<Post>& posts)
+{
+	mPosts = posts;
+	mGrid->clear();
+
+	for(size_t i = 0; i < mPosts.size(); ++i)
+	{
+		QListWidgetItem *it = new QListWidgetItem(QIcon(posterOf(mPosts[i])), mPosts[i].title + "\n" + mPosts[i].channel);
+		it->setData(Qt::UserRole, int(i));
+		it->setToolTip(mPosts[i].title);
+		mGrid->addItem(it);
+	}
+
+	mInfo->setText(mPosts.empty()?
+	                   tr("Nothing yet: follow channels, or wait for your friends to bring the ones they follow.") :
+	                   tr("The latest posts of all the channels you follow. Double-click one to see and download it."));
+}
+
+void SimpleNewsPage::open(QListWidgetItem *item)
+{
+	if(!item)
+		return;
+	const int i = item->data(Qt::UserRole).toInt();
+	if(i < 0 || size_t(i) >= mPosts.size())
+		return;
+	const Post& p = mPosts[i];
+
+	QDialog d(this);
+	d.setWindowTitle(p.title);
+	d.setStyleSheet(SIMPLE_STYLE);
+	d.resize(640, 520);
+	QVBoxLayout *l = new QVBoxLayout(&d);
+
+	QHBoxLayout *top = new QHBoxLayout;
+	QLabel *poster = new QLabel;
+	poster->setPixmap(posterOf(p));
+	top->addWidget(poster);
+	QVBoxLayout *right = new QVBoxLayout;
+	right->addWidget(makeTitle(p.title));
+	right->addWidget(makeHint(p.channel + " - " + QDateTime::fromSecsSinceEpoch(p.publishTs).toString(Qt::TextDate)));
+	QTextBrowser *text = new QTextBrowser;
+	text->setHtml(p.text);
+	right->addWidget(text, 1);
+	top->addLayout(right, 1);
+	l->addLayout(top, 1);
+
+	uint64_t total = 0;
+	QListWidget *files = new QListWidget;
+	for(const RsGxsFile& f: p.files)
+	{
+		files->addItem(QString::fromUtf8(f.mName.c_str()) + "  (" + misc::friendlyUnit(f.mSize) + ")");
+		total += f.mSize;
+	}
+	files->setMaximumHeight(120);
+	l->addWidget(files);
+
+	QHBoxLayout *buttons = new QHBoxLayout;
+	QLabel *state = makeHint(p.files.empty()? tr("No file in this post.") : tr("%1 files, %2").arg(p.files.size()).arg(misc::friendlyUnit(total)));
+	QPushButton *dl = new QPushButton(tr("Download"));
+	dl->setObjectName("primary");
+	dl->setEnabled(!p.files.empty());
+	QPushButton *close = new QPushButton(tr("Close"));
+	buttons->addWidget(state, 1);
+	buttons->addWidget(dl);
+	buttons->addWidget(close);
+	l->addLayout(buttons);
+
+	const std::vector<RsGxsFile> to_get = p.files;
+	connect(dl, &QPushButton::clicked, &d, [to_get,state,dl]()
+	{
+		int added = 0;
+		for(const RsGxsFile& f: to_get)
+			if(rsFiles && rsFiles->FileRequest(f.mName, f.mHash, f.mSize, "", RS_FILE_REQ_ANONYMOUS_ROUTING, std::list<RsPeerId>()))
+				++added;
+		state->setText(SimpleNewsPage::tr("%1 files added to your downloads.").arg(added));
+		dl->setEnabled(false);
+	});
+	connect(close, SIGNAL(clicked()), &d, SLOT(accept()));
+	d.exec();
+}
+
+/******************************************************************************/
 /*                                  Window                                    */
 /******************************************************************************/
 
@@ -486,7 +719,7 @@ SimpleWindow::SimpleWindow(QWidget *parent): QMainWindow(parent)
 	mMenu = new QListWidget;
 	mMenu->setObjectName("menu");
 	mMenu->setFixedWidth(210);
-	mMenu->addItems({ tr("Search"), tr("Downloads"), tr("Friends"), tr("New releases"), tr("Library"),
+	mMenu->addItems({ tr("New releases"), tr("Search"), tr("Downloads"), tr("Friends"), tr("Library"),
 	                  tr("Channels"), tr("Messages") });
 	sl->addWidget(mMenu, 1);
 
@@ -496,10 +729,10 @@ SimpleWindow::SimpleWindow(QWidget *parent): QMainWindow(parent)
 	h->addWidget(side);
 
 	mPages = new QStackedWidget;
+	mPages->addWidget(new SimpleNewsPage);
 	mPages->addWidget(new SimpleSearchPage);
 	mPages->addWidget(new SimpleDownloadsPage);
 	mPages->addWidget(new SimpleFriendsPage);
-	mPages->addWidget(comingSoon(tr("New releases"), tr("The posts of all your channels, with their posters, in one place.")));
 	mPages->addWidget(comingSoon(tr("Library"), tr("Everything you downloaded, with its poster.")));
 	mPages->addWidget(comingSoon(tr("Channels"), tr("Follow channels, publish your own releases.")));
 	mPages->addWidget(comingSoon(tr("Messages"), tr("Private talks, encrypted end to end.")));
