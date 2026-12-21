@@ -27,6 +27,8 @@
 
 #include "rshare.h"
 #include "gui/MainWindow.h"
+#include "gui/common/UserNotify.h"
+#include <QSystemTrayIcon>
 #include "retroshare/rsinit.h"
 #include "gui/RsGUIEventManager.h"
 #include "gui/settings/rsharesettings.h"
@@ -116,6 +118,9 @@ void SimpleUi::enter()
 	{
 		w->hide();
 		w->setTrayIconVisible(false);
+		for(UserNotify *n: w->getUserNotifyList())
+			if(QSystemTrayIcon *t = n->getTrayIcon())
+				t->hide();	// UserNotify::update() keeps them hidden while the simple interface is active
 	}
 	sToastersWereDisabled = RsGUIEventManager::isAllDisable();
 	if(RsGUIEventManager *em = RsGUIEventManager::getInstance())
@@ -149,6 +154,8 @@ void SimpleUi::leave()
 	if(MainWindow *w = MainWindow::getInstance())
 	{
 		w->setTrayIconVisible(true);
+		for(UserNotify *n: w->getUserNotifyList())
+			n->updateIcon();
 		w->show();
 		w->raise();
 		w->activateWindow();
