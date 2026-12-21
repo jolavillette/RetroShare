@@ -187,13 +187,7 @@ if(NOT CMAKE_BUILD_TYPE)
 elseif(NOT BUILD_TYPE_UPPER IN_LIST BUILD_TYPES_UPPER)
 	message(FATAL_ERROR "Unrecognized build type: ${CMAKE_BUILD_TYPE}.")
 endif()
-get_property(LANGUAGES GLOBAL PROPERTY ENABLED_LANGUAGES)
-foreach(lang ${LANGUAGES})
-	# the resource compiler (windres) takes none of these options: -O is
-	# its output format option
-	if(lang STREQUAL "RC")
-		continue()
-	endif()
+foreach(lang C CXX)
 	string(APPEND CMAKE_${lang}_FLAGS_RELEASE        " -O3 -w -DNDEBUG")
 	string(APPEND CMAKE_${lang}_FLAGS_MINSIZEREL     " -Os -w -DNDEBUG")
 	string(APPEND CMAKE_${lang}_FLAGS_RELWITHDEBINFO " -O3 -g -DNDEBUG")
@@ -390,6 +384,11 @@ target_link_libraries(${PROJECT_NAME}
 	Qt${QT_VERSION_MAJOR}::Widgets
 	Qt${QT_VERSION_MAJOR}::Xml
 )
+
+# the GUI starts threads of its own: before glibc 2.34 they are in a library apart
+find_package(Threads REQUIRED)
+target_link_libraries(${PROJECT_NAME} PRIVATE Threads::Threads)
+
 if(QT_VERSION_MAJOR EQUAL 6)
 	target_link_libraries(${PROJECT_NAME} PRIVATE Qt6::Core5Compat)
 endif()
