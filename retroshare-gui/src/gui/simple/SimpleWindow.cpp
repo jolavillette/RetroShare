@@ -128,6 +128,7 @@ QLineEdit:focus { border-color: #FF9F43; }
 QPushButton { background: #262C36; border: none; border-radius: 8px; padding: 8px 16px; }
 QPushButton:hover { background: #2F3744; }
 QPushButton#primary { background: #FF9F43; color: #17120A; font-weight: bold; }
+QPushButton:checked { background: #FF9F43; color: #17120A; font-weight: bold; }
 QPushButton:disabled { color: #5B6372; }
 QTreeWidget, QListWidget { background: #171A21; color: #ECEEF2; border: 1px solid #262C36; border-radius: 8px; }
 QTreeWidget::item, QListWidget::item { padding: 4px; color: #ECEEF2; }
