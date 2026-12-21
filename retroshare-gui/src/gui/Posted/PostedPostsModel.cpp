@@ -903,7 +903,9 @@ void RsPostedPostsModel::deepUpdate()
 
 void RsPostedPostsModel::setPosts(const RsPostedGroup& group, std::vector<RsPostedPost>& posts)
 {
-	if(group.mMeta.mGroupId != mPostedGroup.mMeta.mGroupId)
+	const bool same_board = (group.mMeta.mGroupId == mPostedGroup.mMeta.mGroupId);
+
+	if(!same_board)
 	{
 		// Do not keep showing the posts of the previous board while the
 		// content of the new one is being fetched.
@@ -931,8 +933,23 @@ void RsPostedPostsModel::setPosts(const RsPostedGroup& group, std::vector<RsPost
 	// boardPostsLoaded() is emitted once the first window has its content.
 	mLoadPending = true;
 
-	uint32_t tmpval;
-	setFilter(QStringList(),tmpval);
+	if(same_board)
+	{
+		// Reload of the same board (a new post, a vote, a comment): the search filter and the page shown stay.
+		computeFilteredPosts();
+
+		if(mDisplayedStartIndex >= mFilteredPosts.size())
+			mDisplayedStartIndex = 0;
+
+		mDisplayedNbPosts = std::min(mDefaultDisplayedNbPosts, (uint32_t)mFilteredPosts.size() - mDisplayedStartIndex);
+
+		updateDisplayedWindow();
+	}
+	else
+	{
+		uint32_t tmpval;
+		setFilter(QStringList(),tmpval);
+	}
 }
 
 void RsPostedPostsModel::update_posts(const RsGxsGroupId& group_id)
