@@ -118,23 +118,10 @@ void UserNotify::createIcons(QMenu *notifyMenu)
 			DELETE_OBJECT(mNotifyIcon);
 
 			if (mTrayIcon == NULL) {
-				/* Create the tray icon for messages */
+				/* Create the tray icon for messages. It gets its picture in update(), when it is
+				 * first shown: on Windows setIcon() puts even a hidden icon in the tray, and each
+				 * call waits for explorer.exe. */
 				mTrayIcon = new QSystemTrayIcon(this);
-#ifdef Q_OS_WIN
-#if QT_VERSION >= QT_VERSION_CHECK (5, 10, 0)
-				// Set tray icon visible to hide it again with ::hide.
-				// ::hide or ::setVisible(false) does nothing when QSystemTrayIcon is hidden.
-				mTrayIcon->show();
-#endif
-#endif
-				mTrayIcon->setIcon(getIcon());
-#ifdef Q_OS_WIN
-#if QT_VERSION >= QT_VERSION_CHECK (5, 10, 0)
-				// Hide tray icon as workaround for Qt 5.10.0 (Windows only?)
-				// QSystemTrayIcon is initially not visible but the icon gets visible after the call to ::setIcon.
-				mTrayIcon->hide();
-#endif
-#endif
 				connect(mTrayIcon, SIGNAL(activated(QSystemTrayIcon::ActivationReason)), this, SLOT(trayIconClicked(QSystemTrayIcon::ActivationReason)));
 			}
 		}
@@ -201,6 +188,9 @@ void UserNotify::update()
 		mMainToolButton->setFont(font);
 	}
 
+	if (mTrayIcon && count && mTrayIcon->icon().isNull())
+		mTrayIcon->setIcon(getIcon());
+
 	if (mTrayIcon) {
 		if (count) {
 			mTrayIcon->setToolTip("RetroShare\n" + getTrayMessage(count > 1).arg(count));
@@ -253,7 +243,8 @@ void UserNotify::trayIconHovered()
 
 void UserNotify::blink(bool on)
 {
-	if (mTrayIcon) {
+	// A hidden icon is left alone: see createIcons().
+	if (mTrayIcon && mTrayIcon->isVisible()) {
 		bool blinking = notifyBlink();
 
 		if (blinking) {
