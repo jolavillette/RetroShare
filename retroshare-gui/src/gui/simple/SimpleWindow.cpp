@@ -46,6 +46,8 @@
 #include <QFileInfo>
 #include <QDir>
 #include "util/RsFile.h"
+#include <QStandardPaths>
+#include <QProcess>
 
 #include <QButtonGroup>
 #include <QComboBox>
@@ -454,7 +456,20 @@ void SimpleDownloadsPage::play()
 			mPlayLinks << path;
 	}
 
-	if(!QDesktopServices::openUrl(QUrl::fromLocalFile(path)))
+	// A media player rather than the program the desktop opens such files with (on some desktops an editor):
+	// VLC or mpv when installed, else the desktop's choice.
+	QString player = QStandardPaths::findExecutable("vlc");
+#ifdef WINDOWS_SYS
+	for(const QString& d: { qEnvironmentVariable("ProgramFiles"), qEnvironmentVariable("ProgramFiles(x86)") })
+		if(player.isEmpty() && !d.isEmpty() && QFileInfo::exists(d + "/VideoLAN/VLC/vlc.exe"))
+			player = d + "/VideoLAN/VLC/vlc.exe";
+#endif
+	if(player.isEmpty())
+		player = QStandardPaths::findExecutable("mpv");
+
+	const bool started = player.isEmpty()? QDesktopServices::openUrl(QUrl::fromLocalFile(path))
+	                                     : QProcess::startDetached(player, { path });
+	if(!started)
 		QMessageBox::warning(this, tr("Play"), tr("No program found to play \"%1\".").arg(name));
 }
 
