@@ -246,6 +246,19 @@ void GxsIdStatisticsWidget::updateData()
 	});
 }
 
+// The count axis of a histogram: 0 at the bottom, the largest count at the top, at most 5 steps, each on a
+// whole number (a largest count of 2 gives 0 1 2, not 0 0 1 1 2 with the top left out).
+static void drawCountAxis(QPainter& painter, const QFontMetricsF& fm, uint32_t max_entry, float right, float bottom, float height)
+{
+	const uint32_t steps = std::max(1u, std::min(5u, max_entry));
+
+	for(uint32_t i = 0; i <= steps; ++i)
+	{
+		QString txt = QString::number((int)rint(max_entry*i/(double)steps));
+		painter.drawText(right - QFontMetrics_horizontalAdvance(fm, txt), bottom - i*height/steps, txt);
+	}
+}
+
 void GxsIdStatisticsWidget::updateContent()
 {
     // Now draw the info int the widget's pixmap
@@ -341,11 +354,7 @@ void GxsIdStatisticsWidget::updateContent()
         painter.drawText(ox+4*cellx+i*2*cellx+cellx*1.5 - 0.5*QFontMetrics_horizontalAdvance(fm_times, txt),oy+celly,txt);
     }
 
-    for(int i=0;i<5;++i)
-    {
-        QString txt = QString::number((int)rint(max_entry*i/5.0));
-        painter.drawText(ox + 4*cellx - cellx - QFontMetrics_horizontalAdvance(fm_times, txt),oy - i*hist_height/5.0 * celly,txt );
-    }
+    drawCountAxis(painter, fm_times, max_entry, ox + 4*cellx - cellx, oy, hist_height*celly);
 
     oy += 2*celly;
     oy +=   celly;
@@ -379,11 +388,7 @@ void GxsIdStatisticsWidget::updateContent()
         painter.drawText(ox+4*cellx+i*2*cellx+cellx*1.5 - 0.5*QFontMetrics_horizontalAdvance(fm_times, txt),oy+celly,txt);
     }
 
-    for(int i=0;i<5;++i)
-    {
-        QString txt = QString::number((int)rint(max_entry*i/5.0));
-        painter.drawText(ox + 4*cellx - cellx - QFontMetrics_horizontalAdvance(fm_times, txt),oy - i*hist_height/5.0 * celly,txt );
-    }
+    drawCountAxis(painter, fm_times, max_entry, ox + 4*cellx - cellx, oy, hist_height*celly);
 
     oy += 2*celly;
 
