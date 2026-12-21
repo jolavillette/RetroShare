@@ -830,8 +830,10 @@ if(RS_FRAMECATCHER)
 		)
 endif(RS_FRAMECATCHER)
 
+# This file is included before the executable target exists: a directory-wide
+# definition, which the target created afterwards picks up.
 if(RS_SIMPLE_FIRST_START)
-	target_compile_definitions(${PROJECT_NAME} PRIVATE RS_SIMPLE_FIRST_START)
+	add_compile_definitions(RS_SIMPLE_FIRST_START)
 endif(RS_SIMPLE_FIRST_START)
 
 # Embedded Friend Server
