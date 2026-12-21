@@ -59,6 +59,7 @@ private:
 	QTreeWidget *mResults;
 	QLabel *mInfo;
 	uint32_t mSearchCount;	// results of the current search only: an answer to an older one is dropped
+	int mWebLookups;	// names looked up on the web for the current search
 };
 
 /// Downloads in progress and done, in plain words.

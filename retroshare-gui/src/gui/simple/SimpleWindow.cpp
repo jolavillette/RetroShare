@@ -46,6 +46,16 @@
 #include <QFileInfo>
 #include <QDir>
 #include "util/RsFile.h"
+#include "retroshare/rstor.h"
+#include "retroshare/rsinit.h"
+#include <functional>
+#include <QJsonObject>
+#include <QJsonDocument>
+#include <QUrlQuery>
+#include <QNetworkProxy>
+#include <QNetworkRequest>
+#include <QNetworkReply>
+#include <QNetworkAccessManager>
 #include <QStandardPaths>
 #include <QProcess>
 
@@ -96,6 +106,12 @@ static bool requestStreaming(const std::string& name, const RsFileHash& hash, ui
 // Posters of the posts of the followed channels, for the search results: by file (a post's attachments and
 // links) and by film or series name. Filled by New releases, read by Search; GUI thread only.
 static QPixmap searchPosterFor(const QString& file_name, const RsFileHash& hash);
+// The key and kind of a file's film or series name, for the web lookup ("series" or "films").
+static QString searchNameOf(const QString& file_name, QString *kind);
+// Looks the name up on Wikipedia through Tor, once; calls back on the GUI thread with the poster.
+static void webPoster(const QString& name, const QString& kind, QObject *context, std::function<void(const QPixmap&)> done);
+static const int ROLE_POSTER_KEY = Qt::UserRole + 5;
+static const int SEARCH_MAX_WEB_LOOKUPS = 20;
 static const QSize SEARCH_POSTER_SIZE(40, 56);
 
 // Posts asked from friends for a followed channel: one year, just under the 372 days posts are kept.
@@ -160,7 +176,7 @@ enum { SEARCH_COL_NAME = 0, SEARCH_COL_SIZE = 1, SEARCH_COL_SOURCES = 2 };
 static const int ROLE_HASH = Qt::UserRole;
 static const int ROLE_SIZE = Qt::UserRole + 1;
 
-SimpleSearchPage::SimpleSearchPage(QWidget *parent): QWidget(parent), mSearchCount(0)
+SimpleSearchPage::SimpleSearchPage(QWidget *parent): QWidget(parent), mSearchCount(0), mWebLookups(0)
 {
 	QVBoxLayout *l = new QVBoxLayout(this);
 	l->addWidget(makeTitle(tr("Search")));
@@ -207,6 +223,7 @@ void SimpleSearchPage::search()
 		return;
 
 	mResults->clear();
+	mWebLookups = 0;
 	mInfo->setText(tr("Searching... results arrive over a few minutes, as your friends answer."));
 
 	const uint32_t search_id = ++mSearchCount;
@@ -256,6 +273,37 @@ void SimpleSearchPage::addResult(const RsFileHash& hash, const std::string& name
 	if(!poster.isNull())
 		it->setIcon(SEARCH_COL_NAME, QIcon(poster));
 	mResults->addTopLevelItem(it);
+
+	if(!poster.isNull())
+		return;
+
+	// No followed channel has it: Wikipedia, through Tor, once per name.
+	QString kind;
+	const QString wanted = searchNameOf(QString::fromUtf8(name.c_str()), &kind);
+	if(wanted.length() < 3)
+		return;
+	it->setData(SEARCH_COL_NAME, ROLE_POSTER_KEY, wanted);
+
+	static std::set<QString> asked;	// names already looked up in this search
+	if(mWebLookups == 0)
+		asked.clear();
+	if(asked.count(wanted) || mWebLookups >= SEARCH_MAX_WEB_LOOKUPS)
+		return;
+	asked.insert(wanted);
+	++mWebLookups;
+
+	QPointer<SimpleSearchPage> self(this);
+	webPoster(wanted, kind, this, [self,wanted](const QPixmap& p)
+	{
+		if(!self || p.isNull())
+			return;
+		for(int i = 0; i < self->mResults->topLevelItemCount(); ++i)
+		{
+			QTreeWidgetItem *row = self->mResults->topLevelItem(i);
+			if(row->data(SEARCH_COL_NAME, ROLE_POSTER_KEY).toString() == wanted && row->icon(SEARCH_COL_NAME).isNull())
+				row->setIcon(SEARCH_COL_NAME, QIcon(p));
+		}
+	});
 }
 
 void SimpleSearchPage::downloadSelected()
@@ -1178,6 +1226,113 @@ static QPixmap searchPosterFor(const QString& file_name, const RsFileHash& hash)
 	if(data.isEmpty() || !p.loadFromData(data))
 		return QPixmap();
 	return p.scaled(SEARCH_POSTER_SIZE, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+}
+
+static QString searchNameOf(const QString& file_name, QString *kind)
+{
+	QString title = QFileInfo(file_name).completeBaseName();
+	title.replace(QRegularExpression("[._]+"), " ");
+	static const QRegularExpression episode("\\bS\\d{1,2}\\s*E\\d{1,3}\\b|\\bsaison\\b|\\bseason\\b", QRegularExpression::CaseInsensitiveOption);
+	if(kind)
+		*kind = episode.match(title).hasMatch()? "series" : "films";
+	return seriesName(title);
+}
+
+// Posters found on the web, kept in the profile: a name is asked once, ever.
+static QString webPosterFile(const QString& name)
+{
+	const QString dir = QString::fromUtf8(RsAccounts::AccountDirectory().c_str()) + "/simple-posters";
+	QDir().mkpath(dir);
+	return dir + "/" + seriesKey(name) + ".img";
+}
+
+static QNetworkAccessManager *torWeb()
+{
+	// Through Tor only: without a Tor proxy, no web lookup, never in the clear.
+	std::string host;
+	uint16_t port = 0;
+	RsTor::getProxyServerInfo(host, port);
+	if(host.empty() || port == 0)
+		return nullptr;
+
+	static QPointer<QNetworkAccessManager> nam;
+	if(!nam)
+		nam = new QNetworkAccessManager(qApp);
+	nam->setProxy(QNetworkProxy(QNetworkProxy::Socks5Proxy, QString::fromStdString(host), port));	// names resolved by Tor
+	return nam;
+}
+
+static QNetworkRequest webRequest(const QUrl& url)
+{
+	QNetworkRequest r(url);
+	r.setHeader(QNetworkRequest::UserAgentHeader, "RetroShare-SimpleInterface/1.0 (poster lookup)");
+	r.setTransferTimeout(60000);
+	return r;
+}
+
+static void webPosterIn(const QStringList& langs, const QString& name, const QString& kind, QObject *context,
+                        std::function<void(const QPixmap&)> done)
+{
+	QNetworkAccessManager *nam = torWeb();
+	if(!nam || langs.isEmpty())
+		return;
+
+	const QString lang = langs.front();
+	const QString words = (kind == "series")? (lang == "fr"? " série télévisée" : " TV series") : " film";
+	QUrl url(QString("https://%1.wikipedia.org/w/api.php").arg(lang));
+	QUrlQuery q;
+	q.addQueryItem("action", "query");
+	q.addQueryItem("format", "json");
+	q.addQueryItem("generator", "search");
+	q.addQueryItem("gsrsearch", name + words);
+	q.addQueryItem("gsrlimit", "1");
+	q.addQueryItem("prop", "pageimages");
+	q.addQueryItem("piprop", "thumbnail");
+	q.addQueryItem("pithumbsize", "300");
+	url.setQuery(q);
+
+	QNetworkReply *reply = nam->get(webRequest(url));
+	QObject::connect(reply, &QNetworkReply::finished, context, [reply,langs,name,kind,context,done]()
+	{
+		reply->deleteLater();
+		QString image;
+		const QJsonObject pages = QJsonDocument::fromJson(reply->readAll()).object()["query"].toObject()["pages"].toObject();
+		for(const QJsonValue& page: pages)
+			image = page.toObject()["thumbnail"].toObject()["source"].toString();
+
+		if(image.isEmpty())
+		{
+			webPosterIn(langs.mid(1), name, kind, context, done);	// the next language
+			return;
+		}
+		QNetworkAccessManager *nam = torWeb();
+		if(!nam)
+			return;
+		QNetworkReply *img = nam->get(webRequest(QUrl(image)));
+		QObject::connect(img, &QNetworkReply::finished, context, [img,name,done]()
+		{
+			img->deleteLater();
+			const QByteArray data = img->readAll();
+			QPixmap p;
+			if(data.isEmpty() || !p.loadFromData(data))
+				return;
+			QFile f(webPosterFile(name));
+			if(f.open(QIODevice::WriteOnly))
+				f.write(data);
+			done(p.scaled(SEARCH_POSTER_SIZE, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+		});
+	});
+}
+
+static void webPoster(const QString& name, const QString& kind, QObject *context, std::function<void(const QPixmap&)> done)
+{
+	QPixmap kept;
+	if(kept.load(webPosterFile(name)))
+	{
+		done(kept.scaled(SEARCH_POSTER_SIZE, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+		return;
+	}
+	webPosterIn({ "fr", "en" }, name, kind, context, done);
 }
 
 void SimpleNewsPage::open(QListWidgetItem *item)
