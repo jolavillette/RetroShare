@@ -832,8 +832,11 @@ void RSGraphWidget::paintLegend()
 
           QPen oldPen = _painter->pen();
 
+          // As wide as the curve (paintLine). A line one pixel wide that falls
+          // between two pixel rows is drawn at half strength in both: a pale
+          // sample of the curve's colour.
           QPen pen(getColor(_source->displayName(i).toStdString()), Qt::SolidLine) ;
-		  pen.setWidth(_linewidthscale);
+		  pen.setWidth(2.0f*_linewidthscale);
 
           _painter->setPen(pen);
           _painter->drawLine(QPointF(SCALE_WIDTH*fact+10.0*fact, pos+FS/3),  QPointF(SCALE_WIDTH*fact+30.0*fact, pos+FS/3));
