@@ -139,6 +139,8 @@ protected:
 private:
 	void showPosts(const std::vector<Post>& posts);
 	void fillGrid();
+	void openPost(int index);
+	void openSeries(const QString& key);
 
 	QListWidget *mGrid;
 	QLabel *mInfo;
@@ -146,6 +148,8 @@ private:
 	QTimer *mSoon;	// a reload shortly after channel events, one for a burst
 	RsEventsHandlerId_t mEventHandlerId;
 	std::vector<Post> mPosts;
+	std::map<QString,std::vector<int>> mSeries;	// in the Series view: the posts of each series, latest first
+	std::map<QString,QString> mSeriesName;
 	QString mFilter;	// a category, empty for all
 	bool mLoading;
 	bool mAgain;	// an event came during a load: load again after it

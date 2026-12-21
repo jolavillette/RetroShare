@@ -668,7 +668,7 @@ static QString postCategory(const QString& title, const QString& text, const QSt
 	return "films";
 }
 
-static const int NEWS_MAX_POSTS = 60;
+static const int NEWS_MAX_POSTS = 200;	// enough for the seasons of a series to meet
 static const QSize POSTER_SIZE(150, 210);
 
 // A poster for a post without a thumbnail: a colour from its title, and the title.
@@ -877,11 +877,108 @@ void SimpleNewsPage::showPosts(const std::vector<Post>& posts)
 	fillGrid();
 }
 
+// The name of a series in a post title: what comes before its year, season, quality or language.
+static QString seriesName(const QString& title)
+{
+	static const QRegularExpression cut(QString::fromUtf8(
+	        "\\s*(\\(|\\[|\\b(19|20)\\d{2}\\b|\\bS\\d{1,2}(\\s*E\\d{1,3})?\\b|\\bsaisons?\\b|\\bseasons?\\b|"
+	        "\\bint[ée]grale\\b|\\bcomplete\\b|\\b(4k|2160p|1080p|720p|multi|french|truefrench|vostfr|vf|hdr|web)\\b)"),
+	        QRegularExpression::CaseInsensitiveOption | QRegularExpression::UseUnicodePropertiesOption);
+	QString name = title;
+	const QRegularExpressionMatch m = cut.match(name);
+	if(m.hasMatch() && m.capturedStart() > 0)
+		name.truncate(m.capturedStart());
+	while(!name.isEmpty() && QString(" -_.:,").contains(name.back()))
+		name.chop(1);
+	return name.trimmed().isEmpty()? title : name.trimmed();
+}
+
+static QString seriesKey(const QString& name)
+{
+	QString k;
+	for(const QChar c: name.toLower())
+		if(c.isLetterOrNumber())
+			k += c;
+	return k;
+}
+
+// The season of a post (S02, Saison 2, Season 2), in its title or else its text; 0 if none.
+static int seasonOf(const QString& title, const QString& text)
+{
+	static const QRegularExpression rx(QString::fromUtf8("\\bS(\\d{1,2})(\\s*E\\d{1,3})?\\b|\\bsaison\\s*(\\d{1,2})|\\bseason\\s*(\\d{1,2})"),
+	                                   QRegularExpression::CaseInsensitiveOption | QRegularExpression::UseUnicodePropertiesOption);
+	QRegularExpressionMatch m = rx.match(title);
+	if(!m.hasMatch())
+	{
+		QString plain = text;
+		plain.remove(QRegularExpression("<[^>]*>"));
+		m = rx.match(plain.left(2000));
+	}
+	if(!m.hasMatch())
+		return 0;
+	for(int g: { 1, 3, 4 })
+		if(!m.captured(g).isEmpty())
+			return m.captured(g).toInt();
+	return 0;
+}
+
+static QString seasonsText(const std::set<int>& seasons)
+{
+	if(seasons.empty())
+		return QString();
+	if(seasons.size() == 1)
+		return QObject::tr("Season %1").arg(*seasons.begin());
+	const int first = *seasons.begin(), last = *seasons.rbegin();
+	if(int(seasons.size()) == last - first + 1)
+		return QObject::tr("Seasons %1 to %2").arg(first).arg(last);
+	QStringList l;
+	for(int s: seasons)
+		l << QString::number(s);
+	return QObject::tr("Seasons %1").arg(l.join(", "));
+}
+
 void SimpleNewsPage::fillGrid()
 {
 	mGrid->clear();
+	mSeries.clear();
+	mSeriesName.clear();
 
-	for(size_t i = 0; i < mPosts.size(); ++i)
+	if(mFilter == "series")
+	{
+		// One tile per series, its seasons under it; the posts are in date order, so the first one met is the
+		// latest and gives the poster.
+		std::vector<QString> order;
+		for(size_t i = 0; i < mPosts.size(); ++i)
+		{
+			if(mPosts[i].category != "series")
+				continue;
+			const QString name = seriesName(mPosts[i].title);
+			const QString key = seriesKey(name);
+			if(!mSeries.count(key))
+			{
+				order.push_back(key);
+				mSeriesName[key] = name;
+			}
+			mSeries[key].push_back(int(i));
+		}
+		for(const QString& key: order)
+		{
+			const std::vector<int>& posts = mSeries[key];
+			std::set<int> seasons;
+			for(int i: posts)
+				if(int s = seasonOf(mPosts[i].title, mPosts[i].text))
+					seasons.insert(s);
+			QString under = seasonsText(seasons);
+			if(posts.size() > 1)
+				under = (under.isEmpty()? QString() : under + " - ") + tr("%1 posts").arg(posts.size());
+			QListWidgetItem *it = new QListWidgetItem(QIcon(posterOf(mPosts[posts.front()])), mSeriesName[key] + "\n" + under);
+			it->setData(Qt::UserRole, -1);
+			it->setData(Qt::UserRole + 1, key);
+			it->setToolTip(mSeriesName[key]);
+			mGrid->addItem(it);
+		}
+	}
+	else for(size_t i = 0; i < mPosts.size(); ++i)
 	{
 		if(!mFilter.isEmpty() && mPosts[i].category != mFilter)
 			continue;
@@ -974,7 +1071,63 @@ void SimpleNewsPage::open(QListWidgetItem *item)
 {
 	if(!item)
 		return;
-	const int i = item->data(Qt::UserRole).toInt();
+	const QString series = item->data(Qt::UserRole + 1).toString();
+	if(!series.isEmpty())
+		openSeries(series);
+	else
+		openPost(item->data(Qt::UserRole).toInt());
+}
+
+// The posts of one series, by season, then by date; double-click one to see it and download it.
+void SimpleNewsPage::openSeries(const QString& key)
+{
+	auto found = mSeries.find(key);
+	if(found == mSeries.end())
+		return;
+	std::vector<std::pair<int,int>> rows;	// season, post
+	for(int i: found->second)
+		rows.push_back({ seasonOf(mPosts[i].title, mPosts[i].text), i });
+	std::stable_sort(rows.begin(), rows.end(), [](const std::pair<int,int>& a, const std::pair<int,int>& b)
+	{ return a.first < b.first; });
+
+	QDialog d(this);
+	d.setWindowTitle(mSeriesName[key]);
+	d.setStyleSheet(SIMPLE_STYLE);
+	d.resize(760, 480);
+	QVBoxLayout *l = new QVBoxLayout(&d);
+	l->addWidget(makeTitle(mSeriesName[key]));
+	l->addWidget(makeHint(tr("Double-click a season to see it and download it.")));
+
+	QTreeWidget *list = new QTreeWidget;
+	list->setHeaderLabels({ tr("Season"), tr("Post"), tr("Channel"), tr("Date") });
+	list->setRootIsDecorated(false);
+	list->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
+	list->header()->setSectionResizeMode(1, QHeaderView::Stretch);
+	for(const auto& r: rows)
+	{
+		const Post& p = mPosts[r.second];
+		QTreeWidgetItem *it = new QTreeWidgetItem;
+		it->setText(0, r.first? tr("Season %1").arg(r.first) : tr("-"));
+		it->setText(1, p.title);
+		it->setText(2, p.channel);
+		it->setText(3, QDateTime::fromSecsSinceEpoch(p.publishTs).toString("yyyy-MM-dd"));
+		it->setData(0, Qt::UserRole, r.second);
+		list->addTopLevelItem(it);
+	}
+	l->addWidget(list, 1);
+	QPushButton *close = new QPushButton(tr("Close"));
+	QHBoxLayout *buttons = new QHBoxLayout;
+	buttons->addStretch(1);
+	buttons->addWidget(close);
+	l->addLayout(buttons);
+
+	connect(list, &QTreeWidget::itemDoubleClicked, &d, [this](QTreeWidgetItem *it, int) { openPost(it->data(0, Qt::UserRole).toInt()); });
+	connect(close, SIGNAL(clicked()), &d, SLOT(accept()));
+	d.exec();
+}
+
+void SimpleNewsPage::openPost(int i)
+{
 	if(i < 0 || size_t(i) >= mPosts.size())
 		return;
 	const Post& p = mPosts[i];
