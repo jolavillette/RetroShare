@@ -26,6 +26,7 @@
 #include "retroshare/rstypes.h"
 #include "retroshare/rsevents.h"
 #include "retroshare/rsgxscommon.h"
+#include "retroshare/rsgxsifacetypes.h"
 
 class QComboBox;
 class QLabel;
@@ -162,9 +163,13 @@ private slots:
 	void toggleFollow();
 	void selectionChanged();
 	void categoryChanged(int index);
+	void sortChanged(int column, Qt::SortOrder order);
 
 private:
-	QListWidget *mList;
+	void fill();
+
+	QTreeWidget *mList;	// columns: followed, name, category, latest post, friends following
+	std::vector<RsGroupMetaData> mChannels;	// the last list loaded
 	QComboBox *mCategory;
 	QPushButton *mFollow;
 	QLabel *mInfo;

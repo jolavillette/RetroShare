@@ -65,6 +65,18 @@
 #include <set>
 #include "gui/RetroShareLink.h"
 
+// The first picture embedded in a post's text (data: URL), for the posts that have no thumbnail.
+static QByteArray firstPictureOf(const QString& html)
+{
+	static const QRegularExpression rx("src=[\"']data:image/[a-zA-Z+.-]+;base64,([A-Za-z0-9+/=\\s]+)[\"']");
+	const QRegularExpressionMatch m = rx.match(html);
+	if(!m.hasMatch())
+		return QByteArray();
+	QString b64 = m.captured(1);
+	b64.remove(QRegularExpression("\\s"));
+	return QByteArray::fromBase64(b64.toLatin1());
+}
+
 // Posts asked from friends for a followed channel: one year, just under the 372 days posts are kept.
 static const uint32_t SIMPLE_SYNC_PERIOD = 365 * 86400;
 
@@ -710,6 +722,8 @@ void SimpleNewsPage::refresh()
 				p.publishTs = cp.mMeta.mPublishTs;
 				if(!cp.mThumbnail.empty())
 					p.thumbnail = QByteArray(reinterpret_cast<const char*>(cp.mThumbnail.mData), int(cp.mThumbnail.mSize));
+				else
+					p.thumbnail = firstPictureOf(p.text);	// many channels put the poster in the text
 				p.files.assign(cp.mFiles.begin(), cp.mFiles.end());
 				posts.push_back(std::move(p));
 			}
@@ -927,7 +941,21 @@ SimpleChannelsPage::SimpleChannelsPage(QWidget *parent): QWidget(parent), mEvent
 	mInfo = makeHint(tr("Channels are kept by contributors who post new releases. Follow one: its posts show in New releases."));
 	l->addWidget(mInfo);
 
-	mList = new QListWidget;
+	mList = new QTreeWidget;
+	mList->setColumnCount(5);
+	mList->setHeaderLabels({ QString(), tr("Channel"), tr("Category"), tr("Latest post"), tr("Friends following") });
+	mList->headerItem()->setToolTip(0, tr("Followed"));
+	mList->setRootIsDecorated(false);
+	mList->setUniformRowHeights(true);
+	mList->setAllColumnsShowFocus(true);
+	mList->header()->setStretchLastSection(false);
+	mList->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
+	mList->header()->setSectionResizeMode(1, QHeaderView::Stretch);
+	// Click a column title to sort by it; the order is kept.
+	mList->setSortingEnabled(true);
+	mList->sortByColumn(Settings->valueFromGroup("SimpleUi", "ChannelSortColumn", 0).toInt(),
+	                    Qt::SortOrder(Settings->valueFromGroup("SimpleUi", "ChannelSortOrder", int(Qt::DescendingOrder)).toInt()));
+	connect(mList->header(), SIGNAL(sortIndicatorChanged(int,Qt::SortOrder)), this, SLOT(sortChanged(int,Qt::SortOrder)));
 	l->addWidget(mList, 1);
 
 	QHBoxLayout *buttons = new QHBoxLayout;
@@ -947,7 +975,7 @@ SimpleChannelsPage::SimpleChannelsPage(QWidget *parent): QWidget(parent), mEvent
 	connect(mFollow, SIGNAL(clicked()), this, SLOT(toggleFollow()));
 	connect(mCategory, SIGNAL(activated(int)), this, SLOT(categoryChanged(int)));
 	connect(mList, SIGNAL(itemSelectionChanged()), this, SLOT(selectionChanged()));
-	connect(mList, SIGNAL(itemDoubleClicked(QListWidgetItem*)), this, SLOT(toggleFollow()));
+	connect(mList, SIGNAL(itemDoubleClicked(QTreeWidgetItem*,int)), this, SLOT(toggleFollow()));
 
 	mTimer = new QTimer(this);
 	connect(mTimer, SIGNAL(timeout()), this, SLOT(refresh()));
@@ -1000,89 +1028,117 @@ void SimpleChannelsPage::refresh()
 				self->mAgain = false;
 				self->mSoon->start();
 			}
-
-			const QString selected = self->mList->currentItem()? self->mList->currentItem()->data(ROLE_CHANNEL_ID).toString() : QString();
-			std::vector<RsGroupMetaData> sorted(channels.begin(), channels.end());
-
-			// Followed first, then the most followed by friends, then the most recently active.
-			std::sort(sorted.begin(), sorted.end(), [](const RsGroupMetaData& a, const RsGroupMetaData& b)
-			{
-				const bool fa = IS_GROUP_SUBSCRIBED(a.mSubscribeFlags), fb = IS_GROUP_SUBSCRIBED(b.mSubscribeFlags);
-				if(fa != fb) return fa;
-				if(a.mPop != b.mPop) return a.mPop > b.mPop;
-				return a.mLastPost > b.mLastPost;
-			});
-
-			self->mList->clear();
-			int followed = 0;
-
-			for(const RsGroupMetaData& g: sorted)
-			{
-				const bool f = IS_GROUP_SUBSCRIBED(g.mSubscribeFlags);
-				followed += f? 1 : 0;
-
-				const QString id = QString::fromStdString(g.mGroupId.toStdString());
-				const QString name = QString::fromUtf8(g.mGroupName.c_str());
-				QString text = (f? QString::fromUtf8("\u2713  ") : QString("     ")) + name + "  -  " + categoryName(channelCategory(id, name));
-				QStringList details;
-				if(g.mPop)
-					details << QObject::tr("followed by %1 friends").arg(g.mPop);
-				if(g.mLastPost)
-					details << QObject::tr("last post %1").arg(QDateTime::fromSecsSinceEpoch(g.mLastPost).toString("yyyy-MM-dd"));
-				if(!details.isEmpty())
-					text += "   (" + details.join(", ") + ")";
-
-				QListWidgetItem *it = new QListWidgetItem(text);
-				it->setData(ROLE_CHANNEL_ID, id);
-				it->setData(ROLE_CHANNEL_NAME, name);
-				it->setData(ROLE_FOLLOWED, f);
-				self->mList->addItem(it);
-
-				if(it->data(ROLE_CHANNEL_ID).toString() == selected)
-					self->mList->setCurrentItem(it);
-			}
-
-			self->mInfo->setText(channels.empty()?
-			                         QObject::tr("No channel yet: channels come through your friends, wait a few minutes.") :
-			                         QObject::tr("%1 channels known, %2 followed. Select one and press Follow; its posts show in New releases.")
-			                         .arg(channels.size()).arg(followed));
-			self->selectionChanged();
+			self->mChannels.assign(channels.begin(), channels.end());
+			self->fill();
 		}, qApp);
 	});
 }
 
+void SimpleChannelsPage::sortChanged(int column, Qt::SortOrder order)
+{
+	Settings->setValueToGroup("SimpleUi", "ChannelSortColumn", column);
+	Settings->setValueToGroup("SimpleUi", "ChannelSortOrder", int(order));
+}
+
+// Sorts on a hidden key per column: dates and counts as numbers, names without case.
+static const int ROLE_SORT = Qt::UserRole + 10;
+class SimpleChannelItem: public QTreeWidgetItem
+{
+public:
+	bool operator<(const QTreeWidgetItem& other) const override
+	{
+		const int c = treeWidget()? treeWidget()->sortColumn() : 0;
+		const QVariant a = data(c, ROLE_SORT), b = other.data(c, ROLE_SORT);
+		if(a != b)
+			return (a.userType() == QMetaType::QString)? a.toString().compare(b.toString(), Qt::CaseInsensitive) < 0
+			                                      : a.toLongLong() < b.toLongLong();
+		// Ties: the most recent post first in the list, whatever the direction.
+		const bool up = !treeWidget() || treeWidget()->header()->sortIndicatorOrder() == Qt::AscendingOrder;
+		const qlonglong ta = data(3, ROLE_SORT).toLongLong(), tb = other.data(3, ROLE_SORT).toLongLong();
+		return up? ta > tb : ta < tb;
+	}
+};
+
+void SimpleChannelsPage::fill()
+{
+	const QString selected = mList->currentItem()? mList->currentItem()->data(0, ROLE_CHANNEL_ID).toString() : QString();
+	int followed = 0;
+
+	mList->setSortingEnabled(false);
+	mList->clear();
+
+	for(const RsGroupMetaData& g: mChannels)
+	{
+		const bool f = IS_GROUP_SUBSCRIBED(g.mSubscribeFlags);
+		followed += f? 1 : 0;
+
+		const QString id = QString::fromStdString(g.mGroupId.toStdString());
+		const QString name = QString::fromUtf8(g.mGroupName.c_str());
+		const QString category = categoryName(channelCategory(id, name));
+
+		SimpleChannelItem *it = new SimpleChannelItem;
+		it->setText(0, f? QString::fromUtf8("\u2713") : QString());
+		it->setToolTip(0, f? tr("Followed") : QString());
+		it->setData(0, ROLE_SORT, f? 1 : 0);
+		it->setText(1, name);
+		it->setData(1, ROLE_SORT, name);
+		it->setText(2, category);
+		it->setData(2, ROLE_SORT, category);
+		it->setText(3, g.mLastPost? QDateTime::fromSecsSinceEpoch(g.mLastPost).toString("yyyy-MM-dd") : QString());
+		it->setData(3, ROLE_SORT, qlonglong(g.mLastPost));
+		it->setText(4, g.mPop? QString::number(g.mPop) : QString());
+		it->setTextAlignment(4, Qt::AlignRight | Qt::AlignVCenter);
+		it->setData(4, ROLE_SORT, qlonglong(g.mPop));
+
+		it->setData(0, ROLE_CHANNEL_ID, id);
+		it->setData(0, ROLE_CHANNEL_NAME, name);
+		it->setData(0, ROLE_FOLLOWED, f);
+		mList->addTopLevelItem(it);
+
+		if(id == selected)
+			mList->setCurrentItem(it);
+	}
+	mList->setSortingEnabled(true);
+
+	mInfo->setText(mChannels.empty()?
+	                   tr("No channel yet: channels come through your friends, wait a few minutes.") :
+	                   tr("%1 channels known, %2 followed. Select one and press Follow; its posts show in New releases. "
+	                      "Click a column title to sort.").arg(mChannels.size()).arg(followed));
+	selectionChanged();
+}
+
 void SimpleChannelsPage::selectionChanged()
 {
-	QListWidgetItem *it = mList->currentItem();
+	QTreeWidgetItem *it = mList->currentItem();
 	mFollow->setEnabled(it != nullptr);
-	mFollow->setText(it && it->data(ROLE_FOLLOWED).toBool()? tr("Stop following") : tr("Follow"));
+	mFollow->setText(it && it->data(0, ROLE_FOLLOWED).toBool()? tr("Stop following") : tr("Follow"));
 
 	mCategory->setEnabled(it != nullptr);
 	if(it)
 	{
-		const QString cat = channelCategory(it->data(ROLE_CHANNEL_ID).toString(), it->data(ROLE_CHANNEL_NAME).toString());
+		const QString cat = channelCategory(it->data(0, ROLE_CHANNEL_ID).toString(), it->data(0, ROLE_CHANNEL_NAME).toString());
 		whileBlocking(mCategory)->setCurrentIndex(mCategory->findData(cat));
 	}
 }
 
 void SimpleChannelsPage::categoryChanged(int index)
 {
-	QListWidgetItem *it = mList->currentItem();
+	QTreeWidgetItem *it = mList->currentItem();
 	if(!it || index < 0)
 		return;
 
-	Settings->setValueToGroup("SimpleUi", "ChannelCategory/" + it->data(ROLE_CHANNEL_ID).toString(), mCategory->itemData(index).toString());
-	refresh();
+	Settings->setValueToGroup("SimpleUi", "ChannelCategory/" + it->data(0, ROLE_CHANNEL_ID).toString(), mCategory->itemData(index).toString());
+	fill();
 }
 
 void SimpleChannelsPage::toggleFollow()
 {
-	QListWidgetItem *it = mList->currentItem();
+	QTreeWidgetItem *it = mList->currentItem();
 	if(!it || !rsGxsChannels)
 		return;
 
-	const RsGxsGroupId id(it->data(ROLE_CHANNEL_ID).toString().toStdString());
-	const bool follow = !it->data(ROLE_FOLLOWED).toBool();
+	const RsGxsGroupId id(it->data(0, ROLE_CHANNEL_ID).toString().toStdString());
+	const bool follow = !it->data(0, ROLE_FOLLOWED).toBool();
 	mFollow->setEnabled(false);
 	QPointer<SimpleChannelsPage> self(this);
 
