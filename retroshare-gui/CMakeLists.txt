@@ -63,6 +63,7 @@ option( RS_GXSFORUMS   "Enable GXS forums in GUI"   ON )
 option( RS_GXSPOSTED   "Enable GXS posted in GUI"   ON )
 option( RS_GXSCIRCLES  "Enable GXS circles in GUI"  ON )
 option( RS_GUI_CMARK    "Enable CommonMark support in GUI"  OFF )
+option( RS_SIMPLE_FIRST_START "First start in the simple interface: a nickname, a Tor profile made by itself" OFF )
 set(RS_GXSIDENTITIES ON CACHE BOOL "Enable GXS identities in GUI" FORCE)
 set(RS_IDLE ON CACHE BOOL "Enable Idle support" FORCE)
 

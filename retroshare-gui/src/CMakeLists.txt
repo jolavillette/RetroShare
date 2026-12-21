@@ -37,6 +37,7 @@ list(
 	src/gui/MainWindow.cpp 
 	src/gui/simple/SimpleUi.cpp
 	src/gui/simple/SimpleWindow.cpp
+	src/gui/simple/SimpleWelcome.cpp
 	src/gui/NetworkView.cpp 
 	src/gui/FriendsDialog.cpp 
 	src/gui/ServicePermissionDialog.cpp 
@@ -414,6 +415,7 @@ list(
 	APPEND RS_IMPLEMENTATION_HEADERS
 	src/gui/simple/SimpleUi.h
 	src/gui/simple/SimpleWindow.h
+	src/gui/simple/SimpleWelcome.h
 
 	src/TorControl/TorControlWindow.h
 
@@ -827,6 +829,10 @@ if(RS_FRAMECATCHER)
 		${PROJECT_NAME} PUBLIC CHANNELS_FRAME_CATCHER
 		)
 endif(RS_FRAMECATCHER)
+
+if(RS_SIMPLE_FIRST_START)
+	target_compile_definitions(${PROJECT_NAME} PRIVATE RS_SIMPLE_FIRST_START)
+endif(RS_SIMPLE_FIRST_START)
 
 # Embedded Friend Server
 

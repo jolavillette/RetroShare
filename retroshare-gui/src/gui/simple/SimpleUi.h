@@ -19,6 +19,9 @@
  *******************************************************************************/
 #pragma once
 
+#include <string>
+#include "retroshare/rstypes.h"
+
 class SimpleWindow;
 
 /**
@@ -43,7 +46,19 @@ public:
 	/// Close the simple interface and show the classic one again.
 	static void leave();
 
+	/// The profile passphrase that the simple first start generated, kept so that the user never types it.
+	/// Stored in the RetroShare folder (simple-ui.ini), readable by whoever can read that folder.
+	static void storePassphrase(const RsPeerId& ssl_id, const std::string& passphrase);
+	static std::string storedPassphrase(const RsPeerId& ssl_id);
+
+	/// The profile was made by the simple first start: the simple interface is chosen once settings exist.
+	static void chooseAtLogin();
+
+	/// After login, once the profile's settings exist.
+	static void afterLogin();
+
 private:
+	static bool sChooseAtLogin;
 	static bool sActive;
 	static bool sToastersWereDisabled;
 	static SimpleWindow *sWindow;

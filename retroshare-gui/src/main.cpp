@@ -40,6 +40,7 @@ CrashStackTrace gCrashStackTrace;
 #include "gui/GenCertDialog.h"
 #include "gui/MainWindow.h"
 #include "gui/simple/SimpleUi.h"
+#include "gui/simple/SimpleWelcome.h"
 #include "gui/NetworkDialog.h"
 #include "gui/NetworkView.h"
 #include "gui/QuickStartWizard.h"
@@ -522,20 +523,49 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
             /* check for existing Certificate */
             bool genCert = false;
             std::list<RsPeerId> accountIds;
+            bool loggedIn = false;
+
             if (RsAccounts::GetAccountIds(accountIds) && (accountIds.size() > 0))
             {
-                StartDialog sd;
-                if (sd.exec() == QDialog::Rejected) {
-                    return 1;
+                // A profile made by the simple first start: RetroShare keeps its passphrase, no login window.
+                RsPeerId preferredId;
+                RsAccounts::GetPreferredAccountId(preferredId);
+                const std::string keptPassphrase = SimpleUi::storedPassphrase(preferredId);
+
+                if (!keptPassphrase.empty())
+                {
+                    RsLoginHelper::cachePgpPassphrase(keptPassphrase);
+                    loggedIn = RsApplication::loadCertificate(preferredId, false);
                 }
 
-                /* if we're logged in */
-                genCert = sd.requestedNewCert();
+                if (!loggedIn)
+                {
+                    StartDialog sd;
+                    if (sd.exec() == QDialog::Rejected) {
+                        return 1;
+                    }
+
+                    /* if we're logged in */
+                    genCert = sd.requestedNewCert();
+                }
             }
             else
             {
                 genCert = true;
             }
+
+#ifdef RS_SIMPLE_FIRST_START
+            if (genCert && accountIds.empty())
+            {
+                // First start: a nickname, and the profile is made by itself (Tor, kept passphrase).
+                SimpleWelcome sw;
+
+                if (sw.exec() == QDialog::Accepted)
+                    genCert = false;
+                else if (!sw.wantsClassic())
+                    return 1;
+            }
+#endif
 
             if (genCert)
             {
@@ -558,6 +588,11 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
             RsPeerId preferredId;
             RsAccounts::GetPreferredAccountId(preferredId);
 
+            // The passphrase kept by the simple first start, if any: the friend server client needs it.
+            const std::string keptPassphrase = SimpleUi::storedPassphrase(preferredId);
+            if (!keptPassphrase.empty())
+                RsLoginHelper::cachePgpPassphrase(keptPassphrase);
+
             // true: note auto-login is active
             if(!RsApplication::loadCertificate(preferredId, true))
             {
@@ -575,6 +610,7 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
 
     /* recreate global settings object, now with correct path, specific to the selected node */
     RshareSettings::Create(true);
+    SimpleUi::afterLogin();
     RsApplication::resetLanguageAndStyle();
 
     SoundManager::create();

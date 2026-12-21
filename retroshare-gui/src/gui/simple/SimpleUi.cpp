@@ -21,7 +21,10 @@
 #include "SimpleUi.h"
 #include "SimpleWindow.h"
 
+#include <QSettings>
+
 #include "gui/MainWindow.h"
+#include "retroshare/rsinit.h"
 #include "gui/RsGUIEventManager.h"
 #include "gui/settings/rsharesettings.h"
 
@@ -29,10 +32,37 @@ static const char *SETTINGS_GROUP = "SimpleUi";
 static const char *SETTINGS_KEY   = "Active";
 
 bool SimpleUi::sActive = false;
+bool SimpleUi::sChooseAtLogin = false;
 bool SimpleUi::sToastersWereDisabled = false;
 SimpleWindow *SimpleUi::sWindow = nullptr;
 
 bool SimpleUi::active() { return sActive; }
+
+// Not in the profile's settings: they can be read only after login, and the passphrase is needed for it.
+static QString passphraseFile()
+{
+	return QString::fromUtf8(RsAccounts::ConfigDirectory().c_str()) + "/simple-ui.ini";
+}
+
+void SimpleUi::storePassphrase(const RsPeerId& ssl_id, const std::string& passphrase)
+{
+	QSettings s(passphraseFile(), QSettings::IniFormat);
+	s.setValue(QString("Passphrases/") + QString::fromStdString(ssl_id.toStdString()), QString::fromUtf8(passphrase.c_str()));
+}
+
+std::string SimpleUi::storedPassphrase(const RsPeerId& ssl_id)
+{
+	QSettings s(passphraseFile(), QSettings::IniFormat);
+	return s.value(QString("Passphrases/") + QString::fromStdString(ssl_id.toStdString())).toString().toUtf8().constData();
+}
+
+void SimpleUi::chooseAtLogin() { sChooseAtLogin = true; }
+
+void SimpleUi::afterLogin()
+{
+	if(sChooseAtLogin)
+		Settings->setValueToGroup(SETTINGS_GROUP, SETTINGS_KEY, true);
+}
 
 bool SimpleUi::chosen()
 {
