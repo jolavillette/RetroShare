@@ -34,8 +34,8 @@ jobs:
     steps:
     - uses: actions/checkout@v5
 
-    # NOTE: no --remote here (on purpose) so the pinned, CMake-enabled commits
-    # are checked out. librnp needs --recursive for its nested src/libsexpp.
+    # Same pinned-commit init as the Ubuntu CMake CI (no --remote); librnp needs
+    # --recursive for its nested src/libsexpp.
     - name: Init submodules (pinned commits)
       run: |
         git submodule update --init libretroshare retroshare-webui
