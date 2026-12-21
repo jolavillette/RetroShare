@@ -45,6 +45,9 @@ CrashStackTrace gCrashStackTrace;
 #include "gui/FriendsDialog.h"
 #include "gui/GenCertDialog.h"
 #include "gui/MainWindow.h"
+#include "gui/simple/SimpleUi.h"
+#include <memory>
+#include "gui/simple/SimpleWelcome.h"
 #include "gui/NetworkDialog.h"
 #include "gui/NetworkView.h"
 #include "gui/QuickStartWizard.h"
@@ -1027,7 +1030,11 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
             /* check for existing Certificate */
             bool genCert = false;
             std::list<RsPeerId> accountIds;
-            if (RsAccounts::GetAccountIds(accountIds) && (accountIds.size() > 0))
+
+            // A profile made by the simple first start: RetroShare keeps its passphrase, no login window.
+            if (SimpleUi::loginWithKeptPassphrase())
+                ;
+            else if (RsAccounts::GetAccountIds(accountIds) && (accountIds.size() > 0))
             {
                 StartDialog sd;
                 QTimer::singleShot(0, &sd, [&profileSplash]() { profileSplash.reset(); });	// once the dialog is on screen
@@ -1042,6 +1049,19 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
             {
                 genCert = true;
             }
+
+#ifdef RS_SIMPLE_FIRST_START
+            if (genCert && accountIds.empty())
+            {
+                // First start: a nickname, and the profile is made by itself (Tor, kept passphrase).
+                SimpleWelcome sw;
+
+                if (sw.exec() == QDialog::Accepted)
+                    genCert = false;
+                else if (!sw.wantsClassic())
+                    return 1;
+            }
+#endif
 
             if (genCert)
             {
@@ -1095,6 +1115,7 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
 
     /* recreate global settings object, now with correct path, specific to the selected node */
     RshareSettings::Create(true);
+    SimpleUi::afterLogin();
     RsApplication::resetLanguageAndStyle();
 
     SoundManager::create();
@@ -1142,7 +1163,13 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
         {
             TorControlDialog tcd;
             QString error_msg ;
-            tcd.show();
+
+            // The simple interface shows its own small waiting window, nothing of the classic one.
+            std::unique_ptr<QWidget> simpleWait(SimpleUi::chosen()? SimpleUi::makeTorWaitWindow() : nullptr);
+            if(simpleWait)
+                simpleWait->show();
+            else
+                tcd.show();
 
             while(tcd.checkForTor(error_msg) != TorControlDialog::TOR_STATUS_OK || tcd.checkForHiddenService() != TorControlDialog::HIDDEN_SERVICE_STATUS_OK)	// runs until some status is reached: either tor works, or it fails.
             {
@@ -1158,6 +1185,7 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
             }
 
             tcd.hide();
+            simpleWait.reset();
 
             // Tor works for now, but the Tor network may already condemn it.
             std::string version_warning = RsTor::torVersionWarning();
@@ -1289,7 +1317,13 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
     rshare.startArgsDelivery();
 
     /* only show window, if not startMinimized */
-    if (RsInit::getStartMinimised() || Settings->getStartMinimized())
+    if (SimpleUi::chosen())
+    {
+        // The simple interface was on when RetroShare stopped: nothing of the classic one shows.
+        splashScreen.close();
+        SimpleUi::enter();
+    }
+    else if (RsInit::getStartMinimised() || Settings->getStartMinimized())
     {
         splashScreen.close();
     } else {

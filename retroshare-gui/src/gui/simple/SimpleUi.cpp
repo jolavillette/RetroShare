@@ -1,0 +1,156 @@
+/*******************************************************************************
+ * retroshare-gui/src/gui/simple/SimpleUi.cpp                                  *
+ *                                                                             *
+ * Copyright (C) 2026 RetroShare Team <contact@retroshare.cc>                  *
+ *                                                                             *
+ * This program is free software: you can redistribute it and/or modify       *
+ * it under the terms of the GNU Affero General Public License as              *
+ * published by the Free Software Foundation, either version 3 of the          *
+ * License, or (at your option) any later version.                             *
+ *                                                                             *
+ * This program is distributed in the hope that it will be useful,            *
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of              *
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the                *
+ * GNU Affero General Public License for more details.                         *
+ *                                                                             *
+ * You should have received a copy of the GNU Affero General Public License    *
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.       *
+ *                                                                             *
+ *******************************************************************************/
+
+#include "SimpleUi.h"
+#include "SimpleWindow.h"
+
+#include <QLabel>
+#include <QSettings>
+#include <QVBoxLayout>
+
+#include "rshare.h"
+#include "gui/MainWindow.h"
+#include "retroshare/rsinit.h"
+#include "gui/RsGUIEventManager.h"
+#include "gui/settings/rsharesettings.h"
+
+static const char *SETTINGS_GROUP = "SimpleUi";
+static const char *SETTINGS_KEY   = "Active";
+
+bool SimpleUi::sActive = false;
+bool SimpleUi::sChooseAtLogin = false;
+bool SimpleUi::sToastersWereDisabled = false;
+SimpleWindow *SimpleUi::sWindow = nullptr;
+
+bool SimpleUi::active() { return sActive; }
+
+// Not in the profile's settings: they can be read only after login, and the passphrase is needed for it.
+static QString passphraseFile()
+{
+	return QString::fromUtf8(RsAccounts::ConfigDirectory().c_str()) + "/simple-ui.ini";
+}
+
+void SimpleUi::storePassphrase(const RsPeerId& ssl_id, const std::string& passphrase)
+{
+	QSettings s(passphraseFile(), QSettings::IniFormat);
+	s.setValue(QString("Passphrases/") + QString::fromStdString(ssl_id.toStdString()), QString::fromUtf8(passphrase.c_str()));
+}
+
+std::string SimpleUi::storedPassphrase(const RsPeerId& ssl_id)
+{
+	QSettings s(passphraseFile(), QSettings::IniFormat);
+	return s.value(QString("Passphrases/") + QString::fromStdString(ssl_id.toStdString())).toString().toUtf8().constData();
+}
+
+bool SimpleUi::loginWithKeptPassphrase()
+{
+	RsPeerId preferred_id;
+
+	if(!RsAccounts::GetPreferredAccountId(preferred_id))
+		return false;
+
+	const std::string kept = storedPassphrase(preferred_id);
+
+	if(kept.empty())
+		return false;
+
+	RsLoginHelper::cachePgpPassphrase(kept);
+	return RsApplication::loadCertificate(preferred_id, false);
+}
+
+void SimpleUi::chooseAtLogin() { sChooseAtLogin = true; }
+
+QWidget *SimpleUi::makeTorWaitWindow()
+{
+	QWidget *w = new QWidget(nullptr, Qt::Window | Qt::FramelessWindowHint);
+	w->setStyleSheet("QWidget { background: #0E1014; color: #ECEEF2; font-size: 13pt; } QLabel#hint { color: #A9B0BC; font-size: 11pt; }");
+	QVBoxLayout *l = new QVBoxLayout(w);
+	l->setContentsMargins(40, 32, 40, 32);
+	l->addWidget(new QLabel(QObject::tr("Connecting through Tor...")));
+	QLabel *hint = new QLabel(QObject::tr("A few seconds: Tor hides your address from everyone."));
+	hint->setObjectName("hint");
+	l->addWidget(hint);
+	w->adjustSize();
+	return w;
+}
+
+void SimpleUi::afterLogin()
+{
+	if(sChooseAtLogin)
+		Settings->setValueToGroup(SETTINGS_GROUP, SETTINGS_KEY, true);
+}
+
+bool SimpleUi::chosen()
+{
+	return Settings->valueFromGroup(SETTINGS_GROUP, SETTINGS_KEY, false).toBool();
+}
+
+void SimpleUi::enter()
+{
+	if(sActive)
+		return;
+
+	sActive = true;
+	Settings->setValueToGroup(SETTINGS_GROUP, SETTINGS_KEY, true);
+
+	// Nothing of the classic interface must show: window, tray icon, toasters. Chat windows no longer
+	// open by themselves either (ChatDialog::chatMessageReceived() checks active()).
+	if(MainWindow *w = MainWindow::getInstance())
+	{
+		w->hide();
+		w->setTrayIconVisible(false);
+	}
+	sToastersWereDisabled = RsGUIEventManager::isAllDisable();
+	if(RsGUIEventManager *em = RsGUIEventManager::getInstance())
+		em->SetDisableAll(true);
+
+	if(!sWindow)
+		sWindow = new SimpleWindow();
+
+	sWindow->show();
+	sWindow->raise();
+	sWindow->activateWindow();
+}
+
+void SimpleUi::leave()
+{
+	if(!sActive)
+		return;
+
+	sActive = false;
+	Settings->setValueToGroup(SETTINGS_GROUP, SETTINGS_KEY, false);
+
+	if(sWindow)
+	{
+		sWindow->hide();
+		sWindow->deleteLater();
+		sWindow = nullptr;
+	}
+	if(RsGUIEventManager *em = RsGUIEventManager::getInstance())
+		em->SetDisableAll(sToastersWereDisabled);
+
+	if(MainWindow *w = MainWindow::getInstance())
+	{
+		w->setTrayIconVisible(true);
+		w->show();
+		w->raise();
+		w->activateWindow();
+	}
+}
