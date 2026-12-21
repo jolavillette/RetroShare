@@ -100,6 +100,9 @@ FriendServerControl::FriendServerControl(QWidget *parent)
     torServerAddress_LE->setText(QString::fromStdString(rsFriendServer->friendsServerAddress().c_str()));
     torServerPort_SB->setValue(rsFriendServer->friendsServerPort());
 
+    // The client may already run: started at login, by default or because it was on when RetroShare stopped.
+    whileBlocking(friendServerOnOff_CB)->setChecked(rsFriendServer->isEnabled());
+
     updateFriendServerStatusIcon(false);
 
     makeFriend_ACT             = new QAction(tr("Make friend"));			// makes SSL-only friend with the peer
@@ -186,13 +189,17 @@ void FriendServerControl::onOnOffClick(bool b)
 {
     if(b)
     {
-        if(passphrase_LE->text().isNull())
+        // The client already has the passphrase typed at login. The field is needed only when RetroShare
+        // logged in by itself (autologin): the answers of the server are encrypted to the profile key.
+        if(!passphrase_LE->text().isEmpty())
+            rsFriendServer->setProfilePassphrase(passphrase_LE->text().toStdString());
+        else if(!rsFriendServer->hasProfilePassphrase())
         {
-            QMessageBox::critical(nullptr,tr("Missing profile passphrase."),tr("Your profile passphrase is missing. Please enter is in the field below before enabling the friend server."));
+            QMessageBox::critical(nullptr,tr("Missing profile passphrase."),tr("Your profile passphrase is missing. Please enter it in the field below before enabling the friend server."));
             whileBlocking(friendServerOnOff_CB)->setCheckState(Qt::Unchecked);
             return;
         }
-        rsFriendServer->setProfilePassphrase(passphrase_LE->text().toStdString());
+
         rsFriendServer->startServer();
     }
     else
@@ -282,12 +289,12 @@ void FriendServerControl::updateFriendServerStatusIcon(bool ok)
     }
     else
     {
-        rsFriendServer->stopServer();
+        // Only the status: a server out of reach once (common through Tor) must not switch the client off;
+        // it tries again by itself. While it is off, it can be switched on only once the server answers.
         serverStatusCheckResult_LB->setToolTip(tr("The proxy is not enabled or broken.\nAre all services up and running fine??\nAlso check your ports!")) ;
         serverStatusCheckResult_LB->setPixmap(QPixmap(ICON_STATUS_UNKNOWN));
-        friendServerOnOff_CB->setChecked(false);
-        friendServerOnOff_CB->setEnabled(false);
-        status_TW->setEnabled(false);
+        friendServerOnOff_CB->setEnabled(friendServerOnOff_CB->isChecked());
+        status_TW->setEnabled(friendServerOnOff_CB->isChecked());
     }
 }
 
