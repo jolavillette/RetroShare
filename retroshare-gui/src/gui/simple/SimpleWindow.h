@@ -1,0 +1,181 @@
+/*******************************************************************************
+ * retroshare-gui/src/gui/simple/SimpleWindow.h                                *
+ *                                                                             *
+ * Copyright (C) 2026 RetroShare Team <contact@retroshare.cc>                  *
+ *                                                                             *
+ * This program is free software: you can redistribute it and/or modify       *
+ * it under the terms of the GNU Affero General Public License as              *
+ * published by the Free Software Foundation, either version 3 of the          *
+ * License, or (at your option) any later version.                             *
+ *                                                                             *
+ * This program is distributed in the hope that it will be useful,            *
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of              *
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the                *
+ * GNU Affero General Public License for more details.                         *
+ *                                                                             *
+ * You should have received a copy of the GNU Affero General Public License    *
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.       *
+ *                                                                             *
+ *******************************************************************************/
+#pragma once
+
+#include <QMainWindow>
+#include <QWidget>
+#include <map>
+
+#include "retroshare/rstypes.h"
+#include "retroshare/rsgxscommon.h"
+
+class QComboBox;
+class QLabel;
+class QLineEdit;
+class QListWidget;
+class QListWidgetItem;
+class QPushButton;
+class QStackedWidget;
+class QTimer;
+class QTreeWidget;
+class QTreeWidgetItem;
+
+/// Search the network for files, download them.
+class SimpleSearchPage: public QWidget
+{
+	Q_OBJECT
+public:
+	explicit SimpleSearchPage(QWidget *parent = nullptr);
+
+private slots:
+	void search();
+	void download(QTreeWidgetItem *item);
+	void downloadSelected();
+
+private:
+	void addResult(const RsFileHash& hash, const std::string& name, uint64_t size);
+
+	QLineEdit *mQuery;
+	QTreeWidget *mResults;
+	QLabel *mInfo;
+	uint32_t mSearchCount;	// results of the current search only: an answer to an older one is dropped
+};
+
+/// Downloads in progress and done, in plain words.
+class SimpleDownloadsPage: public QWidget
+{
+	Q_OBJECT
+public:
+	explicit SimpleDownloadsPage(QWidget *parent = nullptr);
+
+private slots:
+	void refresh();
+	void pauseOrResume();
+	void cancel();
+	void openFolder();
+
+private:
+	RsFileHash currentHash() const;
+
+	QTreeWidget *mList;
+	QPushButton *mPause;
+	QPushButton *mCancel;
+	QPushButton *mOpen;
+	QTimer *mTimer;
+};
+
+/// The node's own invite, adding a friend from an invite, the friends and how they are connected.
+class SimpleFriendsPage: public QWidget
+{
+	Q_OBJECT
+public:
+	explicit SimpleFriendsPage(QWidget *parent = nullptr);
+
+private slots:
+	void refresh();
+	void copyInvite();
+	void addFriend();
+
+private:
+	QLineEdit *mOwnInvite;
+	QLineEdit *mFriendInvite;
+	QListWidget *mFriends;
+	QLabel *mFriendServerState;
+	QTimer *mTimer;
+};
+
+/// The latest posts of all subscribed channels in one grid, with their thumbnails.
+class SimpleNewsPage: public QWidget
+{
+	Q_OBJECT
+public:
+	explicit SimpleNewsPage(QWidget *parent = nullptr);
+
+	struct Post
+	{
+		QString title;
+		QString channel;
+		QString channelId;
+		QString category;
+		QString text;
+		qint64 publishTs = 0;
+		QByteArray thumbnail;
+		std::vector<RsGxsFile> files;
+	};
+
+private slots:
+	void refresh();
+	void open(QListWidgetItem *item);
+	void setFilter();
+
+private:
+	void showPosts(const std::vector<Post>& posts);
+	void fillGrid();
+
+	QListWidget *mGrid;
+	QLabel *mInfo;
+	QTimer *mTimer;
+	std::vector<Post> mPosts;
+	QString mFilter;	// a category, empty for all
+	bool mLoading;
+};
+
+/// The channels this node knows (brought by friends): follow or stop following them.
+class SimpleChannelsPage: public QWidget
+{
+	Q_OBJECT
+public:
+	explicit SimpleChannelsPage(QWidget *parent = nullptr);
+
+private slots:
+	void refresh();
+	void toggleFollow();
+	void selectionChanged();
+	void categoryChanged(int index);
+
+private:
+	QListWidget *mList;
+	QComboBox *mCategory;
+	QPushButton *mFollow;
+	QLabel *mInfo;
+	QTimer *mTimer;
+	bool mLoading;
+};
+
+/// The window of the simple interface: a side menu and its pages.
+class SimpleWindow: public QMainWindow
+{
+	Q_OBJECT
+public:
+	explicit SimpleWindow(QWidget *parent = nullptr);
+
+protected:
+	void closeEvent(QCloseEvent *event) override;
+
+private slots:
+	void showPage(int row);
+	void backToClassic();
+
+private:
+	QWidget *comingSoon(const QString& title, const QString& text);
+
+	QListWidget *mMenu;
+	QStackedWidget *mPages;
+};
