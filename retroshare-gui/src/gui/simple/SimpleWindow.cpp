@@ -62,6 +62,9 @@
 #include "retroshare/rsevents.h"
 #include <QShowEvent>
 
+// Posts asked from friends for a followed channel: one year, just under the 372 days posts are kept.
+static const uint32_t SIMPLE_SYNC_PERIOD = 365 * 86400;
+
 // Channel events (a new post, a channel followed, a channel brought by a friend) come from a core thread:
 // start a short single-shot timer on the GUI thread, so a burst of events gives one reload.
 static RsEventsHandlerId_t watchChannels(QObject *page, QTimer *soon)
@@ -662,6 +665,10 @@ void SimpleNewsPage::refresh()
 			if(!IS_GROUP_SUBSCRIBED(g.mSubscribeFlags))
 				continue;
 
+			// Channels followed before, or from the classic interface, may still ask for one month only.
+			if(rsGxsChannels->getSyncPeriod(g.mGroupId) < SIMPLE_SYNC_PERIOD)
+				rsGxsChannels->setSyncPeriod(g.mGroupId, SIMPLE_SYNC_PERIOD);
+
 			names[g.mGroupId] = g.mGroupName;
 			std::vector<RsMsgMetaData> summaries;
 
@@ -985,9 +992,6 @@ void SimpleChannelsPage::categoryChanged(int index)
 	Settings->setValueToGroup("SimpleUi", "ChannelCategory/" + it->data(ROLE_CHANNEL_ID).toString(), mCategory->itemData(index).toString());
 	refresh();
 }
-
-// Posts asked from friends for a followed channel: one year, just under the 372 days posts are kept.
-static const uint32_t SIMPLE_SYNC_PERIOD = 365 * 86400;
 
 void SimpleChannelsPage::toggleFollow()
 {
