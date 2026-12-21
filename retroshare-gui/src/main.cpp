@@ -865,6 +865,11 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
             return 1 ;
         }
 
+        // The simple interface (feature/simple-ui, its state in the settings group SimpleUi) shows its own Tor
+        // window: no logo screen beside it.
+        if(Settings->valueFromGroup("SimpleUi", "Active", false).toBool())
+            profileSplash.reset();
+
         {
             TorControlDialog tcd;
             QString error_msg ;
