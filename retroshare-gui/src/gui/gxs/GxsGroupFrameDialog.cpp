@@ -1327,70 +1327,119 @@ void GxsGroupFrameDialog::updateGroupSummary()
 {
 	if (!mInitialized) return;//UI not yet initialized
 
- 	RsThread::async([this]()
+	// One load at a time: two requests for the groups of the service would cancel each other. A call while a load
+	// runs, or waits to be retried, is answered by the next load, which starts after the call.
+	if(mGroupSummaryJobRunning)
+	{
+		mGroupSummaryAskedAgain = true;
+		return;
+	}
+	mGroupSummaryJobRunning = true;
+	mGroupSummaryAskedAgain = false;
+
+	// The worker does not use the dialog, which may be deleted before the job ends (at shutdown): it gets a static
+	// loader, and its result is posted to qApp with `self`, checked on the GUI thread.
+	const GroupListLoader loader = groupListLoader();
+	QPointer<GxsGroupFrameDialog> self(this);
+
+ 	RsThread::async([self,loader]()
 	{
 		auto groupInfo = new std::list<RsGxsGenericGroupData*>() ;
 
-		if(!getGroupData(*groupInfo))
+		if(!loader(*groupInfo))
 		{
 			std::cerr << __PRETTY_FUNCTION__ << " failed to collect group info." << std::endl;
             delete groupInfo;
+			RsQThreadUtils::postToObject( [self]() { if(self) self->groupSummaryJobEnded(false); }, qApp );
 			return;
 		}
         if(groupInfo->empty())
         {
 			std::cerr << __PRETTY_FUNCTION__ << " no group info collected." << std::endl;
             delete groupInfo;
+			RsQThreadUtils::postToObject( [self]() { if(self) self->groupSummaryJobEnded(true); }, qApp );
             return;
         }
 
-		RsQThreadUtils::postToObject( [this,groupInfo]()
+		RsQThreadUtils::postToObject( [self,groupInfo]()
 		{
-			/* Here it goes any code you want to be executed on the Qt Gui
-			 * thread, for example to update the data model with new information
-			 * after a blocking call to RetroShare API complete, note that
-			 * Qt::QueuedConnection is important!
-			 */
-
-            // Here we save the focus, and restore it afterwards: there's no need to grab the focus here and
-            // if we do, it may harm the navitation in forums, channels, boards, etc.
-
-            auto w = QApplication::focusWidget();
-
-            insertGroupsData(*groupInfo);
-			updateSearchResults();
-
-			mStateHelper->setLoading(TOKEN_TYPE_GROUP_SUMMARY, false);
-
-			if (!mNavigatePendingGroupId.isNull()) {
-				/* Navigate pending */
-				navigate(mNavigatePendingGroupId, mNavigatePendingMsgId);
-
-				mNavigatePendingGroupId.clear();
-				mNavigatePendingMsgId.clear();
-			}
-
-			// update the local cache in order to avoid re-asking the data when the UI wants it (this happens on ::show() for instance)
-
-			mCachedGroupMetas.clear();
+			if(self)
+				self->loadGroupSummary(*groupInfo);
 
 			// now delete the data that is not used anymore
 
 			for(auto& g:*groupInfo)
-			{
-				mCachedGroupMetas[g->mMeta.mGroupId] = g->mMeta;
 				delete g;
-			}
 
-            delete groupInfo;
-
-            // Restore the focus.
-
-            if(w)
-                w->setFocus();
-
-        }, this );
+			delete groupInfo;
+		}, qApp );
 	});
+}
+
+void GxsGroupFrameDialog::loadGroupSummary(const std::list<RsGxsGenericGroupData *> &groupInfo)
+{
+	groupSummaryJobEnded(true);
+
+	// Here we save the focus, and restore it afterwards: there's no need to grab the focus here and
+	// if we do, it may harm the navitation in forums, channels, boards, etc.
+
+	auto w = QApplication::focusWidget();
+
+	insertGroupsData(groupInfo);
+	updateSearchResults();
+
+	mStateHelper->setLoading(TOKEN_TYPE_GROUP_SUMMARY, false);
+
+	if (!mNavigatePendingGroupId.isNull()) {
+		/* Navigate pending */
+		navigate(mNavigatePendingGroupId, mNavigatePendingMsgId);
+
+		mNavigatePendingGroupId.clear();
+		mNavigatePendingMsgId.clear();
+	}
+
+	// update the local cache in order to avoid re-asking the data when the UI wants it (this happens on ::show() for instance)
+
+	mCachedGroupMetas.clear();
+
+	for(auto& g:groupInfo)
+		mCachedGroupMetas[g->mMeta.mGroupId] = g->mMeta;
+
+	// Restore the focus.
+
+	if(w)
+		w->setFocus();
+}
+
+void GxsGroupFrameDialog::groupSummaryJobEnded(bool collected)
+{
+	mGroupSummaryJobRunning = false;
+
+	if(collected)
+		mGroupSummaryRetries = 0;
+	else if(mGroupSummaryRetries < 3)
+	{
+		// Any other request for the groups of the service cancels this one (RsGxsIfaceHelper::requestGroupInfo):
+		// load again 1, 2 then 4 seconds later, so that the list ends up current.
+		int delay_ms = 1000 << mGroupSummaryRetries;
+		++mGroupSummaryRetries;
+
+		std::cerr << "GxsGroupFrameDialog: group list load failed, loading again in " << delay_ms << " ms." << std::endl;
+
+		// The timer has the dialog as context: Qt drops it if the dialog is deleted first.
+		mGroupSummaryJobRunning = true;
+		QTimer::singleShot(delay_ms, this, [this]()
+		{
+			mGroupSummaryJobRunning = false;
+			updateGroupSummary();
+		});
+		return;
+	}
+	else
+		mGroupSummaryRetries = 0;	// given up: the next call has its own retries
+
+	if(mGroupSummaryAskedAgain)
+		updateGroupSummary();
 }
 
 /*********************** **** **** **** ***********************/
