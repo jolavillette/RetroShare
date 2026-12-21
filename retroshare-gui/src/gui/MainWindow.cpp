@@ -564,6 +564,7 @@ void MainWindow::initStackedPage()
 #endif
 
   /** Add icon on Action bar */
+  addAction(new QAction(QIcon(), tr("Simple interface"), ui->toolBarAction), &MainWindow::showSimpleUi, SLOT(showSimpleUi()));
   // I remove add a friend because it's in HOME ghibli
   //addAction(new QAction(QIcon(IMAGE_ADDFRIEND), tr("Add"), ui->toolBarAction), &MainWindow::addFriend, SLOT(addFriend()));
   //addAction(new QAction(QIcon(IMAGE_NEWRSCOLLECTION), tr("New"), ui->toolBarAction), &MainWindow::newRsCollection, SLOT(newRsCollection()));
@@ -572,7 +573,6 @@ void MainWindow::initStackedPage()
   // Removed About because it's now in options.
   //addAction(new QAction(QIcon(IMAGE_ABOUT), tr("About"), ui->toolBarAction), &MainWindow::showabout, SLOT(showabout()));
 
-  addAction(new QAction(QIcon(), tr("Simple interface"), ui->toolBarAction), &MainWindow::showSimpleUi, SLOT(showSimpleUi()));
   addAction(new QAction(QIcon(IMAGE_QUIT), tr("Quit"), ui->toolBarAction), &MainWindow::doQuit, SLOT(doQuit()));
 
 }
@@ -659,6 +659,7 @@ void MainWindow::createTrayIcon()
     if (sysTrayStatus) sysTrayStatus->trayMenu = trayMenu;
     QObject::connect(trayMenu, SIGNAL(aboutToShow()), this, SLOT(updateMenu()));
     toggleVisibilityAction = trayMenu->addAction(QIcon(IMAGE_RETROSHARE), tr("Show/Hide"), this, SLOT(toggleVisibilitycontextmenu()));
+    trayMenu->addAction(QIcon(), tr("Simple interface"), this, SLOT(showSimpleUi()));
     if (sysTrayStatus) sysTrayStatus->toggleVisibilityAction = toggleVisibilityAction;
 
     /* Create status menu */
@@ -687,7 +688,6 @@ void MainWindow::createTrayIcon()
     trayMenu->addAction(QIcon(), tr("Applications"), this, SLOT(showApplWindow()));
 #endif
     trayMenu->addAction(QIcon(IMAGE_PREFERENCES), tr("Options"), this, SLOT(showSettings()));
-    trayMenu->addAction(QIcon(), tr("Simple interface"), this, SLOT(showSimpleUi()));
     trayMenu->addAction(QIcon(IMG_HELP), tr("Help"), this, SLOT(showHelpDialog()));
     trayMenu->addSeparator();
     trayMenu->addAction(QIcon(IMAGE_MINIMIZE), tr("Minimize"), this, SLOT(showMinimized()));
