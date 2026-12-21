@@ -26,6 +26,7 @@
 #include "retroshare/rstypes.h"
 #include "retroshare/rsgxscommon.h"
 
+class QComboBox;
 class QLabel;
 class QLineEdit;
 class QListWidget;
@@ -111,6 +112,8 @@ public:
 	{
 		QString title;
 		QString channel;
+		QString channelId;
+		QString category;
 		QString text;
 		qint64 publishTs = 0;
 		QByteArray thumbnail;
@@ -120,14 +123,17 @@ public:
 private slots:
 	void refresh();
 	void open(QListWidgetItem *item);
+	void setFilter();
 
 private:
 	void showPosts(const std::vector<Post>& posts);
+	void fillGrid();
 
 	QListWidget *mGrid;
 	QLabel *mInfo;
 	QTimer *mTimer;
 	std::vector<Post> mPosts;
+	QString mFilter;	// a category, empty for all
 	bool mLoading;
 };
 
@@ -142,9 +148,11 @@ private slots:
 	void refresh();
 	void toggleFollow();
 	void selectionChanged();
+	void categoryChanged(int index);
 
 private:
 	QListWidget *mList;
+	QComboBox *mCategory;
 	QPushButton *mFollow;
 	QLabel *mInfo;
 	QTimer *mTimer;

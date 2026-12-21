@@ -40,7 +40,11 @@
 #include <QVBoxLayout>
 
 #include "gui/MainWindow.h"
+#include "gui/settings/rsharesettings.h"
 #include "util/misc.h"
+
+#include <QButtonGroup>
+#include <QComboBox>
 
 #include "retroshare/rsfiles.h"
 #include "retroshare/rsgxschannels.h"
@@ -475,6 +479,45 @@ void SimpleFriendsPage::addFriend()
 }
 
 /******************************************************************************/
+/*                            Channel categories                              */
+/******************************************************************************/
+
+// The user files each channel under a category; New releases filters on it. Kept in the profile's settings.
+static const QStringList CATEGORY_KEYS = { "films", "series", "music", "games", "software", "other" };
+
+static QString categoryName(const QString& key)
+{
+	if(key == "films")    return QObject::tr("Films");
+	if(key == "series")   return QObject::tr("Series");
+	if(key == "music")    return QObject::tr("Music");
+	if(key == "games")    return QObject::tr("Games");
+	if(key == "software") return QObject::tr("Software");
+	return QObject::tr("Other");
+}
+
+// A first guess from the channel's name, until the user chooses.
+static QString guessCategory(const QString& name)
+{
+	const QString n = name.toLower();
+	auto has = [&n](std::initializer_list<const char*> words) {
+		for(const char *w: words) if(n.contains(QString::fromUtf8(w))) return true;
+		return false; };
+
+	if(has({"série", "serie", "series", "season", "saison"}))                       return "series";
+	if(has({"film", "movie", "películ", "pelicul", "cinema", "cinéma", "4k", "release", "zombie"})) return "films";
+	if(has({"music", "musique", "zik", "album", "mp3", "flac"}))                       return "music";
+	if(has({"game", "jeu", "jeux"}))                                                   return "games";
+	if(has({"software", "logiciel", "build", "program", "retroshare", "rhizolink"}))   return "software";
+	return "other";
+}
+
+static QString channelCategory(const QString& channel_id, const QString& name)
+{
+	const QString chosen = Settings->valueFromGroup("SimpleUi", "ChannelCategory/" + channel_id, QString()).toString();
+	return CATEGORY_KEYS.contains(chosen)? chosen : guessCategory(name);
+}
+
+/******************************************************************************/
 /*                                New releases                                */
 /******************************************************************************/
 
@@ -520,6 +563,24 @@ SimpleNewsPage::SimpleNewsPage(QWidget *parent): QWidget(parent), mLoading(false
 	l->addWidget(makeTitle(tr("New releases")));
 	mInfo = makeHint(tr("The latest posts of all the channels you follow."));
 	l->addWidget(mInfo);
+
+	// One filter per category, by the category the user gave each channel (Channels page).
+	QHBoxLayout *filters = new QHBoxLayout;
+	QButtonGroup *group = new QButtonGroup(this);
+	QStringList keys = CATEGORY_KEYS;
+	keys.prepend(QString());
+	for(const QString& k: keys)
+	{
+		QPushButton *b = new QPushButton(k.isEmpty()? tr("All") : categoryName(k));
+		b->setCheckable(true);
+		b->setChecked(k.isEmpty());
+		b->setProperty("category", k);
+		group->addButton(b);
+		filters->addWidget(b);
+		connect(b, SIGNAL(clicked()), this, SLOT(setFilter()));
+	}
+	filters->addStretch(1);
+	l->addLayout(filters);
 
 	mGrid = new QListWidget;
 	mGrid->setViewMode(QListView::IconMode);
@@ -595,6 +656,7 @@ void SimpleNewsPage::refresh()
 				Post p;
 				p.title = QString::fromUtf8(cp.mMeta.mMsgName.c_str());
 				p.channel = QString::fromUtf8(names[w.first].c_str());
+				p.channelId = QString::fromStdString(w.first.toStdString());
 				p.text = QString::fromUtf8(cp.mMsg.c_str());
 				p.publishTs = cp.mMeta.mPublishTs;
 				if(!cp.mThumbnail.empty())
@@ -616,13 +678,33 @@ void SimpleNewsPage::refresh()
 	});
 }
 
+void SimpleNewsPage::setFilter()
+{
+	if(QPushButton *b = qobject_cast<QPushButton*>(sender()))
+		mFilter = b->property("category").toString();
+	fillGrid();
+}
+
 void SimpleNewsPage::showPosts(const std::vector<Post>& posts)
 {
 	mPosts = posts;
+
+	// Settings are read on the GUI thread only.
+	for(Post& p: mPosts)
+		p.category = channelCategory(p.channelId, p.channel);
+
+	fillGrid();
+}
+
+void SimpleNewsPage::fillGrid()
+{
 	mGrid->clear();
 
 	for(size_t i = 0; i < mPosts.size(); ++i)
 	{
+		if(!mFilter.isEmpty() && mPosts[i].category != mFilter)
+			continue;
+
 		QListWidgetItem *it = new QListWidgetItem(QIcon(posterOf(mPosts[i])), mPosts[i].title + "\n" + mPosts[i].channel);
 		it->setData(Qt::UserRole, int(i));
 		it->setToolTip(mPosts[i].title);
@@ -703,6 +785,7 @@ void SimpleNewsPage::open(QListWidgetItem *item)
 
 static const int ROLE_CHANNEL_ID = Qt::UserRole;
 static const int ROLE_FOLLOWED   = Qt::UserRole + 1;
+static const int ROLE_CHANNEL_NAME = Qt::UserRole + 2;
 
 SimpleChannelsPage::SimpleChannelsPage(QWidget *parent): QWidget(parent), mLoading(false)
 {
@@ -715,14 +798,21 @@ SimpleChannelsPage::SimpleChannelsPage(QWidget *parent): QWidget(parent), mLoadi
 	l->addWidget(mList, 1);
 
 	QHBoxLayout *buttons = new QHBoxLayout;
+	mCategory = new QComboBox;
+	for(const QString& k: CATEGORY_KEYS)
+		mCategory->addItem(categoryName(k), k);
+	mCategory->setEnabled(false);
 	mFollow = new QPushButton(tr("Follow"));
 	mFollow->setObjectName("primary");
 	mFollow->setEnabled(false);
+	buttons->addWidget(makeHint(tr("Category:")));
+	buttons->addWidget(mCategory);
 	buttons->addStretch(1);
 	buttons->addWidget(mFollow);
 	l->addLayout(buttons);
 
 	connect(mFollow, SIGNAL(clicked()), this, SLOT(toggleFollow()));
+	connect(mCategory, SIGNAL(activated(int)), this, SLOT(categoryChanged(int)));
 	connect(mList, SIGNAL(itemSelectionChanged()), this, SLOT(selectionChanged()));
 	connect(mList, SIGNAL(itemDoubleClicked(QListWidgetItem*)), this, SLOT(toggleFollow()));
 
@@ -770,7 +860,9 @@ void SimpleChannelsPage::refresh()
 				const bool f = IS_GROUP_SUBSCRIBED(g.mSubscribeFlags);
 				followed += f? 1 : 0;
 
-				QString text = (f? QString::fromUtf8("\u2713  ") : QString("     ")) + QString::fromUtf8(g.mGroupName.c_str());
+				const QString id = QString::fromStdString(g.mGroupId.toStdString());
+				const QString name = QString::fromUtf8(g.mGroupName.c_str());
+				QString text = (f? QString::fromUtf8("\u2713  ") : QString("     ")) + name + "  -  " + categoryName(channelCategory(id, name));
 				QStringList details;
 				if(g.mPop)
 					details << QObject::tr("followed by %1 friends").arg(g.mPop);
@@ -780,7 +872,8 @@ void SimpleChannelsPage::refresh()
 					text += "   (" + details.join(", ") + ")";
 
 				QListWidgetItem *it = new QListWidgetItem(text);
-				it->setData(ROLE_CHANNEL_ID, QString::fromStdString(g.mGroupId.toStdString()));
+				it->setData(ROLE_CHANNEL_ID, id);
+				it->setData(ROLE_CHANNEL_NAME, name);
 				it->setData(ROLE_FOLLOWED, f);
 				self->mList->addItem(it);
 
@@ -802,6 +895,23 @@ void SimpleChannelsPage::selectionChanged()
 	QListWidgetItem *it = mList->currentItem();
 	mFollow->setEnabled(it != nullptr);
 	mFollow->setText(it && it->data(ROLE_FOLLOWED).toBool()? tr("Stop following") : tr("Follow"));
+
+	mCategory->setEnabled(it != nullptr);
+	if(it)
+	{
+		const QString cat = channelCategory(it->data(ROLE_CHANNEL_ID).toString(), it->data(ROLE_CHANNEL_NAME).toString());
+		whileBlocking(mCategory)->setCurrentIndex(mCategory->findData(cat));
+	}
+}
+
+void SimpleChannelsPage::categoryChanged(int index)
+{
+	QListWidgetItem *it = mList->currentItem();
+	if(!it || index < 0)
+		return;
+
+	Settings->setValueToGroup("SimpleUi", "ChannelCategory/" + it->data(ROLE_CHANNEL_ID).toString(), mCategory->itemData(index).toString());
+	refresh();
 }
 
 void SimpleChannelsPage::toggleFollow()
