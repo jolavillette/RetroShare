@@ -35,7 +35,7 @@ void FriendServer::threadTick()
         if(!fsitem)
         {
             RsErr() << "Received an item of the wrong type!" ;
-
+            delete item;
             continue;
         }
         std::cerr << "Received item: " << std::endl << *fsitem << std::endl;
@@ -70,6 +70,16 @@ void FriendServer::threadTick()
     }
 }
 
+// Every request gets exactly one answer: without one the client waits until its own timeout.
+
+void FriendServer::sendEndOfTransmission(const RsPeerId& connection_id)
+{
+    RsFriendServerStatusItem *status_item = new RsFriendServerStatusItem;
+    status_item->status = RsFriendServerStatusItem::END_OF_TRANSMISSION;
+    status_item->PeerId(connection_id);
+    mni->SendItem(status_item);
+}
+
 void FriendServer::handleClientPublish(const RsFriendServerClientPublishItem *item)
 {
     // We always respond with exactly one item, be it an error item or a list of friends to connect to.
@@ -86,6 +96,7 @@ void FriendServer::handleClientPublish(const RsFriendServerClientPublishItem *it
         if(!handleIncomingClientData(item->pgp_public_key_b64,item->short_invite,pid))
         {
             RsErr() << "Client data is dropped because of error." ;
+            sendEndOfTransmission(item->PeerId());
             return ;
         }
 
@@ -143,6 +154,8 @@ void FriendServer::handleClientPublish(const RsFriendServerClientPublishItem *it
                                         encrypted_mem,&encrypted_mem_size))
         {
             RsErr() << "Cannot encrypt item for PGP Id/FPR " << pi->second.pgp_fingerprint << ". Something went wrong." ;
+            delete encrypted_response_item;
+            sendEndOfTransmission(item->PeerId());
             return;
         }
         encrypted_response_item->PeerId(item->PeerId());
@@ -160,10 +173,7 @@ void FriendServer::handleClientPublish(const RsFriendServerClientPublishItem *it
     {
         RsErr() << "ERROR: " << e.what() ;
 
-        RsFriendServerStatusItem *status_item = new RsFriendServerStatusItem;
-        status_item->status = RsFriendServerStatusItem::END_OF_TRANSMISSION;
-        status_item->PeerId(item->PeerId());
-        mni->SendItem(status_item);
+        sendEndOfTransmission(item->PeerId());
         return;
     }
 }
@@ -287,10 +297,10 @@ bool FriendServer::handleIncomingClientData(const std::string& pgp_public_key_b6
                 if(!mPgpHandler->LoadCertificateFromBinaryData(key_binary_data.data(),key_binary_data.size(), pgp_id, error_string))
                     throw std::runtime_error("Cannot load client's pgp public key into keyring: " + error_string) ;
 
-                RsDbg() << "    Public key added to keyring.";
-                RsDbg() << "    Sync-ing the PGP keyring on disk";
+                // The keyring stays in memory: a client sends its key with every request, so
+                // writing it on disk only made the file grow with every client ever seen.
 
-                mPgpHandler->syncDatabase();
+                RsDbg() << "    Public key added to keyring.";
             }
         }
         // Store/update the peer info
@@ -384,7 +394,7 @@ PeerInfo::PeerDistance FriendServer::computePeerDistance(const RsPgpFingerprint&
     return res2;
 }
 FriendServer::FriendServer(const std::string& base_dir,const std::string& listening_address,uint16_t listening_port)
-    : mListeningAddress(listening_address),mListeningPort(listening_port)
+    : mni(nullptr),mListeningAddress(listening_address),mListeningPort(listening_port)
 {
     RsDbg() << "Creating friend server." ;
     mBaseDirectory = base_dir;
@@ -412,10 +422,22 @@ void FriendServer::run()
 {
     // 1 - create network interface.
 
-    mni = new FsNetworkInterface(mListeningAddress,mListeningPort);
+    try
+    {
+        mni = new FsNetworkInterface(mListeningAddress,mListeningPort);
+    }
+    catch(std::exception& e)
+    {
+        RsErr() << "Friend server cannot start: " << e.what();
+        return;
+    }
     mni->start();
 
     while(!shouldStop()) { threadTick() ; }
+
+    mni->fullstop();
+    delete mni;
+    mni = nullptr;
 }
 
 void FriendServer::autoWash()
