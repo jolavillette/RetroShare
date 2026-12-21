@@ -93,6 +93,11 @@ static bool requestStreaming(const std::string& name, const RsFileHash& hash, ui
 	return true;
 }
 
+// Posters of the posts of the followed channels, for the search results: by file (a post's attachments and
+// links) and by film or series name. Filled by New releases, read by Search; GUI thread only.
+static QPixmap searchPosterFor(const QString& file_name, const RsFileHash& hash);
+static const QSize SEARCH_POSTER_SIZE(40, 56);
+
 // Posts asked from friends for a followed channel: one year, just under the 372 days posts are kept.
 static const uint32_t SIMPLE_SYNC_PERIOD = 365 * 86400;
 
@@ -175,6 +180,7 @@ SimpleSearchPage::SimpleSearchPage(QWidget *parent): QWidget(parent), mSearchCou
 	mResults->setSortingEnabled(true);
 	mResults->sortByColumn(SEARCH_COL_SOURCES, Qt::DescendingOrder);
 	mResults->header()->setSectionResizeMode(SEARCH_COL_NAME, QHeaderView::Stretch);
+	mResults->setIconSize(SEARCH_POSTER_SIZE);
 	l->addWidget(mResults, 1);
 
 	QHBoxLayout *bottom = new QHBoxLayout;
@@ -244,6 +250,9 @@ void SimpleSearchPage::addResult(const RsFileHash& hash, const std::string& name
 	it->setData(SEARCH_COL_NAME, ROLE_SIZE, QVariant::fromValue<qulonglong>(size));
 	it->setText(SEARCH_COL_SIZE, misc::friendlyUnit(size));
 	it->setData(SEARCH_COL_SOURCES, Qt::DisplayRole, 1);
+	const QPixmap poster = searchPosterFor(QString::fromUtf8(name.c_str()), RsFileHash(h.toStdString()));
+	if(!poster.isNull())
+		it->setIcon(SEARCH_COL_NAME, QIcon(poster));
 	mResults->addTopLevelItem(it);
 }
 
@@ -866,6 +875,8 @@ void SimpleNewsPage::setFilter()
 	fillGrid();
 }
 
+static void indexPosters(const std::vector<SimpleNewsPage::Post>& posts);
+
 void SimpleNewsPage::showPosts(const std::vector<Post>& posts)
 {
 	mPosts = posts;
@@ -874,6 +885,7 @@ void SimpleNewsPage::showPosts(const std::vector<Post>& posts)
 	for(Post& p: mPosts)
 		p.category = postCategory(p.title, p.text, channelCategory(p.channelId, p.channel));
 
+	indexPosters(mPosts);
 	fillGrid();
 }
 
@@ -1065,6 +1077,58 @@ static std::vector<SimplePostFile> filesOfPost(const SimpleNewsPage::Post& p)
 		if(!f.hash.isNull() && seen.insert(f.hash).second)
 			unique.push_back(f);
 	return unique;
+}
+
+struct SimplePosterIndex
+{
+	std::map<RsFileHash,QByteArray> byFile;
+	std::map<QString,QByteArray> byName;	// key of a film or series name (seriesKey(seriesName(...)))
+};
+static SimplePosterIndex& posterIndex()
+{
+	static SimplePosterIndex index;
+	return index;
+}
+
+static void indexPosters(const std::vector<SimpleNewsPage::Post>& posts)
+{
+	SimplePosterIndex& index = posterIndex();
+	// Oldest first, so that the newest post of a name gives its poster.
+	for(auto p = posts.rbegin(); p != posts.rend(); ++p)
+	{
+		if(p->thumbnail.isEmpty())
+			continue;
+		for(const SimplePostFile& f: filesOfPost(*p))
+			index.byFile[f.hash] = p->thumbnail;
+		const QString name = seriesName(p->title);
+		index.byName[seriesKey(name)] = p->thumbnail;
+		// "Game of thrones - House of the dragon": each part is a name a file may carry.
+		for(const QString& part: name.split(" - ", Qt::SkipEmptyParts))
+			if(part.trimmed().length() >= 4)
+				index.byName[seriesKey(part)] = p->thumbnail;
+	}
+}
+
+static QPixmap searchPosterFor(const QString& file_name, const RsFileHash& hash)
+{
+	const SimplePosterIndex& index = posterIndex();
+	QByteArray data;
+	auto f = index.byFile.find(hash);
+	if(f != index.byFile.end())
+		data = f->second;
+	else
+	{
+		// "House.of.the.Dragon.S02E01.1080p.mkv" -> "House of the Dragon S02E01 1080p" -> "House of the Dragon"
+		QString title = QFileInfo(file_name).completeBaseName();
+		title.replace(QRegularExpression("[._]+"), " ");
+		auto n = index.byName.find(seriesKey(seriesName(title)));
+		if(n != index.byName.end())
+			data = n->second;
+	}
+	QPixmap p;
+	if(data.isEmpty() || !p.loadFromData(data))
+		return QPixmap();
+	return p.scaled(SEARCH_POSTER_SIZE, Qt::KeepAspectRatio, Qt::SmoothTransformation);
 }
 
 void SimpleNewsPage::open(QListWidgetItem *item)
