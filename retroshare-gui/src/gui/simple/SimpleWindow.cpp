@@ -542,7 +542,10 @@ void SimpleWindow::backToClassic()
 void SimpleWindow::closeEvent(QCloseEvent *event)
 {
 	// No tray icon in the simple interface: closing the window quits RetroShare, as the user expects.
+	// Its own question, not the classic one.
 	event->ignore();
-	if(MainWindow *w = MainWindow::getInstance())
-		QMetaObject::invokeMethod(w, "doQuit", Qt::QueuedConnection);
+
+	if(QMessageBox::question(this, tr("Quit"), tr("Quit RetroShare? Your downloads stop until you start it again."))
+	        == QMessageBox::Yes)
+		QCoreApplication::quit();
 }

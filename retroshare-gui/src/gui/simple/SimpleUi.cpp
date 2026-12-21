@@ -21,7 +21,9 @@
 #include "SimpleUi.h"
 #include "SimpleWindow.h"
 
+#include <QLabel>
 #include <QSettings>
+#include <QVBoxLayout>
 
 #include "rshare.h"
 #include "gui/MainWindow.h"
@@ -74,6 +76,20 @@ bool SimpleUi::loginWithKeptPassphrase()
 }
 
 void SimpleUi::chooseAtLogin() { sChooseAtLogin = true; }
+
+QWidget *SimpleUi::makeTorWaitWindow()
+{
+	QWidget *w = new QWidget(nullptr, Qt::Window | Qt::FramelessWindowHint);
+	w->setStyleSheet("QWidget { background: #0E1014; color: #ECEEF2; font-size: 13pt; } QLabel#hint { color: #A9B0BC; font-size: 11pt; }");
+	QVBoxLayout *l = new QVBoxLayout(w);
+	l->setContentsMargins(40, 32, 40, 32);
+	l->addWidget(new QLabel(QObject::tr("Connecting through Tor...")));
+	QLabel *hint = new QLabel(QObject::tr("A few seconds: Tor hides your address from everyone."));
+	hint->setObjectName("hint");
+	l->addWidget(hint);
+	w->adjustSize();
+	return w;
+}
 
 void SimpleUi::afterLogin()
 {

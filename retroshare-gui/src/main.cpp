@@ -40,6 +40,7 @@ CrashStackTrace gCrashStackTrace;
 #include "gui/GenCertDialog.h"
 #include "gui/MainWindow.h"
 #include "gui/simple/SimpleUi.h"
+#include <memory>
 #include "gui/simple/SimpleWelcome.h"
 #include "gui/NetworkDialog.h"
 #include "gui/NetworkView.h"
@@ -576,11 +577,6 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
             RsPeerId preferredId;
             RsAccounts::GetPreferredAccountId(preferredId);
 
-            // The passphrase kept by the simple first start, if any: the friend server client needs it.
-            const std::string keptPassphrase = SimpleUi::storedPassphrase(preferredId);
-            if (!keptPassphrase.empty())
-                RsLoginHelper::cachePgpPassphrase(keptPassphrase);
-
             // true: note auto-login is active
             if(!RsApplication::loadCertificate(preferredId, true))
             {
@@ -635,7 +631,13 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
         {
             TorControlDialog tcd;
             QString error_msg ;
-            tcd.show();
+
+            // The simple interface shows its own small waiting window, nothing of the classic one.
+            std::unique_ptr<QWidget> simpleWait(SimpleUi::chosen()? SimpleUi::makeTorWaitWindow() : nullptr);
+            if(simpleWait)
+                simpleWait->show();
+            else
+                tcd.show();
 
             while(tcd.checkForTor(error_msg) != TorControlDialog::TOR_STATUS_OK || tcd.checkForHiddenService() != TorControlDialog::HIDDEN_SERVICE_STATUS_OK)	// runs until some status is reached: either tor works, or it fails.
             {
@@ -650,6 +652,7 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
             }
 
             tcd.hide();
+            simpleWait.reset();
 
             if(tcd.checkForHiddenService() != TorControlDialog::HIDDEN_SERVICE_STATUS_OK)
             {

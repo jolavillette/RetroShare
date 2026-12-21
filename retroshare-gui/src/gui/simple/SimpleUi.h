@@ -23,6 +23,7 @@
 #include "retroshare/rstypes.h"
 
 class SimpleWindow;
+class QWidget;
 
 /**
  * The simple interface: a window for file sharing only (search, downloads, friends), for newcomers.
@@ -59,6 +60,9 @@ public:
 
 	/// After login, once the profile's settings exist.
 	static void afterLogin();
+
+	/// A small window "connecting through Tor", shown instead of the classic Tor dialog at startup.
+	static QWidget *makeTorWaitWindow();
 
 private:
 	static bool sChooseAtLogin;
