@@ -213,6 +213,14 @@ RsApplication::RsApplication(const RsGUIConfigOptions& conf)
     /** Initialize support for language translations. */
     //LanguageSupport::initialize();
 
+    /* The platform's own style, before resetLanguageAndStyle() sets RetroShare's and a style sheet wraps it (the
+     * wrapper has no name) */
+    if (QStyle *s = QApplication::style())
+#if QT_VERSION >= QT_VERSION_CHECK(6, 1, 0)
+        mDefaultStyle = s->name();
+#else
+        mDefaultStyle = s->objectName();
+#endif
     resetLanguageAndStyle();
 
     /* Switch off auto shutdown */
@@ -641,6 +649,8 @@ RsApplication::setStyle(QString styleKey)
   }
   return false;
 }
+
+QString RsApplication::mDefaultStyle;
 
 bool
 RsApplication::setSheet(QString sheet)
