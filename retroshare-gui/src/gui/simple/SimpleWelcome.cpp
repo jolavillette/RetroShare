@@ -275,7 +275,10 @@ void SimpleLogin::open()
 
 	// As the classic login: the password is handed to the library, which opens the profile with it.
 	RsLoginHelper::cachePgpPassphrase(mPassword->text().toUtf8().constData());
-	if(RsApplication::loadCertificate(mId, false))
+	SimpleUi::setLoggingIn(true);
+	const bool ok = RsApplication::loadCertificate(mId, false);
+	SimpleUi::setLoggingIn(false);
+	if(ok)
 	{
 		SimpleUi::chooseAtLogin();
 		accept();

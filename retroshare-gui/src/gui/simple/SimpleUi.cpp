@@ -38,6 +38,7 @@ static const char *SETTINGS_GROUP = "SimpleUi";
 static const char *SETTINGS_KEY   = "Active";
 
 bool SimpleUi::sActive = false;
+bool SimpleUi::sLoggingIn = false;
 bool SimpleUi::sChooseAtLogin = false;
 bool SimpleUi::sToastersWereDisabled = false;
 SimpleWindow *SimpleUi::sWindow = nullptr;

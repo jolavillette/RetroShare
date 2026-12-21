@@ -60,6 +60,10 @@ public:
 	/// login), -1 the user closed the window.
 	static int loginWithPassword();
 
+	/// True while the simple password window opens a profile: the classic passphrase dialog stays closed.
+	static bool loggingIn() { return sLoggingIn; }
+	static void setLoggingIn(bool on) { sLoggingIn = on; }
+
 	/// Marks a profile as made by the simple first start, with a password of the user's.
 	static void storeSimpleProfile(const RsPeerId& ssl_id);
 
@@ -74,6 +78,7 @@ public:
 
 private:
 	static bool sChooseAtLogin;
+	static bool sLoggingIn;
 	static bool sActive;
 	static bool sToastersWereDisabled;
 	static SimpleWindow *sWindow;
