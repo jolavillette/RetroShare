@@ -986,6 +986,9 @@ void SimpleChannelsPage::categoryChanged(int index)
 	refresh();
 }
 
+// Posts asked from friends for a followed channel: one year, just under the 372 days posts are kept.
+static const uint32_t SIMPLE_SYNC_PERIOD = 365 * 86400;
+
 void SimpleChannelsPage::toggleFollow()
 {
 	QListWidgetItem *it = mList->currentItem();
@@ -1000,6 +1003,10 @@ void SimpleChannelsPage::toggleFollow()
 	// Blocking call: off the GUI thread.
 	RsThread::async([self,id,follow]()
 	{
+		// One year of posts, not RetroShare's default month: the channels that post less often would
+		// stay empty. Set before subscribing, so the first request to friends asks for the whole year.
+		if(follow && rsGxsChannels->getSyncPeriod(id) < SIMPLE_SYNC_PERIOD)
+			rsGxsChannels->setSyncPeriod(id, SIMPLE_SYNC_PERIOD);
 		rsGxsChannels->subscribeToChannel(id, follow);
 		RsQThreadUtils::postToObject([self]() { if(self) self->refresh(); }, qApp);
 	});
