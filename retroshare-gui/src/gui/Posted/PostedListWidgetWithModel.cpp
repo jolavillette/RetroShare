@@ -29,6 +29,7 @@
 #include <QPointer>
 #include <QClipboard>
 #include <QMessageBox>
+#include <QPointer>
 
 #include <chrono>
 #include <thread>
@@ -1174,12 +1175,25 @@ void PostedListWidgetWithModel::voteMsg(RsGxsGrpMsgIdPair msg,bool up_or_down)
 
     RsGxsVoteType tvote = up_or_down?(RsGxsVoteType::UP):(RsGxsVoteType::DOWN);
 
-    std::string error_str;
-    RsGxsMessageId vote_id;
-    if(!rsPosted->voteForPost(msg.first,msg.second,voter_id,tvote,vote_id,error_str))
-        QMessageBox::critical(nullptr,tr("Could not vote"), tr("Error occured while voting: ")+QString::fromStdString(error_str));
-    else
-        updateDisplay(true);
+    // voteForPost() waits for the vote to be signed and stored (an fdatasync of the board's database): off the GUI
+    // thread, which it froze for up to a second.
+    QPointer<PostedListWidgetWithModel> self(this);
+    RsThread::async([self,msg,voter_id,tvote]()
+    {
+        std::string error_str;
+        RsGxsMessageId vote_id;
+        const bool ok = rsPosted->voteForPost(msg.first,msg.second,voter_id,tvote,vote_id,error_str);
+
+        RsQThreadUtils::postToObject([self,ok,error_str]()
+        {
+            if(!self)
+                return;
+            if(!ok)
+                QMessageBox::critical(nullptr,tr("Could not vote"), tr("Error occured while voting: ")+QString::fromStdString(error_str));
+            else
+                self->updateDisplay(true);
+        }, qApp);
+    });
 }
 
 void PostedListWidgetWithModel::handleViewGallery(const RsGxsMessageId& startMsgId) 
