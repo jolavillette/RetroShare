@@ -698,6 +698,132 @@ void SimpleNewsPage::open(QListWidgetItem *item)
 }
 
 /******************************************************************************/
+/*                                  Channels                                  */
+/******************************************************************************/
+
+static const int ROLE_CHANNEL_ID = Qt::UserRole;
+static const int ROLE_FOLLOWED   = Qt::UserRole + 1;
+
+SimpleChannelsPage::SimpleChannelsPage(QWidget *parent): QWidget(parent), mLoading(false)
+{
+	QVBoxLayout *l = new QVBoxLayout(this);
+	l->addWidget(makeTitle(tr("Channels")));
+	mInfo = makeHint(tr("Channels are kept by contributors who post new releases. Follow one: its posts show in New releases."));
+	l->addWidget(mInfo);
+
+	mList = new QListWidget;
+	l->addWidget(mList, 1);
+
+	QHBoxLayout *buttons = new QHBoxLayout;
+	mFollow = new QPushButton(tr("Follow"));
+	mFollow->setObjectName("primary");
+	mFollow->setEnabled(false);
+	buttons->addStretch(1);
+	buttons->addWidget(mFollow);
+	l->addLayout(buttons);
+
+	connect(mFollow, SIGNAL(clicked()), this, SLOT(toggleFollow()));
+	connect(mList, SIGNAL(itemSelectionChanged()), this, SLOT(selectionChanged()));
+	connect(mList, SIGNAL(itemDoubleClicked(QListWidgetItem*)), this, SLOT(toggleFollow()));
+
+	mTimer = new QTimer(this);
+	connect(mTimer, SIGNAL(timeout()), this, SLOT(refresh()));
+	mTimer->start(30000);
+}
+
+void SimpleChannelsPage::refresh()
+{
+	if(!rsGxsChannels || !isVisible() || mLoading)
+		return;
+
+	mLoading = true;
+	QPointer<SimpleChannelsPage> self(this);
+
+	RsThread::async([self]()
+	{
+		std::list<RsGroupMetaData> channels;
+		rsGxsChannels->getChannelsSummaries(channels);
+
+		RsQThreadUtils::postToObject([self,channels]()
+		{
+			if(!self)
+				return;
+			self->mLoading = false;
+
+			const QString selected = self->mList->currentItem()? self->mList->currentItem()->data(ROLE_CHANNEL_ID).toString() : QString();
+			std::vector<RsGroupMetaData> sorted(channels.begin(), channels.end());
+
+			// Followed first, then the most followed by friends, then the most recently active.
+			std::sort(sorted.begin(), sorted.end(), [](const RsGroupMetaData& a, const RsGroupMetaData& b)
+			{
+				const bool fa = IS_GROUP_SUBSCRIBED(a.mSubscribeFlags), fb = IS_GROUP_SUBSCRIBED(b.mSubscribeFlags);
+				if(fa != fb) return fa;
+				if(a.mPop != b.mPop) return a.mPop > b.mPop;
+				return a.mLastPost > b.mLastPost;
+			});
+
+			self->mList->clear();
+			int followed = 0;
+
+			for(const RsGroupMetaData& g: sorted)
+			{
+				const bool f = IS_GROUP_SUBSCRIBED(g.mSubscribeFlags);
+				followed += f? 1 : 0;
+
+				QString text = (f? QString::fromUtf8("\u2713  ") : QString("     ")) + QString::fromUtf8(g.mGroupName.c_str());
+				QStringList details;
+				if(g.mPop)
+					details << QObject::tr("followed by %1 friends").arg(g.mPop);
+				if(g.mLastPost)
+					details << QObject::tr("last post %1").arg(QDateTime::fromSecsSinceEpoch(g.mLastPost).toString("yyyy-MM-dd"));
+				if(!details.isEmpty())
+					text += "   (" + details.join(", ") + ")";
+
+				QListWidgetItem *it = new QListWidgetItem(text);
+				it->setData(ROLE_CHANNEL_ID, QString::fromStdString(g.mGroupId.toStdString()));
+				it->setData(ROLE_FOLLOWED, f);
+				self->mList->addItem(it);
+
+				if(it->data(ROLE_CHANNEL_ID).toString() == selected)
+					self->mList->setCurrentItem(it);
+			}
+
+			self->mInfo->setText(channels.empty()?
+			                         QObject::tr("No channel yet: channels come through your friends, wait a few minutes.") :
+			                         QObject::tr("%1 channels known, %2 followed. Select one and press Follow; its posts show in New releases.")
+			                         .arg(channels.size()).arg(followed));
+			self->selectionChanged();
+		}, qApp);
+	});
+}
+
+void SimpleChannelsPage::selectionChanged()
+{
+	QListWidgetItem *it = mList->currentItem();
+	mFollow->setEnabled(it != nullptr);
+	mFollow->setText(it && it->data(ROLE_FOLLOWED).toBool()? tr("Stop following") : tr("Follow"));
+}
+
+void SimpleChannelsPage::toggleFollow()
+{
+	QListWidgetItem *it = mList->currentItem();
+	if(!it || !rsGxsChannels)
+		return;
+
+	const RsGxsGroupId id(it->data(ROLE_CHANNEL_ID).toString().toStdString());
+	const bool follow = !it->data(ROLE_FOLLOWED).toBool();
+	mFollow->setEnabled(false);
+	QPointer<SimpleChannelsPage> self(this);
+
+	// Blocking call: off the GUI thread.
+	RsThread::async([self,id,follow]()
+	{
+		rsGxsChannels->subscribeToChannel(id, follow);
+		RsQThreadUtils::postToObject([self]() { if(self) self->refresh(); }, qApp);
+	});
+}
+
+/******************************************************************************/
 /*                                  Window                                    */
 /******************************************************************************/
 
@@ -734,7 +860,7 @@ SimpleWindow::SimpleWindow(QWidget *parent): QMainWindow(parent)
 	mPages->addWidget(new SimpleDownloadsPage);
 	mPages->addWidget(new SimpleFriendsPage);
 	mPages->addWidget(comingSoon(tr("Library"), tr("Everything you downloaded, with its poster.")));
-	mPages->addWidget(comingSoon(tr("Channels"), tr("Follow channels, publish your own releases.")));
+	mPages->addWidget(new SimpleChannelsPage);
 	mPages->addWidget(comingSoon(tr("Messages"), tr("Private talks, encrypted end to end.")));
 	for(int i = 0; i < mPages->count(); ++i)
 		mPages->widget(i)->setContentsMargins(24, 16, 24, 16);

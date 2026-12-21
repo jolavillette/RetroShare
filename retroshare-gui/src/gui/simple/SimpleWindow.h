@@ -131,6 +131,26 @@ private:
 	bool mLoading;
 };
 
+/// The channels this node knows (brought by friends): follow or stop following them.
+class SimpleChannelsPage: public QWidget
+{
+	Q_OBJECT
+public:
+	explicit SimpleChannelsPage(QWidget *parent = nullptr);
+
+private slots:
+	void refresh();
+	void toggleFollow();
+	void selectionChanged();
+
+private:
+	QListWidget *mList;
+	QPushButton *mFollow;
+	QLabel *mInfo;
+	QTimer *mTimer;
+	bool mLoading;
+};
+
 /// The window of the simple interface: a side menu and its pages.
 class SimpleWindow: public QMainWindow
 {
