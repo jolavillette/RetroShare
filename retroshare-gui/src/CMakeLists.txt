@@ -826,10 +826,10 @@ endif(RS_FRAMECATCHER)
 
 # Embedded Friend Server
 
+# This file is included before the executable target exists: a directory-wide
+# definition, which the target created afterwards picks up.
 if(RS_EFS)
-	target_compile_definitions(
-		${PROJECT_NAME} PUBLIC RS_EMBEDED_FRIEND_SERVER
-		)
+	add_compile_definitions(RS_EMBEDED_FRIEND_SERVER)
 	list(
 		APPEND RS_GUI_SOURCES
 		src/gui/FriendServerControl.cpp
