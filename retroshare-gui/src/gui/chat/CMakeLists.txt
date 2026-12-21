@@ -36,6 +36,9 @@ target_sources(${PROJECT_NAME}
 	ChatUserNotify.h
 	ChatWidget.h
 	CreateLobbyDialog.h
+	DistantRoomDialogs.h
+	DistantRoomWidget.h
+	DistantRoomsPane.h
 	PopupChatDialog.h
 	PopupChatWindow.h
 	PopupDistantChatDialog.h
@@ -50,6 +53,9 @@ target_sources(${PROJECT_NAME}
 	ChatDialog.cpp
 	ChatLobbyDialog.cpp
 	CreateLobbyDialog.cpp
+	DistantRoomDialogs.cpp
+	DistantRoomWidget.cpp
+	DistantRoomsPane.cpp
 	ChatStyle.cpp
 	ChatUserNotify.cpp
 	ChatLobbyUserNotify.cpp
