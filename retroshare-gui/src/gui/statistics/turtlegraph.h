@@ -74,12 +74,7 @@ class TurtleGraph: public RSGraphWidget
 			resetFlags(RSGRAPH_FLAGS_PAINT_STYLE_PLAIN) ;
 			setFlags(RSGRAPH_FLAGS_SHOW_LEGEND) ;
 
-			int graphColor = Settings->valueFromGroup("BandwidthStatsWidget", "cmbGraphColor", 0).toInt();
-
-			if(graphColor==0)
-				resetFlags(RSGraphWidget::RSGRAPH_FLAGS_DARK_STYLE);
-			else
-				setFlags(RSGraphWidget::RSGRAPH_FLAGS_DARK_STYLE);
+			setGraphColor(Settings->valueFromGroup("BandwidthStatsWidget", "cmbGraphColor", 0).toInt());
         }
 };
 
