@@ -32,6 +32,11 @@
 #include "retroshare/rsexpr.h"
 
 #include "GxsChannelPostFilesModel.h"
+#include "gui/chat/ChatTiming.h"
+
+// Probe: calls of the file delegate (GxsChannelPostsWidgetWithModel.cpp)
+extern int gProbeChannelFileSizeHints;
+extern int gProbeChannelFilePaints;
 
 //#define DEBUG_CHANNEL_FILES_MODEL
 
@@ -368,9 +373,18 @@ private:
 
 void RsGxsChannelPostFilesModel::sort(int column, Qt::SortOrder order)
 {
-    std::sort(mFiles.begin(),mFiles.end(),compareOperator(column,order));
+    ChatTiming timing("channel files sort", -1);
+    timing.note(std::to_string(mFiles.size()) + " files, column " + std::to_string(column));
 
+    std::sort(mFiles.begin(),mFiles.end(),compareOperator(column,order));
+    timing.lap("std::sort");
+
+    const int sizeHints0 = gProbeChannelFileSizeHints;
+    const int paints0 = gProbeChannelFilePaints;
     update();
+    timing.lap("view updates");
+    timing.note("in the view updates: " + std::to_string(gProbeChannelFileSizeHints - sizeHints0) + " file size hints, "
+                + std::to_string(gProbeChannelFilePaints - paints0) + " file paints");
 }
 
 QVariant RsGxsChannelPostFilesModel::sizeHintRole(int /*col*/) const
