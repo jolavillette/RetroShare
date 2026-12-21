@@ -20,6 +20,10 @@
 
 #include <QDate>
 #include <QMessageBox>
+#include <QGridLayout>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QPushButton>
 #include <QClipboard>
 #include <QFile>
 #include <QTextStream>
@@ -45,6 +49,26 @@ CryptoPage::CryptoPage(QWidget * parent, Qt::WindowFlags flags)
 {
 	/* Invoke the Qt Designer generated object setup routine */
 	ui.setupUi(this);
+
+	// RetroShare 0.6.7 and the key of this profile: in the grid of "Export profile", after its last row.
+	if (QGridLayout *profileGrid = qobject_cast<QGridLayout *>(ui.exportprofile->parentWidget()->layout()))
+	{
+		mOldVersionsTitle = new QLabel(tr("RetroShare 0.6.7:"), this);
+		mOldVersionsState = new QLabel(this);
+		mOldVersionsState->setWordWrap(true);
+		mOldVersionsButton = new QPushButton(this);
+
+		QHBoxLayout *line = new QHBoxLayout();
+		line->addWidget(mOldVersionsState, 1);
+		line->addWidget(mOldVersionsButton);
+
+		const int row = profileGrid->rowCount();
+		profileGrid->addWidget(mOldVersionsTitle, row, 0);
+		profileGrid->addLayout(line, row, 1, 1, qMax(1, profileGrid->columnCount() - 1));
+
+		connect(mOldVersionsButton, SIGNAL(clicked()), this, SLOT(changeOldVersionsKey()));
+		updateOldVersionsKey();
+	}
 
 	ui._shortFormat_CB->setChecked(true);
 
@@ -271,4 +295,69 @@ void CryptoPage::showStats()
 void CryptoPage::exportFriendsList()
 {
 	NewFriendList().exportFriendlistClicked();
+}
+
+void CryptoPage::updateOldVersionsKey()
+{
+	if (!mOldVersionsButton)
+		return;
+
+	const uint32_t state = rsPeers->profileKeyOldVersionsState();
+	const bool concerned = state != RS_PROFILE_KEY_OLD_VERSIONS_READABLE;
+
+	mOldVersionsTitle->setVisible(concerned);
+	mOldVersionsState->setVisible(concerned);
+	mOldVersionsButton->setVisible(concerned);
+
+	if (state == RS_PROFILE_KEY_OLD_VERSIONS_NOT_READABLE)
+	{
+		mOldVersionsState->setText(tr("Friends who use RetroShare 0.6.7 or older cannot add this profile: they are told that your certificate is not valid."));
+		mOldVersionsButton->setText(tr("Make readable by RetroShare 0.6.7"));
+	}
+	else if (state == RS_PROFILE_KEY_OLD_VERSIONS_MADE_READABLE)
+	{
+		mOldVersionsState->setText(tr("The key of this profile is signed in the way RetroShare 0.6.7 and older read."));
+		mOldVersionsButton->setText(tr("Put the original signature back"));
+	}
+}
+
+void CryptoPage::changeOldVersionsKey()
+{
+	const uint32_t state = rsPeers->profileKeyOldVersionsState();
+	std::string error;
+
+	if (state == RS_PROFILE_KEY_OLD_VERSIONS_MADE_READABLE)
+	{
+		if (QMessageBox::question(this, tr("Put the original signature back"),
+		                          tr("The key of this profile gets back the signature it had when it was created. RetroShare 0.6.7 and older will again refuse your certificate.\n\nThe key itself, your profile and your friends stay the same.\n\nPut the original signature back?"),
+		                          QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+			return;
+
+		if (!rsPeers->restoreProfileKeySelfSignature(error))
+			QMessageBox::warning(this, tr("Put the original signature back"), tr("The signature was not put back.") + "\n\n" + QString::fromUtf8(error.c_str()));
+	}
+	else if (state == RS_PROFILE_KEY_OLD_VERSIONS_NOT_READABLE)
+	{
+		if (QMessageBox::question(this, tr("Make readable by RetroShare 0.6.7"),
+		                          tr("RetroShare 0.6.7 and older cannot read the key of this profile: a friend who uses one of them is told that your certificate is not valid.\n\nYour key can be signed again in the way these versions read. The key itself, your profile and your friends stay the same. Your key files are copied first, and the original signature can be put back from this page at any time.\n\nAfterwards, send your certificate again to the friends who could not add you.\n\nSign the key again?"),
+		                          QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+			return;
+
+		const std::string name = rsPeers->getGPGName(rsPeers->getGPGOwnId());
+		std::string password;
+		bool cancelled = false;
+
+		if (!RsLoginHelper::askForPassword(tr("Profile password needed.").toStdString(), name + " (" + rsPeers->getOwnId().toStdString() + ")", false, password, cancelled))
+			return;
+
+		RsLoginHelper::clearPgpPassphrase();	// the password is asked each time, like for a signature
+
+		if (rsPeers->makeProfileKeyReadableByOldVersions(password, error))
+			QMessageBox::information(this, tr("Make readable by RetroShare 0.6.7"), tr("RetroShare 0.6.7 and older can now read your certificate.\n\nSend your certificate again to the friends who could not add you."));
+		else
+			QMessageBox::warning(this, tr("Make readable by RetroShare 0.6.7"), tr("The key was not changed.") + "\n\n" + QString::fromUtf8(error.c_str()));
+	}
+
+	updateOldVersionsKey();
+	load();
 }
