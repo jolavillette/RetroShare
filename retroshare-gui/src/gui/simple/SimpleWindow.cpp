@@ -106,6 +106,7 @@ static bool requestStreaming(const std::string& name, const RsFileHash& hash, ui
 
 // Posters of the posts of the followed channels, for the search results: by file (a post's attachments and
 // links) and by film or series name. Filled by New releases, read by Search; GUI thread only.
+static const QSize SEARCH_POSTER_SIZE(40, 56);
 static QPixmap searchPosterFor(const QString& file_name, const RsFileHash& hash);
 // The key and kind of a file's film or series name, for the web lookup ("series" or "films").
 static QString searchNameOf(const QString& file_name, QString *kind);
@@ -113,8 +114,22 @@ static QString searchNameOf(const QString& file_name, QString *kind);
 static void webPoster(const QString& name, const QString& kind, QObject *context, std::function<void(const QPixmap&)> done);
 static const int ROLE_POSTER_KEY = Qt::UserRole + 5;
 static const int ROLE_POSTER_KIND = Qt::UserRole + 6;
+static const int ROLE_HAS_POSTER = Qt::UserRole + 7;
+
+// Every search row has a picture of the same size, empty when there is no poster: rows aligned, one height.
+static QPixmap posterFrame(const QPixmap& poster = QPixmap())
+{
+	QPixmap frame(SEARCH_POSTER_SIZE);
+	frame.fill(Qt::transparent);
+	if(!poster.isNull())
+	{
+		const QPixmap p = poster.scaled(SEARCH_POSTER_SIZE, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+		QPainter painter(&frame);
+		painter.drawPixmap((frame.width() - p.width()) / 2, (frame.height() - p.height()) / 2, p);
+	}
+	return frame;
+}
 static const int SEARCH_WEB_LOOKUPS_AT_ONCE = 4;
-static const QSize SEARCH_POSTER_SIZE(40, 56);
 
 // Posts asked from friends for a followed channel: one year, just under the 372 days posts are kept.
 static const uint32_t SIMPLE_SYNC_PERIOD = 365 * 86400;
@@ -233,7 +248,7 @@ void SimpleSearchPage::lookUpVisiblePosters()
 	while(it && mResults->visualItemRect(it).top() < view.bottom() && mInFlight < SEARCH_WEB_LOOKUPS_AT_ONCE)
 	{
 		const QString wanted = it->data(SEARCH_COL_NAME, ROLE_POSTER_KEY).toString();
-		if(!wanted.isEmpty() && it->icon(SEARCH_COL_NAME).isNull() && mAsked.insert(wanted).second)
+		if(!wanted.isEmpty() && !it->data(SEARCH_COL_NAME, ROLE_HAS_POSTER).toBool() && mAsked.insert(wanted).second)
 		{
 			++mInFlight;
 			QPointer<SimpleSearchPage> self(this);
@@ -248,8 +263,11 @@ void SimpleSearchPage::lookUpVisiblePosters()
 					for(int i = 0; i < self->mResults->topLevelItemCount(); ++i)
 					{
 						QTreeWidgetItem *row = self->mResults->topLevelItem(i);
-						if(row->data(SEARCH_COL_NAME, ROLE_POSTER_KEY).toString() == wanted && row->icon(SEARCH_COL_NAME).isNull())
-							row->setIcon(SEARCH_COL_NAME, QIcon(p));
+						if(row->data(SEARCH_COL_NAME, ROLE_POSTER_KEY).toString() == wanted && !row->data(SEARCH_COL_NAME, ROLE_HAS_POSTER).toBool())
+						{
+							row->setIcon(SEARCH_COL_NAME, QIcon(posterFrame(p)));
+							row->setData(SEARCH_COL_NAME, ROLE_HAS_POSTER, true);
+						}
 					}
 				self->mLookupTimer->start();	// the next rows on screen
 			});
@@ -313,8 +331,8 @@ void SimpleSearchPage::addResult(const RsFileHash& hash, const std::string& name
 	it->setText(SEARCH_COL_SIZE, misc::friendlyUnit(size));
 	it->setData(SEARCH_COL_SOURCES, Qt::DisplayRole, 1);
 	const QPixmap poster = searchPosterFor(QString::fromUtf8(name.c_str()), RsFileHash(h.toStdString()));
-	if(!poster.isNull())
-		it->setIcon(SEARCH_COL_NAME, QIcon(poster));
+	it->setIcon(SEARCH_COL_NAME, QIcon(posterFrame(poster)));
+	it->setData(SEARCH_COL_NAME, ROLE_HAS_POSTER, !poster.isNull());
 	mResults->addTopLevelItem(it);
 
 	if(!poster.isNull())
