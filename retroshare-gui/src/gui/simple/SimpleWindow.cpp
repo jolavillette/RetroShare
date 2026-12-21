@@ -489,7 +489,7 @@ void SimpleFriendsPage::addFriend()
 	if(ok)
 	{
 		mFriendInvite->clear();
-		QMessageBox::information(this, tr("Friend added"), tr("Done: you will be connected as soon as he is online."));
+		QMessageBox::information(this, tr("Friend added"), tr("Done: you will be connected as soon as your friend is online."));
 	}
 	else
 		QMessageBox::warning(this, tr("Friend not added"), tr("This is not a RetroShare invite. Copy it again, whole."));
@@ -1038,8 +1038,8 @@ SimpleWindow::SimpleWindow(QWidget *parent): QMainWindow(parent)
 	mMenu = new QListWidget;
 	mMenu->setObjectName("menu");
 	mMenu->setFixedWidth(210);
-	mMenu->addItems({ tr("New releases"), tr("Search"), tr("Downloads"), tr("Friends"), tr("Library"),
-	                  tr("Channels"), tr("Messages") });
+	// Only pages that work: a page joins the menu when it is done.
+	mMenu->addItems({ tr("New releases"), tr("Search"), tr("Downloads"), tr("Friends"), tr("Channels") });
 	sl->addWidget(mMenu, 1);
 
 	QPushButton *classic = new QPushButton(tr("Classic interface"));
@@ -1052,9 +1052,7 @@ SimpleWindow::SimpleWindow(QWidget *parent): QMainWindow(parent)
 	mPages->addWidget(new SimpleSearchPage);
 	mPages->addWidget(new SimpleDownloadsPage);
 	mPages->addWidget(new SimpleFriendsPage);
-	mPages->addWidget(comingSoon(tr("Library"), tr("Everything you downloaded, with its poster.")));
 	mPages->addWidget(new SimpleChannelsPage);
-	mPages->addWidget(comingSoon(tr("Messages"), tr("Private talks, encrypted end to end.")));
 	for(int i = 0; i < mPages->count(); ++i)
 		mPages->widget(i)->setContentsMargins(24, 16, 24, 16);
 	h->addWidget(mPages, 1);
@@ -1064,16 +1062,6 @@ SimpleWindow::SimpleWindow(QWidget *parent): QMainWindow(parent)
 	connect(mMenu, SIGNAL(currentRowChanged(int)), this, SLOT(showPage(int)));
 	connect(classic, SIGNAL(clicked()), this, SLOT(backToClassic()));
 	mMenu->setCurrentRow(0);
-}
-
-QWidget *SimpleWindow::comingSoon(const QString& title, const QString& text)
-{
-	QWidget *w = new QWidget;
-	QVBoxLayout *l = new QVBoxLayout(w);
-	l->addWidget(makeTitle(title));
-	l->addWidget(makeHint(text + "\n\n" + tr("Coming soon.")));
-	l->addStretch(1);
-	return w;
 }
 
 void SimpleWindow::showPage(int row)

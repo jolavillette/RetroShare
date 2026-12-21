@@ -190,7 +190,6 @@ private slots:
 	void backToClassic();
 
 private:
-	QWidget *comingSoon(const QString& title, const QString& text);
 
 	QListWidget *mMenu;
 	QStackedWidget *mPages;
