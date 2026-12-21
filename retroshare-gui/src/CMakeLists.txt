@@ -35,6 +35,8 @@ list(
 	src/gui/NetworkDialog.cpp 
 	src/gui/mainpagestack.cpp 
 	src/gui/MainWindow.cpp 
+	src/gui/simple/SimpleUi.cpp
+	src/gui/simple/SimpleWindow.cpp
 	src/gui/NetworkView.cpp 
 	src/gui/FriendsDialog.cpp 
 	src/gui/ServicePermissionDialog.cpp 
@@ -410,6 +412,8 @@ list(
 
 list(
 	APPEND RS_IMPLEMENTATION_HEADERS
+	src/gui/simple/SimpleUi.h
+	src/gui/simple/SimpleWindow.h
 
 	src/TorControl/TorControlWindow.h
 

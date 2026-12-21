@@ -124,6 +124,7 @@
 
 #include "gui/connect/ConnectFriendWizard.h"
 #include "gui/RsGUIEventManager.h"
+#include "gui/simple/SimpleUi.h"
 #include "gui/common/RsCollectionDialog.h"
 #include "settings/rsettingswin.h"
 #include "settings/rsharesettings.h"
@@ -571,6 +572,7 @@ void MainWindow::initStackedPage()
   // Removed About because it's now in options.
   //addAction(new QAction(QIcon(IMAGE_ABOUT), tr("About"), ui->toolBarAction), &MainWindow::showabout, SLOT(showabout()));
 
+  addAction(new QAction(QIcon(), tr("Simple interface"), ui->toolBarAction), &MainWindow::showSimpleUi, SLOT(showSimpleUi()));
   addAction(new QAction(QIcon(IMAGE_QUIT), tr("Quit"), ui->toolBarAction), &MainWindow::doQuit, SLOT(doQuit()));
 
 }
@@ -637,6 +639,17 @@ void MainWindow::setNewPage(int page)
 	}
 }
 
+void MainWindow::showSimpleUi()
+{
+    SimpleUi::enter();
+}
+
+void MainWindow::setTrayIconVisible(bool visible)
+{
+    if(trayIcon)
+        trayIcon->setVisible(visible);
+}
+
 /** Creates a tray icon with a context menu and adds it to the system
  * notification area. */
 void MainWindow::createTrayIcon()
@@ -674,6 +687,7 @@ void MainWindow::createTrayIcon()
     trayMenu->addAction(QIcon(), tr("Applications"), this, SLOT(showApplWindow()));
 #endif
     trayMenu->addAction(QIcon(IMAGE_PREFERENCES), tr("Options"), this, SLOT(showSettings()));
+    trayMenu->addAction(QIcon(), tr("Simple interface"), this, SLOT(showSimpleUi()));
     trayMenu->addAction(QIcon(IMG_HELP), tr("Help"), this, SLOT(showHelpDialog()));
     trayMenu->addSeparator();
     trayMenu->addAction(QIcon(IMAGE_MINIMIZE), tr("Minimize"), this, SLOT(showMinimized()));

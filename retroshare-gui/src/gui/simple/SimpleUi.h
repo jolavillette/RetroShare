@@ -1,0 +1,50 @@
+/*******************************************************************************
+ * retroshare-gui/src/gui/simple/SimpleUi.h                                    *
+ *                                                                             *
+ * Copyright (C) 2026 RetroShare Team <contact@retroshare.cc>                  *
+ *                                                                             *
+ * This program is free software: you can redistribute it and/or modify       *
+ * it under the terms of the GNU Affero General Public License as              *
+ * published by the Free Software Foundation, either version 3 of the          *
+ * License, or (at your option) any later version.                             *
+ *                                                                             *
+ * This program is distributed in the hope that it will be useful,            *
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of              *
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the                *
+ * GNU Affero General Public License for more details.                         *
+ *                                                                             *
+ * You should have received a copy of the GNU Affero General Public License    *
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.       *
+ *                                                                             *
+ *******************************************************************************/
+#pragma once
+
+class SimpleWindow;
+
+/**
+ * The simple interface: a window for file sharing only (search, downloads, friends), for newcomers.
+ *
+ * While it is on, nothing of the classic interface shows: its main window and its tray icon are hidden,
+ * its notifications (toasters) are off and chat windows no longer open by themselves. The choice is saved
+ * and applies at the next start.
+ */
+class SimpleUi
+{
+public:
+	/// True while the simple interface replaces the classic one.
+	static bool active();
+
+	/// Whether the user chose the simple interface last time (read at startup).
+	static bool chosen();
+
+	/// Hide the classic interface and show the simple one.
+	static void enter();
+
+	/// Close the simple interface and show the classic one again.
+	static void leave();
+
+private:
+	static bool sActive;
+	static bool sToastersWereDisabled;
+	static SimpleWindow *sWindow;
+};

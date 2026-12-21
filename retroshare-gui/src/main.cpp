@@ -39,6 +39,7 @@ CrashStackTrace gCrashStackTrace;
 #include "gui/FriendsDialog.h"
 #include "gui/GenCertDialog.h"
 #include "gui/MainWindow.h"
+#include "gui/simple/SimpleUi.h"
 #include "gui/NetworkDialog.h"
 #include "gui/NetworkView.h"
 #include "gui/QuickStartWizard.h"
@@ -749,7 +750,13 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
     w->installGroupChatNotifier();
 
     /* only show window, if not startMinimized */
-    if (RsInit::getStartMinimised() || Settings->getStartMinimized())
+    if (SimpleUi::chosen())
+    {
+        // The simple interface was on when RetroShare stopped: nothing of the classic one shows.
+        splashScreen.close();
+        SimpleUi::enter();
+    }
+    else if (RsInit::getStartMinimised() || Settings->getStartMinimized())
     {
         splashScreen.close();
     } else {
