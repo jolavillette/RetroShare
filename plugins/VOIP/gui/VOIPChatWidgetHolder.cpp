@@ -540,6 +540,10 @@ void VOIPChatWidgetHolder::hangupCallAudio()
 		}
 		sendAudioRingTime = -1;
 		recAudioRingTime = -1;
+		// No call, and no ringing one any more (declined, missed or cancelled):
+		// the button no longer answers, it starts a new call.
+		audioCaptureToggleButton->setToolTip(tr("Start Call"));
+		audioCaptureToggleButtonFS->setToolTip(audioCaptureToggleButton->toolTip());
 	}
 	updateCallButtons();
 }
@@ -570,6 +574,10 @@ void VOIPChatWidgetHolder::hangupCallVideo()
 		}
 		sendVideoRingTime = -1;
 		recVideoRingTime = -1;
+		// No video call, and no ringing one any more (declined, missed or
+		// cancelled): the button no longer answers, it starts a new video call.
+		videoCaptureToggleButton->setToolTip(tr("Start Video Call"));
+		videoCaptureToggleButtonFS->setToolTip(videoCaptureToggleButton->toolTip());
 	}
 	updateCallButtons();
 }
