@@ -257,6 +257,31 @@ if(WIN32)
 	target_include_directories(${PROJECT_NAME}
 		PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src"
 	)
+	# The version information of the program (its .rc): the numbers of the
+	# project version, and as text the version the About page shows,
+	# <commits>-g<commit> when git describe gave one. Written at configure
+	# time; windres gives Ninja no header dependencies, hence OBJECT_DEPENDS.
+	set(rs_rc_version "${PROJECT_VERSION_FULL}")
+	if(rs_rc_version MATCHES "-([0-9]+-g[0-9a-f]+)")
+		set(rs_rc_version "${CMAKE_MATCH_1}")
+	endif()
+	set(rs_rc_tweak "${PROJECT_VERSION_TWEAK}")
+	if(NOT rs_rc_tweak)
+		set(rs_rc_tweak 0)
+	endif()
+	configure_file(src/retroshare-service_rc_version.h.in
+		"${CMAKE_CURRENT_BINARY_DIR}/retroshare-service_rc_version.h" @ONLY
+	)
+	target_include_directories(${PROJECT_NAME}
+		PRIVATE "${CMAKE_CURRENT_BINARY_DIR}"
+	)
+	if(NOT CMAKE_VERSION VERSION_LESS 3.18)
+		set_source_files_properties(src/retroshare-service_win.rc
+			TARGET_DIRECTORY ${PROJECT_NAME}
+			PROPERTIES OBJECT_DEPENDS
+				"${CMAKE_CURRENT_BINARY_DIR}/retroshare-service_rc_version.h"
+		)
+	endif()
 endif()
 
 if(APPLE)

@@ -1,4 +1,34 @@
 #include <winver.h>
 #include "retroshare-service_win.rc.h"
+#include "retroshare-service_rc_version.h"
 
 IDI_ICON1               ICON    "logo.ico"
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION     RS_RC_VERSION_MAJOR,RS_RC_VERSION_MINOR,RS_RC_VERSION_PATCH,RS_RC_VERSION_TWEAK
+PRODUCTVERSION  RS_RC_VERSION_MAJOR,RS_RC_VERSION_MINOR,RS_RC_VERSION_PATCH,RS_RC_VERSION_TWEAK
+FILEFLAGSMASK   VS_FFI_FILEFLAGSMASK
+FILEFLAGS       0
+FILEOS          VOS_NT_WINDOWS32
+FILETYPE        VFT_APP
+FILESUBTYPE     VFT2_UNKNOWN
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "080904b0"
+        BEGIN
+            VALUE "CompanyName", ""
+            VALUE "FileDescription", "RetroShare service"
+            VALUE "FileVersion", RS_RC_VERSION_FULL
+            VALUE "InternalName", "retroshare-service"
+            VALUE "OriginalFilename", "retroshare-service.exe"
+            VALUE "ProductName", "RetroShare"
+            VALUE "ProductVersion", RS_RC_VERSION_FULL
+            VALUE "LegalCopyright", ""
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0809, 1200
+    END
+END

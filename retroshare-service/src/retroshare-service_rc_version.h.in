@@ -1,0 +1,7 @@
+/* Written at configure time from retroshare-service_rc_version.h.in: the version
+ * of the Windows version information of retroshare-service.exe. */
+#define RS_RC_VERSION_MAJOR @PROJECT_VERSION_MAJOR@
+#define RS_RC_VERSION_MINOR @PROJECT_VERSION_MINOR@
+#define RS_RC_VERSION_PATCH @PROJECT_VERSION_PATCH@
+#define RS_RC_VERSION_TWEAK @rs_rc_tweak@
+#define RS_RC_VERSION_FULL "@rs_rc_version@"
