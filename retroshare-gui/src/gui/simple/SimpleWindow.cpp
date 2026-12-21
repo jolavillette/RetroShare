@@ -128,7 +128,7 @@ QLineEdit:focus { border-color: #FF9F43; }
 QPushButton { background: #262C36; border: none; border-radius: 8px; padding: 8px 16px; }
 QPushButton:hover { background: #2F3744; }
 QPushButton#primary { background: #FF9F43; color: #17120A; font-weight: bold; }
-QPushButton:checked { background: #FF9F43; color: #17120A; font-weight: bold; }
+QPushButton:checked { background: #FF9F43; color: #17120A; }
 QPushButton:disabled { color: #5B6372; }
 QTreeWidget, QListWidget { background: #171A21; color: #ECEEF2; border: 1px solid #262C36; border-radius: 8px; }
 QTreeWidget::item, QListWidget::item { padding: 4px; color: #ECEEF2; }
@@ -952,19 +952,29 @@ static std::set<int> seasonsOfFiles(const QString& names)
 	return seasons;
 }
 
-static QString seasonsText(const std::set<int>& seasons)
+static QString seasonsText(std::set<int> seasons)
 {
-	if(seasons.empty())
-		return QString();
+	// Season 0 holds the specials of a series.
+	const bool specials = seasons.erase(0) > 0;
+	QString text;
 	if(seasons.size() == 1)
-		return QObject::tr("Season %1").arg(*seasons.begin());
-	const int first = *seasons.begin(), last = *seasons.rbegin();
-	if(int(seasons.size()) == last - first + 1)
-		return QObject::tr("Seasons %1 to %2").arg(first).arg(last);
-	QStringList l;
-	for(int s: seasons)
-		l << QString::number(s);
-	return QObject::tr("Seasons %1").arg(l.join(", "));
+		text = QObject::tr("Season %1").arg(*seasons.begin());
+	else if(!seasons.empty())
+	{
+		const int first = *seasons.begin(), last = *seasons.rbegin();
+		if(int(seasons.size()) == last - first + 1)
+			text = QObject::tr("Seasons %1 to %2").arg(first).arg(last);
+		else
+		{
+			QStringList l;
+			for(int s: seasons)
+				l << QString::number(s);
+			text = QObject::tr("Seasons %1").arg(l.join(", "));
+		}
+	}
+	if(specials)
+		text = text.isEmpty()? QObject::tr("Specials") : text + QObject::tr(" + specials");
+	return text;
 }
 
 void SimpleNewsPage::fillGrid()
