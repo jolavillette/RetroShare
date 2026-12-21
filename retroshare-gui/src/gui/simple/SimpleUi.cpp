@@ -24,6 +24,8 @@
 
 #include <QLabel>
 #include <QSettings>
+#include "retroshare/rstor.h"
+#include <QTimer>
 #include <QVBoxLayout>
 
 #include "rshare.h"
@@ -114,9 +116,29 @@ QWidget *SimpleUi::makeTorWaitWindow()
 	QVBoxLayout *l = new QVBoxLayout(w);
 	l->setContentsMargins(40, 32, 40, 32);
 	l->addWidget(new QLabel(QObject::tr("Connecting through Tor...")));
-	QLabel *hint = new QLabel(QObject::tr("A few seconds: Tor hides your address from everyone."));
+	QLabel *hint = new QLabel(QObject::tr("Tor hides your address from everyone. Usually a few seconds; "
+	                                      "up to a minute or two the first time."));
 	hint->setObjectName("hint");
+	hint->setWordWrap(true);
 	l->addWidget(hint);
+
+	// Where Tor stands, so that a long first start does not look stuck. The startup loop runs the event
+	// queue while it waits for Tor, which drives this timer.
+	QLabel *progress = new QLabel;
+	progress->setObjectName("hint");
+	l->addWidget(progress);
+	QTimer *timer = new QTimer(w);
+	QObject::connect(timer, &QTimer::timeout, progress, [progress]()
+	{
+		const std::map<std::string,std::string> st = RsTor::bootstrapStatus();
+		const auto p = st.find("progress"), s = st.find("summary");
+		if(p != st.end() && !p->second.empty())
+			progress->setText(QObject::tr("Tor: %1% - %2").arg(QString::fromStdString(p->second))
+			                  .arg(s != st.end()? QString::fromStdString(s->second) : QString()));
+	});
+	timer->start(500);
+
+	w->setMinimumWidth(520);
 	w->adjustSize();
 	return w;
 }
