@@ -261,6 +261,10 @@ bool FriendServer::handleIncomingClientData(const std::string& pgp_public_key_b6
         if(RsBase64::decode(pgp_public_key_b64,key_binary_data))
             throw std::runtime_error("  Cannot decode client pgp public key: \"" + pgp_public_key_b64 + "\". Wrong format??");
 
+        // A damaged request can bring an empty key: parsing it crashed the server.
+        if(key_binary_data.empty())
+            throw std::runtime_error("Empty client pgp public key.");
+
         RsDbg() << "    Parsing public key:" ;
 
         PGPKeyInfo received_key_info;
