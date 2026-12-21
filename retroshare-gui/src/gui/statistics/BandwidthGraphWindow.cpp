@@ -32,6 +32,11 @@
 
 #define BWGRAPH_LINE_SEND       (1u<<0)
 #define BWGRAPH_LINE_RECV       (1u<<1)
+
+/* With friends and services summed in both directions, BWGraphSource draws these two curves */
+#define CURVE_SENT              "Total (sent)"
+#define CURVE_RECEIVED          "Total (received)"
+
 #define SETTING_FILTER          "LineFilter"
 #define SETTING_OPACITY         "Opacity"
 #define SETTING_ALWAYS_ON_TOP   "AlwaysOnTop"
@@ -43,7 +48,7 @@
 #define DEFAULT_OPACITY         100
 #define DEFAULT_STYLE           LineGraph
 #define DEFAULT_GRAPHCOLOR      false
-#define DEFAULT_DIRECTION       DefaultDirection
+#define DEFAULT_DIRECTION       (BWGraphSource::DIRECTION_UP | BWGraphSource::DIRECTION_DOWN)
 
 #define ADD_TO_FILTER(f,v,b)  (f = ((b) ? ((f) | (v)) : ((f) & ~(v))))
 
@@ -117,12 +122,12 @@ BandwidthGraph::BandwidthGraph(QWidget *parent, Qt::WindowFlags flags)
 
 void BandwidthGraph::toggleSendRate(bool b)
 {
-    ui.frmGraph->setShowEntry(0,b);
+    ui.frmGraph->setShowEntry(CURVE_SENT,b);
     saveSettings();
 }
 void BandwidthGraph::toggleReceiveRate(bool b)
 {
-    ui.frmGraph->setShowEntry(1,b);
+    ui.frmGraph->setShowEntry(CURVE_RECEIVED,b);
     saveSettings();
 }
 
@@ -178,8 +183,8 @@ BandwidthGraph::loadSettings()
   ui.frmGraph->resetFlags(RSGraphWidget::RSGRAPH_FLAGS_LOG_SCALE_Y) ;
 
   /* Set graph frame settings */
-  ui.frmGraph->setShowEntry(0,ui.chkReceiveRate->isChecked()) ;
-  ui.frmGraph->setShowEntry(1,ui.chkSendRate->isChecked()) ;
+  ui.frmGraph->setShowEntry(CURVE_RECEIVED,ui.chkReceiveRate->isChecked()) ;
+  ui.frmGraph->setShowEntry(CURVE_SENT,ui.chkSendRate->isChecked()) ;
 }
 
 /** Resets the log start time. */
@@ -205,8 +210,9 @@ void BandwidthGraph::saveSettings()
     /* Save the Always On Top setting */
     saveSetting(SETTING_ALWAYS_ON_TOP, ui.chkAlwaysOnTop->isChecked());
 
-    /* Save the line filter values */
-    saveSetting(SETTING_DIRECTION, ui.frmGraph->direction());
+    /* Save the directions shown: the graph itself always draws both */
+    saveSetting(SETTING_DIRECTION, (ui.chkSendRate->isChecked()    ? BWGraphSource::DIRECTION_UP   : 0)
+                                 | (ui.chkReceiveRate->isChecked() ? BWGraphSource::DIRECTION_DOWN : 0));
 
     /* Update the graph frame settings */
     // ui.frmGraph->setShowEntry(0,ui.chkReceiveRate->isChecked()) ;
