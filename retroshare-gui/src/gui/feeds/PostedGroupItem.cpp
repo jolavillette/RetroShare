@@ -41,6 +41,34 @@ PostedGroupItem::PostedGroupItem(FeedHolder *feedHolder, uint32_t feedId, const 
     mLoadingStatus = LOADING_STATUS_NO_DATA;
 
     setup();
+    addEventHandler();
+}
+
+void PostedGroupItem::addEventHandler()
+{
+    mEventHandlerId = 0;
+    rsEvents->registerEventsHandler( [this](std::shared_ptr<const RsEvent> event)
+    {
+        RsQThreadUtils::postToObject([=]()
+        {
+            const auto *e = dynamic_cast<const RsGxsPostedEvent*>(event.get());
+
+            if(!e || e->mPostedGroupId != this->groupId())
+                return;
+
+            switch(e->mPostedEventCode)
+            {
+                case RsPostedEventCode::SUBSCRIBE_STATUS_CHANGED:
+                case RsPostedEventCode::UPDATED_POSTED_GROUP:
+                    mLoadingStatus = LOADING_STATUS_NO_DATA;
+                    mGroup = RsPostedGroup();
+                    update();	// its paintEvent() loads the group again
+                    break;
+                default:
+                    break;
+            }
+        }, this );
+    }, mEventHandlerId, RsEventType::GXS_POSTED );
 }
 
 void PostedGroupItem::paintEvent(QPaintEvent *e)
@@ -73,6 +101,7 @@ PostedGroupItem::~PostedGroupItem()
 {
     // A pending loadGroup() never uses this item from its worker thread, and its
     // GUI-thread continuation checks a QPointer to it first.
+    rsEvents->unregisterEventsHandler(mEventHandlerId);
 	delete(ui);
 }
 
@@ -143,7 +172,10 @@ void PostedGroupItem::loadGroup()
 			self->mLoadingGroup = false;
 
 			if(ok)
+			{
 				self->mGroup = group;
+				self->update();	// its paintEvent() fills the item
+			}
 			else
 				self->deferred_update();
 
