@@ -717,16 +717,20 @@ void IdDialog::circleItemExpanded(QTreeWidgetItem *item)
 	if(!item || !item->parent() || item->parent()->parent())
 		return;
 
+	// The members are listed first: in a sorted tree, a member whose name changes moves among the others.
+	QList<QTreeWidgetItem*> members;
+
 	for(int k=0; k < item->childCount(); ++k)
+		if(item->child(k)->icon(CIRCLEGROUP_CIRCLE_COL_GROUPNAME).isNull())
+			members.push_back(item->child(k));
+
+	for(QTreeWidgetItem *subitem : members)
 	{
-		QTreeWidgetItem *subitem = item->child(k);
-
-		if(!subitem->icon(CIRCLEGROUP_CIRCLE_COL_GROUPNAME).isNull())
-			continue;
-
 		RsGxsId id(subitem->data(CIRCLEGROUP_CIRCLE_COL_GROUPID,Qt::UserRole).toString().toStdString());
 		RsIdentityDetails idd ;
-		rsIdentity->getIdDetails(id,idd) ;
+
+		if(rsIdentity->getIdDetails(id,idd) && !idd.mNickname.empty())
+			subitem->setText(CIRCLEGROUP_CIRCLE_COL_GROUPNAME, QString::fromUtf8(idd.mNickname.c_str()));
 
 		setCircleMemberIcon(subitem,id,idd);
 	}
@@ -979,9 +983,16 @@ void IdDialog::loadCircles(const std::list<RsGroupMetaData>& groupInfo)
 			{
 				subitem = item->child(subitem_index);
 
-				// Update Nickname and Icon even if it already exists
+				// Update Nickname and Icon of a member already listed when it can be seen (its circle is expanded) or
+				// when its name is not known yet: getIdDetails() for every member of every circle at each reload
+				// keeps the GUI thread busy for hundreds of ms on a node with many identities. The members of a
+				// collapsed circle lose their icon, circleItemExpanded() then sets their name and icon again.
+				if(!item->isExpanded() && !subitem->icon(CIRCLEGROUP_CIRCLE_COL_GROUPNAME).isNull())
+					subitem->setIcon(CIRCLEGROUP_CIRCLE_COL_GROUPNAME, QIcon());
+
+				bool name_unknown = subitem->text(CIRCLEGROUP_CIRCLE_COL_GROUPNAME) == tr("[Unknown]");
 				RsIdentityDetails idd ;
-				if (rsIdentity->getIdDetails(it->first, idd))
+				if ((item->isExpanded() || name_unknown) && rsIdentity->getIdDetails(it->first, idd))
 				{
 					if(item->isExpanded())
 						setCircleMemberIcon(subitem,it->first,idd);
