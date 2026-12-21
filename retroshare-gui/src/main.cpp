@@ -523,31 +523,19 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
             /* check for existing Certificate */
             bool genCert = false;
             std::list<RsPeerId> accountIds;
-            bool loggedIn = false;
 
-            if (RsAccounts::GetAccountIds(accountIds) && (accountIds.size() > 0))
+            // A profile made by the simple first start: RetroShare keeps its passphrase, no login window.
+            if (SimpleUi::loginWithKeptPassphrase())
+                ;
+            else if (RsAccounts::GetAccountIds(accountIds) && (accountIds.size() > 0))
             {
-                // A profile made by the simple first start: RetroShare keeps its passphrase, no login window.
-                RsPeerId preferredId;
-                RsAccounts::GetPreferredAccountId(preferredId);
-                const std::string keptPassphrase = SimpleUi::storedPassphrase(preferredId);
-
-                if (!keptPassphrase.empty())
-                {
-                    RsLoginHelper::cachePgpPassphrase(keptPassphrase);
-                    loggedIn = RsApplication::loadCertificate(preferredId, false);
+                StartDialog sd;
+                if (sd.exec() == QDialog::Rejected) {
+                    return 1;
                 }
 
-                if (!loggedIn)
-                {
-                    StartDialog sd;
-                    if (sd.exec() == QDialog::Rejected) {
-                        return 1;
-                    }
-
-                    /* if we're logged in */
-                    genCert = sd.requestedNewCert();
-                }
+                /* if we're logged in */
+                genCert = sd.requestedNewCert();
             }
             else
             {

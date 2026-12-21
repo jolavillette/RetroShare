@@ -23,6 +23,7 @@
 
 #include <QSettings>
 
+#include "rshare.h"
 #include "gui/MainWindow.h"
 #include "retroshare/rsinit.h"
 #include "gui/RsGUIEventManager.h"
@@ -54,6 +55,22 @@ std::string SimpleUi::storedPassphrase(const RsPeerId& ssl_id)
 {
 	QSettings s(passphraseFile(), QSettings::IniFormat);
 	return s.value(QString("Passphrases/") + QString::fromStdString(ssl_id.toStdString())).toString().toUtf8().constData();
+}
+
+bool SimpleUi::loginWithKeptPassphrase()
+{
+	RsPeerId preferred_id;
+
+	if(!RsAccounts::GetPreferredAccountId(preferred_id))
+		return false;
+
+	const std::string kept = storedPassphrase(preferred_id);
+
+	if(kept.empty())
+		return false;
+
+	RsLoginHelper::cachePgpPassphrase(kept);
+	return RsApplication::loadCertificate(preferred_id, false);
 }
 
 void SimpleUi::chooseAtLogin() { sChooseAtLogin = true; }

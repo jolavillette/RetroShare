@@ -51,6 +51,9 @@ public:
 	static void storePassphrase(const RsPeerId& ssl_id, const std::string& passphrase);
 	static std::string storedPassphrase(const RsPeerId& ssl_id);
 
+	/// The preferred profile has a kept passphrase: log in with it, without the login window.
+	static bool loginWithKeptPassphrase();
+
 	/// The profile was made by the simple first start: the simple interface is chosen once settings exist.
 	static void chooseAtLogin();
 
