@@ -230,6 +230,22 @@ Section $(Section_Data) Section_Data
   File /nonfatal /r "${DEPLOYDIR}\qss\*.*"
 SectionEnd
 
+# Windows firewall
+!ifndef EXE_NAME
+!define EXE_NAME "retroshare.exe"
+!endif
+
+Section $(Section_Firewall) Section_Firewall
+  ; Replace the rules this program already has: a Block rule, which Windows
+  ; creates when the first start prompt is cancelled, wins over any Allow.
+  nsExec::ExecToLog 'netsh advfirewall firewall delete rule name=all program="$INSTDIR\${EXE_NAME}"'
+  Pop $0
+  ; Inbound connections from friends and local network discovery, on private
+  ; and domain networks only.
+  nsExec::ExecToLog 'netsh advfirewall firewall add rule name="${APPNAME}" dir=in action=allow program="$INSTDIR\${EXE_NAME}" enable=yes profile=private,domain'
+  Pop $0
+SectionEnd
+
 ;Section $(Section_Link) Section_Link
   ; Delete any existing keys
 
@@ -305,6 +321,7 @@ SectionEnd
 !endif
 ;  !insertmacro MUI_DESCRIPTION_TEXT ${Section_Link} $(Section_Link_Desc)
   !insertmacro MUI_DESCRIPTION_TEXT ${Section_AutoStart} $(Section_AutoStart_Desc)
+  !insertmacro MUI_DESCRIPTION_TEXT ${Section_Firewall} $(Section_Firewall_Desc)
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
 
 # Uninstall
@@ -330,6 +347,10 @@ Section "Uninstall"
 
   ; Remove Autstart
   Delete "$SMSTARTUP\${APPNAME}.lnk"
+
+  ; Remove the firewall rules of the program
+  nsExec::ExecToLog 'netsh advfirewall firewall delete rule name=all program="$INSTDIR\${EXE_NAME}"'
+  Pop $0
 
   ; Remove directories used
   RMDir "$SMPROGRAMS\${APPNAME}"
@@ -427,6 +448,8 @@ Function PortableModePageLeave
     SectionSetText ${Section_Desktop} $(Section_Desktop)
     SectionSetText ${Section_QuickLaunch} $(Section_QuickLaunch)
     SectionSetText ${Section_AutoStart} $(Section_AutoStart)
+    SectionSetText ${Section_Firewall} $(Section_Firewall)
+    !insertmacro SelectSection ${Section_Firewall}
     !insertmacro SelectSection ${Section_Shortcuts}
     !insertmacro SelectSection ${Section_AutoStart}
     !insertmacro SelectSection ${Section_StartMenu}
@@ -435,7 +458,9 @@ Function PortableModePageLeave
   ${Else}
     StrCpy $PortableMode 1
     StrCpy $INSTDIR $InstDirPortable
-    ; Disable sections
+    ; Disable sections (the firewall rule needs administrator rights and the
+    ; uninstaller to remove it)
+    !insertmacro UnselectSection ${Section_Firewall}
     !insertmacro UnselectSection ${Section_Shortcuts}
     !insertmacro UnselectSection ${Section_AutoStart}
     !insertmacro UnselectSection ${Section_StartMenu}
@@ -446,6 +471,7 @@ Function PortableModePageLeave
     SectionSetText ${Section_Desktop} ""
     SectionSetText ${Section_QuickLaunch} ""
     SectionSetText ${Section_AutoStart} ""
+    SectionSetText ${Section_Firewall} ""
   ${EndIf}
 FunctionEnd
 
