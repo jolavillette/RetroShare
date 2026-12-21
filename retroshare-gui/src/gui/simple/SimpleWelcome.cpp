@@ -45,7 +45,7 @@ QPushButton:disabled { background: #262C36; color: #5B6372; }
 QPushButton#link { background: transparent; color: #A9B0BC; font-weight: normal; text-decoration: underline; }
 )";
 
-SimpleWelcome::SimpleWelcome(QWidget *parent): QDialog(parent), mWantsClassic(false)
+SimpleWelcome::SimpleWelcome(QWidget *parent): QDialog(parent), mWantsClassic(false), mBusy(false)
 {
 	setWindowTitle(tr("Welcome to RetroShare"));
 	setStyleSheet(WELCOME_STYLE);
@@ -70,7 +70,10 @@ SimpleWelcome::SimpleWelcome(QWidget *parent): QDialog(parent), mWantsClassic(fa
 	mNick->setMaxLength(40);
 	l->addWidget(mNick);
 
+	// Continue is the only button Return presses: the link below must never become the default
+	// button, even when it gets the focus while the profile is made.
 	mGo = new QPushButton(tr("Continue"));
+	mGo->setDefault(true);
 	l->addWidget(mGo);
 
 	mState = new QLabel(tr("Everything goes through Tor: nobody sees your address."));
@@ -78,23 +81,36 @@ SimpleWelcome::SimpleWelcome(QWidget *parent): QDialog(parent), mWantsClassic(fa
 	mState->setWordWrap(true);
 	l->addWidget(mState);
 
-	QPushButton *classicButton = new QPushButton(tr("Advanced: create the profile with all its options"));
-	classicButton->setObjectName("link");
-	l->addWidget(classicButton);
+	mClassic = new QPushButton(tr("Advanced: create the profile with all its options"));
+	mClassic->setObjectName("link");
+	mClassic->setAutoDefault(false);
+	l->addWidget(mClassic);
 
 	connect(mGo, SIGNAL(clicked()), this, SLOT(start()));
-	connect(mNick, SIGNAL(returnPressed()), this, SLOT(start()));
-	connect(classicButton, SIGNAL(clicked()), this, SLOT(classic()));
+	connect(mClassic, SIGNAL(clicked()), this, SLOT(classic()));
 }
 
 void SimpleWelcome::classic()
 {
+	if(mBusy)
+		return;
 	mWantsClassic = true;
 	reject();
 }
 
+void SimpleWelcome::reject()
+{
+	// While the profile is made the window stays: closing it would leave a half-made profile.
+	if(mBusy)
+		return;
+	QDialog::reject();
+}
+
 void SimpleWelcome::start()
 {
+	if(mBusy)
+		return;
+
 	const QString nick = mNick->text().trimmed();
 
 	if(nick.length() < 3)
@@ -108,8 +124,10 @@ void SimpleWelcome::start()
 		return;
 	}
 
+	mBusy = true;
 	mNick->setEnabled(false);
 	mGo->setEnabled(false);
+	mClassic->setEnabled(false);
 	mState->setText(tr("Making your profile, a few seconds..."));
 
 	// The passphrase is generated and kept by RetroShare: the user never sees it.
@@ -160,6 +178,7 @@ void SimpleWelcome::start()
 
 void SimpleWelcome::finished(bool ok, QString error)
 {
+	mBusy = false;
 	if(ok)
 	{
 		accept();
@@ -167,5 +186,6 @@ void SimpleWelcome::finished(bool ok, QString error)
 	}
 	mNick->setEnabled(true);
 	mGo->setEnabled(true);
+	mClassic->setEnabled(true);
 	mState->setText(tr("Something went wrong: %1").arg(error));
 }

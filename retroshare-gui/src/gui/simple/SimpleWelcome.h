@@ -39,6 +39,9 @@ public:
 	/// The user asked for the classic profile creation instead.
 	bool wantsClassic() const { return mWantsClassic; }
 
+public slots:
+	void reject() override;
+
 private slots:
 	void start();
 	void classic();
@@ -47,6 +50,8 @@ private slots:
 private:
 	QLineEdit *mNick;
 	QPushButton *mGo;
+	QPushButton *mClassic;
 	QLabel *mState;
 	bool mWantsClassic;
+	bool mBusy;
 };
