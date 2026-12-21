@@ -106,7 +106,7 @@ static bool requestStreaming(const std::string& name, const RsFileHash& hash, ui
 
 // Posters of the posts of the followed channels, for the search results: by file (a post's attachments and
 // links) and by film or series name. Filled by New releases, read by Search; GUI thread only.
-static const QSize SEARCH_POSTER_SIZE(40, 56);
+static const QSize SEARCH_POSTER_SIZE(24, 34);	// rows stay about as high as text rows
 static QPixmap searchPosterFor(const QString& file_name, const RsFileHash& hash);
 // The key and kind of a file's film or series name, for the web lookup ("series" or "films").
 static QString searchNameOf(const QString& file_name, QString *kind);
@@ -1331,8 +1331,8 @@ static void webPosterIn(const QStringList& langs, const QString& name, const QSt
 	q.addQueryItem("format", "json");
 	q.addQueryItem("generator", "search");
 	q.addQueryItem("gsrsearch", name + words);
-	q.addQueryItem("gsrlimit", "1");
-	q.addQueryItem("prop", "pageimages");
+	q.addQueryItem("gsrlimit", "5");
+	q.addQueryItem("prop", "pageimages|description");
 	q.addQueryItem("piprop", "thumbnail");
 	q.addQueryItem("pithumbsize", "300");
 	url.setQuery(q);
@@ -1341,10 +1341,27 @@ static void webPosterIn(const QStringList& langs, const QString& name, const QSt
 	QObject::connect(reply, &QNetworkReply::finished, context, [reply,langs,name,kind,context,done]()
 	{
 		reply->deleteLater();
+		// Only a page about a film or a series whose title is the name: the first search hit is often
+		// something else (a place, a book) with an unrelated picture.
+		static const QRegularExpression about(QString::fromUtf8("film|s[ée]rie|series|t[ée]l[ée]film|feuilleton|television|anim"),
+		                                      QRegularExpression::CaseInsensitiveOption | QRegularExpression::UseUnicodePropertiesOption);
+		const QString key = seriesKey(name);
 		QString image;
+		int best = 1000;
 		const QJsonObject pages = QJsonDocument::fromJson(reply->readAll()).object()["query"].toObject()["pages"].toObject();
-		for(const QJsonValue& page: pages)
-			image = page.toObject()["thumbnail"].toObject()["source"].toString();
+		for(const QJsonValue& v: pages)
+		{
+			const QJsonObject page = v.toObject();
+			const QString source = page["thumbnail"].toObject()["source"].toString();
+			const QString title = seriesKey(page["title"].toString());
+			const int index = page["index"].toInt(999);
+			if(source.isEmpty() || index >= best || !about.match(page["description"].toString()).hasMatch())
+				continue;
+			if(!title.startsWith(key) && !key.startsWith(title))
+				continue;
+			image = source;
+			best = index;
+		}
 
 		if(image.isEmpty())
 		{
