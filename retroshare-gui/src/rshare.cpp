@@ -52,6 +52,14 @@
 
 #include <iostream>
 #include <stdlib.h>
+#include <cmath>
+
+#include <QAbstractButton>
+#include <QHash>
+#include <QIconEngine>
+#include <QImage>
+#include <QPainter>
+#include <QPixmapCache>
 
 #include "gui/common/FilesDefs.h"
 #include <gui/common/rshtml.h>
@@ -543,6 +551,267 @@ RsApplication::onEventLoopStarted()
   emit running();
 }
 
+/* Icons on the Standard_Dark style sheet.
+ *
+ * The sheet draws buttons on #455364 (#54687A hovered, lighter when checked),
+ * and the program's icons are flat pictures in one colour made for
+ * light buttons (#039BD5 blue, #878A8C grey, #00B400 green): 2.3:1 to 2.8:1
+ * there, under the 3:1 an icon needs to be seen. While that sheet is in force,
+ * the icon of a button is drawn lighter: an icon in one colour darker than a
+ * given luminance is mixed with white until it reaches it, which gives 3:1 or
+ * more on the normal, hovered and checked buttons. Pictures (no transparent
+ * margin, or several colours), icons light enough and disabled icons are drawn
+ * as they are.
+ *
+ * Each button's icon is wrapped in an engine that does it when the button is
+ * painted: that reaches the icons of the .ui files, those set by the code and
+ * those of the actions shown as buttons, also when they change later. */
+
+static bool sDarkSheetIcons = false;
+
+static const char DARK_SHEET_ICON_KEY[] = "rsDarkSheetIconKey";
+
+// Luminance an icon reaches: 3:1 on #54687A (hovered), 4.2:1 on #455364.
+static const qreal DARK_SHEET_ICON_LUMINANCE = 0.52;
+// The same for a checked button's icon: 3:1 on #60798B.
+static const qreal DARK_SHEET_CHECKED_ICON_LUMINANCE = 0.66;
+
+// Relative luminance of a colour (WCAG 2)
+static qreal relativeLuminance(QRgb rgb)
+{
+    auto linear = [](int channel) {
+        const qreal value = channel / 255.0;
+        return value <= 0.04045 ? value / 12.92 : std::pow((value + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * linear(qRed(rgb)) + 0.7152 * linear(qGreen(rgb)) + 0.0722 * linear(qBlue(rgb));
+}
+
+static QRgb mixWithWhite(QRgb rgb, qreal part)
+{
+    auto mix = [part](int channel) { return qRound(channel + (255 - channel) * part); };
+    return qRgba(mix(qRed(rgb)), mix(qGreen(rgb)), mix(qBlue(rgb)), qAlpha(rgb));
+}
+
+/* The icon made light enough for the dark sheet (its colour mixed with white up
+ * to the luminance given), or a null image when it is drawn as it is: a picture
+ * with no transparent margin (a photo, a colour swatch), one whose opaque pixels
+ * are not of one colour, or one light enough already. */
+static QImage darkSheetIconImage(const QImage &source, qreal luminance)
+{
+    if (source.width() < 4 || source.height() < 4)
+        return QImage();
+
+    QImage image = source.convertToFormat(QImage::Format_ARGB32);
+    const int width = image.width();
+    const int height = image.height();
+
+    int transparent = 0;
+    int opaque = 0;
+    QHash<QRgb, int> colours;
+    for (int y = 0; y < height; ++y) {
+        const QRgb *line = reinterpret_cast<const QRgb *>(image.constScanLine(y));
+        for (int x = 0; x < width; ++x) {
+            const int alpha = qAlpha(line[x]);
+            if (alpha < 32) {
+                ++transparent;
+            } else if (alpha >= 160) {
+                ++opaque;
+                ++colours[line[x] | 0xff000000];
+            }
+        }
+    }
+    if (transparent * 10 < width * height || opaque < 8)
+        return QImage();
+
+    // The icon's colour: the most frequent one; 80 % of the opaque pixels at least are that colour or close to it.
+    QRgb ink = 0;
+    int inkCount = 0;
+    for (auto it = colours.cbegin(); it != colours.cend(); ++it) {
+        if (it.value() > inkCount) {
+            ink = it.key();
+            inkCount = it.value();
+        }
+    }
+    int close = 0;
+    for (auto it = colours.cbegin(); it != colours.cend(); ++it) {
+        const QRgb c = it.key();
+        if (qAbs(qRed(c) - qRed(ink)) <= 40 && qAbs(qGreen(c) - qGreen(ink)) <= 40 && qAbs(qBlue(c) - qBlue(ink)) <= 40)
+            close += it.value();
+    }
+    if (close * 5 < opaque * 4 || relativeLuminance(ink) >= luminance)
+        return QImage();
+
+    // The part of white that brings the icon's colour to the luminance wanted
+    qreal low = 0.0;
+    qreal high = 1.0;
+    for (int i = 0; i < 16; ++i) {
+        const qreal middle = (low + high) / 2;
+        if (relativeLuminance(mixWithWhite(ink, middle)) < luminance)
+            low = middle;
+        else
+            high = middle;
+    }
+
+    for (int y = 0; y < height; ++y) {
+        QRgb *line = reinterpret_cast<QRgb *>(image.scanLine(y));
+        for (int x = 0; x < width; ++x) {
+            if (qAlpha(line[x]) > 0)
+                line[x] = mixWithWhite(line[x], high);
+        }
+    }
+    return image;
+}
+
+/* An icon drawn as the icon it wraps, lighter on the dark sheet (see above). */
+class DarkSheetIconEngine : public QIconEngine
+{
+public:
+    explicit DarkSheetIconEngine(const QIcon &icon) : mIcon(icon) {}
+
+    QIconEngine *clone() const override { return new DarkSheetIconEngine(mIcon); }
+    QString key() const override { return QStringLiteral("RsDarkSheetIconEngine"); }
+
+    QSize actualSize(const QSize &size, QIcon::Mode mode, QIcon::State state) override
+    {
+        return mIcon.actualSize(size, mode, state);
+    }
+
+    QPixmap pixmap(const QSize &size, QIcon::Mode mode, QIcon::State state) override
+    {
+        return iconPixmap(size, mode, state, 1.0);
+    }
+
+    void paint(QPainter *painter, const QRect &rect, QIcon::Mode mode, QIcon::State state) override
+    {
+        const qreal scale = painter->device() ? painter->device()->devicePixelRatioF() : 1.0;
+        QPixmap pm = iconPixmap(rect.size() * scale, mode, state, scale);
+        if (pm.isNull())
+            return;
+
+        pm.setDevicePixelRatio(scale);
+        const QSize shown = pm.size() / scale;
+        painter->drawPixmap(QRect(rect.x() + (rect.width() - shown.width()) / 2,
+                                  rect.y() + (rect.height() - shown.height()) / 2,
+                                  shown.width(), shown.height()), pm);
+    }
+
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+    QPixmap scaledPixmap(const QSize &size, QIcon::Mode mode, QIcon::State state, qreal scale) override
+    {
+        return iconPixmap(size, mode, state, scale);
+    }
+
+    QList<QSize> availableSizes(QIcon::Mode mode, QIcon::State state) override
+    {
+        return mIcon.availableSizes(mode, state);
+    }
+
+    QString iconName() override { return mIcon.name(); }
+    bool isNull() override { return mIcon.isNull(); }
+#else
+    QList<QSize> availableSizes(QIcon::Mode mode, QIcon::State state) const override
+    {
+        return mIcon.availableSizes(mode, state);
+    }
+
+    QString iconName() const override { return mIcon.name(); }
+
+    void virtual_hook(int id, void *data) override
+    {
+        switch (id) {
+        case QIconEngine::ScaledPixmapHook: {
+            QIconEngine::ScaledPixmapArgument *arg = static_cast<QIconEngine::ScaledPixmapArgument *>(data);
+            arg->pixmap = iconPixmap(arg->size, arg->mode, arg->state, arg->scale);
+            break;
+        }
+        case QIconEngine::IsNullHook:
+            *static_cast<bool *>(data) = mIcon.isNull();
+            break;
+        default:
+            QIconEngine::virtual_hook(id, data);
+        }
+    }
+#endif
+
+private:
+    /* The wrapped icon's pixmap for size (in device pixels), made lighter while
+     * the dark sheet is in force. */
+    QPixmap iconPixmap(const QSize &size, QIcon::Mode mode, QIcon::State state, qreal scale)
+    {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+        QPixmap pm = mIcon.pixmap((QSizeF(size) / scale).toSize(), scale, mode, state);
+#else
+        Q_UNUSED(scale)
+        // QIcon::pixmap() multiplies the size by the application's ratio when high-DPI pixmaps are on
+        const qreal appScale = qApp->testAttribute(Qt::AA_UseHighDpiPixmaps) ? qApp->devicePixelRatio() : 1.0;
+        QPixmap pm = mIcon.pixmap((QSizeF(size) / appScale).toSize(), mode, state);
+#endif
+        if (pm.width() > size.width() || pm.height() > size.height())
+            pm = pm.scaled(size, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+
+        if (!sDarkSheetIcons || mode == QIcon::Disabled || pm.isNull())
+            return pm;
+
+        const bool checked = (state == QIcon::On);
+        const QString cacheKey = QStringLiteral("rs_dark_sheet_icon_%1_%2").arg(pm.cacheKey()).arg(checked ? 1 : 0);
+        QPixmap lighter;
+        if (QPixmapCache::find(cacheKey, &lighter))
+            return lighter;
+
+        const QImage image = darkSheetIconImage(pm.toImage(), checked ? DARK_SHEET_CHECKED_ICON_LUMINANCE : DARK_SHEET_ICON_LUMINANCE);
+        if (image.isNull()) {
+            lighter = pm;
+        } else {
+            lighter = QPixmap::fromImage(image);
+            lighter.setDevicePixelRatio(pm.devicePixelRatio());
+        }
+        QPixmapCache::insert(cacheKey, lighter);
+        return lighter;
+    }
+
+    QIcon mIcon;
+};
+
+/* Gives the button an icon of the engine above, unless its icon is one already. */
+static void useDarkSheetIcon(QAbstractButton *button)
+{
+    const QIcon icon = button->icon();
+    if (icon.isNull() || button->property(DARK_SHEET_ICON_KEY).toLongLong() == icon.cacheKey())
+        return;
+
+    const QIcon wrapped(new DarkSheetIconEngine(icon));
+    button->setIcon(wrapped);
+    button->setProperty(DARK_SHEET_ICON_KEY, wrapped.cacheKey());
+}
+
+/* Wraps the icon of each button painted while the dark sheet is in force. */
+class DarkSheetIconFilter : public QObject
+{
+public:
+    explicit DarkSheetIconFilter(QObject *parent) : QObject(parent) {}
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        if (sDarkSheetIcons && event->type() == QEvent::Paint) {
+            if (QAbstractButton *button = qobject_cast<QAbstractButton *>(watched))
+                useDarkSheetIcon(button);
+        }
+        return QObject::eventFilter(watched, event);
+    }
+};
+
+static void setDarkSheetIcons(bool on)
+{
+    static DarkSheetIconFilter *filter = nullptr;
+
+    sDarkSheetIcons = on;
+    if (on && !filter) {
+        filter = new DarkSheetIconFilter(qApp);
+        qApp->installEventFilter(filter);
+    }
+}
+
 /** Sets the translation RetroShare will use. If one was specified on the
  * command-line, we will use that. Otherwise, we'll check to see if one was
  * saved previously. If not, we'll default to one appropriate for the system
@@ -961,6 +1230,9 @@ void RsApplication::loadStyleSheet(const QString &sheetName)
 
     QString locale = QLocale().name();
     QString styleSheet;
+
+    // lighter icons on the dark sheet's buttons, set before its repaint
+    setDarkSheetIcons(sheetName == ":Standard_Dark");
 
     QStringList names;
     names.push_back(""); // RetroShare
