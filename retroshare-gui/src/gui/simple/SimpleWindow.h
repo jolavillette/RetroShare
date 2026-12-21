@@ -67,12 +67,14 @@ class SimpleDownloadsPage: public QWidget
 	Q_OBJECT
 public:
 	explicit SimpleDownloadsPage(QWidget *parent = nullptr);
+	~SimpleDownloadsPage() override;
 
 private slots:
 	void refresh();
 	void pauseOrResume();
 	void cancel();
 	void openFolder();
+	void play();
 
 private:
 	RsFileHash currentHash() const;
@@ -81,7 +83,9 @@ private:
 	QPushButton *mPause;
 	QPushButton *mCancel;
 	QPushButton *mOpen;
+	QPushButton *mPlay;
 	QTimer *mTimer;
+	QStringList mPlayLinks;	// links made to play files still downloading, removed with the page
 };
 
 /// The node's own invite, adding a friend from an invite, the friends and how they are connected.

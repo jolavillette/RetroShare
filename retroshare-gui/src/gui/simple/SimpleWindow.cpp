@@ -42,6 +42,10 @@
 #include "gui/MainWindow.h"
 #include "gui/settings/rsharesettings.h"
 #include "util/misc.h"
+#include <QFile>
+#include <QFileInfo>
+#include <QDir>
+#include "util/RsFile.h"
 
 #include <QButtonGroup>
 #include <QComboBox>
@@ -75,6 +79,16 @@ static QByteArray firstPictureOf(const QString& html)
 	QString b64 = m.captured(1);
 	b64.remove(QRegularExpression("\\s"));
 	return QByteArray::fromBase64(b64.toLatin1());
+}
+
+// Every download of the simple interface is in streaming mode: the file comes in order from its start,
+// so that a film can be played while it downloads.
+static bool requestStreaming(const std::string& name, const RsFileHash& hash, uint64_t size, const std::string& dest)
+{
+	if(!rsFiles || !rsFiles->FileRequest(name, hash, size, dest, RS_FILE_REQ_ANONYMOUS_ROUTING, std::list<RsPeerId>()))
+		return false;
+	rsFiles->setChunkStrategy(hash, FileChunksInfo::CHUNK_STRATEGY_STREAMING);
+	return true;
 }
 
 // Posts asked from friends for a followed channel: one year, just under the 372 days posts are kept.
@@ -245,7 +259,7 @@ void SimpleSearchPage::download(QTreeWidgetItem *item)
 	const RsFileHash hash(item->data(SEARCH_COL_NAME, ROLE_HASH).toString().toStdString());
 	const uint64_t size = item->data(SEARCH_COL_NAME, ROLE_SIZE).toULongLong();
 
-	if(rsFiles->FileRequest(name, hash, size, "", RS_FILE_REQ_ANONYMOUS_ROUTING, std::list<RsPeerId>()))
+	if(requestStreaming(name, hash, size, ""))
 		mInfo->setText(tr("\"%1\" is in your downloads.").arg(item->text(SEARCH_COL_NAME)));
 	else
 		mInfo->setText(tr("You already have \"%1\", or it is already downloading.").arg(item->text(SEARCH_COL_NAME)));
@@ -288,6 +302,10 @@ SimpleDownloadsPage::SimpleDownloadsPage(QWidget *parent): QWidget(parent)
 	mPause = new QPushButton(tr("Pause"));
 	mCancel = new QPushButton(tr("Cancel"));
 	mOpen = new QPushButton(tr("Open the folder"));
+	mPlay = new QPushButton(tr("Play"));
+	mPlay->setObjectName("primary");
+	mPlay->setToolTip(tr("Watch or listen now, even while it downloads"));
+	buttons->addWidget(mPlay);
 	buttons->addStretch(1);
 	buttons->addWidget(mPause);
 	buttons->addWidget(mCancel);
@@ -297,6 +315,8 @@ SimpleDownloadsPage::SimpleDownloadsPage(QWidget *parent): QWidget(parent)
 	connect(mPause, SIGNAL(clicked()), this, SLOT(pauseOrResume()));
 	connect(mCancel, SIGNAL(clicked()), this, SLOT(cancel()));
 	connect(mOpen, SIGNAL(clicked()), this, SLOT(openFolder()));
+	connect(mPlay, SIGNAL(clicked()), this, SLOT(play()));
+	connect(mList, SIGNAL(itemDoubleClicked(QTreeWidgetItem*,int)), this, SLOT(play()));
 
 	mTimer = new QTimer(this);
 	connect(mTimer, SIGNAL(timeout()), this, SLOT(refresh()));
@@ -385,6 +405,57 @@ void SimpleDownloadsPage::cancel()
 
 	rsFiles->FileCancel(currentHash());
 	refresh();
+}
+
+SimpleDownloadsPage::~SimpleDownloadsPage()
+{
+	for(const QString& link: mPlayLinks)
+		QFile::remove(link);
+}
+
+void SimpleDownloadsPage::play()
+{
+	const RsFileHash hash = currentHash();
+	FileInfo info;
+	if(hash.isNull() || !rsFiles || !rsFiles->FileDetails(hash, RS_FILE_HINTS_DOWNLOAD, info))
+		return;
+
+	const QString name = QString::fromUtf8(info.fname.c_str());
+	QString path;
+
+	if(info.downloadStatus == FT_STATE_COMPLETE)
+		path = QString::fromUtf8(info.path.c_str());
+	else
+	{
+		if(!misc::isPreviewable(QFileInfo(name).suffix()))
+		{
+			QMessageBox::information(this, tr("Play"), tr("This file can be opened once it is downloaded."));
+			return;
+		}
+		// The rest of it comes in order from now on.
+		rsFiles->setChunkStrategy(hash, FileChunksInfo::CHUNK_STRATEGY_STREAMING);
+
+		// The partial file has no name: a link with the file's name, so that the player knows its kind.
+		// On Windows the link must be on the drive of the file: the partials folder; elsewhere the temp folder.
+		const QString partial = QDir(QString::fromUtf8(rsFiles->getPartialsDirectory().c_str()))
+		                        .absoluteFilePath(QString::fromStdString(hash.toStdString()));
+#ifdef WINDOWS_SYS
+		const QDir where(QString::fromUtf8(rsFiles->getPartialsDirectory().c_str()));
+#else
+		const QDir where = QDir::temp();
+#endif
+		path = where.absoluteFilePath(name);
+		if(!QFileInfo::exists(path) && !RsFile::CreateLink(partial, path))
+		{
+			QMessageBox::warning(this, tr("Play"), tr("Cannot play this file now."));
+			return;
+		}
+		if(!mPlayLinks.contains(path))
+			mPlayLinks << path;
+	}
+
+	if(!QDesktopServices::openUrl(QUrl::fromLocalFile(path)))
+		QMessageBox::warning(this, tr("Play"), tr("No program found to play \"%1\".").arg(name));
 }
 
 void SimpleDownloadsPage::openFolder()
@@ -943,7 +1014,7 @@ void SimpleNewsPage::open(QListWidgetItem *item)
 		{
 			// The files of a collection go in its own folder, as in the classic interface.
 			const std::string dest = f.folder.empty()? std::string() : base + "/" + f.folder;
-			if(rsFiles && rsFiles->FileRequest(f.name, f.hash, f.size, dest, RS_FILE_REQ_ANONYMOUS_ROUTING, std::list<RsPeerId>()))
+			if(rsFiles && requestStreaming(f.name, f.hash, f.size, dest))
 				++added;
 		}
 		state->setText(SimpleNewsPage::tr("%1 files added to your downloads.").arg(added));
