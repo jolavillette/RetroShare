@@ -833,6 +833,15 @@ const RsGxsGroupId& RsPostedPostsModel::currentGroupId() const
 	return mPostedGroup.mMeta.mGroupId;
 }
 
+bool RsPostedPostsModel::hasPostsBy(const RsGxsId& author_id) const
+{
+	for(const auto& post: mPosts)
+		if(post.mMeta.mAuthorId == author_id)
+			return true;
+
+	return false;
+}
+
 void RsPostedPostsModel::updateBoard(const RsGxsGroupId& board_group_id)
 {
     if(board_group_id.isNull())
