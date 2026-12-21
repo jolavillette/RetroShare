@@ -148,6 +148,15 @@ option(RS_PACKAGE_RUNTIME_DEPENDENCIES
 	${RS_PACKAGE_RUNTIME_DEPENDENCIES_DEFAULT}
 )
 
+# A Tor node needs the tor program. RsTor looks for it beside the program first,
+# then in the system: a package that ships it lets a Tor node be made on a
+# computer where Tor is not installed. For the macOS bundle and the AppImage;
+# a Windows package gets its tor.exe from its deploy script.
+option(RS_BUNDLE_TOR
+	"Install a tor executable beside the program, for a package (macOS, Linux)"
+	OFF
+)
+
 set(RUNTIME_DEPENDENCY_PATH
 	""
 	CACHE STRING
@@ -540,6 +549,33 @@ install(TARGETS ${PROJECT_NAME}
 	ARCHIVE ${INSTALL_COMPONENT_DEV}
 	${FILESET_HEADERS_INSTALL}
 )
+
+if(RS_BUNDLE_TOR AND NOT WIN32)
+	find_program(RS_TOR_EXECUTABLE tor
+		HINTS /opt/homebrew/opt/tor/bin /usr/local/opt/tor/bin
+		DOC "the tor program a package ships (RS_BUNDLE_TOR)"
+	)
+	if(NOT RS_TOR_EXECUTABLE)
+		message(FATAL_ERROR
+			"RS_BUNDLE_TOR: no tor program found; install Tor or set "
+			"RS_TOR_EXECUTABLE to its path"
+		)
+	endif()
+	# the program itself, not a link to it (Homebrew's bin/tor is one)
+	get_filename_component(rs_tor_program "${RS_TOR_EXECUTABLE}" REALPATH)
+	if(APPLE)
+		# the finish script then copies in the libraries it needs
+		set(rs_tor_destination "${RS_MACOS_BUNDLE_DIR}/Contents/MacOS")
+	else()
+		set(rs_tor_destination "${CMAKE_INSTALL_BINDIR}")
+	endif()
+	install(PROGRAMS "${rs_tor_program}"
+		DESTINATION "${rs_tor_destination}"
+		RENAME tor
+		${INSTALL_COMPONENT}
+	)
+	message(STATUS "tor shipped in ${rs_tor_destination}: ${rs_tor_program}")
+endif()
 
 
 # If dependencies are fetched via FetchContent, then their targets might not

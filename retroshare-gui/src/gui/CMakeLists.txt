@@ -176,7 +176,7 @@ if(RS_EFS)
 		FriendServerControl.h
 
 		${PRIVATE_FILESET_SOURCES_FILES}
-		FriendServerControl.cc
+		FriendServerControl.cpp
 
 		${PRIVATE_FILESET_UI_FILES}
 		FriendServerControl.ui
