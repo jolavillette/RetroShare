@@ -50,8 +50,10 @@ class Idle;
  * except with the installer, starts again. If the new version stops before
  * it has started, the previous one is put back (update-state.txt in the
  * profile's folder carries the state across the restart, update.log what
- * happened). With "Automatic updates" on, the check and the download run alone
- * after the start, every hour and at each new post of the channel; installing
+ * happened). A check runs alone after the start and at each new post of the
+ * channel, "Automatic updates" on or not; with them off a newer version is only
+ * announced (once, in the tray). With "Automatic updates" on, the check also
+ * runs every hour and the download follows it; installing
  * waits for the user, unless the option "install when unused" is on: then a
  * downloaded version installs by itself once nobody has used the keyboard or
  * the mouse for 10 minutes (meant for unattended nodes). */
@@ -145,7 +147,8 @@ private:
 
 	bool mBusy;
 	bool mStarted;
-	QString mNotified; // version already announced in the tray
+	QString mNotified; // version already announced in the tray as ready
+	QString mAnnounced; // version already announced as available (automatic updates off)
 	QTimer *mHourly;
 	QTimer *mPoll;
 	Idle *mIdle;

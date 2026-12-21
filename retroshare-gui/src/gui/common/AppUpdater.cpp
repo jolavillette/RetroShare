@@ -122,17 +122,20 @@ void AppUpdater::start()
 		RsQThreadUtils::postToObject([=]() { handleEvent(event); }, this);
 	}, mEventHandlerId, RsEventType::GXS_CHANNELS);
 
+	// A first look after the start, automatic updates on or not: it follows
+	// the channel, so that its new posts come to this node, and says whether
+	// a newer version is there. Only the automatic updates look every hour.
+	QTimer::singleShot(FIRST_CHECK_MS, this, &AppUpdater::check);
 	if(automatic())
-	{
-		QTimer::singleShot(FIRST_CHECK_MS, this, &AppUpdater::check);
 		mHourly->start();
-	}
 }
 
 void AppUpdater::handleEvent(std::shared_ptr<const RsEvent> event)
 {
+	// Looked at with the automatic updates off too: a look costs nothing, and
+	// waiting for the user to open Updates made a new version look missing.
 	const RsGxsChannelEvent *e = dynamic_cast<const RsGxsChannelEvent*>(event.get());
-	if(!e || !automatic())
+	if(!e)
 		return;
 	if(e->mChannelGroupId != RsGxsGroupId(std::string(UPDATE_CHANNEL)))
 		return;
@@ -498,6 +501,16 @@ void AppUpdater::checked(bool channelKnown, const QList<QVariantMap>& posts)
 
 	if(automatic())
 		download();
+	else if(mAnnounced != mVersion && MainWindow::getInstance())
+	{
+		// Only said, once per version: Preferences, Updates downloads and
+		// installs it.
+		mAnnounced = mVersion;
+		QMetaObject::invokeMethod(MainWindow::getInstance(), "displaySystrayMsg",
+		                          Q_ARG(QString, tr("Update available")),
+		                          Q_ARG(QString, tr("Version %1 is in the update channel: download and "
+		                                            "install it in Preferences, Updates.").arg(mVersion)));
+	}
 }
 
 /* The full path of a file the core has: a complete download may give its
