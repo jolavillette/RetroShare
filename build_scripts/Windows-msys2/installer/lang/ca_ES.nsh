@@ -20,6 +20,8 @@
 !insertmacro LANG_STRING Section_Plugin_VOIP_Desc "Instal·lar complement VeuIP."
 !insertmacro LANG_STRING Section_AutoStart "Posada en marxa automàtica"
 !insertmacro LANG_STRING Section_AutoStart_Desc "Autoengegar al arrencar."
+!insertmacro LANG_STRING Section_Firewall "Permetre ${APPNAME} al tallafoc de Windows"
+!insertmacro LANG_STRING Section_Firewall_Desc "Connexions dels amics i descobriment a la xarxa local, a les xarxes privades i de domini (no a les públiques). La desinstal·lació elimina la regla."
 !insertmacro LANG_STRING Page_InstallMode "Mode instal·lació"
 !insertmacro LANG_STRING Page_InstallMode_Desc "Escull com vols instal·lar ${APPNAME}."
 !insertmacro LANG_STRING Page_InstallMode_Standard "Instal·lació e&stàndard"
