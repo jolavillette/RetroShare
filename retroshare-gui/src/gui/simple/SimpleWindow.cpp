@@ -555,6 +555,30 @@ static QString channelCategory(const QString& channel_id, const QString& name)
 /*                                New releases                                */
 /******************************************************************************/
 
+// Film and series channels post both: a post of either kind is a series when its title says so (a season,
+// an episode, a complete series), else a film. Posts of the other channels keep their channel's category.
+static QString postCategory(const QString& title, const QString& text, const QString& channel_category)
+{
+	if(channel_category != "films" && channel_category != "series")
+		return channel_category;
+
+	static const QRegularExpression series_title(QString::fromUtf8(
+	        "\\bS\\d{1,2}(\\s*E\\d{1,3})?\\b|\\b\\d{1,2}x\\d{2}\\b|saison|season|[ée]pisode|int[ée]grale|"
+	        "complete series|mini-?s[ée]rie|\\bs[ée]ries?\\b|en production|tv series"),
+	        QRegularExpression::CaseInsensitiveOption | QRegularExpression::UseUnicodePropertiesOption);
+	static const QRegularExpression series_text(QString::fromUtf8(
+	        "\\bsaison\\s*\\d|\\bseason\\s*\\d|\\bS\\d{2}E\\d{2}\\b|\\d+\\s*[ée]pisodes"),
+	        QRegularExpression::CaseInsensitiveOption | QRegularExpression::UseUnicodePropertiesOption);
+
+	if(series_title.match(title).hasMatch())
+		return "series";
+	QString plain = text;
+	plain.remove(QRegularExpression("<[^>]*>"));
+	if(series_text.match(plain.left(4000)).hasMatch())
+		return "series";
+	return "films";
+}
+
 static const int NEWS_MAX_POSTS = 60;
 static const QSize POSTER_SIZE(150, 210);
 
@@ -759,7 +783,7 @@ void SimpleNewsPage::showPosts(const std::vector<Post>& posts)
 
 	// Settings are read on the GUI thread only.
 	for(Post& p: mPosts)
-		p.category = channelCategory(p.channelId, p.channel);
+		p.category = postCategory(p.title, p.text, channelCategory(p.channelId, p.channel));
 
 	fillGrid();
 }
