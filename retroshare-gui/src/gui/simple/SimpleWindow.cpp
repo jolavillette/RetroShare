@@ -316,6 +316,7 @@ SimpleDownloadsPage::SimpleDownloadsPage(QWidget *parent): QWidget(parent)
 	mPlay = new QPushButton(tr("Play"));
 	mPlay->setObjectName("primary");
 	mPlay->setToolTip(tr("Watch or listen now, even while it downloads"));
+	mPlay->setEnabled(false);
 	buttons->addWidget(mPlay);
 	buttons->addStretch(1);
 	buttons->addWidget(mPause);
@@ -390,6 +391,7 @@ void SimpleDownloadsPage::refresh()
 	mPause->setEnabled(cur && state != FT_STATE_COMPLETE);
 	mPause->setText(state == FT_STATE_PAUSED? tr("Resume") : tr("Pause"));
 	mCancel->setEnabled(cur && state != FT_STATE_COMPLETE);
+	mPlay->setEnabled(cur != nullptr);
 }
 
 void SimpleDownloadsPage::pauseOrResume()
