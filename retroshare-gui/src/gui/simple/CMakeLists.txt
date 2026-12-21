@@ -27,9 +27,15 @@ cmake_minimum_required(VERSION 3.13...4.4)
 target_sources(${PROJECT_NAME}
 	${PRIVATE_FILESET_private_HEADERS_FILES}
 	SimpleUi.h
+	SimpleWelcome.h
 	SimpleWindow.h
 
 	${PRIVATE_FILESET_SOURCES_FILES}
 	SimpleUi.cpp
+	SimpleWelcome.cpp
 	SimpleWindow.cpp
 )
+
+if(RS_SIMPLE_FIRST_START)
+	target_compile_definitions(${PROJECT_NAME} PRIVATE RS_SIMPLE_FIRST_START)
+endif(RS_SIMPLE_FIRST_START)
