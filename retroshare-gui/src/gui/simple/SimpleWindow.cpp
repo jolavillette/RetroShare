@@ -399,7 +399,7 @@ SimpleFriendsPage::SimpleFriendsPage(QWidget *parent): QWidget(parent)
 	own->addWidget(copy);
 	l->addLayout(own);
 
-	l->addWidget(makeHint(tr("A friend sent you his? Paste it here.")));
+	l->addWidget(makeHint(tr("A friend sent you an invite? Paste it here.")));
 	QHBoxLayout *add = new QHBoxLayout;
 	mFriendInvite = new QLineEdit;
 	mFriendInvite->setPlaceholderText(tr("Paste the invite of your friend"));
