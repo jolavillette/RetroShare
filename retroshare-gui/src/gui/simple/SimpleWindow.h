@@ -24,6 +24,7 @@
 #include <map>
 
 #include "retroshare/rstypes.h"
+#include "retroshare/rsevents.h"
 #include "retroshare/rsgxscommon.h"
 
 class QComboBox;
@@ -32,6 +33,7 @@ class QLineEdit;
 class QListWidget;
 class QListWidgetItem;
 class QPushButton;
+class QShowEvent;
 class QStackedWidget;
 class QTimer;
 class QTreeWidget;
@@ -107,6 +109,7 @@ class SimpleNewsPage: public QWidget
 	Q_OBJECT
 public:
 	explicit SimpleNewsPage(QWidget *parent = nullptr);
+	~SimpleNewsPage() override;
 
 	struct Post
 	{
@@ -125,6 +128,9 @@ private slots:
 	void open(QListWidgetItem *item);
 	void setFilter();
 
+protected:
+	void showEvent(QShowEvent *event) override;
+
 private:
 	void showPosts(const std::vector<Post>& posts);
 	void fillGrid();
@@ -132,9 +138,12 @@ private:
 	QListWidget *mGrid;
 	QLabel *mInfo;
 	QTimer *mTimer;
+	QTimer *mSoon;	// a reload shortly after channel events, one for a burst
+	RsEventsHandlerId_t mEventHandlerId;
 	std::vector<Post> mPosts;
 	QString mFilter;	// a category, empty for all
 	bool mLoading;
+	bool mAgain;	// an event came during a load: load again after it
 };
 
 /// The channels this node knows (brought by friends): follow or stop following them.
@@ -143,6 +152,10 @@ class SimpleChannelsPage: public QWidget
 	Q_OBJECT
 public:
 	explicit SimpleChannelsPage(QWidget *parent = nullptr);
+	~SimpleChannelsPage() override;
+
+protected:
+	void showEvent(QShowEvent *event) override;
 
 private slots:
 	void refresh();
@@ -156,7 +169,10 @@ private:
 	QPushButton *mFollow;
 	QLabel *mInfo;
 	QTimer *mTimer;
+	QTimer *mSoon;
+	RsEventsHandlerId_t mEventHandlerId;
 	bool mLoading;
+	bool mAgain;
 };
 
 /// The window of the simple interface: a side menu and its pages.

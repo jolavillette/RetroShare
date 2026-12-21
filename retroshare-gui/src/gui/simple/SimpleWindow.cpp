@@ -59,6 +59,22 @@
 #include <algorithm>
 #include "retroshare/rspeers.h"
 #include "retroshare/rsfriendserver.h"
+#include "retroshare/rsevents.h"
+#include <QShowEvent>
+
+// Channel events (a new post, a channel followed, a channel brought by a friend) come from a core thread:
+// start a short single-shot timer on the GUI thread, so a burst of events gives one reload.
+static RsEventsHandlerId_t watchChannels(QObject *page, QTimer *soon)
+{
+	RsEventsHandlerId_t id = 0;
+	QPointer<QObject> guard(page);
+	if(rsEvents)
+		rsEvents->registerEventsHandler([guard,soon](std::shared_ptr<const RsEvent>)
+		{
+			RsQThreadUtils::postToObject([guard,soon]() { if(guard && !soon->isActive()) soon->start(); }, guard.data());
+		}, id, RsEventType::GXS_CHANNELS);
+	return id;
+}
 
 // One dark look for the whole window, close to the mock-up.
 static const char *SIMPLE_STYLE = R"(
@@ -74,8 +90,8 @@ QPushButton { background: #262C36; border: none; border-radius: 8px; padding: 8p
 QPushButton:hover { background: #2F3744; }
 QPushButton#primary { background: #FF9F43; color: #17120A; font-weight: bold; }
 QPushButton:disabled { color: #5B6372; }
-QTreeWidget, QListWidget { background: #171A21; border: 1px solid #262C36; border-radius: 8px; }
-QTreeWidget::item, QListWidget::item { padding: 4px; }
+QTreeWidget, QListWidget { background: #171A21; color: #ECEEF2; border: 1px solid #262C36; border-radius: 8px; }
+QTreeWidget::item, QListWidget::item { padding: 4px; color: #ECEEF2; }
 QTreeWidget::item:selected, QListWidget::item:selected { background: #2A303B; color: #ECEEF2; }
 QHeaderView::section { background: #13161C; color: #A9B0BC; border: none; padding: 6px; }
 )";
@@ -370,7 +386,7 @@ SimpleFriendsPage::SimpleFriendsPage(QWidget *parent): QWidget(parent)
 	l->addWidget(makeTitle(tr("Friends")));
 
 	l->addWidget(makeHint(tr("Send this to a friend by mail, text or any messenger. "
-	                         "When he pastes it in his RetroShare, you are friends.")));
+	                         "When they paste it into their RetroShare, you are friends.")));
 	QHBoxLayout *own = new QHBoxLayout;
 	mOwnInvite = new QLineEdit;
 	mOwnInvite->setReadOnly(true);
@@ -557,7 +573,7 @@ static QPixmap posterOf(const SimpleNewsPage::Post& post)
 	return drawnPoster(post.title);
 }
 
-SimpleNewsPage::SimpleNewsPage(QWidget *parent): QWidget(parent), mLoading(false)
+SimpleNewsPage::SimpleNewsPage(QWidget *parent): QWidget(parent), mEventHandlerId(0), mLoading(false), mAgain(false)
 {
 	QVBoxLayout *l = new QVBoxLayout(this);
 	l->addWidget(makeTitle(tr("New releases")));
@@ -597,12 +613,35 @@ SimpleNewsPage::SimpleNewsPage(QWidget *parent): QWidget(parent), mLoading(false
 	mTimer = new QTimer(this);
 	connect(mTimer, SIGNAL(timeout()), this, SLOT(refresh()));
 	mTimer->start(120000);
+
+	mSoon = new QTimer(this);
+	mSoon->setSingleShot(true);
+	mSoon->setInterval(2000);
+	connect(mSoon, SIGNAL(timeout()), this, SLOT(refresh()));
+	mEventHandlerId = watchChannels(this, mSoon);
+}
+
+SimpleNewsPage::~SimpleNewsPage()
+{
+	if(rsEvents)
+		rsEvents->unregisterEventsHandler(mEventHandlerId);
+}
+
+void SimpleNewsPage::showEvent(QShowEvent *event)
+{
+	QWidget::showEvent(event);
+	refresh();
 }
 
 void SimpleNewsPage::refresh()
 {
-	if(!rsGxsChannels || !isVisible() || mLoading)
+	if(!rsGxsChannels || !isVisible())
 		return;
+	if(mLoading)
+	{
+		mAgain = true;
+		return;
+	}
 
 	mLoading = true;
 	QPointer<SimpleNewsPage> self(this);
@@ -673,6 +712,11 @@ void SimpleNewsPage::refresh()
 			if(!self)
 				return;
 			self->mLoading = false;
+			if(self->mAgain)
+			{
+				self->mAgain = false;
+				self->mSoon->start();
+			}
 			self->showPosts(posts);
 		}, qApp);
 	});
@@ -787,7 +831,7 @@ static const int ROLE_CHANNEL_ID = Qt::UserRole;
 static const int ROLE_FOLLOWED   = Qt::UserRole + 1;
 static const int ROLE_CHANNEL_NAME = Qt::UserRole + 2;
 
-SimpleChannelsPage::SimpleChannelsPage(QWidget *parent): QWidget(parent), mLoading(false)
+SimpleChannelsPage::SimpleChannelsPage(QWidget *parent): QWidget(parent), mEventHandlerId(0), mLoading(false), mAgain(false)
 {
 	QVBoxLayout *l = new QVBoxLayout(this);
 	l->addWidget(makeTitle(tr("Channels")));
@@ -819,12 +863,35 @@ SimpleChannelsPage::SimpleChannelsPage(QWidget *parent): QWidget(parent), mLoadi
 	mTimer = new QTimer(this);
 	connect(mTimer, SIGNAL(timeout()), this, SLOT(refresh()));
 	mTimer->start(30000);
+
+	mSoon = new QTimer(this);
+	mSoon->setSingleShot(true);
+	mSoon->setInterval(2000);
+	connect(mSoon, SIGNAL(timeout()), this, SLOT(refresh()));
+	mEventHandlerId = watchChannels(this, mSoon);
+}
+
+SimpleChannelsPage::~SimpleChannelsPage()
+{
+	if(rsEvents)
+		rsEvents->unregisterEventsHandler(mEventHandlerId);
+}
+
+void SimpleChannelsPage::showEvent(QShowEvent *event)
+{
+	QWidget::showEvent(event);
+	refresh();
 }
 
 void SimpleChannelsPage::refresh()
 {
-	if(!rsGxsChannels || !isVisible() || mLoading)
+	if(!rsGxsChannels || !isVisible())
 		return;
+	if(mLoading)
+	{
+		mAgain = true;
+		return;
+	}
 
 	mLoading = true;
 	QPointer<SimpleChannelsPage> self(this);
@@ -839,6 +906,11 @@ void SimpleChannelsPage::refresh()
 			if(!self)
 				return;
 			self->mLoading = false;
+			if(self->mAgain)
+			{
+				self->mAgain = false;
+				self->mSoon->start();
+			}
 
 			const QString selected = self->mList->currentItem()? self->mList->currentItem()->data(ROLE_CHANNEL_ID).toString() : QString();
 			std::vector<RsGroupMetaData> sorted(channels.begin(), channels.end());
