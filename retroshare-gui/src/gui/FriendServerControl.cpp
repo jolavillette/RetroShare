@@ -50,8 +50,8 @@ FriendServerControl::FriendServerControl(QWidget *parent)
     /* Invoke the Qt Designer generated object setup routine */
     setupUi(this);
 
-    friendServerOnOff_CB->setEnabled(false); // until FS is connected.
     mCurrentlyCheckingServerAddress = false;
+    mServerReachable = -1;
 
     if(!rsFriendServer)
     {
@@ -85,8 +85,8 @@ FriendServerControl::FriendServerControl(QWidget *parent)
 
     // Connect slignals/slots
 
-    QObject::connect(friendServerOnOff_CB,SIGNAL(toggled(bool)),this,SLOT(onOnOffClick(bool)));
-    QObject::connect(torServerFriendsToRequest_SB,SIGNAL(valueChanged(int)),this,SLOT(onFriendsToRequestChanged(int)));
+    QObject::connect(startStop_PB,SIGNAL(clicked()),this,SLOT(onStartStopClick()));
+    QObject::connect(torServerFriendsToRequest_SB,SIGNAL(valueChanged(int)),this,SLOT(onNbFriendsToRequestsChanged(int)));
     QObject::connect(torServerAddress_LE,SIGNAL(textEdited(const QString&)),this,SLOT(onOnionAddressEdit(const QString&)));
     QObject::connect(torServerPort_SB,SIGNAL(valueChanged(int)),this,SLOT(onOnionPortEdit(int)));
     QObject::connect(autoAccept_CB,SIGNAL(toggled(bool)),this,SLOT(onAutoAddFriends(bool)));
@@ -100,7 +100,9 @@ FriendServerControl::FriendServerControl(QWidget *parent)
     torServerAddress_LE->setText(QString::fromStdString(rsFriendServer->friendsServerAddress().c_str()));
     torServerPort_SB->setValue(rsFriendServer->friendsServerPort());
 
-    updateFriendServerStatusIcon(false);
+    // The client may already run: started at login, by default or because it was on when RetroShare stopped.
+    serverStatusCheckResult_LB->setPixmap(QPixmap(ICON_STATUS_UNKNOWN));
+    updateState();
 
     makeFriend_ACT             = new QAction(tr("Make friend"));			// makes SSL-only friend with the peer
 
@@ -134,6 +136,7 @@ void FriendServerControl::handleEvent_main_thread(std::shared_ptr<const RsEvent>
             switch(fe->mFriendServerEventType)
             {
             case RsFriendServerEventCode::PEER_INFO_CHANGED: updateContactsStatus();
+                updateState();
                 break;
 
             case RsFriendServerEventCode::FRIEND_SERVER_STATUS_CHANGED: updateFriendServerStatusIcon(fe->mFriendServerStatus == RsFriendServerStatus::ONLINE);
@@ -182,21 +185,36 @@ void FriendServerControl::launchStatusContextMenu(QPoint /* p */)
 
     contextMnu.exec(QCursor::pos());
 }
-void FriendServerControl::onOnOffClick(bool b)
+void FriendServerControl::onStartStopClick()
 {
-    if(b)
+    if(rsFriendServer->isEnabled())
     {
-        if(passphrase_LE->text().isNull())
-        {
-            QMessageBox::critical(nullptr,tr("Missing profile passphrase."),tr("Your profile passphrase is missing. Please enter is in the field below before enabling the friend server."));
-            whileBlocking(friendServerOnOff_CB)->setCheckState(Qt::Unchecked);
-            return;
-        }
-        rsFriendServer->setProfilePassphrase(passphrase_LE->text().toStdString());
-        rsFriendServer->startServer();
-    }
-    else
         rsFriendServer->stopServer();
+        updateState();
+        return;
+    }
+
+    if(!addressLooksValid())
+    {
+        QMessageBox::information(nullptr,tr("Friend server"),tr("Paste the address of the friend server first, in the form address.onion:port."));
+        return;
+    }
+
+    // The answers of the server are encrypted to the profile key. The client already has the passphrase typed
+    // at login; the field is shown only when RetroShare logged in by itself (autologin).
+    if(!passphrase_LE->text().isEmpty())
+        rsFriendServer->setProfilePassphrase(passphrase_LE->text().toStdString());
+    else if(!rsFriendServer->hasProfilePassphrase())
+    {
+        QMessageBox::critical(nullptr,tr("Missing profile passphrase."),tr("Your profile passphrase is missing. Please enter it in the field below before starting."));
+        return;
+    }
+    passphrase_LE->clear();
+
+    rsFriendServer->setServerAddress(torServerAddress_LE->text().trimmed().toStdString(),torServerPort_SB->value());
+    rsFriendServer->startServer();
+    mServerReachable = -1;
+    updateState();
 }
 void FriendServerControl::onOnionPortEdit(int)
 {
@@ -215,25 +233,50 @@ void FriendServerControl::onOnionPortEdit(int)
     }
 }
 
-void FriendServerControl::onOnionAddressEdit(const QString&)
+void FriendServerControl::onOnionAddressEdit(const QString& text)
 {
-    while(mCurrentlyCheckingServerAddress)
+    // A pasted "address.onion:port" fills both fields.
+    int colon = text.lastIndexOf(':');
+
+    if(colon > 0)
     {
-        std::cerr << "  waiting for free slot" << std::endl;
-        std::this_thread::sleep_for(std::chrono::milliseconds(500));	// wait for ongoing check to finish.
+        bool ok = false;
+        int port = text.mid(colon+1).trimmed().toInt(&ok);
+
+        if(ok && port > 1024 && port < 65536)
+        {
+            whileBlocking(torServerPort_SB)->setValue(port);
+            whileBlocking(torServerAddress_LE)->setText(text.left(colon).trimmed());
+        }
     }
 
-    std::cerr << "Resetting connection proxy timer" << std::endl;
-
-    // Setup timer to auto-check the friend server address
+    // Check the address 2 s after the last change. No waiting here for a check in progress: this is the GUI
+    // thread; a check in progress starts the timer again when it ends.
     mConnectionCheckTimer->setSingleShot(true);
-    mConnectionCheckTimer->setInterval(5000); // check in 5 secs unless something is changed in the mean time.
+    mConnectionCheckTimer->setInterval(2000);
     mConnectionCheckTimer->start();
+
+    updateState();
+}
+
+bool FriendServerControl::addressLooksValid() const
+{
+    QString a = torServerAddress_LE->text().trimmed();
+    return a.length() == 62 && a.endsWith(".onion");
 }
 
 void FriendServerControl::checkServerAddress()
 {
-    std::cerr << "In checkServerAddress() ..." << std::endl;
+    if(mCurrentlyCheckingServerAddress)
+    {
+        mConnectionCheckTimer->start();
+        return;
+    }
+    if(!addressLooksValid())
+    {
+        updateState();
+        return;
+    }
 
     mCurrentlyCheckingServerAddress = true;
 
@@ -242,14 +285,14 @@ void FriendServerControl::checkServerAddress()
     mCheckingServerMovie->setFileName(":/images/loader/circleball-16.gif");
     mCheckingServerMovie->start();
 
-    RsThread::async( [this]()
-    {
-        auto port = torServerPort_SB->value();
-        auto addr = torServerAddress_LE->text().toStdString();
+    // Read the fields here, in the GUI thread.
+    const auto port = torServerPort_SB->value();
+    const auto addr = torServerAddress_LE->text().trimmed().toStdString();
 
-        std::cerr << "calling sync test..." << std::endl;
-        bool succeed = rsFriendServer->checkServerAddress(addr,port,5000);
-        std::cerr << "result is " << succeed << std::endl;
+    RsThread::async( [addr,port,this]()
+    {
+        // Through Tor the first circuit to a hidden service may take long.
+        bool succeed = rsFriendServer->checkServerAddress(addr,port,30000);
 
         RsQThreadUtils::postToObject( [addr,port,succeed,this]()
         {
@@ -271,24 +314,52 @@ void FriendServerControl::onNbFriendsToRequestsChanged(int n)
 
 void FriendServerControl::updateFriendServerStatusIcon(bool ok)
 {
-    std::cerr << "updating proxy status icon" << std::endl;
+    // Only the status: a server out of reach once (common through Tor) must not stop the client, which tries
+    // again by itself.
+    mServerReachable = ok? 1 : 0;
 
     if(ok)
     {
         serverStatusCheckResult_LB->setToolTip(tr("Friend server is currently reachable.")) ;
         serverStatusCheckResult_LB->setPixmap(QPixmap(ICON_STATUS_OK));
-        friendServerOnOff_CB->setEnabled(true);
-        status_TW->setEnabled(true);
     }
     else
     {
-        rsFriendServer->stopServer();
-        serverStatusCheckResult_LB->setToolTip(tr("The proxy is not enabled or broken.\nAre all services up and running fine??\nAlso check your ports!")) ;
+        serverStatusCheckResult_LB->setToolTip(tr("The friend server cannot be reached for now.")) ;
         serverStatusCheckResult_LB->setPixmap(QPixmap(ICON_STATUS_UNKNOWN));
-        friendServerOnOff_CB->setChecked(false);
-        friendServerOnOff_CB->setEnabled(false);
-        status_TW->setEnabled(false);
     }
+    updateState();
+}
+
+void FriendServerControl::updateState()
+{
+    const bool on = rsFriendServer->isEnabled();
+
+    startStop_PB->setText(on? tr("Stop") : tr("Start"));
+    startStop_PB->setEnabled(on || addressLooksValid());
+
+    // The passphrase is asked only when the client lacks it (RetroShare logged in by itself).
+    const bool need_passphrase = !rsFriendServer->hasProfilePassphrase();
+    label_4->setVisible(need_passphrase);
+    passphrase_LE->setVisible(need_passphrase);
+
+    QString s;
+
+    if(!on)
+        s = addressLooksValid()? tr("Stopped. Press Start to receive friends from this server.")
+                               : tr("Paste the address of the friend server (address.onion:port), then press Start.");
+    else
+    {
+        size_t n = rsFriendServer->getPeersInfo().size();
+
+        if(mServerReachable == 0)
+            s = tr("Running. The server cannot be reached for now; RetroShare tries again by itself.");
+        else if(n == 0)
+            s = tr("Running. Waiting for the answer of the server (it can take a minute through Tor).");
+        else
+            s = tr("Running. %1 nodes received from the server.").arg(n);
+    }
+    state_LB->setText(s);
 }
 
 void FriendServerControl::updateContactsStatus()
