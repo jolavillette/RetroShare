@@ -25,7 +25,23 @@ cmake_minimum_required(VERSION 3.7...4.4)
 
 include(GNUInstallDirs)
 
-if(CMAKE_VERSION VERSION_GREATER_EQUAL "4.4")
+if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.23)
+	target_sources(${PROJECT_NAME}
+		PRIVATE FILE_SET private_HEADERS TYPE HEADERS
+		BASE_DIRS ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR}
+	)
+	set(PRIVATE_FILESET_private_HEADERS_FILES
+		PRIVATE FILE_SET private_HEADERS FILES
+	)
+else()
+	set(PRIVATE_FILESET_private_HEADERS_FILES PRIVATE)
+	target_include_directories(${PROJECT_NAME}
+		PRIVATE
+		$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
+		$<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}>
+	)
+endif()
+if(CMAKE_VERSION VERSION_GREATER_EQUAL 4.4)
 	target_sources(${PROJECT_NAME}
 		PRIVATE FILE_SET resources TYPE SOURCES
 		BASE_DIRS ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR}
@@ -39,7 +55,6 @@ add_subdirectory(logos)
 add_subdirectory(sounds)
 add_subdirectory(stylesheets/app)
 add_subdirectory(stylesheets/chat)
-add_subdirectory(images)
 
 target_sources(${PROJECT_NAME}
 	${PRIVATE_FILESET_RESOURCES_FILES}
@@ -47,6 +62,25 @@ target_sources(${PROJECT_NAME}
 	icons/icons.qrc
 	images/images.qrc
 )
+
+if(WIN32)
+	target_sources(${PROJECT_NAME}
+		${PRIVATE_FILESET_private_HEADERS_FILES}
+		retroshare-gui.rc.h
+
+		${PRIVATE_FILESET_RESOURCES_FILES}
+		retroshare-gui.rc
+	)
+	# The version comes from rsguiversion.h, made at configure time. The
+	# resource compiler gives Ninja no header dependencies: without this the
+	# program kept the version of the build that first compiled the file.
+	if(NOT CMAKE_VERSION VERSION_LESS 3.18)
+		set_source_files_properties(retroshare-gui.rc
+			TARGET_DIRECTORY ${PROJECT_NAME}
+			PROPERTIES OBJECT_DEPENDS "${PROJECT_BINARY_DIR}/src/rsguiversion.h"
+		)
+	endif()
+endif()
 
 # the desktop entry and the AppStream metadata are freedesktop.org
 # conventions, see logos/. The metadata names the desktop entry by its file
