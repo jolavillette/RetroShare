@@ -818,7 +818,7 @@ $Name = Split-Path -Leaf $Exe
 $Backup = Join-Path $Dir '.update-old'
 # Never touched: the profile (Data), the runtime logs (log), the portable
 # mark and the copy of the previous version.
-$Keep = @('Data', 'log', 'portable', '.update-old')
+$Keep = @('Data', 'log', 'portable', '.update-old', 'rs-relaunch.cmd')
 # The program's files under $Root, as paths relative to it.
 function Files($Root) {
 	$Cut = $Root.TrimEnd('\').Length + 1
@@ -896,6 +896,21 @@ function Launch($Need, $Src) {
 		$Copy = Join-Path $Src $f
 		if ((Test-Path -LiteralPath $Copy -PathType Leaf) -and (PutFile $Copy $Dst)) { Say "$f was missing, copied from $Src" }
 		else { Say "$f is missing, and cannot be copied from $Src" }
+	}
+	# A computer that starts the program its own way (under a debugger, its
+	# output kept in a file) puts rs-relaunch.cmd beside it: the program is
+	# started through that file, and found by its path for the checks below.
+	$Hook = Join-Path $Dir 'rs-relaunch.cmd'
+	if (Test-Path -LiteralPath $Hook -PathType Leaf) {
+		try {
+			Start-Process -FilePath $env:ComSpec -ArgumentList '/c', ('"' + $Hook + '"') -WorkingDirectory $Dir | Out-Null
+			for ($i = 0; $i -lt 60; $i++) {
+				Start-Sleep -Seconds 1
+				$q = Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path -eq $Exe } | Select-Object -First 1
+				if ($q) { Say "started through $Hook"; return $q }
+			}
+			Say "$Hook started nothing in 60 s: the program is started directly"
+		} catch { Say "cannot run $Hook ($_): the program is started directly" }
 	}
 	try { Start-Process -FilePath $Exe -WorkingDirectory $Dir -PassThru }
 	catch { Say "cannot start $Exe ($_)"; $null }
