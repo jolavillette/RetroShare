@@ -208,6 +208,12 @@ endif(RS_SERVICE_TERMINAL_WEBUI_PASSWORD)
 
 if(WIN32)
 	target_link_libraries(${PROJECT_NAME} PRIVATE ws2_32 winmm iphlpapi mswsock)
+	# the program's icon in Explorer and the taskbar, as the qmake build had it
+	# (RC_FILE). The resource compiler finds logo.ico through the include path.
+	target_sources(${PROJECT_NAME} PRIVATE src/retroshare-service_win.rc)
+	target_include_directories(${PROJECT_NAME}
+		PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src"
+	)
 endif()
 
 if(APPLE)
