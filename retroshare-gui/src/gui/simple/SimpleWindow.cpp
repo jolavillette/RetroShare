@@ -1210,6 +1210,10 @@ SimpleWindow::SimpleWindow(QWidget *parent): QMainWindow(parent)
 	QPushButton *classic = new QPushButton(tr("Classic interface"));
 	classic->setToolTip(tr("Go back to the full RetroShare window"));
 	sl->addWidget(classic);
+	QPushButton *quit = new QPushButton(tr("Quit"));
+	quit->setToolTip(tr("Stop RetroShare"));
+	sl->addWidget(quit);
+	connect(quit, SIGNAL(clicked()), this, SLOT(close()));	// the same question as the window's close button
 	h->addWidget(side);
 
 	mPages = new QStackedWidget;

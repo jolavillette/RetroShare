@@ -146,7 +146,25 @@ QWidget *SimpleUi::makeTorWaitWindow()
 void SimpleUi::afterLogin()
 {
 	if(sChooseAtLogin)
+	{
 		Settings->setValueToGroup(SETTINGS_GROUP, SETTINGS_KEY, true);
+		Settings->sync();
+	}
+
+#ifdef RS_AUTOLOGIN
+	// A profile with a password of the user's asks for it at each start: an automatic login saved for it
+	// (the first simple builds saved one when the profile was made) is erased, as Settings > General does.
+	RsPeerId id;
+	if(RsAccounts::GetPreferredAccountId(id))
+	{
+		QSettings s(passphraseFile(), QSettings::IniFormat);
+		if(s.value(QString("Profiles/") + QString::fromStdString(id.toStdString()), false).toBool())
+		{
+			RsInit::setAutoLogin(false);
+			RsInit::RsClearAutoLogin();
+		}
+	}
+#endif
 }
 
 bool SimpleUi::chosen()
@@ -161,6 +179,7 @@ void SimpleUi::enter()
 
 	sActive = true;
 	Settings->setValueToGroup(SETTINGS_GROUP, SETTINGS_KEY, true);
+	Settings->sync();	// kept even if RetroShare is killed
 
 	// Nothing of the classic interface must show: window, tray icon, toasters. Chat windows no longer
 	// open by themselves either (ChatDialog::chatMessageReceived() checks active()).
@@ -191,6 +210,7 @@ void SimpleUi::leave()
 
 	sActive = false;
 	Settings->setValueToGroup(SETTINGS_GROUP, SETTINGS_KEY, false);
+	Settings->sync();
 
 	if(sWindow)
 	{

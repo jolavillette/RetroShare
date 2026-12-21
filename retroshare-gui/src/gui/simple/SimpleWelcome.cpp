@@ -186,8 +186,8 @@ void SimpleWelcome::start()
 				SimpleUi::storeSimpleProfile(ssl_id);
 				RsInit::LoadPassword(ssl_password);
 
-				// true: autologin where the build has it; else the kept passphrase logs in next time.
-				if(RsApplication::loadCertificate(ssl_id, true))
+				// No automatic login: the password is asked at each start.
+				if(RsApplication::loadCertificate(ssl_id, false))
 				{
 					SimpleUi::chooseAtLogin();
 					self->finished(true, QString());
