@@ -525,8 +525,12 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
             bool genCert = false;
             std::list<RsPeerId> accountIds;
 
-            // A profile made by the simple first start: RetroShare keeps its passphrase, no login window.
-            if (SimpleUi::loginWithKeptPassphrase())
+            // A profile made by the simple first start: its kept passphrase (no window), or its password in the
+            // simple password window; the classic login window for any other profile.
+            const int simpleLogin = SimpleUi::loginWithKeptPassphrase()? 1 : SimpleUi::loginWithPassword();
+            if (simpleLogin < 0)
+                return 1;
+            if (simpleLogin > 0)
                 ;
             else if (RsAccounts::GetAccountIds(accountIds) && (accountIds.size() > 0))
             {

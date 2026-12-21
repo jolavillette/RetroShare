@@ -21,6 +21,8 @@
 
 #include <QDialog>
 
+#include "retroshare/rstypes.h"
+
 class QLabel;
 class QLineEdit;
 class QPushButton;
@@ -49,9 +51,33 @@ private slots:
 
 private:
 	QLineEdit *mNick;
+	QLineEdit *mPassword;
+	QLineEdit *mPassword2;
 	QPushButton *mGo;
 	QPushButton *mClassic;
 	QLabel *mState;
 	bool mWantsClassic;
 	bool mBusy;
+};
+
+/// The start of a profile made by the simple first start: its password, nothing else.
+class SimpleLogin: public QDialog
+{
+	Q_OBJECT
+public:
+	SimpleLogin(const RsPeerId& id, const QString& nickname, QWidget *parent = nullptr);
+
+	/// The user asked for the classic login window (another profile, options).
+	bool wantsClassic() const { return mWantsClassic; }
+
+private slots:
+	void open();
+	void classic();
+
+private:
+	RsPeerId mId;
+	QLineEdit *mPassword;
+	QPushButton *mOpen;
+	QLabel *mState;
+	bool mWantsClassic;
 };

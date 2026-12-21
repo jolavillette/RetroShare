@@ -55,6 +55,14 @@ public:
 	/// The preferred profile has a kept passphrase: log in with it, without the login window.
 	static bool loginWithKeptPassphrase();
 
+	/// A profile made by the simple first start with a password of the user's: the simple password window
+	/// instead of the classic login. 1 logged in, 0 not such a profile (or the user asked for the classic
+	/// login), -1 the user closed the window.
+	static int loginWithPassword();
+
+	/// Marks a profile as made by the simple first start, with a password of the user's.
+	static void storeSimpleProfile(const RsPeerId& ssl_id);
+
 	/// The profile was made by the simple first start: the simple interface is chosen once settings exist.
 	static void chooseAtLogin();
 

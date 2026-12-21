@@ -60,7 +60,7 @@ SimpleWelcome::SimpleWelcome(QWidget *parent): QDialog(parent), mWantsClassic(fa
 	l->addWidget(title);
 
 	QLabel *hint = new QLabel(tr("Choose a nickname: it is the name your friends will see. "
-	                             "No account, no mail address, nothing to remember."));
+	                             "Then a password: RetroShare asks for it at each start. No account, no mail address."));
 	hint->setObjectName("hint");
 	hint->setWordWrap(true);
 	l->addWidget(hint);
@@ -69,6 +69,16 @@ SimpleWelcome::SimpleWelcome(QWidget *parent): QDialog(parent), mWantsClassic(fa
 	mNick->setPlaceholderText(tr("Your nickname"));
 	mNick->setMaxLength(40);
 	l->addWidget(mNick);
+
+	mPassword = new QLineEdit;
+	mPassword->setPlaceholderText(tr("Your password"));
+	mPassword->setEchoMode(QLineEdit::Password);
+	l->addWidget(mPassword);
+
+	mPassword2 = new QLineEdit;
+	mPassword2->setPlaceholderText(tr("Your password again"));
+	mPassword2->setEchoMode(QLineEdit::Password);
+	l->addWidget(mPassword2);
 
 	// Continue is the only button Return presses: the link below must never become the default
 	// button, even when it gets the focus while the profile is made.
@@ -118,6 +128,19 @@ void SimpleWelcome::start()
 		mState->setText(tr("A nickname of 3 characters at least, please."));
 		return;
 	}
+	const QString password = mPassword->text();
+	if(password.length() < 6)
+	{
+		mState->setText(tr("A password of 6 characters at least, please."));
+		return;
+	}
+	if(password != mPassword2->text())
+	{
+		mState->setText(tr("The two passwords differ: type it again."));
+		mPassword2->clear();
+		mPassword2->setFocus();
+		return;
+	}
 	if(!RsTor::isTorAvailable())
 	{
 		mState->setText(tr("Tor was not found: it is needed to protect your address. Use the advanced creation."));
@@ -126,12 +149,14 @@ void SimpleWelcome::start()
 
 	mBusy = true;
 	mNick->setEnabled(false);
+	mPassword->setEnabled(false);
+	mPassword2->setEnabled(false);
 	mGo->setEnabled(false);
 	mClassic->setEnabled(false);
 	mState->setText(tr("Making your profile, a few seconds..."));
 
-	// The passphrase is generated and kept by RetroShare: the user never sees it.
-	const std::string passphrase = RsRandom::random_alphaNumericString(24);
+	// The user's password protects the profile; it is not kept: RetroShare asks for it at each start.
+	const std::string passphrase = password.toUtf8().constData();
 	const std::string name = nick.toUtf8().constData();
 	QPointer<SimpleWelcome> self(this);
 
@@ -158,7 +183,7 @@ void SimpleWelcome::start()
 
 			if(ok)
 			{
-				SimpleUi::storePassphrase(ssl_id, passphrase);
+				SimpleUi::storeSimpleProfile(ssl_id);
 				RsInit::LoadPassword(ssl_password);
 
 				// true: autologin where the build has it; else the kept passphrase logs in next time.
@@ -185,7 +210,80 @@ void SimpleWelcome::finished(bool ok, QString error)
 		return;
 	}
 	mNick->setEnabled(true);
+	mPassword->setEnabled(true);
+	mPassword2->setEnabled(true);
 	mGo->setEnabled(true);
 	mClassic->setEnabled(true);
 	mState->setText(tr("Something went wrong: %1").arg(error));
+}
+
+/******************************************************************************/
+
+SimpleLogin::SimpleLogin(const RsPeerId& id, const QString& nickname, QWidget *parent):
+    QDialog(parent), mId(id), mWantsClassic(false)
+{
+	setWindowTitle(tr("RetroShare"));
+	setStyleSheet(WELCOME_STYLE);
+	setMinimumWidth(460);
+
+	QVBoxLayout *l = new QVBoxLayout(this);
+	l->setContentsMargins(36, 32, 36, 28);
+	l->setSpacing(14);
+
+	QLabel *title = new QLabel(nickname.isEmpty()? tr("Welcome back") : tr("Welcome back, %1").arg(nickname));
+	title->setObjectName("title");
+	l->addWidget(title);
+
+	mPassword = new QLineEdit;
+	mPassword->setPlaceholderText(tr("Your password"));
+	mPassword->setEchoMode(QLineEdit::Password);
+	l->addWidget(mPassword);
+
+	mOpen = new QPushButton(tr("Open"));
+	mOpen->setDefault(true);
+	l->addWidget(mOpen);
+
+	mState = new QLabel;
+	mState->setObjectName("hint");
+	mState->setWordWrap(true);
+	l->addWidget(mState);
+
+	QPushButton *classicButton = new QPushButton(tr("Another profile"));
+	classicButton->setObjectName("link");
+	classicButton->setAutoDefault(false);
+	l->addWidget(classicButton);
+
+	connect(mOpen, SIGNAL(clicked()), this, SLOT(open()));
+	connect(classicButton, SIGNAL(clicked()), this, SLOT(classic()));
+	mPassword->setFocus();
+}
+
+void SimpleLogin::classic()
+{
+	mWantsClassic = true;
+	reject();
+}
+
+void SimpleLogin::open()
+{
+	if(mPassword->text().isEmpty())
+		return;
+
+	mOpen->setEnabled(false);
+	mState->setText(tr("Opening..."));
+	QApplication::processEvents();
+
+	// As the classic login: the password is handed to the library, which opens the profile with it.
+	RsLoginHelper::cachePgpPassphrase(mPassword->text().toUtf8().constData());
+	if(RsApplication::loadCertificate(mId, false))
+	{
+		SimpleUi::chooseAtLogin();
+		accept();
+		return;
+	}
+
+	mOpen->setEnabled(true);
+	mPassword->clear();
+	mPassword->setFocus();
+	mState->setText(tr("Wrong password, try again."));
 }

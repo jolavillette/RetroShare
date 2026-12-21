@@ -19,6 +19,7 @@
  *******************************************************************************/
 
 #include "SimpleUi.h"
+#include "SimpleWelcome.h"
 #include "SimpleWindow.h"
 
 #include <QLabel>
@@ -75,6 +76,32 @@ bool SimpleUi::loginWithKeptPassphrase()
 
 	RsLoginHelper::cachePgpPassphrase(kept);
 	return RsApplication::loadCertificate(preferred_id, false);
+}
+
+void SimpleUi::storeSimpleProfile(const RsPeerId& ssl_id)
+{
+	QSettings s(passphraseFile(), QSettings::IniFormat);
+	s.setValue(QString("Profiles/") + QString::fromStdString(ssl_id.toStdString()), true);
+}
+
+int SimpleUi::loginWithPassword()
+{
+	RsPeerId preferred_id;
+	if(!RsAccounts::GetPreferredAccountId(preferred_id))
+		return 0;
+
+	QSettings s(passphraseFile(), QSettings::IniFormat);
+	if(!s.value(QString("Profiles/") + QString::fromStdString(preferred_id.toStdString()), false).toBool())
+		return 0;
+
+	RsPgpId pgp_id;
+	std::string name, email, location;
+	RsAccounts::GetAccountDetails(preferred_id, pgp_id, name, email, location);
+
+	SimpleLogin login(preferred_id, QString::fromUtf8(name.c_str()));
+	if(login.exec() == QDialog::Accepted)
+		return 1;
+	return login.wantsClassic()? 0 : -1;
 }
 
 void SimpleUi::chooseAtLogin() { sChooseAtLogin = true; }
