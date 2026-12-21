@@ -445,7 +445,10 @@ void SimpleFriendsPage::refresh()
 		return;
 
 	std::string invite;
-	if(mOwnInvite->text().isEmpty() && rsPeers->getShortInvite(invite, rsPeers->getOwnId()))
+	// The plain invite, as the classic home page gives it: without RADIX_FORMAT the library wraps it in a
+	// https://me.retroshare.cc/ web address, which looks like a web site, not a RetroShare invite.
+	if(mOwnInvite->text().isEmpty() && rsPeers->getShortInvite(invite, rsPeers->getOwnId(),
+	                                                           RsPeers::defaultCertificateFlags | RetroshareInviteFlags::RADIX_FORMAT))
 		mOwnInvite->setText(QString::fromStdString(invite));
 
 	std::list<RsPeerId> ids;
