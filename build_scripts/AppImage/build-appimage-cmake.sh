@@ -70,8 +70,15 @@ PLUGINS="$APPDIR/usr/lib/retroshare/extensions6"
 DEPS_ONLY=()
 [ -d "$PLUGINS" ] && DEPS_ONLY=(--deploy-deps-only "$PLUGINS")
 
+# A tor shipped beside the program (RS_BUNDLE_TOR) brings the libraries it links too
+TOR_EXE=()
+if [ -x "$APPDIR/usr/bin/tor" ]; then
+	TOR_EXE=(--executable "$APPDIR/usr/bin/tor")
+	echo ">>> tor shipped: $("$APPDIR/usr/bin/tor" --version | head -1)"
+fi
+
 echo ">>> linuxdeploy: Qt and system libraries"
-"$LD" --appdir "$APPDIR" --executable "$APPDIR/usr/bin/retroshare-gui" \
+"$LD" --appdir "$APPDIR" --executable "$APPDIR/usr/bin/retroshare-gui" "${TOR_EXE[@]}" \
 	--desktop-file "$DESKTOP" "${DEPS_ONLY[@]}" --plugin qt > "$OUT/appimage-deploy.log" 2>&1 \
 	|| die "linuxdeploy failed, see $OUT/appimage-deploy.log"
 
