@@ -19,7 +19,9 @@
  *******************************************************************************/
 
 #include <QCoreApplication>
+#include <QHostAddress>
 #include <QStringList>
+#include <QTcpSocket>
 
 #include "RsNetUtil.h"
 
@@ -113,4 +115,14 @@ QString RsNetUtil::printAddrRange(const struct sockaddr_storage& addr, uint8_t m
 
 	std::cerr << "ERROR: Wrong format : masked_bytes = " << masked_bytes << std::endl;
 	return QCoreApplication::translate("RsNetUtil", "Invalid format");
+}
+
+bool RsNetUtil::tcpServerAnswers(const QString& host, quint16 port, int msecs)
+{
+	QTcpSocket socket;
+	socket.connectToHost(host, port);
+
+	/* A connection counts only with a peer address: Qt on macOS reports a
+	 * connection to a local port nothing listens on as made, without a peer. */
+	return socket.waitForConnected(msecs) && !socket.peerAddress().isNull();
 }
