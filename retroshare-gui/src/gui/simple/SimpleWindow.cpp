@@ -130,6 +130,7 @@ QPushButton:hover { background: #2F3744; }
 QPushButton#primary { background: #FF9F43; color: #17120A; font-weight: bold; }
 QPushButton:checked { background: #FF9F43; color: #17120A; }
 QPushButton:disabled { color: #5B6372; }
+QPushButton#primary:disabled { background: #262C36; color: #5B6372; }
 QTreeWidget, QListWidget { background: #171A21; color: #ECEEF2; border: 1px solid #262C36; border-radius: 8px; }
 QTreeWidget::item, QListWidget::item { padding: 4px; color: #ECEEF2; }
 QTreeWidget::item:selected, QListWidget::item:selected { background: #2A303B; color: #ECEEF2; }
@@ -307,6 +308,7 @@ SimpleDownloadsPage::SimpleDownloadsPage(QWidget *parent): QWidget(parent)
 	mList = new QTreeWidget;
 	mList->setHeaderLabels({ tr("Name"), tr("Progress"), tr("State") });
 	mList->setRootIsDecorated(false);
+	mList->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
 	mList->header()->setSectionResizeMode(DL_COL_NAME, QHeaderView::Stretch);
 	l->addWidget(mList, 1);
 
@@ -448,6 +450,13 @@ void SimpleDownloadsPage::play()
 		}
 		// The rest of it comes in order from now on.
 		rsFiles->setChunkStrategy(hash, FileChunksInfo::CHUNK_STRATEGY_STREAMING);
+
+		if(info.transfered == 0)
+		{
+			QMessageBox::information(this, tr("Play"), tr("Nothing has arrived yet: Play works as soon as the start of "
+			                                              "the file is here. It comes first."));
+			return;
+		}
 
 		// The partial file has no name: a link with the file's name, so that the player knows its kind.
 		// On Windows the link must be on the drive of the file: the partials folder; elsewhere the temp folder.
