@@ -400,6 +400,7 @@ QVariant RsGxsChannelPostsModel::data(const QModelIndex &index, int role) const
 	{
 	case Qt::DisplayRole:    return displayRole   (fmpe,index.column()) ;
 	case Qt::UserRole:	 	 return userRole      (fmpe,index.column()) ;
+	case MsgStatusRole:      return QVariant(fmpe.mMeta.mMsgStatus) ;
 	default:
 		return QVariant();
 	}
