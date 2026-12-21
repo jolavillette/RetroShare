@@ -46,6 +46,7 @@
 #include <QFileInfo>
 #include <QDir>
 #include "util/RsFile.h"
+#include <QScrollBar>
 #include "retroshare/rstor.h"
 #include "retroshare/rsinit.h"
 #include <functional>
@@ -111,7 +112,8 @@ static QString searchNameOf(const QString& file_name, QString *kind);
 // Looks the name up on Wikipedia through Tor, once; calls back on the GUI thread with the poster.
 static void webPoster(const QString& name, const QString& kind, QObject *context, std::function<void(const QPixmap&)> done);
 static const int ROLE_POSTER_KEY = Qt::UserRole + 5;
-static const int SEARCH_MAX_WEB_LOOKUPS = 20;
+static const int ROLE_POSTER_KIND = Qt::UserRole + 6;
+static const int SEARCH_WEB_LOOKUPS_AT_ONCE = 4;
 static const QSize SEARCH_POSTER_SIZE(40, 56);
 
 // Posts asked from friends for a followed channel: one year, just under the 372 days posts are kept.
@@ -176,7 +178,7 @@ enum { SEARCH_COL_NAME = 0, SEARCH_COL_SIZE = 1, SEARCH_COL_SOURCES = 2 };
 static const int ROLE_HASH = Qt::UserRole;
 static const int ROLE_SIZE = Qt::UserRole + 1;
 
-SimpleSearchPage::SimpleSearchPage(QWidget *parent): QWidget(parent), mSearchCount(0), mWebLookups(0)
+SimpleSearchPage::SimpleSearchPage(QWidget *parent): QWidget(parent), mSearchCount(0), mInFlight(0)
 {
 	QVBoxLayout *l = new QVBoxLayout(this);
 	l->addWidget(makeTitle(tr("Search")));
@@ -213,6 +215,47 @@ SimpleSearchPage::SimpleSearchPage(QWidget *parent): QWidget(parent), mSearchCou
 	connect(mQuery, SIGNAL(returnPressed()), this, SLOT(search()));
 	connect(dl, SIGNAL(clicked()), this, SLOT(downloadSelected()));
 	connect(mResults, SIGNAL(itemDoubleClicked(QTreeWidgetItem*,int)), this, SLOT(download(QTreeWidgetItem*)));
+
+	mLookupTimer = new QTimer(this);
+	mLookupTimer->setSingleShot(true);
+	mLookupTimer->setInterval(700);
+	connect(mLookupTimer, SIGNAL(timeout()), this, SLOT(lookUpVisiblePosters()));
+	connect(mResults->verticalScrollBar(), SIGNAL(valueChanged(int)), mLookupTimer, SLOT(start()));
+}
+
+// Posters from the web for the rows on screen that no followed channel gives, a few at a time.
+void SimpleSearchPage::lookUpVisiblePosters()
+{
+	const QRect view = mResults->viewport()->rect();
+	QTreeWidgetItem *it = mResults->itemAt(view.topLeft() + QPoint(1, 1));
+	const uint32_t search_id = mSearchCount;
+
+	while(it && mResults->visualItemRect(it).top() < view.bottom() && mInFlight < SEARCH_WEB_LOOKUPS_AT_ONCE)
+	{
+		const QString wanted = it->data(SEARCH_COL_NAME, ROLE_POSTER_KEY).toString();
+		if(!wanted.isEmpty() && it->icon(SEARCH_COL_NAME).isNull() && mAsked.insert(wanted).second)
+		{
+			++mInFlight;
+			QPointer<SimpleSearchPage> self(this);
+			webPoster(wanted, it->data(SEARCH_COL_NAME, ROLE_POSTER_KIND).toString(), this, [self,wanted,search_id](const QPixmap& p)
+			{
+				if(!self)
+					return;
+				--self->mInFlight;
+				if(self->mSearchCount != search_id)
+					return;
+				if(!p.isNull())
+					for(int i = 0; i < self->mResults->topLevelItemCount(); ++i)
+					{
+						QTreeWidgetItem *row = self->mResults->topLevelItem(i);
+						if(row->data(SEARCH_COL_NAME, ROLE_POSTER_KEY).toString() == wanted && row->icon(SEARCH_COL_NAME).isNull())
+							row->setIcon(SEARCH_COL_NAME, QIcon(p));
+					}
+				self->mLookupTimer->start();	// the next rows on screen
+			});
+		}
+		it = mResults->itemBelow(it);
+	}
 }
 
 void SimpleSearchPage::search()
@@ -223,7 +266,7 @@ void SimpleSearchPage::search()
 		return;
 
 	mResults->clear();
-	mWebLookups = 0;
+	mAsked.clear();
 	mInfo->setText(tr("Searching... results arrive over a few minutes, as your friends answer."));
 
 	const uint32_t search_id = ++mSearchCount;
@@ -277,33 +320,15 @@ void SimpleSearchPage::addResult(const RsFileHash& hash, const std::string& name
 	if(!poster.isNull())
 		return;
 
-	// No followed channel has it: Wikipedia, through Tor, once per name.
+	// No followed channel has it: Wikipedia, through Tor, for the rows on screen (lookUpVisiblePosters).
 	QString kind;
 	const QString wanted = searchNameOf(QString::fromUtf8(name.c_str()), &kind);
 	if(wanted.length() < 3)
 		return;
 	it->setData(SEARCH_COL_NAME, ROLE_POSTER_KEY, wanted);
-
-	static std::set<QString> asked;	// names already looked up in this search
-	if(mWebLookups == 0)
-		asked.clear();
-	if(asked.count(wanted) || mWebLookups >= SEARCH_MAX_WEB_LOOKUPS)
-		return;
-	asked.insert(wanted);
-	++mWebLookups;
-
-	QPointer<SimpleSearchPage> self(this);
-	webPoster(wanted, kind, this, [self,wanted](const QPixmap& p)
-	{
-		if(!self || p.isNull())
-			return;
-		for(int i = 0; i < self->mResults->topLevelItemCount(); ++i)
-		{
-			QTreeWidgetItem *row = self->mResults->topLevelItem(i);
-			if(row->data(SEARCH_COL_NAME, ROLE_POSTER_KEY).toString() == wanted && row->icon(SEARCH_COL_NAME).isNull())
-				row->setIcon(SEARCH_COL_NAME, QIcon(p));
-		}
-	});
+	it->setData(SEARCH_COL_NAME, ROLE_POSTER_KIND, kind);
+	if(!mLookupTimer->isActive())
+		mLookupTimer->start();
 }
 
 void SimpleSearchPage::downloadSelected()
@@ -1275,7 +1300,10 @@ static void webPosterIn(const QStringList& langs, const QString& name, const QSt
 {
 	QNetworkAccessManager *nam = torWeb();
 	if(!nam || langs.isEmpty())
+	{
+		done(QPixmap());
 		return;
+	}
 
 	const QString lang = langs.front();
 	const QString words = (kind == "series")? (lang == "fr"? " série télévisée" : " TV series") : " film";
@@ -1302,12 +1330,18 @@ static void webPosterIn(const QStringList& langs, const QString& name, const QSt
 
 		if(image.isEmpty())
 		{
-			webPosterIn(langs.mid(1), name, kind, context, done);	// the next language
+			if(langs.size() > 1)
+				webPosterIn(langs.mid(1), name, kind, context, done);	// the next language
+			else
+				done(QPixmap());
 			return;
 		}
 		QNetworkAccessManager *nam = torWeb();
 		if(!nam)
+		{
+			done(QPixmap());
 			return;
+		}
 		QNetworkReply *img = nam->get(webRequest(QUrl(image)));
 		QObject::connect(img, &QNetworkReply::finished, context, [img,name,done]()
 		{
@@ -1315,7 +1349,10 @@ static void webPosterIn(const QStringList& langs, const QString& name, const QSt
 			const QByteArray data = img->readAll();
 			QPixmap p;
 			if(data.isEmpty() || !p.loadFromData(data))
+			{
+				done(QPixmap());
 				return;
+			}
 			QFile f(webPosterFile(name));
 			if(f.open(QIODevice::WriteOnly))
 				f.write(data);

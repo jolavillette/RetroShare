@@ -22,6 +22,7 @@
 #include <QMainWindow>
 #include <QWidget>
 #include <map>
+#include <set>
 
 #include "retroshare/rstypes.h"
 #include "retroshare/rsevents.h"
@@ -51,6 +52,7 @@ private slots:
 	void search();
 	void download(QTreeWidgetItem *item);
 	void downloadSelected();
+	void lookUpVisiblePosters();
 
 private:
 	void addResult(const RsFileHash& hash, const std::string& name, uint64_t size);
@@ -59,7 +61,9 @@ private:
 	QTreeWidget *mResults;
 	QLabel *mInfo;
 	uint32_t mSearchCount;	// results of the current search only: an answer to an older one is dropped
-	int mWebLookups;	// names looked up on the web for the current search
+	QTimer *mLookupTimer;	// posters of the rows on screen, a moment after the list moved
+	int mInFlight;	// web lookups running
+	std::set<QString> mAsked;	// names already looked up for the current search
 };
 
 /// Downloads in progress and done, in plain words.
