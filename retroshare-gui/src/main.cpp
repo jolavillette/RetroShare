@@ -26,6 +26,7 @@
 
 CrashStackTrace gCrashStackTrace;
 
+#include <QSettings>
 #include <QObject>
 #include <QMessageBox>
 #include <QSplashScreen>
@@ -373,8 +374,33 @@ static void waitForSplashOnScreen(QSplashScreen& splash)
  * certificate is loaded (here with the automatic login, in the login dialog
  * otherwise) and the settings and the style of the node are read. Several
  * seconds on a slow machine. Makes the splash screen if needed. */
+/* A profile of the simple interface (feature/simple-ui: its profiles are listed in simple-ui.ini of the
+ * RetroShare folder) logs in through the simple windows, which do not close a splash screen: none then. The
+ * same at the first start of a build that makes profiles in the simple interface (RS_SIMPLE_FIRST_START). */
+static bool simpleStart()
+{
+	std::list<RsPeerId> ids;
+	if(!RsAccounts::GetAccountIds(ids) || ids.empty())
+	{
+#ifdef RS_SIMPLE_FIRST_START
+		return true;
+#else
+		return false;
+#endif
+	}
+	RsPeerId id;
+	if(!RsAccounts::GetPreferredAccountId(id))
+		return false;
+	QSettings s(QString::fromUtf8(RsAccounts::ConfigDirectory().c_str()) + "/simple-ui.ini", QSettings::IniFormat);
+	const QString k = QString::fromStdString(id.toStdString());
+	return s.contains("Profiles/" + k) || s.contains("Passphrases/" + k);
+}
+
 static void showProfileSplash(std::unique_ptr<QSplashScreen>& splash, const QString& text)
 {
+	if(simpleStart())
+		return;
+
     if(!splash)
     {
         splash.reset(new QSplashScreen(FilesDefs::getPixmapFromQtResourcePath(":/images/logo/logo_splash.png")));
