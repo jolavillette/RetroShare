@@ -836,6 +836,14 @@ if(RS_SIMPLE_FIRST_START)
 	add_compile_definitions(RS_SIMPLE_FIRST_START)
 endif(RS_SIMPLE_FIRST_START)
 
+# The Movie Database key (v3) of the simple interface's poster lookup, kept out of the sources; empty:
+# Wikipedia only. On one file, so that setting it recompiles that file only.
+set(RS_SIMPLE_TMDB_KEY "" CACHE STRING "TMDB API key (v3) for the posters of the simple interface")
+if(RS_SIMPLE_TMDB_KEY)
+	set_source_files_properties(src/gui/simple/SimpleWindow.cpp PROPERTIES
+		COMPILE_DEFINITIONS "RS_SIMPLE_TMDB_KEY=\"${RS_SIMPLE_TMDB_KEY}\"")
+endif(RS_SIMPLE_TMDB_KEY)
+
 # Embedded Friend Server
 
 if(RS_EFS)

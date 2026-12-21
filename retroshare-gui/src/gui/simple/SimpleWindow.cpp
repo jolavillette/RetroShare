@@ -51,6 +51,7 @@
 #include "retroshare/rsinit.h"
 #include <functional>
 #include <QJsonObject>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QUrlQuery>
 #include <QNetworkProxy>
@@ -1396,6 +1397,92 @@ static void webPosterIn(const QStringList& langs, const QString& name, const QSt
 	});
 }
 
+// The key of The Movie Database (api.themoviedb.org, v3): given at build time (RS_SIMPLE_TMDB_KEY, kept out of
+// the sources) or in the settings (SimpleUi/TmdbKey). None: Wikipedia only.
+static QString tmdbKey()
+{
+	const QString set = Settings->valueFromGroup("SimpleUi", "TmdbKey", QString()).toString().trimmed();
+	if(!set.isEmpty())
+		return set;
+#ifdef RS_SIMPLE_TMDB_KEY
+	return QString(RS_SIMPLE_TMDB_KEY);
+#else
+	return QString();
+#endif
+}
+
+// A poster from The Movie Database: a TV search for a series, a film search otherwise; the first result whose
+// title is the name. Calls done() with a null picture when there is none.
+static void tmdbPoster(const QString& name, const QString& kind, QObject *context, std::function<void(const QPixmap&)> done)
+{
+	QNetworkAccessManager *nam = torWeb();
+	const QString key = tmdbKey();
+	if(!nam || key.isEmpty())
+	{
+		done(QPixmap());
+		return;
+	}
+	const bool tv = (kind == "series");
+	QUrl url(QString("https://api.themoviedb.org/3/search/%1").arg(tv? "tv" : "movie"));
+	QUrlQuery q;
+	q.addQueryItem("api_key", key);
+	q.addQueryItem("query", name);
+	q.addQueryItem("language", "fr-FR");
+	q.addQueryItem("include_adult", "true");
+	url.setQuery(q);
+
+	QNetworkReply *reply = nam->get(webRequest(url));
+	QObject::connect(reply, &QNetworkReply::finished, context, [reply,name,tv,context,done]()
+	{
+		reply->deleteLater();
+		const QString wanted = seriesKey(name);
+		QString poster;
+		const QJsonArray results = QJsonDocument::fromJson(reply->readAll()).object()["results"].toArray();
+		for(const QJsonValue& v: results)
+		{
+			const QJsonObject r = v.toObject();
+			const QString path = r["poster_path"].toString();
+			if(path.isEmpty())
+				continue;
+			const QStringList titles = tv? QStringList{ r["name"].toString(), r["original_name"].toString() }
+			                             : QStringList{ r["title"].toString(), r["original_title"].toString() };
+			bool same = false;
+			for(const QString& t: titles)
+			{
+				const QString k = seriesKey(t);
+				same = same || (!k.isEmpty() && (k.startsWith(wanted) || wanted.startsWith(k)));
+			}
+			if(same || results.size() == 1)
+			{
+				poster = path;
+				break;
+			}
+		}
+		QNetworkAccessManager *nam = torWeb();
+		if(poster.isEmpty() || !nam)
+		{
+			done(QPixmap());
+			return;
+		}
+		QNetworkReply *img = nam->get(webRequest(QUrl("https://image.tmdb.org/t/p/w185" + poster)));
+		QObject::connect(img, &QNetworkReply::finished, context, [img,name,done]()
+		{
+			img->deleteLater();
+			const QByteArray data = img->readAll();
+			QPixmap p;
+			if(data.isEmpty() || !p.loadFromData(data))
+			{
+				done(QPixmap());
+				return;
+			}
+			QFile f(webPosterFile(name));
+			if(f.open(QIODevice::WriteOnly))
+				f.write(data);
+			done(p);
+		});
+	});
+}
+
 static void webPoster(const QString& name, const QString& kind, QObject *context, std::function<void(const QPixmap&)> done)
 {
 	QPixmap kept;
@@ -1404,7 +1491,15 @@ static void webPoster(const QString& name, const QString& kind, QObject *context
 		done(kept.scaled(SEARCH_POSTER_SIZE, Qt::KeepAspectRatio, Qt::SmoothTransformation));
 		return;
 	}
-	webPosterIn({ "fr", "en" }, name, kind, context, done);
+	// The Movie Database has the posters; Wikipedia, mostly title logos, when it has nothing or no key is given.
+	QPointer<QObject> guard(context);
+	tmdbPoster(name, kind, context, [guard,name,kind,done](const QPixmap& p)
+	{
+		if(!p.isNull())
+			done(p.scaled(SEARCH_POSTER_SIZE, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+		else if(guard)
+			webPosterIn({ "fr", "en" }, name, kind, guard.data(), done);
+	});
 }
 
 void SimpleNewsPage::open(QListWidgetItem *item)
