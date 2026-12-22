@@ -914,15 +914,6 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
 
         SoundManager::initDefault();
 
-#ifdef __APPLE__
-        /* For OSX, we set the default to "cleanlooks", as the AQUA style hides some input boxes
-         * only on the first run - as the user might want to change it ;)
-         */
-        QString osx_style("cleanlooks");
-        RsApplication::setStyle(osx_style);
-        Settings->setInterfaceStyle(osx_style);
-#endif
-
 // This is now disabled - as it doesn't add very much.
 // Need to make sure that defaults are sensible!
 #ifdef ENABLE_QUICKSTART_WIZARD
