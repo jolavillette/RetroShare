@@ -66,6 +66,7 @@
 #include <QNetworkAccessManager>
 #include <QStandardPaths>
 #include <QProcess>
+#include <QFontMetrics>
 
 #include <QButtonGroup>
 #include <QCollator>
@@ -118,7 +119,7 @@ static bool requestStreaming(const std::string& name, const RsFileHash& hash, ui
 static const QSize POSTER_SIZE(150, 210);
 static QPixmap drawnPoster(const QString& title);
 // The number of this version of the simple interface, shown under the menu.
-static const int SIMPLE_BUILD = 2;
+static const int SIMPLE_BUILD = 3;
 
 static QStringList plainWords(const QString& text);
 static bool hasWords(const QString& text, const QStringList& words);
@@ -1392,8 +1393,52 @@ SimpleDownloadsPage::~SimpleDownloadsPage()
 		QFile::remove(link);
 }
 
+// A player takes seconds to show: until it takes the focus, or 20 s at most, another click must not open a second
+// one, and a notice in the middle of the window says that it is on its way.
+static const int PLAYER_START_MS = 20000;
+static const int PLAYER_FASTEST_MS = 1500;	// the focus lost sooner is not the player's doing
+static bool sPlayerStarts = false;
+
+static void waitForPlayer(const QString& path)
+{
+	QWidget *window = QApplication::activeWindow();
+	for(QWidget *w: QApplication::topLevelWidgets())
+		if(!window && w->isVisible() && qobject_cast<QMainWindow*>(w))
+			window = w;
+
+	sPlayerStarts = true;
+	QObject *wait = new QObject(qApp);
+	QObject::connect(wait, &QObject::destroyed, qApp, []() { sPlayerStarts = false; });
+	QTimer::singleShot(PLAYER_START_MS, wait, &QObject::deleteLater);
+	QTimer::singleShot(PLAYER_FASTEST_MS, wait, [wait]()
+	{
+		if(QGuiApplication::applicationState() != Qt::ApplicationActive)
+			wait->deleteLater();
+		QObject::connect(qApp, &QGuiApplication::applicationStateChanged, wait, [wait](Qt::ApplicationState state)
+		{
+			if(state != Qt::ApplicationActive)
+				wait->deleteLater();
+		});
+	});
+
+	if(!window)
+		return;
+	QLabel *notice = new QLabel(QObject::tr("Opening the player...") + "\n"
+	                            + QFontMetrics(window->font()).elidedText(QFileInfo(path).fileName(), Qt::ElideMiddle, 380), window);
+	notice->setTextFormat(Qt::PlainText);
+	notice->setAlignment(Qt::AlignCenter);
+	notice->setStyleSheet("background: #FF9F43; color: #17120A; border-radius: 10px; padding: 18px 28px; font-weight: bold;");
+	notice->adjustSize();
+	notice->move((window->width() - notice->width()) / 2, (window->height() - notice->height()) / 2);
+	notice->show();
+	QObject::connect(wait, &QObject::destroyed, notice, &QObject::deleteLater);
+}
+
 static bool startPlayer(const QString& path)
 {
+	if(sPlayerStarts)
+		return true;
+
 	// A media player rather than the program the desktop opens such files with (on some desktops an editor):
 	// VLC or mpv when installed, else the desktop's choice.
 	QString player = QStandardPaths::findExecutable("vlc");
@@ -1405,8 +1450,11 @@ static bool startPlayer(const QString& path)
 	if(player.isEmpty())
 		player = QStandardPaths::findExecutable("mpv");
 
-	return player.isEmpty()? QDesktopServices::openUrl(QUrl::fromLocalFile(path))
-	                       : QProcess::startDetached(player, { path });
+	const bool started = player.isEmpty()? QDesktopServices::openUrl(QUrl::fromLocalFile(path))
+	                                     : QProcess::startDetached(player, { path });
+	if(started)
+		waitForPlayer(path);
+	return started;
 }
 
 void SimpleDownloadsPage::play()
@@ -1710,6 +1758,7 @@ SimpleNewsPage::SimpleNewsPage(QWidget *parent): QWidget(parent), mEventHandlerI
 	mGrid->setMovement(QListView::Static);
 	mGrid->setWordWrap(true);
 	mGrid->setUniformItemSizes(true);
+	l->addWidget(makeTitle(tr("New in your channels")));
 	l->addWidget(mGrid, 1);
 	l->addWidget(mInfo);
 
@@ -2030,7 +2079,7 @@ void SimpleNewsPage::fillGrid()
 		mGrid->addItem(it);
 	}
 
-	mInfo->setText(mGrid->count()? tr("What is new. Click a poster to see its files, or type a name to search everywhere.") :
+	mInfo->setText(mGrid->count()? tr("Click a poster to see its files, or type a name to search everywhere.") :
 	               mPosts.empty()? tr("Nothing new yet: it comes by itself in a few minutes. Type a name to search everywhere.") :
 	                               tr("Nothing new of this kind. Type a name to search everywhere."));
 }
