@@ -107,7 +107,7 @@ static bool requestStreaming(const std::string& name, const RsFileHash& hash, ui
 
 // Posters of the posts of the followed channels, for the search results: by file (a post's attachments and
 // links) and by film or series name. Filled by New releases, read by Search; GUI thread only.
-static const QSize SEARCH_POSTER_SIZE(24, 34);	// rows stay about as high as text rows
+static const QSize SEARCH_POSTER_SIZE(64, 64);	// square: a poster stands in it, a wide title logo stays readable
 static QPixmap searchPosterFor(const QString& file_name, const RsFileHash& hash);
 // Posters are looked up on the web for films and series only: a song or a source file may carry a film's name.
 static bool isVideo(const QString& file_name)
@@ -117,8 +117,10 @@ static bool isVideo(const QString& file_name)
 	return video.contains(QFileInfo(file_name).suffix().toLower());
 }
 // The poster of a download is kept in the profile, by file: it stays when the post or the search is gone.
-static const QSize DOWNLOAD_POSTER_SIZE(40, 56);
-static const int DOWNLOAD_WEB_LOOKUPS_AT_ONCE = 2;
+static const QSize DOWNLOAD_POSTER_SIZE(64, 64);
+static const int DOWNLOAD_WEB_LOOKUPS_AT_ONCE = 1;
+static const int WEB_LOOKUP_PAUSE_MS = 30000;	// before asking again for a refused name
+static std::set<QString>& refusedNames();
 static QString downloadPosterFile(const RsFileHash& hash);
 static void keepDownloadPoster(const RsFileHash& hash, const QByteArray& picture);
 static QByteArray knownPosterFor(const QString& file_name, const RsFileHash& hash);
@@ -143,7 +145,7 @@ static QPixmap posterFrame(const QPixmap& poster = QPixmap(), const QSize& size 
 	}
 	return frame;
 }
-static const int SEARCH_WEB_LOOKUPS_AT_ONCE = 4;
+static const int SEARCH_WEB_LOOKUPS_AT_ONCE = 2;	// web sites refuse bursts
 
 // Posts asked from friends for a followed channel: one year, just under the 372 days posts are kept.
 static const uint32_t SIMPLE_SYNC_PERIOD = 365 * 86400;
@@ -277,6 +279,14 @@ void SimpleSearchPage::lookUpVisiblePosters()
 				--self->mInFlight;
 				if(self->mSearchCount != search_id)
 					return;
+				if(p.isNull() && refusedNames().erase(wanted))
+					QTimer::singleShot(WEB_LOOKUP_PAUSE_MS, self, [self,wanted,search_id]()
+					{
+						if(!self || self->mSearchCount != search_id)
+							return;
+						self->mAsked.erase(wanted);
+						self->mLookupTimer->start();
+					});
 				if(!p.isNull())
 					for(int i = 0; i < self->mResults->topLevelItemCount(); ++i)
 					{
@@ -580,7 +590,11 @@ void SimpleDownloadsPage::lookUpPosters()
 				return;
 			--self->mLookups;
 			if(p.isNull())
+			{
+				if(refusedNames().erase(wanted))	// the next refresh asks again
+					QTimer::singleShot(WEB_LOOKUP_PAUSE_MS, self, [self,wanted]() { if(self) self->mAsked.erase(wanted); });
 				return;
+			}
 			for(int i = 0; i < self->mList->topLevelItemCount(); ++i)
 			{
 				QTreeWidgetItem *row = self->mList->topLevelItem(i);
@@ -1452,6 +1466,10 @@ static QByteArray knownPosterFor(const QString& file_name, const RsFileHash& has
 	return f.open(QIODevice::ReadOnly)? f.readAll() : QByteArray();
 }
 
+// Tor keeps streams of different proxy users on different circuits (IsolateSOCKSAuth, on by default): another
+// number is another exit address.
+static int sWebCircuit = 0;
+
 static QNetworkAccessManager *torWeb()
 {
 	// Through Tor only: without a Tor proxy, no web lookup, never in the clear.
@@ -1464,7 +1482,8 @@ static QNetworkAccessManager *torWeb()
 	static QPointer<QNetworkAccessManager> nam;
 	if(!nam)
 		nam = new QNetworkAccessManager(qApp);
-	nam->setProxy(QNetworkProxy(QNetworkProxy::Socks5Proxy, QString::fromStdString(host), port));	// names resolved by Tor
+	nam->setProxy(QNetworkProxy(QNetworkProxy::Socks5Proxy, QString::fromStdString(host), port,	// names resolved by Tor
+	                            QString("posters%1").arg(sWebCircuit), "x"));
 	return nam;
 }
 
@@ -1476,11 +1495,51 @@ static QNetworkRequest webRequest(const QUrl& url)
 	return r;
 }
 
+// Names whose lookup was refused or cut, not answered "no picture": they are asked again later.
+static std::set<QString>& refusedNames()
+{
+	static std::set<QString> names;
+	return names;
+}
+
+// Gets a page through Tor. An exit is shared by many people and web sites refuse the busy ones (429, 403): the
+// same page is then asked from another exit. Calls done() with nothing when no exit gets it.
+static void torGet(const QUrl& url, QObject *context, std::function<void(const QByteArray&)> done, int tries = 5)
+{
+	QNetworkAccessManager *nam = torWeb();
+	if(!nam)
+	{
+		done(QByteArray());
+		return;
+	}
+	const int circuit = sWebCircuit;
+	QNetworkReply *reply = nam->get(webRequest(url));
+	QObject::connect(reply, &QNetworkReply::finished, context, [reply,url,context,done,tries,circuit]()
+	{
+		reply->deleteLater();
+		const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+		const QByteArray body = reply->readAll();
+		const QString refused = body.startsWith('{')?	// Wikipedia says "too busy" in a normal page
+		        QJsonDocument::fromJson(body).object()["error"].toObject()["code"].toString() : QString();
+		if(reply->error() == QNetworkReply::NoError && status == 200 && refused.isEmpty() && !body.isEmpty())
+			done(body);
+		else if(tries <= 1 || status == 401 || status == 404)
+			done(QByteArray());
+		else
+		{
+			RsInfo() << "Poster lookup: " << url.host().toStdString() << " refused (HTTP " << status << " "
+			         << refused.toStdString() << " " << reply->errorString().toStdString() << "), another Tor exit";
+			if(circuit == sWebCircuit)	// the first refused request changes the exit for all
+				++sWebCircuit;
+			QTimer::singleShot(500, context, [url,context,done,tries]() { torGet(url, context, done, tries - 1); });
+		}
+	});
+}
+
 static void webPosterIn(const QStringList& langs, const QString& name, const QString& kind, QObject *context,
                         std::function<void(const QPixmap&)> done)
 {
-	QNetworkAccessManager *nam = torWeb();
-	if(!nam || langs.isEmpty())
+	if(langs.isEmpty())
 	{
 		done(QPixmap());
 		return;
@@ -1497,20 +1556,21 @@ static void webPosterIn(const QStringList& langs, const QString& name, const QSt
 	q.addQueryItem("gsrlimit", "5");
 	q.addQueryItem("prop", "pageimages|description");
 	q.addQueryItem("piprop", "thumbnail");
+	q.addQueryItem("pilicense", "any");	// film posters are not free pictures: without it, none of them
 	q.addQueryItem("pithumbsize", "300");
 	url.setQuery(q);
 
-	QNetworkReply *reply = nam->get(webRequest(url));
-	QObject::connect(reply, &QNetworkReply::finished, context, [reply,langs,name,kind,context,done]()
+	torGet(url, context, [langs,name,kind,context,done](const QByteArray& page_list)
 	{
-		reply->deleteLater();
+		if(page_list.isEmpty())
+			refusedNames().insert(name);
 		// Only a page about a film or a series whose title is the name: the first search hit is often
 		// something else (a place, a book) with an unrelated picture.
 		static const QRegularExpression about(QString::fromUtf8("film|s[ée]rie|series|t[ée]l[ée]film|feuilleton|television|anim"),
 		                                      QRegularExpression::CaseInsensitiveOption | QRegularExpression::UseUnicodePropertiesOption);
 		QString image;
 		int best = 1000;
-		const QJsonObject pages = QJsonDocument::fromJson(reply->readAll()).object()["query"].toObject()["pages"].toObject();
+		const QJsonObject pages = QJsonDocument::fromJson(page_list).object()["query"].toObject()["pages"].toObject();
 		for(const QJsonValue& v: pages)
 		{
 			const QJsonObject page = v.toObject();
@@ -1529,29 +1589,27 @@ static void webPosterIn(const QStringList& langs, const QString& name, const QSt
 			if(langs.size() > 1)
 				webPosterIn(langs.mid(1), name, kind, context, done);	// the next language
 			else
+			{
+				RsInfo() << "Poster lookup: none for \"" << name.toStdString() << "\""
+				         << (refusedNames().count(name)? ", refused: asked again later" : "");
 				done(QPixmap());
+			}
 			return;
 		}
-		QNetworkAccessManager *nam = torWeb();
-		if(!nam)
+		torGet(QUrl(image), context, [name,done](const QByteArray& data)
 		{
-			done(QPixmap());
-			return;
-		}
-		QNetworkReply *img = nam->get(webRequest(QUrl(image)));
-		QObject::connect(img, &QNetworkReply::finished, context, [img,name,done]()
-		{
-			img->deleteLater();
-			const QByteArray data = img->readAll();
 			QPixmap p;
 			if(data.isEmpty() || !p.loadFromData(data))
 			{
+				refusedNames().insert(name);
 				done(QPixmap());
 				return;
 			}
 			QFile f(webPosterFile(name));
 			if(f.open(QIODevice::WriteOnly))
 				f.write(data);
+			refusedNames().erase(name);
+			RsInfo() << "Poster lookup: found for \"" << name.toStdString() << "\"";
 			done(p.scaled(SEARCH_POSTER_SIZE, Qt::KeepAspectRatio, Qt::SmoothTransformation));
 		});
 	});
@@ -1575,9 +1633,8 @@ static QString tmdbKey()
 // title is the name. Calls done() with a null picture when there is none.
 static void tmdbPoster(const QString& name, const QString& kind, QObject *context, std::function<void(const QPixmap&)> done)
 {
-	QNetworkAccessManager *nam = torWeb();
 	const QString key = tmdbKey();
-	if(!nam || key.isEmpty())
+	if(key.isEmpty())
 	{
 		done(QPixmap());
 		return;
@@ -1591,12 +1648,10 @@ static void tmdbPoster(const QString& name, const QString& kind, QObject *contex
 	q.addQueryItem("include_adult", "true");
 	url.setQuery(q);
 
-	QNetworkReply *reply = nam->get(webRequest(url));
-	QObject::connect(reply, &QNetworkReply::finished, context, [reply,name,tv,context,done]()
+	torGet(url, context, [name,tv,context,done](const QByteArray& found)
 	{
-		reply->deleteLater();
 		QString poster;
-		const QJsonArray results = QJsonDocument::fromJson(reply->readAll()).object()["results"].toArray();
+		const QJsonArray results = QJsonDocument::fromJson(found).object()["results"].toArray();
 		for(const QJsonValue& v: results)
 		{
 			const QJsonObject r = v.toObject();
@@ -1614,17 +1669,13 @@ static void tmdbPoster(const QString& name, const QString& kind, QObject *contex
 				break;
 			}
 		}
-		QNetworkAccessManager *nam = torWeb();
-		if(poster.isEmpty() || !nam)
+		if(poster.isEmpty())
 		{
 			done(QPixmap());
 			return;
 		}
-		QNetworkReply *img = nam->get(webRequest(QUrl("https://image.tmdb.org/t/p/w185" + poster)));
-		QObject::connect(img, &QNetworkReply::finished, context, [img,name,done]()
+		torGet(QUrl("https://image.tmdb.org/t/p/w185" + poster), context, [name,done](const QByteArray& data)
 		{
-			img->deleteLater();
-			const QByteArray data = img->readAll();
 			QPixmap p;
 			if(data.isEmpty() || !p.loadFromData(data))
 			{
@@ -1654,7 +1705,7 @@ static void webPoster(const QString& name, const QString& kind, QObject *context
 		if(!p.isNull())
 			done(p.scaled(SEARCH_POSTER_SIZE, Qt::KeepAspectRatio, Qt::SmoothTransformation));
 		else if(guard)
-			webPosterIn({ "fr", "en" }, name, kind, guard.data(), done);
+			webPosterIn({ "en", "fr" }, name, kind, guard.data(), done);	// the English one has the posters
 	});
 }
 
