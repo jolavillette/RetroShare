@@ -355,6 +355,7 @@ static const int ROLE_EPISODE_FILES = Qt::UserRole + 31;	// number of files the 
 static const QSize DETAILS_POSTER_SIZE(121, 170);
 
 enum { SEARCH_COL_NAME = 0, SEARCH_COL_SIZE = 1, SEARCH_COL_SOURCES = 2, SEARCH_COL_GET = 3 };
+static const int KEEP_SEARCH_SECONDS = 15 * 60;
 static const int ROLE_HASH = Qt::UserRole;
 static const int ROLE_SIZE = Qt::UserRole + 1;
 
@@ -676,6 +677,18 @@ void SimpleSearchPage::searchFiles(const QStringList& queries)
 	mRequests.clear();
 	mSends = 0;
 	mAnswered = 0;
+
+	// The same search again a little later: friends do not answer it each time. What they found is still true.
+	auto kept = mKeptSearches.find(queries.join('|'));
+	if(kept != mKeptSearches.end() && kept->second.when.secsTo(QDateTime::currentDateTimeUtc()) < KEEP_SEARCH_SECONDS)
+	{
+		mRetryTimer->stop();
+		mRequests = kept->second.requests;	// their late answers
+		mAnswered = kept->second.answered;
+		mArrived = kept->second.files;
+		mArrivedTimer->start();
+		return;
+	}
 	sendSearch();
 }
 
@@ -722,8 +735,22 @@ void SimpleSearchPage::gotFiles(uint32_t request, const std::vector<TurtleFileIn
 	else if(mAnswered != r->second.sending)
 		return;
 
+	const QString key = mQueries.join('|');
+	auto kept = mKeptSearches.find(key);
+	if(kept == mKeptSearches.end() || kept->second.answered != mAnswered || !kept->second.requests.count(request))
+	{
+		if(mKeptSearches.size() >= 20)
+			mKeptSearches.clear();
+		kept = mKeptSearches.insert_or_assign(key, KeptSearch()).first;
+		kept->second.when = QDateTime::currentDateTimeUtc();
+		kept->second.answered = mAnswered;
+		kept->second.requests = mRequests;
+	}
 	for(const TurtleFileInfoV2& f: results)
+	{
 		mArrived.push_back({ f.fHash, f.fName, f.fSize, r->second.query });
+		kept->second.files.push_back(mArrived.back());
+	}
 	if(!mArrivedTimer->isActive())
 		mArrivedTimer->start();
 }

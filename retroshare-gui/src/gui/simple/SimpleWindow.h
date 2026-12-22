@@ -19,6 +19,7 @@
  *******************************************************************************/
 #pragma once
 
+#include <QDateTime>
 #include <QHash>
 #include <QMainWindow>
 #include <QWidget>
@@ -166,6 +167,14 @@ private:
 	QTimer *mRetryTimer;	// sends the search again while nothing came
 	struct Request { int sending; int query; };
 	std::map<uint32_t,Request> mRequests;	// the network searches of the current file search, by id
+	struct KeptSearch
+	{
+		QDateTime when;
+		int answered;
+		std::map<uint32_t,Request> requests;
+		std::vector<Found> files;
+	};
+	std::map<QString,KeptSearch> mKeptSearches;	// what the last file searches found, by their words
 	RsEventsHandlerId_t mEventHandlerId;
 	int mSends;	// times the current search was sent
 	int mAnswered;	// the sending whose results are shown, 0 before the first result
