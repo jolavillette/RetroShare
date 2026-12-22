@@ -119,7 +119,7 @@ static bool requestStreaming(const std::string& name, const RsFileHash& hash, ui
 static const QSize POSTER_SIZE(150, 210);
 static QPixmap drawnPoster(const QString& title);
 // The number of this version of the simple interface, shown under the menu.
-static const int SIMPLE_BUILD = 6;
+static const int SIMPLE_BUILD = 7;
 
 static QStringList plainWords(const QString& text);
 static bool hasWords(const QString& text, const QStringList& words);
@@ -1180,13 +1180,13 @@ bool SimpleSearchPage::request(const QString& name, const RsFileHash& hash, uint
 /*                                 Downloads                                  */
 /******************************************************************************/
 
-enum { DL_COL_NAME = 0, DL_COL_PROGRESS = 1, DL_COL_STATE = 2, DL_COL_DO = 3 };
+enum { DL_COL_NAME = 0, DL_COL_PROGRESS = 1, DL_COL_SOURCES = 2, DL_COL_STATE = 3, DL_COL_DO = 4 };
 
 static QString stateInWords(const FileInfo& info)
 {
 	switch(info.downloadStatus)
 	{
-	case FT_STATE_DOWNLOADING:   return QObject::tr("Downloading, %1/s").arg(misc::friendlyUnit(uint64_t(info.tfRate * 1024.0)));
+	case FT_STATE_DOWNLOADING:   return QObject::tr("%1/s").arg(misc::friendlyUnit(uint64_t(info.tfRate * 1024.0)));
 	case FT_STATE_WAITING:       return QObject::tr("Waiting for a source");
 	case FT_STATE_QUEUED:        return QObject::tr("Queued");
 	case FT_STATE_PAUSED:        return QObject::tr("Paused");
@@ -1204,7 +1204,7 @@ SimpleDownloadsPage::SimpleDownloadsPage(QWidget *parent): QWidget(parent), mLoo
 	l->addWidget(makeHint(tr("You can close the window: downloads go on as long as RetroShare runs.")));
 
 	mList = new QTreeWidget;
-	mList->setHeaderLabels({ tr("Name"), tr("Progress"), tr("State"), QString() });
+	mList->setHeaderLabels({ tr("Name"), tr("Progress"), tr("Sources"), tr("State"), QString() });
 	mList->setRootIsDecorated(false);
 	mList->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
 	mList->header()->setSectionResizeMode(DL_COL_NAME, QHeaderView::Stretch);
@@ -1316,6 +1316,14 @@ void SimpleDownloadsPage::refresh()
 			showPoster(it);
 		it->setText(DL_COL_PROGRESS, tr("%1 % of %2").arg(percent).arg(misc::friendlyUnit(info.size)));
 		it->setText(DL_COL_STATE, stateInWords(info));
+
+		// Sources: the friends and the tunnels that have the file and are online. A finished file needs none.
+		const bool done = info.downloadStatus == FT_STATE_COMPLETE;
+		const auto online = std::count_if(info.peers.begin(), info.peers.end(), [](const TransferInfo& t) { return t.status != FT_STATE_WAITING; });
+		const auto sending = std::count_if(info.peers.begin(), info.peers.end(), [](const TransferInfo& t) { return t.tfRate > 0; });
+		it->setText(DL_COL_SOURCES, done? QString() : QString::number(online));
+		it->setToolTip(DL_COL_SOURCES, done? QString() : tr("%1 have the file, %2 sending it now").arg(online).arg(sending));
+		it->setTextAlignment(DL_COL_SOURCES, Qt::AlignCenter);
 		it->setToolTip(DL_COL_NAME, it->text(DL_COL_NAME));
 		it->setToolTip(DL_COL_STATE, info.downloadStatus == FT_STATE_WAITING? tr("RetroShare keeps trying") : QString());
 		it->setData(DL_COL_STATE, Qt::UserRole, info.downloadStatus);
