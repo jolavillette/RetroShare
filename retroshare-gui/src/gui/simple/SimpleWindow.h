@@ -139,6 +139,8 @@ private:
 		QString en, fr;	// page titles, "The Matrix", "Matrix (film)"; empty if there is no such page
 		QString year;
 		QString picture;	// address of its poster
+		QString country;	// "us", "uk"...: of a series, when its page says it
+		int known = 0;	// how long its page is: tells the best known of the series that have the same name
 		bool series = false;
 		bool asked = false;	// its English page was asked for a poster
 		bool looked = false;	// its poster was looked up by its name, or its picture asked
@@ -200,6 +202,7 @@ private:
 	bool isOfKind(const QString& file) const;
 	bool isFileOfFilm(const QString& file) const { return isFileOf(mFilms[mFilm], file); }
 	bool isFileOf(const Film& f, const QString& file) const;
+	bool isOfThisNamesake(const Film& f, const QString& file) const;
 	QStringList typedQueries() const;	// the words typed, with their accents and without
 	QStringList titleQueries(const Film& f) const;
 	void useQueries(const QStringList& queries);

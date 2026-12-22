@@ -121,7 +121,7 @@ static bool requestStreaming(const std::string& name, const RsFileHash& hash, ui
 static const QSize POSTER_SIZE(150, 210);
 static QPixmap drawnPoster(const QString& title);
 // The number of this version of the simple interface, shown under the menu.
-static const int SIMPLE_BUILD = 8;
+static const int SIMPLE_BUILD = 9;
 
 static QStringList plainWords(const QString& text);
 static bool hasWords(const QString& text, const QStringList& words);
@@ -3448,7 +3448,7 @@ void SimpleSearchPage::askFilms(const QString& lang, const QString& query, bool 
 	const std::vector<std::pair<QString,QString>> items = {
 		{ "action", "query" }, { "format", "json" }, { "generator", "search" },
 		{ "gsrsearch", words.join(' ') + " hastemplate:\"" + infobox + "\"" }, { "gsrlimit", "50" },
-		{ "prop", "pageimages|description|langlinks" }, { "piprop", "thumbnail" }, { "pithumbsize", "300" },
+		{ "prop", "pageimages|description|langlinks|info" }, { "piprop", "thumbnail" }, { "pithumbsize", "300" },
 		{ "pilimit", "50" }, { "pilicense", "any" }, { "lllang", lang == "en"? "fr" : "en" }, { "lllimit", "50" } };
 	QUrl url(QString("https://%1.wikipedia.org/w/api.php").arg(lang));
 	QUrlQuery q;
@@ -3462,6 +3462,28 @@ void SimpleSearchPage::askFilms(const QString& lang, const QString& query, bool 
 		if(mFilmsCount == films_id)
 			addFilms(lang, series, page_list);
 	});
+}
+
+// "American television sitcom", "The Office (série télévisée britannique)": as file names write it, else empty.
+static QString countryIn(const QString& text)
+{
+	static const std::vector<std::pair<QString,QString>> countries = {
+		{ "us", "american" }, { "us", "americaine" }, { "uk", "british" }, { "uk", "britannique" },
+		{ "au", "australian" }, { "au", "australienne" }, { "ca", "canadian" }, { "ca", "canadienne" },
+		{ "nz", "new zealand" }, { "nz", "neo zelandaise" } };
+	const QString in = ' ' + plainWords(text).join(' ') + ' ';
+	QString country;
+	int first = in.length();
+	for(const auto& c: countries)
+	{
+		const int at = in.indexOf(' ' + c.second + ' ');
+		if(at >= 0 && at < first)
+		{
+			first = at;
+			country = c.first;
+		}
+	}
+	return country;
 }
 
 void SimpleSearchPage::addFilms(const QString& lang, bool series, const QByteArray& page_list)
@@ -3489,6 +3511,9 @@ void SimpleSearchPage::addFilms(const QString& lang, bool series, const QByteArr
 		f.year = year.match(page["description"].toString()).captured(0);
 		if(f.year.isEmpty())
 			f.year = year.match(title.mid(title.indexOf('(') + 1)).captured(0);
+		if(series)
+			f.country = countryIn(title + ' ' + other + ' ' + page["description"].toString());
+		f.known = page["length"].toInt() / (lang == "en"? 1 : 10);	// the English pages first, they are the longer ones
 		const QJsonObject thumb = page["thumbnail"].toObject();
 		f.picture = thumb["source"].toString();
 		f.wide = thumb["width"].toInt() >= thumb["height"].toInt() && !f.picture.isEmpty();
@@ -3508,6 +3533,8 @@ void SimpleSearchPage::addFilms(const QString& lang, bool series, const QByteArr
 			if(same->en.isEmpty()) same->en = f.en;
 			if(same->fr.isEmpty()) same->fr = f.fr;
 			if(same->year.isEmpty()) same->year = f.year;
+			if(same->country.isEmpty()) same->country = f.country;
+			same->known = std::max(same->known, f.known);
 			// The English page has the poster, the French one often the title only.
 			if(!f.picture.isEmpty() && (same->picture.isEmpty() || lang == "en") && same->data.isEmpty())
 			{
@@ -3698,9 +3725,20 @@ static TitleWords titleWords(const QString& page)
 	return known.insert(page, { t, titleKeys(t), plainWords(t) }).value();
 }
 
+template<class F> static bool areNamesakes(const F& a, const F& b)
+{
+	if(!a.series || !b.series || a.guessed || b.guessed)
+		return false;
+	for(const QString& t: { a.en, a.fr })
+		for(const QString& u: { b.en, b.fr })
+			if(!t.isEmpty() && !u.isEmpty() && titleWords(t).words == titleWords(u).words)
+				return true;
+	return false;
+}
+
 void SimpleSearchPage::showFilms()
 {
-	// The nearest to the words typed first: "L'Amant" before "Les Maris, les Femmes, les Amants".
+	// The nearest to the words typed first: "L'Amant" before "Les Maris, les Femmes, les Amants". Then the best known.
 	const QStringList typed = plainWords(mQuery->text());
 	static const QStringList articles = { "the", "a", "an", "le", "la", "les", "un", "une", "l" };
 	// Series guessed from the names of files ("zzgtv-breakingbad", "Los Simpson") only when Wikipedia has none.
@@ -3721,7 +3759,8 @@ void SimpleSearchPage::showFilms()
 			extra += typed.contains(w)? 0 : articles.contains(w)? 0 : 1;
 		order.push_back({ extra, int(i) });
 	}
-	std::stable_sort(order.begin(), order.end(), [](const std::pair<int,int>& a, const std::pair<int,int>& b) { return a.first < b.first; });
+	std::stable_sort(order.begin(), order.end(), [this](const std::pair<int,int>& a, const std::pair<int,int>& b)
+	{ return a.first != b.first? a.first < b.first : mFilms[a.second].known > mFilms[b.second].known; });
 
 	const int scrolled = mGrid->verticalScrollBar()->value();
 	mGrid->clear();
@@ -3878,6 +3917,10 @@ void SimpleSearchPage::recheckFilms()
 	mNamesSeen.clear();
 	mUnknownSeries.clear();
 	mArrived.clear();
+	// A better known series of the same name may have come since.
+	for(Film& f: mFilms)
+		if(f.there && std::any_of(mFilms.begin(), mFilms.end(), [&f](const Film& o) { return &o != &f && areNamesakes(o, f); }))
+			f.there = f.sure = false;
 	for(const QString& q: mQueries)
 	{
 		const auto kept = mKeptSearches.find(q);
@@ -4037,6 +4080,45 @@ static const FileWords& fileWords(const QString& file)
 	return last;
 }
 
+// "The Office" is an American series and a British one. The country or the year after the name tells which: "The.Office.UK.S01E01",
+// "The Office (2005) S01E01". Without them, the best known one.
+bool SimpleSearchPage::isOfThisNamesake(const Film& f, const QString& file) const
+{
+	static const QRegularExpression number("(?<![A-Za-z0-9])(S\\d{1,2}[ ._-]*E\\d{1,3}|\\d{1,2}x\\d{2}|saison|season|int.grale|complete|episode|.pisode)",
+	                                       QRegularExpression::CaseInsensitiveOption);
+	static const QRegularExpression is_year("^(19|20)\\d{2}$");
+	static const QStringList countries = { "us", "uk", "gb", "au", "ca", "nz" };
+	const QStringList before = plainWords(file.left(number.match(file).capturedStart()));
+	QStringList title;
+	for(const QString& page: { f.en, f.fr })
+		title += titleWords(page).words;
+	QString country;
+	int year = 0;
+	for(int i = 1; i < before.size(); ++i)	// "This Is Us": a word of the title is no country
+	{
+		if(title.contains(before[i]))
+			continue;
+		if(countries.contains(before[i]))
+			country = before[i] == "gb"? QString("uk") : before[i];
+		else if(before[i].contains(is_year))
+			year = before[i].toInt();
+	}
+	if(!country.isEmpty() && !f.country.isEmpty() && country != f.country)
+		return false;
+
+	auto fits = [&country,year](const Film& o)
+	{
+		if(!country.isEmpty() && o.country == country)
+			return 2;
+		return year && !o.year.isEmpty() && qAbs(o.year.toInt() - year) <= 1? 1 : 0;
+	};
+	const int fit = fits(f);
+	for(const Film& o: mFilms)
+		if(&o != &f && areNamesakes(o, f) && (fits(o) > fit || (fits(o) == fit && o.known > f.known)))
+			return false;
+	return true;
+}
+
 // Its title and nothing more, or its title and its year: "Matrix Reloaded 2003" is not "The Matrix" (1999).
 bool SimpleSearchPage::isFileOf(const Film& f, const QString& file) const
 {
@@ -4060,6 +4142,13 @@ bool SimpleSearchPage::isFileOf(const Film& f, const QString& file) const
 		if(any && !right && !withoutBrackets(f.en).contains(QRegularExpression("\\d{4}")))
 			return false;
 	}
+	// An episode is no film: "Kingdom.S01E01" is not "The Kingdom" (2007).
+	static const QRegularExpression of_series("(?<![A-Za-z0-9])(S\\d{1,2}([ ._-]*E\\d{1,3})?|\\d{1,2}x\\d{2,3})(?![A-Za-z0-9])", QRegularExpression::CaseInsensitiveOption);
+	static const QRegularExpression season("(?<![A-Za-z])(season|saison)[ ._-]*\\d", QRegularExpression::CaseInsensitiveOption);
+	static const QRegularExpression season_word("season|saison", QRegularExpression::CaseInsensitiveOption);	// "Open Season 2"
+	if(!f.series && (of_series.match(file).hasMatch() || (season.match(file).hasMatch() && !(f.en + ' ' + f.fr).contains(season_word))))
+		return false;
+
 	static const QRegularExpression episode("S\\d{1,2}[ ._-]*E\\d{1,3}|\\d{1,2}x\\d{2}|saison|season|int.grale|complete|episode|.pisode",
 	                                        QRegularExpression::CaseInsensitiveOption);
 	static const QStringList articles = { "the", "a", "an", "le", "la", "les", "un", "une", "l" };
@@ -4071,7 +4160,7 @@ bool SimpleSearchPage::isFileOf(const Film& f, const QString& file) const
 			continue;
 		// Without an episode number, it is the film of that name rather than the series.
 		if(sameKeys(in.keys, title.keys) && (!f.series || episode.match(file).hasMatch()))
-			return true;
+			return !f.series || isOfThisNamesake(f, file);
 		QStringList words = title.words;
 		if(words.size() > 1 && articles.contains(words.front()))
 			words.removeFirst();
@@ -4102,8 +4191,18 @@ bool SimpleSearchPage::isFileOf(const Film& f, const QString& file) const
 			continue;
 		if(!f.series)
 		{
-			if(!f.year.isEmpty() && file.contains(f.year))
+			if(f.year.isEmpty() || !file.contains(f.year))
+				continue;
+			if(words.size() > 1)
 				return true;
+			// One word is in many names: it comes first then. "Indiana Jones et le royaume..." is not "Le Royaume".
+			QString name_only = file;
+			name_only.remove(QRegularExpression("^\\s*(\\[[^\\]]*\\]|\\([^)]*\\))"));	// "[team] Name"
+			for(const QString& w: plainWords(name_only))
+				if(w == words.front())
+					return true;
+				else if(!articles.contains(w) && !w.contains(QRegularExpression("^\\d+$")))
+					break;
 			continue;
 		}
 
@@ -4120,17 +4219,17 @@ bool SimpleSearchPage::isFileOf(const Film& f, const QString& file) const
 		if(words.size() > 1)
 		{
 			if((' ' + before.join(' ') + ' ').contains(' ' + words.join(' ') + ' '))
-				return true;
+				return isOfThisNamesake(f, file);
 			continue;
 		}
-		// One word is in many names: the whole name then, but for an article and a year.
+		// One word is in many names: the whole name then, but for an article, a year and a country: "Shameless.US".
 		if(before.size() > 1 && articles.contains(before.front()))
 			before.removeFirst();
 		bool only = !before.isEmpty() && before.front() == words.front();
 		for(int i = 1; i < before.size(); ++i)
-			only = only && before[i].contains(QRegularExpression("^\\d+$"));
+			only = only && before[i].contains(QRegularExpression("^(\\d+|us|uk|gb|au|ca|nz)$"));
 		if(only)
-			return true;
+			return isOfThisNamesake(f, file);
 	}
 	return false;
 }
