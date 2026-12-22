@@ -300,12 +300,13 @@ void ShareManager::load()
 		// As palette is not updated by stylesheet
 		QFont font = listWidget->item(row,COLUMN_GROUPS)->font();
 		font.setBold(mDirInfos[row].shareflags & DIR_FLAGS_BROWSABLE) ;
-		listWidget->item(row,COLUMN_GROUPS)->setData(Qt::ForegroundRole, QColor((mDirInfos[row].shareflags & DIR_FLAGS_BROWSABLE) ? (Qt::black):(Qt::lightGray)) );
+		// The normal text colour comes from the style sheet: no fixed black, unreadable on a dark sheet
+		listWidget->item(row,COLUMN_GROUPS)->setData(Qt::ForegroundRole, (mDirInfos[row].shareflags & DIR_FLAGS_BROWSABLE) ? QVariant() : QVariant(QColor(Qt::lightGray)) );
 		listWidget->item(row,COLUMN_GROUPS)->setFont(font);
 
 		if(QDir(QString::fromUtf8(mDirInfos[row].filename.c_str())).exists())
 		{
-			listWidget->item(row,COLUMN_PATH)->setData(Qt::ForegroundRole, QColor(Qt::black));
+			listWidget->item(row,COLUMN_PATH)->setData(Qt::ForegroundRole, QVariant());
 			listWidget->item(row,COLUMN_PATH)->setToolTip(tr("Double click to change shared directory path")) ;
 		}
 		else
