@@ -107,8 +107,8 @@ SimpleSteps::SimpleSteps(bool first_start, QWidget *parent): QWidget(parent), mF
 	}
 
 	const QString names[COUNT] = {
-		tr("Your profile"),
-		tr("Tor, which hides your address"),
+		tr("Creating your profile"),
+		tr("Connecting to Tor"),
 		mFirst? tr("Finding friends") : tr("Opening your profile"),
 		tr("Connecting to friends"),
 		tr("Receiving channels"),
