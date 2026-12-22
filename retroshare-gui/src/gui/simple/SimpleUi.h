@@ -20,8 +20,10 @@
 #pragma once
 
 #include <string>
+#include "retroshare/rsgxsifacetypes.h"
 #include "retroshare/rstypes.h"
 
+class SimpleStart;
 class SimpleWindow;
 class QWidget;
 
@@ -73,13 +75,25 @@ public:
 	/// After login, once the profile's settings exist.
 	static void afterLogin();
 
-	/// A small window "connecting through Tor", shown instead of the classic Tor dialog at startup.
-	static QWidget *makeTorWaitWindow();
+	/// The profile that logs in was just made: its first start goes on until there is something to see.
+	static void setNewProfile();
+
+	/// The window that shows how the start goes on, instead of the classic Tor dialog and logo screens.
+	/// Centered on place if given. Nothing if it is already there.
+	static void showStart(bool new_profile, const QWidget *place);
+	static void torReady();
+
+	/// Follows a channel and asks friends for one year of its posts. Blocking: not on the GUI thread.
+	static void followChannel(const RsGxsGroupId& id);
 
 private:
+	static void showWindow();
+
+	static bool sNewProfile;
 	static bool sChooseAtLogin;
 	static bool sLoggingIn;
 	static bool sActive;
 	static bool sToastersWereDisabled;
 	static SimpleWindow *sWindow;
+	static SimpleStart *sStart;
 };

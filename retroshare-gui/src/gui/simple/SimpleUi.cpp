@@ -33,17 +33,23 @@
 #include "gui/common/UserNotify.h"
 #include <QSystemTrayIcon>
 #include "retroshare/rsinit.h"
+#include "retroshare/rsgxschannels.h"
+#include "retroshare/rspeers.h"
 #include "gui/RsGUIEventManager.h"
 #include "gui/settings/rsharesettings.h"
 
 static const char *SETTINGS_GROUP = "SimpleUi";
 static const char *SETTINGS_KEY   = "Active";
+static const char *STARTING_KEY   = "Starting";	// the first start of this profile is not over
+static const uint32_t CHANNEL_SYNC_PERIOD = 365 * 86400;
 
 bool SimpleUi::sActive = false;
 bool SimpleUi::sLoggingIn = false;
 bool SimpleUi::sChooseAtLogin = false;
 bool SimpleUi::sToastersWereDisabled = false;
+bool SimpleUi::sNewProfile = false;
 SimpleWindow *SimpleUi::sWindow = nullptr;
+SimpleStart *SimpleUi::sStart = nullptr;
 
 bool SimpleUi::active() { return sActive; }
 
@@ -131,38 +137,42 @@ int SimpleUi::loginWithPassword()
 
 void SimpleUi::chooseAtLogin() { sChooseAtLogin = true; }
 
-QWidget *SimpleUi::makeTorWaitWindow()
+void SimpleUi::setNewProfile() { sNewProfile = true; }
+
+void SimpleUi::showStart(bool new_profile, const QWidget *place)
 {
-	QWidget *w = new QWidget(nullptr, Qt::Window | Qt::FramelessWindowHint);
-	w->setStyleSheet("QWidget { background: #0E1014; color: #ECEEF2; font-size: 13pt; } QLabel#hint { color: #A9B0BC; font-size: 11pt; }");
-	QVBoxLayout *l = new QVBoxLayout(w);
-	l->setContentsMargins(40, 32, 40, 32);
-	l->addWidget(new QLabel(QObject::tr("Connecting through Tor...")));
-	QLabel *hint = new QLabel(QObject::tr("Tor hides your address from everyone. Usually a few seconds; "
-	                                      "up to a minute or two the first time."));
-	hint->setObjectName("hint");
-	hint->setWordWrap(true);
-	l->addWidget(hint);
+	if(sStart)
+		return;
+	sStart = new SimpleStart(new_profile);
+	sStart->adjustSize();
+	if(place)
+		sStart->move(place->frameGeometry().center() - sStart->rect().center());
+	sStart->show();
+}
 
-	// Where Tor stands, so that a long first start does not look stuck. The startup loop runs the event
-	// queue while it waits for Tor, which drives this timer.
-	QLabel *progress = new QLabel;
-	progress->setObjectName("hint");
-	l->addWidget(progress);
-	QTimer *timer = new QTimer(w);
-	QObject::connect(timer, &QTimer::timeout, progress, [progress]()
-	{
-		const std::map<std::string,std::string> st = RsTor::bootstrapStatus();
-		const auto p = st.find("progress"), s = st.find("summary");
-		if(p != st.end() && !p->second.empty())
-			progress->setText(QObject::tr("Tor: %1% - %2").arg(QString::fromStdString(p->second))
-			                  .arg(s != st.end()? QString::fromStdString(s->second) : QString()));
-	});
-	timer->start(500);
+void SimpleUi::torReady()
+{
+	if(sStart)
+		sStart->torReady();
+}
 
-	w->setMinimumWidth(520);
-	w->adjustSize();
-	return w;
+void SimpleUi::showWindow()
+{
+	if(!sWindow)
+		sWindow = new SimpleWindow();
+
+	sWindow->show();
+	sWindow->raise();
+	sWindow->activateWindow();
+}
+
+void SimpleUi::followChannel(const RsGxsGroupId& id)
+{
+	// One year of posts, not RetroShare's default month: the channels that post less often would stay empty.
+	// Set before subscribing, so the first request to friends asks for the whole year.
+	if(rsGxsChannels->getSyncPeriod(id) < CHANNEL_SYNC_PERIOD)
+		rsGxsChannels->setSyncPeriod(id, CHANNEL_SYNC_PERIOD);
+	rsGxsChannels->subscribeToChannel(id, true);
 }
 
 void SimpleUi::afterLogin()
@@ -170,6 +180,8 @@ void SimpleUi::afterLogin()
 	if(sChooseAtLogin)
 	{
 		Settings->setValueToGroup(SETTINGS_GROUP, SETTINGS_KEY, true);
+		if(sNewProfile)
+			Settings->setValueToGroup(SETTINGS_GROUP, STARTING_KEY, true);	// until its first posts are there
 		Settings->sync();
 	}
 
@@ -203,6 +215,9 @@ void SimpleUi::enter()
 	Settings->setValueToGroup(SETTINGS_GROUP, SETTINGS_KEY, true);
 	Settings->sync();	// kept even if RetroShare is killed
 
+	// Any friend can be added here, also one who does not use Tor.
+	rsPeers->setNormalFriendsThroughTor(true);
+
 	// Nothing of the classic interface must show: window, tray icon, toasters. Chat windows no longer
 	// open by themselves either (ChatDialog::chatMessageReceived() checks active()).
 	if(MainWindow *w = MainWindow::getInstance())
@@ -217,12 +232,40 @@ void SimpleUi::enter()
 	if(RsGUIEventManager *em = RsGUIEventManager::getInstance())
 		em->SetDisableAll(true);
 
-	if(!sWindow)
-		sWindow = new SimpleWindow();
+	// A new profile, or one whose first start was cut short: the start window stays until there is something to see.
+	if(Settings->valueFromGroup(SETTINGS_GROUP, STARTING_KEY, false).toBool())
+	{
+		if(sStart && !sStart->newProfile())
+		{
+			sStart->deleteLater();
+			sStart = nullptr;
+		}
+		if(!sStart)
+		{
+			showStart(true, nullptr);
+			sStart->torReady();
+		}
+		QObject::connect(sStart, &SimpleStart::finished, qApp, []()
+		{
+			if(!sStart)
+				return;
+			Settings->setValueToGroup(SETTINGS_GROUP, STARTING_KEY, false);
+			showWindow();	// first: RetroShare quits when its last window closes
+			sStart->hide();
+			sStart->deleteLater();
+			sStart = nullptr;
+		});
+		sStart->followNetwork();
+		return;
+	}
 
-	sWindow->show();
-	sWindow->raise();
-	sWindow->activateWindow();
+	showWindow();
+	if(sStart)
+	{
+		sStart->hide();
+		sStart->deleteLater();
+		sStart = nullptr;
+	}
 }
 
 void SimpleUi::leave()

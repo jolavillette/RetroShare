@@ -636,10 +636,9 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
             TorControlDialog tcd;
             QString error_msg ;
 
-            // The simple interface shows its own small waiting window, nothing of the classic one.
-            std::unique_ptr<QWidget> simpleWait(SimpleUi::chosen()? SimpleUi::makeTorWaitWindow() : nullptr);
-            if(simpleWait)
-                simpleWait->show();
+            // The simple interface shows its own start window, nothing of the classic one.
+            if(SimpleUi::chosen())
+                SimpleUi::showStart(false, nullptr);	// already there after the simple login
             else
                 tcd.show();
 
@@ -656,7 +655,7 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
             }
 
             tcd.hide();
-            simpleWait.reset();
+            SimpleUi::torReady();
 
             if(tcd.checkForHiddenService() != TorControlDialog::HIDDEN_SERVICE_STATUS_OK)
             {

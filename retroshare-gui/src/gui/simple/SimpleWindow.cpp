@@ -895,7 +895,9 @@ SimpleFriendsPage::SimpleFriendsPage(QWidget *parent): QWidget(parent)
 	own->addWidget(copy);
 	l->addLayout(own);
 
-	l->addWidget(makeHint(tr("A friend sent you an invite? Paste it here.")));
+	l->addWidget(makeHint(tr("A friend sent you an invite? Paste it here. You connect once each of you has added the other. "
+	                         "A friend who does not use Tor must be reachable from the Internet; "
+	                         "they do not see your address.")));
 	QHBoxLayout *add = new QHBoxLayout;
 	mFriendInvite = new QLineEdit;
 	mFriendInvite->setPlaceholderText(tr("Paste the invite of your friend"));
@@ -1014,7 +1016,7 @@ static QString categoryName(const QString& key)
 }
 
 // A first guess from the channel's name, until the user chooses.
-static QString guessCategory(const QString& name)
+QString SimpleChannelsPage::guessCategory(const QString& name)
 {
 	const QString n = name.toLower();
 	auto has = [&n](std::initializer_list<const char*> words) {
@@ -1032,7 +1034,7 @@ static QString guessCategory(const QString& name)
 static QString channelCategory(const QString& channel_id, const QString& name)
 {
 	const QString chosen = Settings->valueFromGroup("SimpleUi", "ChannelCategory/" + channel_id, QString()).toString();
-	return CATEGORY_KEYS.contains(chosen)? chosen : guessCategory(name);
+	return CATEGORY_KEYS.contains(chosen)? chosen : SimpleChannelsPage::guessCategory(name);
 }
 
 /******************************************************************************/
@@ -2964,11 +2966,10 @@ void SimpleChannelsPage::toggleFollow()
 	// Blocking call: off the GUI thread.
 	RsThread::async([self,id,follow]()
 	{
-		// One year of posts, not RetroShare's default month: the channels that post less often would
-		// stay empty. Set before subscribing, so the first request to friends asks for the whole year.
-		if(follow && rsGxsChannels->getSyncPeriod(id) < SIMPLE_SYNC_PERIOD)
-			rsGxsChannels->setSyncPeriod(id, SIMPLE_SYNC_PERIOD);
-		rsGxsChannels->subscribeToChannel(id, follow);
+		if(follow)
+			SimpleUi::followChannel(id);
+		else
+			rsGxsChannels->subscribeToChannel(id, false);
 		RsQThreadUtils::postToObject([self]() { if(self) self->refresh(); }, qApp);
 	});
 }

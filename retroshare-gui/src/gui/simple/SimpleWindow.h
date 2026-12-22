@@ -261,6 +261,9 @@ public:
 	explicit SimpleChannelsPage(QWidget *parent = nullptr);
 	~SimpleChannelsPage() override;
 
+	/// films, series, music, games, software or other, from the name of a channel.
+	static QString guessCategory(const QString& name);
+
 protected:
 	void showEvent(QShowEvent *event) override;
 

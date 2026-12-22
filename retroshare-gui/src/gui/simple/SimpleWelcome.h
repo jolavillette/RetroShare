@@ -24,12 +24,85 @@
 #include <utility>
 #include <vector>
 
+#include <QElapsedTimer>
+
+#include "retroshare/rsgxsifacetypes.h"
 #include "retroshare/rstypes.h"
 
 class QComboBox;
 class QLabel;
+class QTimer;
 class QLineEdit;
 class QPushButton;
+
+/// The steps of a first start, one line each: a light (grey, orange while it runs, green), what it is, how far.
+class SimpleSteps: public QWidget
+{
+	Q_OBJECT
+public:
+	enum Step { PROFILE, TOR, FRIENDS, CONNECTIONS, CHANNELS, FOLLOW, POSTS, COUNT };
+	enum State { WAITING, RUNNING, DONE };
+
+	explicit SimpleSteps(QWidget *parent = nullptr);
+	void set(Step step, State state, const QString& detail = QString());
+	State state(Step step) const { return mStates[step]; }
+
+private slots:
+	void blink();
+
+private:
+	void paintLight(int step);
+
+	QLabel *mLights[COUNT];
+	QLabel *mDetails[COUNT];
+	State mStates[COUNT];
+	bool mBright;
+};
+
+/**
+ * The start of the simple interface, from the password to the window of the simple interface: nothing else shows
+ * meanwhile. For a new profile it goes on until the first posts are there: friends from the friend server,
+ * channels from them, the most popular ones followed, all without a click.
+ */
+class SimpleStart: public QWidget
+{
+	Q_OBJECT
+public:
+	explicit SimpleStart(bool new_profile);
+
+	bool newProfile() const { return mNew; }
+	void torReady();	///< Tor runs; the library starts, which keeps the GUI thread busy
+	void followNetwork();	///< the library runs: watch friends, channels and posts
+
+signals:
+	void finished();	///< the window of the simple interface can open
+
+protected:
+	void closeEvent(QCloseEvent *event) override;
+
+private slots:
+	void tick();
+
+private:
+	void loadChannels();
+	void followChannels(const std::vector<RsGroupMetaData>& channels);
+
+	SimpleSteps *mSteps;
+	QLabel *mHint;
+	QPushButton *mOpen;
+	QTimer *mTimer;
+	QElapsedTimer mSince;	// since the step that runs began
+	QElapsedTimer mSame;	// since the number of channels, then of posts, last changed
+	bool mNew;
+	bool mNetwork;
+	bool mLoading;
+	bool mFollowing;
+	int mTicks;
+	int mOnline;	// friends connected at the last tick
+	int mAskAt;	// tick of the next request for channels and posts, 0 for none
+	int mChannels;
+	int mPosts;
+};
 
 /**
  * A new profile of the simple interface: a nickname and a password. The profile is a Tor one, made in the
@@ -54,12 +127,18 @@ private slots:
 	void finished(bool ok, QString error);
 
 private:
+	void showForm(bool form);
+
+private:
 	QLineEdit *mNick;
 	QLineEdit *mPassword;
 	QLineEdit *mPassword2;
 	QPushButton *mGo;
 	QPushButton *mClassic;
 	QLabel *mState;
+	QLabel *mTitle;
+	QLabel *mHint;
+	SimpleSteps *mSteps;	// takes the place of the form while the profile is made
 	bool mWantsClassic;
 	bool mBusy;
 };

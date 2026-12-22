@@ -20,21 +20,34 @@
 
 #include "SimpleWelcome.h"
 #include "SimpleUi.h"
+#include "SimpleWindow.h"
 
 #include <QApplication>
+#include <QCloseEvent>
 #include <QComboBox>
+#include <QGridLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMessageBox>
 #include <QListView>
 #include <QPointer>
 #include <QPushButton>
+#include <QRegularExpression>
+#include <QTimer>
 #include <QVBoxLayout>
+#include <algorithm>
+#include <initializer_list>
 #include <thread>
 
 #include "rshare.h"
+#include "retroshare/rsgxschannels.h"
+#include "retroshare/rsgxsflags.h"
 #include "retroshare/rsinit.h"
+#include "retroshare/rspeers.h"
 #include "retroshare/rstor.h"
+#include "util/qtthreadsutils.h"
 #include "util/rsrandom.h"
+#include "util/rsthreads.h"
 
 static const char *WELCOME_STYLE = R"(
 QWidget { background: #0E1014; color: #ECEEF2; font-size: 12pt; }
@@ -52,6 +65,302 @@ QPushButton:disabled { background: #262C36; color: #5B6372; }
 QPushButton#link { background: transparent; color: #A9B0BC; font-weight: normal; text-decoration: underline; }
 )";
 
+/******************************************************************************/
+
+SimpleSteps::SimpleSteps(QWidget *parent): QWidget(parent), mBright(true)
+{
+	const QString names[COUNT] = {
+		tr("Your profile"),
+		tr("Tor, which hides your address"),
+		tr("Finding friends"),
+		tr("Connecting to friends"),
+		tr("Receiving channels"),
+		tr("Following the most popular channels"),
+		tr("Receiving posts and posters"),
+	};
+
+	QGridLayout *g = new QGridLayout(this);
+	g->setContentsMargins(0, 8, 0, 8);
+	g->setHorizontalSpacing(14);
+	g->setVerticalSpacing(12);
+	g->setColumnStretch(1, 1);
+
+	for(int i = 0; i < COUNT; ++i)
+	{
+		mStates[i] = WAITING;
+		mLights[i] = new QLabel;
+		mLights[i]->setFixedSize(16, 16);
+		mDetails[i] = new QLabel;
+		mDetails[i]->setObjectName("hint");
+		g->addWidget(mLights[i], i, 0);
+		QLabel *name = new QLabel(names[i]);
+		name->setMinimumWidth(name->sizeHint().width() + 24);	// before the style sheet's bigger font
+		g->addWidget(name, i, 1);
+		g->addWidget(mDetails[i], i, 2, Qt::AlignRight);
+		paintLight(i);
+	}
+	QTimer *timer = new QTimer(this);
+	connect(timer, SIGNAL(timeout()), this, SLOT(blink()));
+	timer->start(500);
+}
+
+void SimpleSteps::paintLight(int i)
+{
+	const char *color = mStates[i] == DONE? "#3DDC84" : mStates[i] == WAITING? "#2A303B" : mBright? "#FF9F43" : "#7A5228";
+	mLights[i]->setStyleSheet(QString("background: %1; border-radius: 8px;").arg(color));
+}
+
+void SimpleSteps::blink()
+{
+	mBright = !mBright;
+	for(int i = 0; i < COUNT; ++i)
+		if(mStates[i] == RUNNING)
+			paintLight(i);
+}
+
+void SimpleSteps::set(Step step, State state, const QString& detail)
+{
+	mDetails[step]->setText(detail);
+	if(mStates[step] == state)
+		return;
+	mStates[step] = state;
+	paintLight(step);
+}
+
+/******************************************************************************/
+
+static const int START_CHANNELS = 12;	// followed for a new profile
+static const int START_POSTS = 12;	// enough to fill the first screen
+
+SimpleStart::SimpleStart(bool new_profile): QWidget(nullptr, Qt::Window), mNew(new_profile), mNetwork(false), mLoading(false),
+    mFollowing(false), mTicks(0), mOnline(0), mAskAt(0), mChannels(0), mPosts(0)
+{
+	setWindowTitle(tr("RetroShare"));
+	setStyleSheet(WELCOME_STYLE);
+	setMinimumWidth(520);
+
+	QVBoxLayout *l = new QVBoxLayout(this);
+	l->setContentsMargins(36, 32, 36, 28);
+	l->setSpacing(14);
+	QLabel *title = new QLabel(mNew? tr("Getting everything ready") : tr("Opening RetroShare"));
+	title->setObjectName("title");
+	l->addWidget(title);
+
+	mSteps = new SimpleSteps;
+	l->addWidget(mSteps);
+
+	mHint = new QLabel(mNew? tr("Nothing to do: it all happens by itself, once. The next starts are much faster.") : QString());
+	mHint->setObjectName("hint");
+	mHint->setWordWrap(true);
+	l->addWidget(mHint);
+
+	mOpen = new QPushButton(tr("Open RetroShare now, the rest goes on by itself"));
+	mOpen->setObjectName("link");
+	mOpen->hide();
+	l->addWidget(mOpen);
+	connect(mOpen, SIGNAL(clicked()), this, SIGNAL(finished()));
+
+	mSteps->set(SimpleSteps::PROFILE, SimpleSteps::DONE);
+	mSteps->set(SimpleSteps::TOR, SimpleSteps::RUNNING);
+
+	mTimer = new QTimer(this);
+	connect(mTimer, SIGNAL(timeout()), this, SLOT(tick()));
+	mTimer->start(1000);
+	mSince.start();
+	mSame.start();
+}
+
+void SimpleStart::torReady()
+{
+	mSteps->set(SimpleSteps::TOR, SimpleSteps::DONE);
+	mSteps->set(SimpleSteps::FRIENDS, SimpleSteps::RUNNING, tr("starting RetroShare"));
+	QCoreApplication::processEvents();
+	repaint();
+}
+
+void SimpleStart::followNetwork()
+{
+	mNetwork = true;
+	mSince.restart();
+	mOpen->show();
+	adjustSize();
+	tick();
+}
+
+void SimpleStart::tick()
+{
+	if(!mNetwork)
+	{
+		if(mSteps->state(SimpleSteps::TOR) != SimpleSteps::RUNNING)
+			return;
+		// The startup loop runs the event queue while it waits for Tor, which drives this timer.
+		const std::map<std::string,std::string> st = RsTor::bootstrapStatus();
+		const auto p = st.find("progress");
+		if(p != st.end() && !p->second.empty())
+			mSteps->set(SimpleSteps::TOR, SimpleSteps::RUNNING, QString::fromStdString(p->second) + " %");
+		return;
+	}
+
+	std::list<RsPeerId> friends, online;
+	rsPeers->getFriendList(friends);
+	rsPeers->getOnlineList(online);
+
+	if(friends.empty())
+		mSteps->set(SimpleSteps::FRIENDS, SimpleSteps::RUNNING, tr("asking the friend server"));
+	else
+		mSteps->set(SimpleSteps::FRIENDS, SimpleSteps::DONE, tr("%1 found").arg(friends.size()));
+
+	if(!online.empty())
+	{
+		if(mSteps->state(SimpleSteps::CONNECTIONS) != SimpleSteps::DONE)
+		{
+			mSince.restart();
+			mSame.restart();
+		}
+		mSteps->set(SimpleSteps::CONNECTIONS, SimpleSteps::DONE, tr("%1 connected").arg(online.size()));
+		if(mSteps->state(SimpleSteps::CHANNELS) == SimpleSteps::WAITING)
+			mSteps->set(SimpleSteps::CHANNELS, SimpleSteps::RUNNING);
+	}
+	else if(!friends.empty() && mSteps->state(SimpleSteps::CONNECTIONS) != SimpleSteps::DONE)
+		mSteps->set(SimpleSteps::CONNECTIONS, SimpleSteps::RUNNING, tr("through Tor"));
+
+	if(mSince.elapsed() > 90 * 1000)
+		mHint->setText(tr("Slower than usual, still working on it. You can open RetroShare now: the rest goes on by itself."));
+
+	++mTicks;
+
+	// Each friend is asked as soon as it is there, then again while something is missing, not at RetroShare's
+	// next turn, up to a minute later. A moment after the connection: the services agree first.
+	if(int(online.size()) > mOnline)
+		mAskAt = mTicks + 2;
+	mOnline = int(online.size());
+#ifdef RS_GXS_CHANNELS_REQUEST_SYNCHRONIZATION
+	if(mAskAt && mTicks >= mAskAt && mOnline > 0)
+	{
+		mAskAt = mTicks + 15;
+		RsThread::async([]() { rsGxsChannels->requestSynchronization(); });
+	}
+#endif
+
+	if(mTicks % 2 == 0)
+		loadChannels();
+}
+
+void SimpleStart::loadChannels()
+{
+	if(mLoading || mFollowing || mSteps->state(SimpleSteps::CONNECTIONS) != SimpleSteps::DONE)
+		return;
+	mLoading = true;
+	QPointer<SimpleStart> self(this);
+
+	// Blocking channel calls: not on the GUI thread.
+	RsThread::async([self]()
+	{
+		std::list<RsGroupMetaData> l;
+		rsGxsChannels->getChannelsSummaries(l);
+		std::vector<RsGroupMetaData> channels(l.begin(), l.end());
+		int followed = 0, posts = 0;
+		for(const RsGroupMetaData& g: channels)
+			if(IS_GROUP_SUBSCRIBED(g.mSubscribeFlags))
+			{
+				++followed;
+				std::vector<RsMsgMetaData> m;
+				if(rsGxsChannels->getContentSummaries(g.mGroupId, m))
+					posts += int(m.size());
+			}
+
+		RsQThreadUtils::postToObject([self,channels,followed,posts]()
+		{
+			if(!self)
+				return;
+			SimpleStart& s(*self);
+			s.mLoading = false;
+
+			if(s.mChannels != int(channels.size()) || s.mPosts != posts)
+				s.mSame.restart();
+			s.mChannels = int(channels.size());
+			s.mPosts = posts;
+
+			// The list of channels comes in several parts: complete once it stops growing.
+			const bool all = !channels.empty() && (followed > 0 || s.mSame.elapsed() > 6000);
+			s.mSteps->set(SimpleSteps::CHANNELS, all? SimpleSteps::DONE : SimpleSteps::RUNNING,
+			              channels.empty()? QString() : tr("%1 received").arg(channels.size()));
+			if(!all)
+				return;
+			if(followed == 0)
+			{
+				s.followChannels(channels);
+				return;
+			}
+			s.mSteps->set(SimpleSteps::FOLLOW, SimpleSteps::DONE, tr("%1 followed").arg(followed));
+
+			const bool ready = posts >= START_POSTS || (posts > 0 && s.mSame.elapsed() > 10000);
+			s.mSteps->set(SimpleSteps::POSTS, ready? SimpleSteps::DONE : SimpleSteps::RUNNING,
+			              posts? tr("%1 received").arg(posts) : QString());
+			if(ready)
+				QTimer::singleShot(1200, self.data(), SIGNAL(finished()));	// the last light is seen green
+		}, qApp);
+	});
+}
+
+/* Films, series, music and games first, then the channels most friends follow; recent posts count. A channel whose name says it is for adults is
+ * never followed on its own: it is in the list of channels, for whoever wants it. */
+void SimpleStart::followChannels(const std::vector<RsGroupMetaData>& all)
+{
+	static const QRegularExpression adult("(^|[^a-z])(xxx|porn[a-z]*|jav|adults?|adultes?|sex[a-z]*|nsfw|hentai|erotic|erotique|18\\+)([^a-z]|$)",
+	                                      QRegularExpression::CaseInsensitiveOption);
+	std::vector<RsGroupMetaData> channels;
+	for(const RsGroupMetaData& g: all)
+		if(!adult.match(QString::fromUtf8(g.mGroupName.c_str())).hasMatch())
+			channels.push_back(g);
+
+	const rstime_t recent = time(nullptr) - 120 * 86400;
+	auto score = [recent](const RsGroupMetaData& g)
+	{
+		const QString kind = SimpleChannelsPage::guessCategory(QString::fromUtf8(g.mGroupName.c_str()));
+		const bool media = kind != "software" && kind != "other";
+		return (media? 1000 : 0) + (g.mLastPost > recent? 5 : 0) + int(g.mPop);
+	};
+	std::sort(channels.begin(), channels.end(), [score](const RsGroupMetaData& a, const RsGroupMetaData& b)
+	{ return score(a) > score(b); });
+	if(channels.size() > size_t(START_CHANNELS))
+		channels.resize(START_CHANNELS);
+
+	if(channels.empty())
+		return;
+
+	mFollowing = true;
+	mSteps->set(SimpleSteps::FOLLOW, SimpleSteps::RUNNING);
+	QPointer<SimpleStart> self(this);
+
+	RsThread::async([self,channels]()
+	{
+		for(const RsGroupMetaData& g: channels)
+			SimpleUi::followChannel(g.mGroupId);
+#ifdef RS_GXS_CHANNELS_REQUEST_SYNCHRONIZATION
+		rsGxsChannels->requestSynchronization();
+#endif
+		RsQThreadUtils::postToObject([self]()
+		{
+			if(!self)
+				return;
+			self->mFollowing = false;
+			self->mSince.restart();
+			self->mSame.restart();
+		}, qApp);
+	});
+}
+
+void SimpleStart::closeEvent(QCloseEvent *event)
+{
+	event->ignore();
+	// Before the library runs there is nothing to stop cleanly.
+	if(mNetwork && QMessageBox::question(this, tr("Quit"), tr("Quit RetroShare?")) == QMessageBox::Yes)
+		QCoreApplication::quit();
+}
+
+/******************************************************************************/
+
 SimpleWelcome::SimpleWelcome(bool from_login, QWidget *parent): QDialog(parent), mWantsClassic(false), mBusy(false)
 {
 	setWindowTitle(tr("Welcome to RetroShare"));
@@ -62,15 +371,19 @@ SimpleWelcome::SimpleWelcome(bool from_login, QWidget *parent): QDialog(parent),
 	l->setContentsMargins(36, 32, 36, 28);
 	l->setSpacing(14);
 
-	QLabel *title = new QLabel(from_login? tr("New profile") : tr("Welcome"));
-	title->setObjectName("title");
-	l->addWidget(title);
+	mTitle = new QLabel(from_login? tr("New profile") : tr("Welcome"));
+	mTitle->setObjectName("title");
+	l->addWidget(mTitle);
 
-	QLabel *hint = new QLabel(tr("Choose a nickname: it is the name your friends will see. "
+	mHint = new QLabel(tr("Choose a nickname: it is the name your friends will see. "
 	                             "Then a password: RetroShare asks for it at each start. No account, no mail address."));
-	hint->setObjectName("hint");
-	hint->setWordWrap(true);
-	l->addWidget(hint);
+	mHint->setObjectName("hint");
+	mHint->setWordWrap(true);
+	l->addWidget(mHint);
+
+	mSteps = new SimpleSteps;
+	mSteps->hide();
+	l->addWidget(mSteps);
 
 	mNick = new QLineEdit;
 	mNick->setPlaceholderText(tr("Your nickname"));
@@ -155,12 +468,8 @@ void SimpleWelcome::start()
 	}
 
 	mBusy = true;
-	mNick->setEnabled(false);
-	mPassword->setEnabled(false);
-	mPassword2->setEnabled(false);
-	mGo->setEnabled(false);
-	mClassic->setEnabled(false);
-	mState->setText(tr("Making your profile, a few seconds..."));
+	showForm(false);
+	mSteps->set(SimpleSteps::PROFILE, SimpleSteps::RUNNING, tr("a few seconds"));
 
 	// The user's password protects the profile; it is not kept: RetroShare asks for it at each start.
 	const std::string passphrase = password.toUtf8().constData();
@@ -191,6 +500,7 @@ void SimpleWelcome::start()
 			if(ok)
 			{
 				SimpleUi::storeSimpleProfile(ssl_id);
+				SimpleUi::setNewProfile();
 				RsInit::LoadPassword(ssl_password);
 
 				// No automatic login: the password is asked at each start.
@@ -208,19 +518,25 @@ void SimpleWelcome::start()
 	}).detach();
 }
 
+void SimpleWelcome::showForm(bool form)
+{
+	for(QWidget *w: std::initializer_list<QWidget*>{ mHint, mNick, mPassword, mPassword2, mGo, mState, mClassic })
+		w->setVisible(form);
+	mSteps->setVisible(!form);
+	mTitle->setText(form? tr("New profile") : tr("Getting everything ready"));
+	adjustSize();
+}
+
 void SimpleWelcome::finished(bool ok, QString error)
 {
 	mBusy = false;
 	if(ok)
 	{
+		SimpleUi::showStart(true, this);	// before this window goes: the same list, at the same place
 		accept();
 		return;
 	}
-	mNick->setEnabled(true);
-	mPassword->setEnabled(true);
-	mPassword2->setEnabled(true);
-	mGo->setEnabled(true);
-	mClassic->setEnabled(true);
+	showForm(true);
 	mState->setText(tr("Something went wrong: %1").arg(error));
 }
 
@@ -328,6 +644,7 @@ void SimpleLogin::open()
 	if(ok)
 	{
 		SimpleUi::chooseAtLogin();
+		SimpleUi::showStart(false, this);
 		accept();
 		return;
 	}
