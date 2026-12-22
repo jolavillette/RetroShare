@@ -1,0 +1,405 @@
+/*******************************************************************************
+ * retroshare-gui/src/gui/simple/SimpleWindow.h                                *
+ *                                                                             *
+ * Copyright (C) 2026 RetroShare Team <contact@retroshare.cc>                  *
+ *                                                                             *
+ * This program is free software: you can redistribute it and/or modify       *
+ * it under the terms of the GNU Affero General Public License as              *
+ * published by the Free Software Foundation, either version 3 of the          *
+ * License, or (at your option) any later version.                             *
+ *                                                                             *
+ * This program is distributed in the hope that it will be useful,            *
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of              *
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the                *
+ * GNU Affero General Public License for more details.                         *
+ *                                                                             *
+ * You should have received a copy of the GNU Affero General Public License    *
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.       *
+ *                                                                             *
+ *******************************************************************************/
+#pragma once
+
+#include <QHash>
+#include <QMainWindow>
+#include <QWidget>
+#include <map>
+#include <set>
+
+#include "retroshare/rstypes.h"
+#include "retroshare/rsfiles.h"
+#include "retroshare/rsevents.h"
+#include "retroshare/rsgxscommon.h"
+#include "retroshare/rsgxsifacetypes.h"
+
+class QComboBox;
+class QLabel;
+class QLineEdit;
+class QListWidget;
+class QListWidgetItem;
+class QPushButton;
+class QShowEvent;
+class QStackedWidget;
+class QTextBrowser;
+class QTimer;
+class QTreeWidget;
+class QTreeWidgetItem;
+
+/// Search the network for files, download them.
+class SimpleSearchPage: public QWidget
+{
+	Q_OBJECT
+public:
+	explicit SimpleSearchPage(QWidget *parent = nullptr);
+	~SimpleSearchPage() override;
+
+protected:
+	bool eventFilter(QObject *object, QEvent *event) override;
+
+private slots:
+	void search();
+	void download(QTreeWidgetItem *item);
+	void downloadSelected();
+	void showButtons();
+	void showArrived();
+	void lookUpVisiblePosters();
+	void sendSearch();
+	void openFilm(QListWidgetItem *item);
+	void backToFilms();
+	void showOthers();
+	void downloadSeason();
+
+private:
+	/// A film or a series Wikipedia knows, with its English and French titles.
+	struct Film
+	{
+		QString en, fr;	// page titles, "The Matrix", "Matrix (film)"; empty if there is no such page
+		QString year;
+		QString picture;	// address of its poster
+		bool asked = false;	// its English page was asked for a poster
+		bool wide = false;	// that picture is wider than high: the title only
+		QByteArray data;	// the poster once it came
+		QString title(bool french) const;	// as shown: without what is in brackets
+	};
+	struct Found { RsFileHash hash; std::string name; uint64_t size; int query; };
+
+	void addResult(const RsFileHash& hash, const std::string& name, uint64_t size, int query);
+	/// A file of the series shown, and what its name says; season SEASON_OTHER, episode -1 when it says nothing.
+	struct EpisodeFile
+	{
+		RsFileHash hash;
+		QString name;
+		uint64_t size;
+		int season, episode;
+		std::map<int,int> sources;	// by query, as in addResult()
+		int count() const { int n = 0; for(const auto& s: sources) n = std::max(n, s.second); return n; }
+	};
+	struct EpisodeInfo { QString title, summary, date; };
+	/// What TMDB says of a season; without a TMDB key there is none.
+	struct SeasonInfo { QString poster, summary; bool asked = false; std::map<int,EpisodeInfo> episodes; };
+
+	bool seriesView() const { return mFilm >= 0 && mKind == "series"; }
+	void addEpisodeFile(const Found& f, bool other);
+	void showSeasons();	// the buttons, then the episodes of the season chosen
+	void showEpisodes();
+	void showEpisodeButtons();
+	void fillEpisodeRow(QTreeWidgetItem *row, const EpisodeFile& f) const;
+	QString bestFile(const QStringList& hashes) const;
+	QStringList bestFilesOfSeason(uint64_t *size) const;
+	void requestEpisodes(const QStringList& hashes);
+	void clearDetails();
+	void askDetails();
+	void askWikipedia(const QString& lang);
+	void askWikidata(const QString& id, const QString& lang);
+	void askTmdb(const QStringList& titles);
+	void showTmdb(const QJsonObject& about);
+	void askSeason(int season);
+	void showDetails();
+
+	bool request(const QString& name, const RsFileHash& hash, uint64_t size);
+	bool request(QTreeWidgetItem *item);	// false if it is already there or downloading
+	void searchFiles(const QStringList& queries);
+	void askFilms(const QString& lang, const QString& query);
+	void addFilms(const QString& lang, const QByteArray& page_list);
+	void showFilms();
+	void fetchPosters();
+	void findPosterOnPage(size_t film);
+	void askEnglishPosters();
+	QPixmap posterOfFilm(const Film& f) const;
+	void filmsFailed(const QString& why);
+	bool isFileOfFilm(const QString& file) const;
+	QString shownTitle(const Film& f) const;
+	void showCount();
+	void gotFiles(uint32_t request, const std::vector<TurtleFileInfoV2>& results);
+
+	QStackedWidget *mViews;	// the posters, the files
+	QListWidget *mGrid;
+	QPushButton *mBack;
+	QPushButton *mGet;
+	QTimer *mButtonsTimer;
+	QTimer *mArrivedTimer;
+	std::vector<Found> mArrived;	// results not in the list yet
+	QHash<QString,QTreeWidgetItem*> mRows;	// the rows of mResults by hash
+	QPushButton *mOthers;	// shows the files that have the words of the film but may be another one
+	QLabel *mFilmTitle;
+	QLabel *mFilmPoster;
+	QWidget *mDetails;	// poster, facts and summary of the film or the series
+	QLabel *mFacts;
+	QTextBrowser *mSummary;
+	QWidget *mSeasonBar;
+	QWidget *mSeasonButtons;
+	QPushButton *mGetSeason;
+	QTreeWidget *mEpisodes;	// in place of mResults for a series
+	QString mKind;	// "films", "series", or empty: any file
+	std::vector<Film> mFilms;
+	int mFilm;	// the one whose files are shown, -1 for none
+	uint32_t mFilmsCount;	// answers to an older question about films are dropped
+	int mPending;	// Wikipedias still to answer
+	int mPosterDownloads;
+	bool mFilmsRefused;	// a Wikipedia did not answer
+	std::vector<Found> mHidden;	// files behind mOthers
+
+	QLineEdit *mQuery;
+	QTreeWidget *mResults;
+	QLabel *mInfo;
+	uint32_t mSearchCount;	// results of the current search only: an answer to an older one is dropped
+	QStringList mQueries;	// the words of the current file search: both titles of a film
+	QTimer *mRetryTimer;	// sends the search again while nothing came
+	struct Request { int sending; int query; };
+	std::map<uint32_t,Request> mRequests;	// the network searches of the current file search, by id
+	RsEventsHandlerId_t mEventHandlerId;
+	int mSends;	// times the current search was sent
+	int mAnswered;	// the sending whose results are shown, 0 before the first result
+	QTimer *mLookupTimer;	// posters of the rows on screen, a moment after the list moved
+	int mInFlight;	// web lookups running
+	std::set<QString> mAsked;	// names already looked up for the current search
+
+	QHash<QString,EpisodeFile> mEpisodeFiles;	// by hash
+	std::map<int,std::map<QString,QStringList>> mBySeason;	// season -> episode key -> hashes
+	std::map<int,SeasonInfo> mSeasonInfo;
+	QList<int> mShownSeasons;	// the ones that have a button
+	int mSeason;
+	bool mSeasonChosen;	// by the user: no longer moved to the first season found
+	uint32_t mDetailsCount;	// answers about another film are dropped
+	int mTmdbId;	// of the series shown, 0 if TMDB does not know it
+	QString mFactsText, mSummaryText, mSource;
+};
+
+/// Downloads in progress and done, in plain words.
+class SimpleDownloadsPage: public QWidget
+{
+	Q_OBJECT
+public:
+	explicit SimpleDownloadsPage(QWidget *parent = nullptr);
+	~SimpleDownloadsPage() override;
+
+private slots:
+	void refresh();
+	void updateButtons();
+	void pauseOrResume();
+	void cancel();
+	void openFolder();
+	void play();
+
+private:
+	static RsFileHash hashOf(const QTreeWidgetItem *row);
+	QList<QTreeWidgetItem*> selectedUnfinished() const;
+	void showPoster(QTreeWidgetItem *row);
+	void lookUpPosters();
+
+	QTreeWidget *mList;
+	QPushButton *mPause;
+	QPushButton *mCancel;
+	QPushButton *mOpen;
+	QPushButton *mPlay;
+	QTimer *mTimer;
+	QStringList mPlayLinks;	// links made to play files still downloading, removed with the page
+	int mLookups;	// web lookups running
+	std::set<QString> mAsked;	// film and series names already looked up since the start
+};
+
+/// The films, series and music already downloaded: found again by name, and played.
+class SimpleMediaPage: public QWidget
+{
+	Q_OBJECT
+public:
+	explicit SimpleMediaPage(QWidget *parent = nullptr);
+
+protected:
+	bool eventFilter(QObject *object, QEvent *event) override;
+
+private slots:
+	void refresh();
+	void fill();
+	void open();
+	void openFolder();
+	void deleteSelected();
+	void placeOnTile();
+	void back();
+	void selectionChanged();
+	void lookUpPosters();
+
+private:
+	QListWidgetItem *selectedItem() const;	// nullptr unless exactly one is selected
+
+	struct Media { QString path; QString name; QString key; bool series; bool music; qint64 when; quint64 size; };
+
+	QLineEdit *mSearch;
+	QListWidget *mGrid;
+	QLabel *mInfo;
+	QPushButton *mPlay;
+	QPushButton *mFolder;
+	QPushButton *mDelete;
+	QWidget *mOnTile;	// Play and Delete on the selected tile
+	QListWidgetItem *mTile;	// that tile
+	QPushButton *mBack;
+	std::vector<Media> mMedia;	// latest first
+	QString mSeries;	// the series whose episodes are shown, by its key; empty for all
+	std::set<QString> mAsked;	// names looked up on the web since the start
+	int mLookups;
+	bool mLoading;
+};
+
+/// The node's own invite, adding a friend from an invite, the friends and how they are connected.
+class SimpleFriendsPage: public QWidget
+{
+	Q_OBJECT
+public:
+	explicit SimpleFriendsPage(QWidget *parent = nullptr);
+
+private slots:
+	void refresh();
+	void copyInvite();
+	void addFriend();
+
+private:
+	QLineEdit *mOwnInvite;
+	QLineEdit *mFriendInvite;
+	QListWidget *mFriends;
+	QLabel *mFriendServerState;
+	QTimer *mTimer;
+};
+
+/// The latest posts of all subscribed channels in one grid, with their thumbnails.
+class SimpleNewsPage: public QWidget
+{
+	Q_OBJECT
+public:
+	explicit SimpleNewsPage(QWidget *parent = nullptr);
+	~SimpleNewsPage() override;
+
+	struct Post
+	{
+		QString title;
+		QString channel;
+		QString channelId;
+		QString category;
+		QString text;
+		qint64 publishTs = 0;
+		QByteArray thumbnail;
+		std::vector<RsGxsFile> files;
+		QString fileNames;	// of its attachments and linked files, one per line: they tell series and seasons
+	};
+
+private slots:
+	void refresh();
+	void open(QListWidgetItem *item);
+	void setFilter();
+
+protected:
+	void showEvent(QShowEvent *event) override;
+
+private:
+	void showPosts(const std::vector<Post>& posts);
+	void fillGrid();
+	void openPost(int index);
+	void openSeries(const QString& key);
+
+	QLineEdit *mSearch;	// words of the title: among all the posts, not only the latest
+	QTimer *mTyped;	// the search starts when the typing stops
+	QListWidget *mGrid;
+	QLabel *mInfo;
+	QTimer *mTimer;
+	QTimer *mSoon;	// a reload shortly after channel events, one for a burst
+	RsEventsHandlerId_t mEventHandlerId;
+	std::vector<Post> mPosts;
+	std::map<QString,std::vector<int>> mSeries;	// in the Series view: the posts of each series, latest first
+	std::map<QString,QString> mSeriesName;
+	QString mFilter;	// a category, empty for all
+	bool mLoading;
+	bool mAgain;	// an event came during a load: load again after it
+};
+
+/// The channels this node knows (brought by friends): follow or stop following them.
+class SimpleChannelsPage: public QWidget
+{
+	Q_OBJECT
+public:
+	explicit SimpleChannelsPage(QWidget *parent = nullptr);
+	~SimpleChannelsPage() override;
+
+	/// films, series, music, games, software or other, from the name of a channel.
+	static QString guessCategory(const QString& name);
+
+protected:
+	void showEvent(QShowEvent *event) override;
+
+private slots:
+	void refresh();
+	void toggleFollow();
+	void selectionChanged();
+	void categoryChanged(int index);
+	void sortChanged(int column, Qt::SortOrder order);
+
+private:
+	void fill();
+
+	QTreeWidget *mList;	// columns: followed, name, category, latest post, friends following
+	std::vector<RsGroupMetaData> mChannels;	// the last list loaded
+	QComboBox *mCategory;
+	QPushButton *mFollow;
+	QLabel *mInfo;
+	QTimer *mTimer;
+	QTimer *mSoon;
+	RsEventsHandlerId_t mEventHandlerId;
+	bool mLoading;
+	bool mAgain;
+};
+
+/// What the user can set in the simple interface.
+class SimpleSettingsPage: public QWidget
+{
+	Q_OBJECT
+public:
+	explicit SimpleSettingsPage(QWidget *parent = nullptr);
+
+private slots:
+	void saveKey();
+
+private:
+	void checkKey(const QString& key, int tries);
+
+	QLineEdit *mKey;
+	QPushButton *mSave;
+	QPushButton *mRemove;
+	QLabel *mState;
+};
+
+/// The window of the simple interface: a side menu and its pages.
+class SimpleWindow: public QMainWindow
+{
+	Q_OBJECT
+public:
+	explicit SimpleWindow(QWidget *parent = nullptr);
+
+protected:
+	void closeEvent(QCloseEvent *event) override;
+
+private slots:
+	void showPage(int row);
+	void backToClassic();
+
+private:
+
+	QListWidget *mMenu;
+	QStackedWidget *mPages;
+};
