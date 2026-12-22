@@ -1502,6 +1502,9 @@ void ChatWidget::sendChat()
 	if (ui->actionSendAsPlainText->isChecked()){
 		text = chatWidget->toPlainText();
 		text.replace(QChar(QChar::ObjectReplacementCharacter),"");//Char used when image on text.
+		// Sent as HTML, so that a "<" or a "&" of the text is shown as typed and not read as markup.
+		if (!text.isEmpty())
+			text = "<span>" + text.toHtmlEscaped().replace("\n", "<br/>") + "</span>";
 	} else {
 		RsHtml::optimizeHtml(chatWidget, text,
 		                     (ui->actionNoEmbed->isChecked() ? RSHTML_FORMATTEXT_NO_EMBED : 0)
