@@ -4360,8 +4360,21 @@ SimpleSettingsPage::SimpleSettingsPage(QWidget *parent): QWidget(parent)
 
 	mState = makeHint(mKey->text().isEmpty()? QString() : tr("A key is saved."));
 	l->addWidget(mState);
-	l->addStretch(1);
 	l->addWidget(makeHint(tr("This product uses the TMDB API but is not endorsed or certified by TMDB.")));
+
+	QLabel *interface_title = new QLabel(tr("Interface"));
+	interface_title->setStyleSheet("font-size: 14pt; font-weight: bold;");
+	l->addSpacing(16);
+	l->addWidget(interface_title);
+	l->addWidget(makeHint(tr("The classic interface has everything: forums, chat, mail, all the options. Your friends, channels and "
+	                         "downloads stay the same. To come back here: \"Simple interface\", in its toolbar.")));
+	QPushButton *classic = new QPushButton(tr("Classic interface"));
+	QHBoxLayout *classic_line = new QHBoxLayout;
+	classic_line->addWidget(classic);
+	classic_line->addStretch(1);
+	l->addLayout(classic_line);
+	l->addStretch(1);
+	connect(classic, SIGNAL(clicked()), this, SIGNAL(classicWanted()));
 
 	connect(mSave, SIGNAL(clicked()), this, SLOT(saveKey()));
 	connect(mKey, SIGNAL(returnPressed()), this, SLOT(saveKey()));
@@ -4447,9 +4460,6 @@ SimpleWindow::SimpleWindow(QWidget *parent): QMainWindow(parent)
 	mMenu->addItems({ tr("New releases"), tr("Search"), tr("Downloads"), tr("Media"), tr("Friends"), tr("Channels"), tr("Settings") });
 	sl->addWidget(mMenu, 1);
 
-	QPushButton *classic = new QPushButton(tr("Classic interface"));
-	classic->setToolTip(tr("Go back to the full RetroShare window"));
-	sl->addWidget(classic);
 	QPushButton *quit = new QPushButton(tr("Quit"));
 	quit->setToolTip(tr("Stop RetroShare"));
 	sl->addWidget(quit);
@@ -4473,7 +4483,8 @@ SimpleWindow::SimpleWindow(QWidget *parent): QMainWindow(parent)
 	mPages->addWidget(new SimpleMediaPage);
 	mPages->addWidget(new SimpleFriendsPage);
 	mPages->addWidget(new SimpleChannelsPage);
-	mPages->addWidget(new SimpleSettingsPage);
+	SimpleSettingsPage *settings = new SimpleSettingsPage;
+	mPages->addWidget(settings);
 	for(int i = 0; i < mPages->count(); ++i)
 		mPages->widget(i)->setContentsMargins(24, 16, 24, 16);
 	h->addWidget(mPages, 1);
@@ -4481,7 +4492,7 @@ SimpleWindow::SimpleWindow(QWidget *parent): QMainWindow(parent)
 	setCentralWidget(central);
 
 	connect(mMenu, SIGNAL(currentRowChanged(int)), this, SLOT(showPage(int)));
-	connect(classic, SIGNAL(clicked()), this, SLOT(backToClassic()));
+	connect(settings, SIGNAL(classicWanted()), this, SLOT(backToClassic()));
 	mMenu->setCurrentRow(0);
 }
 

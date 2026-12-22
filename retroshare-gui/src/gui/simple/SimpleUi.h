@@ -34,6 +34,7 @@ class QWidget;
  * its notifications (toasters) are off and chat windows no longer open by themselves. The choice is saved
  * and applies at the next start.
  */
+#ifdef RS_SIMPLE_FIRST_START
 class SimpleUi
 {
 public:
@@ -97,3 +98,19 @@ private:
 	static SimpleWindow *sWindow;
 	static SimpleStart *sStart;
 };
+#else
+/** A build without the simple interface: it is never on. */
+class SimpleUi
+{
+public:
+	static bool active() { return false; }
+	static bool chosen() { return false; }
+	static bool loggingIn() { return false; }
+	static bool loginWithKeptPassphrase() { return false; }
+	static int loginWithPassword() { return 0; }
+	static void enter() {}
+	static void afterLogin() {}
+	static void showStart(bool, const QWidget*) {}
+	static void torReady() {}
+};
+#endif

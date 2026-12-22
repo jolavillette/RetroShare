@@ -564,7 +564,9 @@ void MainWindow::initStackedPage()
 #endif
 
   /** Add icon on Action bar */
+#ifdef RS_SIMPLE_FIRST_START
   addAction(new QAction(QIcon(), tr("Simple interface"), ui->toolBarAction), &MainWindow::showSimpleUi, SLOT(showSimpleUi()));
+#endif
   // I remove add a friend because it's in HOME ghibli
   //addAction(new QAction(QIcon(IMAGE_ADDFRIEND), tr("Add"), ui->toolBarAction), &MainWindow::addFriend, SLOT(addFriend()));
   //addAction(new QAction(QIcon(IMAGE_NEWRSCOLLECTION), tr("New"), ui->toolBarAction), &MainWindow::newRsCollection, SLOT(newRsCollection()));
@@ -659,7 +661,9 @@ void MainWindow::createTrayIcon()
     if (sysTrayStatus) sysTrayStatus->trayMenu = trayMenu;
     QObject::connect(trayMenu, SIGNAL(aboutToShow()), this, SLOT(updateMenu()));
     toggleVisibilityAction = trayMenu->addAction(QIcon(IMAGE_RETROSHARE), tr("Show/Hide"), this, SLOT(toggleVisibilitycontextmenu()));
+#ifdef RS_SIMPLE_FIRST_START
     trayMenu->addAction(QIcon(), tr("Simple interface"), this, SLOT(showSimpleUi()));
+#endif
     if (sysTrayStatus) sysTrayStatus->toggleVisibilityAction = toggleVisibilityAction;
 
     /* Create status menu */

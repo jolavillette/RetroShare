@@ -35,9 +35,6 @@ list(
 	src/gui/NetworkDialog.cpp 
 	src/gui/mainpagestack.cpp 
 	src/gui/MainWindow.cpp 
-	src/gui/simple/SimpleUi.cpp
-	src/gui/simple/SimpleWindow.cpp
-	src/gui/simple/SimpleWelcome.cpp
 	src/gui/NetworkView.cpp 
 	src/gui/FriendsDialog.cpp 
 	src/gui/ServicePermissionDialog.cpp 
@@ -413,9 +410,6 @@ list(
 
 list(
 	APPEND RS_IMPLEMENTATION_HEADERS
-	src/gui/simple/SimpleUi.h
-	src/gui/simple/SimpleWindow.h
-	src/gui/simple/SimpleWelcome.h
 
 	src/TorControl/TorControlWindow.h
 
@@ -833,6 +827,18 @@ endif(RS_FRAMECATCHER)
 # This file is included before the executable target exists: a directory-wide
 # definition, which the target created afterwards picks up.
 if(RS_SIMPLE_FIRST_START)
+	list(
+		APPEND RS_IMPLEMENTATION_HEADERS
+		src/gui/simple/SimpleUi.h
+		src/gui/simple/SimpleWindow.h
+		src/gui/simple/SimpleWelcome.h
+		)
+	list(
+		APPEND RS_GUI_SOURCES
+		src/gui/simple/SimpleUi.cpp
+		src/gui/simple/SimpleWindow.cpp
+		src/gui/simple/SimpleWelcome.cpp
+		)
 	add_compile_definitions(RS_SIMPLE_FIRST_START)
 endif(RS_SIMPLE_FIRST_START)
 

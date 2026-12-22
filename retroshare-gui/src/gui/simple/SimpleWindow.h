@@ -381,6 +381,10 @@ class SimpleSettingsPage: public QWidget
 public:
 	explicit SimpleSettingsPage(QWidget *parent = nullptr);
 
+signals:
+	/// The user goes to the classic interface.
+	void classicWanted();
+
 private slots:
 	void saveKey();
 
