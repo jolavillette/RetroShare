@@ -39,6 +39,7 @@ class QListWidgetItem;
 class QPushButton;
 class QShowEvent;
 class QStackedWidget;
+class QTextBrowser;
 class QTimer;
 class QTreeWidget;
 class QTreeWidgetItem;
@@ -65,6 +66,7 @@ private slots:
 	void openFilm(QListWidgetItem *item);
 	void backToFilms();
 	void showOthers();
+	void downloadSeason();
 
 private:
 	/// A film or a series Wikipedia knows, with its English and French titles.
@@ -81,6 +83,39 @@ private:
 	struct Found { RsFileHash hash; std::string name; uint64_t size; int query; };
 
 	void addResult(const RsFileHash& hash, const std::string& name, uint64_t size, int query);
+	/// A file of the series shown, and what its name says; season SEASON_OTHER, episode -1 when it says nothing.
+	struct EpisodeFile
+	{
+		RsFileHash hash;
+		QString name;
+		uint64_t size;
+		int season, episode;
+		std::map<int,int> sources;	// by query, as in addResult()
+		int count() const { int n = 0; for(const auto& s: sources) n = std::max(n, s.second); return n; }
+	};
+	struct EpisodeInfo { QString title, summary, date; };
+	/// What TMDB says of a season; without a TMDB key there is none.
+	struct SeasonInfo { QString poster, summary; bool asked = false; std::map<int,EpisodeInfo> episodes; };
+
+	bool seriesView() const { return mFilm >= 0 && mKind == "series"; }
+	void addEpisodeFile(const Found& f, bool other);
+	void showSeasons();	// the buttons, then the episodes of the season chosen
+	void showEpisodes();
+	void showEpisodeButtons();
+	void fillEpisodeRow(QTreeWidgetItem *row, const EpisodeFile& f) const;
+	QString bestFile(const QStringList& hashes) const;
+	QStringList bestFilesOfSeason(uint64_t *size) const;
+	void requestEpisodes(const QStringList& hashes);
+	void clearDetails();
+	void askDetails();
+	void askWikipedia(const QString& lang);
+	void askWikidata(const QString& id, const QString& lang);
+	void askTmdb(const QStringList& titles);
+	void showTmdb(const QJsonObject& about);
+	void askSeason(int season);
+	void showDetails();
+
+	bool request(const QString& name, const RsFileHash& hash, uint64_t size);
 	bool request(QTreeWidgetItem *item);	// false if it is already there or downloading
 	void searchFiles(const QStringList& queries);
 	void askFilms(const QString& lang, const QString& query);
@@ -107,6 +142,13 @@ private:
 	QPushButton *mOthers;	// shows the files that have the words of the film but may be another one
 	QLabel *mFilmTitle;
 	QLabel *mFilmPoster;
+	QWidget *mDetails;	// poster, facts and summary of the film or the series
+	QLabel *mFacts;
+	QTextBrowser *mSummary;
+	QWidget *mSeasonBar;
+	QWidget *mSeasonButtons;
+	QPushButton *mGetSeason;
+	QTreeWidget *mEpisodes;	// in place of mResults for a series
 	QString mKind;	// "films", "series", or empty: any file
 	std::vector<Film> mFilms;
 	int mFilm;	// the one whose files are shown, -1 for none
@@ -130,6 +172,16 @@ private:
 	QTimer *mLookupTimer;	// posters of the rows on screen, a moment after the list moved
 	int mInFlight;	// web lookups running
 	std::set<QString> mAsked;	// names already looked up for the current search
+
+	QHash<QString,EpisodeFile> mEpisodeFiles;	// by hash
+	std::map<int,std::map<QString,QStringList>> mBySeason;	// season -> episode key -> hashes
+	std::map<int,SeasonInfo> mSeasonInfo;
+	QList<int> mShownSeasons;	// the ones that have a button
+	int mSeason;
+	bool mSeasonChosen;	// by the user: no longer moved to the first season found
+	uint32_t mDetailsCount;	// answers about another film are dropped
+	int mTmdbId;	// of the series shown, 0 if TMDB does not know it
+	QString mFactsText, mSummaryText, mSource;
 };
 
 /// Downloads in progress and done, in plain words.
@@ -311,6 +363,25 @@ private:
 	RsEventsHandlerId_t mEventHandlerId;
 	bool mLoading;
 	bool mAgain;
+};
+
+/// What the user can set in the simple interface.
+class SimpleSettingsPage: public QWidget
+{
+	Q_OBJECT
+public:
+	explicit SimpleSettingsPage(QWidget *parent = nullptr);
+
+private slots:
+	void saveKey();
+
+private:
+	void checkKey(const QString& key, int tries);
+
+	QLineEdit *mKey;
+	QPushButton *mSave;
+	QPushButton *mRemove;
+	QLabel *mState;
 };
 
 /// The window of the simple interface: a side menu and its pages.

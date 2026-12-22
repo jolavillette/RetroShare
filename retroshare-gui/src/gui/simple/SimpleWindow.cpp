@@ -30,6 +30,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QLocale>
 #include <QMenu>
 #include <QMessageBox>
 #include <QPointer>
@@ -67,6 +68,7 @@
 
 #include <QButtonGroup>
 #include <QCollator>
+#include "gui/common/FlowLayout.h"
 #include <QComboBox>
 
 #include "retroshare/rsfiles.h"
@@ -118,6 +120,8 @@ static QPixmap drawnPoster(const QString& title);
 static QStringList plainWords(const QString& text);
 static bool hasWords(const QString& text, const QStringList& words);
 static bool startPlayer(const QString& path);
+static bool episodeOf(const QString& file, int& season, int& episode);
+static int seasonOf(const QString& title, const QString& text);
 static QString searchNameOf(const QString& file_name, QString *kind);
 static const int ROLE_COUNT = Qt::UserRole + 20;	// and the next ones: sources found by each query
 static const QSize SEARCH_POSTER_SIZE(64, 64);	// square: a poster stands in it, a wide title logo stays readable
@@ -190,6 +194,7 @@ QLineEdit:focus { border-color: #FF9F43; }
 QPushButton { background: #262C36; border: none; border-radius: 8px; padding: 8px 16px; }
 QPushButton:hover { background: #2F3744; }
 QPushButton#primary { background: #FF9F43; color: #17120A; font-weight: bold; }
+QTextBrowser#summary { background: transparent; border: none; color: #C9CFDA; }
 QPushButton#row { background: #323B4A; border-radius: 6px; padding: 3px 10px; font-size: 10pt; }
 QPushButton#row:hover { background: #FF9F43; color: #17120A; }
 QWidget#rowButtons { background: transparent; }
@@ -203,6 +208,9 @@ QTreeWidget, QListWidget { background: #171A21; color: #ECEEF2; border: 1px soli
 QTreeWidget::item, QListWidget::item { padding: 4px; color: #ECEEF2; }
 QTreeWidget::item:hover, QListWidget::item:hover { background: #1F242D; color: #ECEEF2; }
 QTreeWidget::item:selected, QListWidget::item:selected { background: #2A303B; color: #ECEEF2; }
+QComboBox { background: #1A1E26; border: 1px solid #2A303B; border-radius: 8px; padding: 6px 12px; min-width: 110px; }
+QComboBox::drop-down { border: none; width: 24px; }
+QComboBox QAbstractItemView { background: #1A1E26; border: 1px solid #2A303B; selection-background-color: #FF9F43; selection-color: #17120A; }
 QHeaderView::section { background: #13161C; color: #A9B0BC; border: none; padding: 6px; }
 )";
 
@@ -278,13 +286,25 @@ static void addMenu(QAbstractItemView *view, const QList<QPushButton*>& buttons,
 /*                                  Search                                    */
 /******************************************************************************/
 
+// A season of a series in the search page. A row is an episode, with its best file; under it, all its files.
+enum { EP_COL_NAME = 0, EP_COL_FILE = 1, EP_COL_SIZE = 2, EP_COL_SOURCES = 3, EP_COL_GET = 4 };
+static const int SEASON_OTHER = 1000;	// files whose name gives no season: after all the seasons
+static const int ROLE_EPISODE_KEY = Qt::UserRole + 30;
+static const int ROLE_EPISODE_FILES = Qt::UserRole + 31;	// number of files the buttons of the row were made for, plus 1
+static const QSize DETAILS_POSTER_SIZE(121, 170);
+
 enum { SEARCH_COL_NAME = 0, SEARCH_COL_SIZE = 1, SEARCH_COL_SOURCES = 2, SEARCH_COL_GET = 3 };
 static const int ROLE_HASH = Qt::UserRole;
 static const int ROLE_SIZE = Qt::UserRole + 1;
 
 SimpleSearchPage::SimpleSearchPage(QWidget *parent): QWidget(parent), mKind("films"), mFilm(-1), mFilmsCount(0), mPending(0),
-    mPosterDownloads(0), mFilmsRefused(false), mSearchCount(0), mEventHandlerId(0), mSends(0), mAnswered(0), mInFlight(0)
+    mPosterDownloads(0), mFilmsRefused(false), mSearchCount(0), mEventHandlerId(0), mSends(0), mAnswered(0), mInFlight(0),
+    mSeason(SEASON_OTHER), mSeasonChosen(false), mDetailsCount(0), mTmdbId(0)
 {
+	mButtonsTimer = new QTimer(this);
+	mButtonsTimer->setSingleShot(true);
+	mButtonsTimer->setInterval(30);
+
 	QVBoxLayout *l = new QVBoxLayout(this);
 	l->addWidget(makeTitle(tr("Search")));
 	l->addWidget(makeHint(tr("Choose what you look for and type a word of its name. "
@@ -357,13 +377,60 @@ SimpleSearchPage::SimpleSearchPage(QWidget *parent): QWidget(parent), mKind("fil
 	mViews = new QStackedWidget;
 	mViews->addWidget(mGrid);
 	QWidget *files = new QWidget;
-	QHBoxLayout *beside = new QHBoxLayout(files);
+	QVBoxLayout *under = new QVBoxLayout(files);
+	under->setContentsMargins(0, 0, 0, 0);
+
+	// The film or the series: poster, facts, summary.
+	mDetails = new QWidget;
+	QHBoxLayout *beside = new QHBoxLayout(mDetails);
 	beside->setContentsMargins(0, 0, 0, 0);
+	beside->setSpacing(14);
 	mFilmPoster = new QLabel;
 	mFilmPoster->setAlignment(Qt::AlignTop);
-	mFilmPoster->hide();
 	beside->addWidget(mFilmPoster);
-	beside->addWidget(mResults, 1);
+	QVBoxLayout *about = new QVBoxLayout;
+	mFacts = new QLabel;
+	mFacts->setTextFormat(Qt::PlainText);
+	mFacts->setWordWrap(true);
+	mSummary = new QTextBrowser;
+	mSummary->setFrameShape(QFrame::NoFrame);
+	mSummary->setObjectName("summary");
+	about->addWidget(mFacts);
+	about->addWidget(mSummary, 1);
+	beside->addLayout(about, 1);
+	mDetails->setFixedHeight(DETAILS_POSTER_SIZE.height());
+	mDetails->hide();
+	under->addWidget(mDetails);
+
+	// A series: its seasons, then the episodes of the one chosen.
+	mSeasonBar = new QWidget;
+	QHBoxLayout *seasons = new QHBoxLayout(mSeasonBar);
+	seasons->setContentsMargins(0, 0, 0, 0);
+	mSeasonButtons = new QWidget;
+	new FlowLayout(mSeasonButtons, 0, 6, 6);
+	mGetSeason = new QPushButton;
+	mGetSeason->hide();
+	seasons->addWidget(mSeasonButtons, 1);
+	seasons->addWidget(mGetSeason, 0, Qt::AlignTop);
+	mSeasonBar->hide();
+	under->addWidget(mSeasonBar);
+	connect(mGetSeason, SIGNAL(clicked()), this, SLOT(downloadSeason()));
+
+	mEpisodes = new QTreeWidget;
+	mEpisodes->setHeaderLabels({ tr("Episode"), tr("File"), tr("Size"), tr("Sources"), QString() });
+	mEpisodes->setRootIsDecorated(false);	// the Choose button opens the other files of an episode
+	mEpisodes->setExpandsOnDoubleClick(false);
+	mEpisodes->setSelectionMode(QAbstractItemView::ExtendedSelection);
+	mEpisodes->setUniformRowHeights(true);
+	mEpisodes->header()->setStretchLastSection(false);
+	mEpisodes->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
+	mEpisodes->header()->setResizeContentsPrecision(0);
+	mEpisodes->header()->setSectionResizeMode(EP_COL_FILE, QHeaderView::Stretch);
+	mEpisodes->header()->moveSection(EP_COL_GET, 0);
+	mEpisodes->hide();
+
+	under->addWidget(mResults, 1);
+	under->addWidget(mEpisodes, 1);
 	mViews->addWidget(files);
 	l->addWidget(mViews, 1);
 
@@ -390,6 +457,15 @@ SimpleSearchPage::SimpleSearchPage(QWidget *parent): QWidget(parent), mKind("fil
 		mGet->setText(n > 1? tr("Download %1 files").arg(n) : tr("Download"));
 	});
 	addMenu(mResults, { mGet });
+	connect(mEpisodes, &QTreeWidget::itemSelectionChanged, this, [this]()
+	{
+		const int n = mEpisodes->selectedItems().size();
+		mGet->setText(n > 1? tr("Download %1 files").arg(n) : tr("Download"));
+		mSeasonChosen = mSeasonChosen || n > 0;	// the season does not change under the mouse
+	});
+	addMenu(mEpisodes, { mGet });
+	connect(mEpisodes, SIGNAL(itemDoubleClicked(QTreeWidgetItem*,int)), this, SLOT(downloadSelected()));
+	connect(mEpisodes, SIGNAL(itemExpanded(QTreeWidgetItem*)), mButtonsTimer, SLOT(start()));
 	connect(mResults, SIGNAL(itemDoubleClicked(QTreeWidgetItem*,int)), this, SLOT(download(QTreeWidgetItem*)));
 
 	// Results come from a core thread: over to the GUI thread.
@@ -417,13 +493,12 @@ SimpleSearchPage::SimpleSearchPage(QWidget *parent): QWidget(parent), mKind("fil
 	mArrivedTimer->setInterval(400);
 	connect(mArrivedTimer, SIGNAL(timeout()), this, SLOT(showArrived()));
 
-	mButtonsTimer = new QTimer(this);
-	mButtonsTimer->setSingleShot(true);
-	mButtonsTimer->setInterval(30);
 	connect(mButtonsTimer, SIGNAL(timeout()), this, SLOT(showButtons()));
 	connect(mResults->verticalScrollBar(), SIGNAL(valueChanged(int)), mButtonsTimer, SLOT(start()));
 	connect(mResults->header(), SIGNAL(sortIndicatorChanged(int,Qt::SortOrder)), mButtonsTimer, SLOT(start()));
 	mResults->viewport()->installEventFilter(this);
+	connect(mEpisodes->verticalScrollBar(), SIGNAL(valueChanged(int)), mButtonsTimer, SLOT(start()));
+	mEpisodes->viewport()->installEventFilter(this);
 }
 
 // Posters from the web for the rows on screen that no followed channel gives, a few at a time.
@@ -493,7 +568,7 @@ void SimpleSearchPage::search()
 	mHidden.clear();
 	mOthers->hide();
 	mBack->hide();
-	mFilmPoster->hide();
+	clearDetails();
 	mFilmTitle->clear();
 
 	if(mKind.isEmpty())
@@ -525,8 +600,13 @@ void SimpleSearchPage::searchFiles(const QStringList& queries)
 	mViews->setCurrentIndex(1);
 	mResults->clear();
 	mRows.clear();
+	mEpisodes->clear();
+	mEpisodeFiles.clear();
+	mBySeason.clear();
 	mArrived.clear();
 	mAsked.clear();
+	mResults->setVisible(!seriesView());
+	mEpisodes->setVisible(seriesView());
 	mHidden.clear();
 	mOthers->hide();
 	mInfo->setText(tr("Searching... results arrive over a few minutes, as your friends answer."));
@@ -597,19 +677,28 @@ void SimpleSearchPage::showArrived()
 	for(const Found& f: arrived)
 	{
 		const QString name = QString::fromUtf8(f.name.c_str());
-		if(mFilm < 0 || isFileOfFilm(name))
+		if(seriesView() && isFileOfFilm(name))
+			addEpisodeFile(f, false);
+		else if(mFilm < 0 || isFileOfFilm(name))
 			addResult(f.hash, f.name, f.size, f.query);
 		else if(isVideo(name))
 			mHidden.push_back(f);
 	}
 	mResults->setSortingEnabled(true);
 	mButtonsTimer->start();
+	if(seriesView())
+		showSeasons();
 	showCount();
 }
 
 // The Download buttons of the rows on screen: a search may give thousands of rows, a widget in each would block the window.
 void SimpleSearchPage::showButtons()
 {
+	if(seriesView())
+	{
+		showEpisodeButtons();
+		return;
+	}
 	const QRect view = mResults->viewport()->rect();
 	for(QTreeWidgetItem *it = mResults->itemAt(view.topLeft() + QPoint(1, 1));
 	    it && mResults->visualItemRect(it).top() < view.bottom(); it = mResults->itemBelow(it))
@@ -619,7 +708,7 @@ void SimpleSearchPage::showButtons()
 
 bool SimpleSearchPage::eventFilter(QObject *object, QEvent *event)
 {
-	if(object == mResults->viewport() && (event->type() == QEvent::Resize || event->type() == QEvent::Show))
+	if((object == mResults->viewport() || object == mEpisodes->viewport()) && (event->type() == QEvent::Resize || event->type() == QEvent::Show))
 		mButtonsTimer->start();
 	return QWidget::eventFilter(object, event);
 }
@@ -684,6 +773,14 @@ void SimpleSearchPage::addResult(const RsFileHash& hash, const std::string& name
 
 void SimpleSearchPage::downloadSelected()
 {
+	if(seriesView())
+	{
+		QStringList hashes;
+		for(const QTreeWidgetItem *it: mEpisodes->selectedItems())
+			hashes << it->data(EP_COL_NAME, ROLE_HASH).toString();
+		requestEpisodes(hashes);
+		return;
+	}
 	const QList<QTreeWidgetItem*> rows = mResults->selectedItems();
 	if(rows.size() < 2)
 	{
@@ -707,9 +804,13 @@ void SimpleSearchPage::download(QTreeWidgetItem *item)
 
 bool SimpleSearchPage::request(QTreeWidgetItem *item)
 {
-	const QString name = item->text(SEARCH_COL_NAME);
-	const RsFileHash hash(item->data(SEARCH_COL_NAME, ROLE_HASH).toString().toStdString());
-	if(!requestStreaming(name.toUtf8().constData(), hash, item->data(SEARCH_COL_NAME, ROLE_SIZE).toULongLong(), ""))
+	return request(item->text(SEARCH_COL_NAME), RsFileHash(item->data(SEARCH_COL_NAME, ROLE_HASH).toString().toStdString()),
+	               item->data(SEARCH_COL_NAME, ROLE_SIZE).toULongLong());
+}
+
+bool SimpleSearchPage::request(const QString& name, const RsFileHash& hash, uint64_t size)
+{
+	if(!requestStreaming(name.toUtf8().constData(), hash, size, ""))
 		return false;
 
 	const bool right_film = mFilm >= 0 && isFileOfFilm(name);
@@ -1879,11 +1980,45 @@ static QNetworkAccessManager *torWeb()
 	return nam;
 }
 
-static QNetworkRequest webRequest(const QUrl& url)
+// The key of The Movie Database (api.themoviedb.org, v3): given at build time (RS_SIMPLE_TMDB_KEY, kept out of
+// the sources) or in the settings (SimpleUi/TmdbKey). None: Wikipedia only.
+static QString tmdbKey()
+{
+	const QString set = Settings->valueFromGroup("SimpleUi", "TmdbKey", QString()).toString().trimmed();
+	if(!set.isEmpty())
+		return set;
+#ifdef RS_SIMPLE_TMDB_KEY
+	return QString(RS_SIMPLE_TMDB_KEY);
+#else
+	return QString();
+#endif
+}
+
+// TMDB gives two keys: the short one goes in the address, the long one (the "read access token") in a header.
+static bool isTmdbToken(const QString& key)
+{
+	return key.length() > 60;
+}
+
+static QUrl tmdbUrl(const QString& path, const std::vector<std::pair<QString,QString>>& items = {}, const QString& key = tmdbKey())
+{
+	QUrl url("https://api.themoviedb.org/3/" + path);
+	QUrlQuery q;
+	if(!isTmdbToken(key))
+		q.addQueryItem("api_key", key);
+	for(const auto& i: items)
+		q.addQueryItem(i.first, QString::fromLatin1(QUrl::toPercentEncoding(i.second)));
+	url.setQuery(q);
+	return url;
+}
+
+static QNetworkRequest webRequest(const QUrl& url, const QString& tmdb_key = tmdbKey())
 {
 	QNetworkRequest r(url);
 	r.setHeader(QNetworkRequest::UserAgentHeader, "RetroShare-SimpleInterface/1.0 (poster lookup)");
 	r.setTransferTimeout(60000);
+	if(url.host() == "api.themoviedb.org" && isTmdbToken(tmdb_key))
+		r.setRawHeader("Authorization", "Bearer " + tmdb_key.toLatin1());
 	return r;
 }
 
@@ -1920,12 +2055,47 @@ static void torGet(const QUrl& url, QObject *context, std::function<void(const Q
 		else
 		{
 			RsInfo() << "Poster lookup: " << url.host().toStdString() << " refused (HTTP " << status << " "
-			         << refused.toStdString() << " " << reply->errorString().toStdString() << "), another Tor exit";
+			         << refused.toStdString()	// the error text may hold the address, with the TMDB key in it
+			         << (url.host() == "api.themoviedb.org"? std::string() : " " + reply->errorString().toStdString()) << "), another Tor exit";
 			if(circuit == sWebCircuit)	// the first refused request changes the exit for all
 				++sWebCircuit;
 			QTimer::singleShot(500, context, [url,context,done,tries]() { torGet(url, context, done, tries - 1); });
 		}
 	});
+}
+
+// The same page, kept in the profile for a month under a name without any key in it.
+static void torGetKept(const QUrl& url, const QString& name, QObject *context, std::function<void(const QByteArray&)> done)
+{
+	const QString dir = QString::fromUtf8(RsAccounts::AccountDirectory().c_str()) + "/simple-infos";
+	QDir().mkpath(dir);
+	const QString file = dir + "/" + QString::fromLatin1(QCryptographicHash::hash(name.toUtf8(), QCryptographicHash::Sha1).toHex());
+	QFile f(file);
+	if(QFileInfo(file).lastModified() > QDateTime::currentDateTime().addDays(-30) && f.open(QIODevice::ReadOnly))
+	{
+		const QByteArray data = f.readAll();
+		if(!data.isEmpty())
+		{
+			done(data);
+			return;
+		}
+	}
+	torGet(url, context, [file,done](const QByteArray& data)
+	{
+		QFile f(file);
+		if(!data.isEmpty() && f.open(QIODevice::WriteOnly))
+			f.write(data);
+		done(data);
+	});
+}
+
+// The language of the summaries: the one chosen in the settings, else French if RetroShare or the computer is.
+static QString infoLanguage()
+{
+	const QString set = Settings->valueFromGroup("SimpleUi", "InfoLanguage", QString()).toString();
+	if(!set.isEmpty())
+		return set;
+	return Settings->getLanguageCode() == "fr" || QLocale::system().language() == QLocale::French? "fr" : "en";
 }
 
 static void webPosterIn(const QStringList& langs, const QString& name, const QString& kind, QObject *context,
@@ -2007,19 +2177,6 @@ static void webPosterIn(const QStringList& langs, const QString& name, const QSt
 	});
 }
 
-// The key of The Movie Database (api.themoviedb.org, v3): given at build time (RS_SIMPLE_TMDB_KEY, kept out of
-// the sources) or in the settings (SimpleUi/TmdbKey). None: Wikipedia only.
-static QString tmdbKey()
-{
-	const QString set = Settings->valueFromGroup("SimpleUi", "TmdbKey", QString()).toString().trimmed();
-	if(!set.isEmpty())
-		return set;
-#ifdef RS_SIMPLE_TMDB_KEY
-	return QString(RS_SIMPLE_TMDB_KEY);
-#else
-	return QString();
-#endif
-}
 
 // A poster from The Movie Database: a TV search for a series, a film search otherwise; the first result whose
 // title is the name. Calls done() with a null picture when there is none.
@@ -2032,13 +2189,7 @@ static void tmdbPoster(const QString& name, const QString& kind, QObject *contex
 		return;
 	}
 	const bool tv = (kind == "series");
-	QUrl url(QString("https://api.themoviedb.org/3/search/%1").arg(tv? "tv" : "movie"));
-	QUrlQuery q;
-	q.addQueryItem("api_key", key);
-	q.addQueryItem("query", name);
-	q.addQueryItem("language", "fr-FR");
-	q.addQueryItem("include_adult", "true");
-	url.setQuery(q);
+	const QUrl url = tmdbUrl(tv? "search/tv" : "search/movie", { { "query", name }, { "language", "fr-FR" }, { "include_adult", "true" } });
 
 	torGet(url, context, [name,tv,context,done](const QByteArray& found)
 	{
@@ -2802,7 +2953,7 @@ void SimpleSearchPage::fetchPosters()
 				if(mGrid->item(row)->data(Qt::UserRole).toInt() == int(i))
 					mGrid->item(row)->setIcon(QIcon(posterOfFilm(mFilms[i])));
 			if(mFilm == int(i))
-				mFilmPoster->setPixmap(posterOfFilm(mFilms[i]));
+				mFilmPoster->setPixmap(posterOfFilm(mFilms[i]).scaled(DETAILS_POSTER_SIZE, Qt::KeepAspectRatio, Qt::SmoothTransformation));
 			return true;
 		};
 		QFile f(kept);
@@ -2842,8 +2993,9 @@ void SimpleSearchPage::openFilm(QListWidgetItem *item)
 	mFilm = i;
 	const Film& f = mFilms[i];
 	const QString shown = shownTitle(f);
-	mFilmPoster->setPixmap(posterOfFilm(f));
-	mFilmPoster->show();
+	clearDetails();
+	mFilmPoster->setPixmap(posterOfFilm(f).scaled(DETAILS_POSTER_SIZE, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+	mDetails->show();
 	mFilmTitle->setText(f.year.isEmpty()? shown : shown + " (" + f.year + ")");
 	mBack->show();
 
@@ -2857,12 +3009,9 @@ void SimpleSearchPage::openFilm(QListWidgetItem *item)
 		if(!q.isEmpty() && !queries.contains(q))
 			queries << q;
 	}
-	// Episodes in their order; the files of a film by their sources.
-	if(mKind == "series")
-		mResults->sortByColumn(SEARCH_COL_NAME, Qt::AscendingOrder);
-	else
-		mResults->sortByColumn(SEARCH_COL_SOURCES, Qt::DescendingOrder);
+	mResults->sortByColumn(SEARCH_COL_SOURCES, Qt::DescendingOrder);
 	searchFiles(queries);
+	askDetails();
 }
 
 void SimpleSearchPage::backToFilms()
@@ -2875,7 +3024,7 @@ void SimpleSearchPage::backToFilms()
 	mHidden.clear();
 	mOthers->hide();
 	mBack->hide();
-	mFilmPoster->hide();
+	clearDetails();
 	mFilmTitle->clear();
 	mViews->setCurrentIndex(0);
 	showFilms();
@@ -2933,12 +3082,14 @@ bool SimpleSearchPage::isFileOfFilm(const QString& file) const
 
 void SimpleSearchPage::showCount()
 {
-	const int files = mResults->topLevelItemCount();
+	const int files = seriesView()? mEpisodeFiles.size() : mResults->topLevelItemCount();
 	std::set<RsFileHash> others;
 	for(const Found& o: mHidden)
 		others.insert(o.hash);
 
-	if(files)
+	if(files && seriesView())
+		mInfo->setText(tr("%1 files found. Download takes the best one in your language, Choose shows the others.").arg(files));
+	else if(files)
 		mInfo->setText(tr("%1 files found. Double-click one, or select it and press Download.").arg(files));
 	else if(!others.empty())
 		mInfo->setText(tr("No file with exactly this title so far."));
@@ -2952,10 +3103,660 @@ void SimpleSearchPage::showOthers()
 	mHidden.clear();
 	mResults->setSortingEnabled(false);
 	for(const Found& o: others)
-		addResult(o.hash, o.name, o.size, o.query);
+		if(seriesView())
+			addEpisodeFile(o, true);
+		else
+			addResult(o.hash, o.name, o.size, o.query);
 	mResults->setSortingEnabled(true);
 	mButtonsTimer->start();
+	if(seriesView())
+	{
+		mSeason = SEASON_OTHER;
+		mSeasonChosen = true;
+		mEpisodes->clear();
+		showSeasons();
+	}
 	showCount();
+}
+
+/******************************************************************************/
+/*                 Search: a film or a series, its seasons                    */
+/******************************************************************************/
+
+void SimpleSearchPage::clearDetails()
+{
+	++mDetailsCount;
+	mTmdbId = 0;
+	mSeasonInfo.clear();
+	mShownSeasons.clear();
+	mSeason = SEASON_OTHER;
+	mSeasonChosen = false;
+	mFactsText.clear();
+	mSummaryText.clear();
+	mSource.clear();
+	mFacts->clear();
+	mSummary->clear();
+	mDetails->hide();
+	mSeasonBar->hide();
+	mGetSeason->hide();
+	qDeleteAll(mSeasonButtons->findChildren<QPushButton*>());
+	mEpisodes->clear();
+}
+
+// An episode has one row whatever its number of files; a file without episode number has its own.
+static QString episodeKey(int episode, const QString& hash)
+{
+	return episode < 0? "z" + hash : QString("e%1").arg(episode, 4, 10, QChar('0'));	// sorted: the episodes first
+}
+
+void SimpleSearchPage::addEpisodeFile(const Found& f, bool other)
+{
+	const QString h = QString::fromStdString(f.hash.toStdString());
+	auto known = mEpisodeFiles.find(h);
+	if(known != mEpisodeFiles.end())
+	{
+		++known->sources[f.query];
+		return;
+	}
+	EpisodeFile e;
+	e.hash = f.hash;
+	e.name = QString::fromUtf8(f.name.c_str());
+	e.size = f.size;
+	e.season = SEASON_OTHER;
+	e.episode = -1;
+	e.sources[f.query] = 1;
+	if(!other && !episodeOf(e.name, e.season, e.episode))
+	{
+		QString plain = e.name;
+		const int season = seasonOf(plain.replace('.', ' ').replace('_', ' '), QString());
+		if(season > 0)
+			e.season = season;	// a whole season in one file
+	}
+	mEpisodeFiles.insert(h, e);
+	mBySeason[e.season][episodeKey(e.episode, h)] << h;
+}
+
+// How well a file suits someone who speaks this language, from what its name says: 3 in it, 2 with its subtitles,
+// 1 not said, 0 in another one. Films and series without a word about it are in English, most of the time.
+static int languageRank(const QString& file, const QString& lang)
+{
+	static const QRegularExpression french("^(french|truefrench|vf|vff|vfq|vfi|vf2|fr|fra|fre|multi|multilang)$"), subtitled("^(vostfr|vost|stfr|subfrench)$"),
+	    english("^(en|eng|english|multi)$"),
+	    other("^(deutsch|german|ger|deu|ita|italian|italiano|spanish|espanol|castellano|latino|esp|spa|rus|russian|pol|polish|lektor|hun|cze|dublado|legendado|swedish|nordic|dutch|turkish|hindi)$"),
+	    cyrillic(QString::fromUtf8("[\u0400-\u04FF]"));
+	int rank = cyrillic.match(file).hasMatch()? 0 : 1;
+	for(const QString& w: plainWords(file))
+	{
+		const bool fr = french.match(w).hasMatch(), st = subtitled.match(w).hasMatch(), en = english.match(w).hasMatch();
+		if(lang == "fr"? fr : en)
+			return 3;
+		if(lang == "fr" && st)
+			rank = 2;
+		else if(rank < 2 && (other.match(w).hasMatch() || (lang == "fr"? false : fr)))
+			rank = 0;
+	}
+	return rank;
+}
+
+// The language first, then the most sources; among equals the largest under 4 GB, else the smallest.
+QString SimpleSearchPage::bestFile(const QStringList& hashes) const
+{
+	static const uint64_t LARGE = 4ull << 30;
+	QString best;
+	for(const QString& h: hashes)
+	{
+		if(best.isEmpty())
+		{
+			best = h;
+			continue;
+		}
+		const EpisodeFile a = mEpisodeFiles.value(h), b = mEpisodeFiles.value(best);
+		const int la = languageRank(a.name, infoLanguage()), lb = languageRank(b.name, infoLanguage());
+		if(la != lb? la > lb : a.count() != b.count()? a.count() > b.count() :
+		   (a.size < LARGE) != (b.size < LARGE)? a.size < LARGE : a.size < LARGE? a.size > b.size : a.size < b.size)
+			best = h;
+	}
+	return best;
+}
+
+QStringList SimpleSearchPage::bestFilesOfSeason(uint64_t *size) const
+{
+	QStringList best;
+	const auto season = mBySeason.find(mSeason);
+	if(season != mBySeason.end())
+		for(const auto& e: season->second)
+			if(e.first.startsWith('e'))
+			{
+				best << bestFile(e.second);
+				*size += mEpisodeFiles.value(best.last()).size;
+			}
+	return best;
+}
+
+void SimpleSearchPage::showSeasons()
+{
+	QList<int> seasons;
+	for(const auto& s: mBySeason)
+		seasons << s.first;
+	for(const auto& s: mSeasonInfo)
+		if(!seasons.contains(s.first) && s.first > 0)
+			seasons << s.first;
+	std::sort(seasons.begin(), seasons.end());
+
+	// The first season there is a file for, until the user chooses one.
+	int season = mSeason;
+	if(!mSeasonChosen)
+	{
+		season = SEASON_OTHER;
+		for(const auto& s: mBySeason)
+			if(s.first > 0 && s.first < season)
+				season = s.first;
+		if(season == SEASON_OTHER && mBySeason.count(0))
+			season = 0;
+		if(mBySeason.empty() && !seasons.isEmpty())
+			season = seasons.first();
+	}
+	if(season != mSeason)
+	{
+		mSeason = season;
+		mEpisodes->clear();
+	}
+
+	if(seasons != mShownSeasons)
+	{
+		mShownSeasons = seasons;
+		qDeleteAll(mSeasonButtons->findChildren<QPushButton*>());
+		for(int s: seasons)
+		{
+			QPushButton *b = new QPushButton(s == SEASON_OTHER? tr("Other files") : s == 0? tr("Specials") : tr("Season %1").arg(s));
+			b->setCheckable(true);
+			b->setProperty("season", s);
+			b->setFocusPolicy(Qt::NoFocus);
+			mSeasonButtons->layout()->addWidget(b);
+			connect(b, &QPushButton::clicked, this, [this,s]()
+			{
+				mSeasonChosen = true;
+				if(s != mSeason)
+				{
+					mSeason = s;
+					mEpisodes->clear();
+				}
+				// Later: the buttons may be made again, this one included.
+				QTimer::singleShot(0, this, [this]() { showSeasons(); });
+			});
+		}
+	}
+	for(QPushButton *b: mSeasonButtons->findChildren<QPushButton*>())
+		b->setChecked(b->property("season").toInt() == mSeason);
+	mSeasonBar->setVisible(!seasons.isEmpty());
+
+	if(mTmdbId && mSeason != SEASON_OTHER)
+		askSeason(mSeason);
+	showDetails();
+	showEpisodes();
+}
+
+void SimpleSearchPage::fillEpisodeRow(QTreeWidgetItem *row, const EpisodeFile& f) const
+{
+	row->setText(EP_COL_FILE, f.name);
+	row->setToolTip(EP_COL_FILE, f.name);
+	row->setText(EP_COL_SIZE, misc::friendlyUnit(f.size));
+	row->setText(EP_COL_SOURCES, QString::number(f.count()));
+	row->setData(EP_COL_NAME, ROLE_HASH, QString::fromStdString(f.hash.toStdString()));
+	if(!row->data(EP_COL_GET, ROLE_EPISODE_FILES).toInt())
+		row->setSizeHint(EP_COL_GET, QSize(210, 34));	// its buttons come when the row shows
+}
+
+// Brings the rows up to date without making them again: the selection and the open episodes stay.
+void SimpleSearchPage::showEpisodes()
+{
+	std::map<QString,QStringList> episodes;
+	const auto found = mBySeason.find(mSeason);
+	if(found != mBySeason.end())
+		episodes = found->second;
+	const auto info = mSeasonInfo.find(mSeason);
+	if(info != mSeasonInfo.end())
+		for(const auto& e: info->second.episodes)
+			episodes[episodeKey(e.first, QString())];	// the ones nobody shares show too
+
+	const bool other_season = mEpisodes->topLevelItemCount() == 0;
+	int at = 0;
+	for(const auto& e: episodes)
+	{
+		QTreeWidgetItem *row = mEpisodes->topLevelItem(at);
+		if(!row || row->data(EP_COL_NAME, ROLE_EPISODE_KEY).toString() != e.first)
+		{
+			row = new QTreeWidgetItem;
+			row->setData(EP_COL_NAME, ROLE_EPISODE_KEY, e.first);
+			mEpisodes->insertTopLevelItem(at, row);
+		}
+		++at;
+
+		if(e.first.startsWith('e'))
+		{
+			const int n = e.first.mid(1).toInt();
+			QString name = tr("Episode %1").arg(n);
+			if(info != mSeasonInfo.end() && info->second.episodes.count(n))
+			{
+				const EpisodeInfo& i = info->second.episodes.at(n);
+				if(!i.title.isEmpty())
+					name += " - " + i.title;
+				// Plain text of a web site: never read as HTML.
+				row->setToolTip(EP_COL_NAME, "<p>" + (i.date.isEmpty()? QString() : i.date.toHtmlEscaped() + "<br>") + i.summary.toHtmlEscaped() + "</p>");
+			}
+			row->setText(EP_COL_NAME, name);
+		}
+		else
+			row->setText(EP_COL_NAME, mSeason == SEASON_OTHER? tr("Other") : tr("Whole season or other"));
+
+		if(e.second.isEmpty())
+		{
+			row->setText(EP_COL_FILE, tr("No file found"));
+			row->setFlags(Qt::ItemIsEnabled);
+			for(int col: { EP_COL_NAME, EP_COL_FILE })
+				row->setForeground(col, QColor("#7B8494"));
+			row->setSizeHint(EP_COL_GET, QSize(210, 34));
+			continue;
+		}
+		if(!(row->flags() & Qt::ItemIsSelectable))
+		{
+			row->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);
+			for(int col: { EP_COL_NAME, EP_COL_FILE })
+				row->setData(col, Qt::ForegroundRole, QVariant());
+		}
+		fillEpisodeRow(row, mEpisodeFiles.value(bestFile(e.second)));
+
+		if(e.second.size() > 1)
+		{
+			QSet<QString> there;
+			for(int i = 0; i < row->childCount(); ++i)
+			{
+				const QString h = row->child(i)->data(EP_COL_NAME, ROLE_HASH).toString();
+				there.insert(h);
+				fillEpisodeRow(row->child(i), mEpisodeFiles.value(h));
+			}
+			for(const QString& h: e.second)
+				if(!there.contains(h))
+				{
+					QTreeWidgetItem *child = new QTreeWidgetItem;
+					fillEpisodeRow(child, mEpisodeFiles.value(h));
+					row->addChild(child);
+				}
+		}
+	}
+
+	if(other_season)
+		mEpisodes->scrollToTop();
+
+	uint64_t size = 0;
+	const int n = bestFilesOfSeason(&size).size();
+	mGetSeason->setText(tr("Download the season (%1 episodes, %2)").arg(n).arg(misc::friendlyUnit(size)));
+	mGetSeason->setVisible(n > 1 && mSeason != SEASON_OTHER);
+	mButtonsTimer->start();
+}
+
+// As showButtons(): the rows on screen only.
+void SimpleSearchPage::showEpisodeButtons()
+{
+	const QRect view = mEpisodes->viewport()->rect();
+	for(QTreeWidgetItem *it = mEpisodes->itemAt(view.topLeft() + QPoint(1, 1));
+	    it && mEpisodes->visualItemRect(it).top() < view.bottom(); it = mEpisodes->itemBelow(it))
+	{
+		const int files = it->childCount() + 1;
+		if(!(it->flags() & Qt::ItemIsSelectable) || it->data(EP_COL_GET, ROLE_EPISODE_FILES).toInt() == files)
+			continue;
+		it->setData(EP_COL_GET, ROLE_EPISODE_FILES, files);
+		QList<QPushButton*> buttons = { rowButton(it, mGet, tr("Download")) };
+		if(files > 1)
+		{
+			QPushButton *choose = new QPushButton(tr("Choose (%1)").arg(files - 1));
+			choose->setObjectName("row");
+			choose->setFocusPolicy(Qt::NoFocus);
+			choose->setToolTip(tr("Show all the files of this episode"));
+			connect(choose, &QPushButton::clicked, this, [this,it]()
+			{
+				mSeasonChosen = true;
+				it->setExpanded(!it->isExpanded());
+			});
+			buttons << choose;
+		}
+		setRowButtons(it, EP_COL_GET, buttons);
+	}
+}
+
+void SimpleSearchPage::requestEpisodes(const QStringList& hashes)
+{
+	int added = 0;
+	QStringList wanted = hashes;
+	wanted.removeDuplicates();	// an episode and its best file, both selected
+	for(const QString& h: wanted)
+		if(mEpisodeFiles.contains(h))
+		{
+			const EpisodeFile f = mEpisodeFiles.value(h);
+			added += request(f.name, f.hash, f.size);
+		}
+	mInfo->setText(added == wanted.size()? (added == 1? tr("1 file added to your downloads.") : tr("%1 files added to your downloads.").arg(added))
+	                                     : tr("%1 files added to your downloads, you already had the %2 others.").arg(added).arg(wanted.size() - added));
+}
+
+void SimpleSearchPage::downloadSeason()
+{
+	uint64_t size = 0;
+	requestEpisodes(bestFilesOfSeason(&size));
+}
+
+/* ---- What is known of the film or the series: TMDB with a key, else Wikipedia and Wikidata. All through Tor. ---- */
+
+void SimpleSearchPage::askDetails()
+{
+	const Film& f = mFilms[mFilm];
+	const QString lang = infoLanguage();
+	mSummary->setPlainText(tr("Looking for a summary..."));
+
+	QStringList titles;
+	for(const QString& t: { lang == "fr"? f.fr : f.en, f.en, f.fr })
+		if(!t.isEmpty() && !titles.contains(withoutBrackets(t)))
+			titles << withoutBrackets(t);
+	if(!tmdbKey().isEmpty())
+		askTmdb(titles);
+	else
+		askWikipedia(lang);
+}
+
+void SimpleSearchPage::askWikipedia(const QString& wanted)
+{
+	const Film& f = mFilms[mFilm];
+	const QString lang = (wanted == "fr"? f.fr : f.en).isEmpty()? (wanted == "fr"? "en" : "fr") : wanted;
+	const QString title = lang == "fr"? f.fr : f.en;
+	QUrl url(QString("https://%1.wikipedia.org/w/api.php").arg(lang));
+	QUrlQuery q;
+	for(const auto& i: std::vector<std::pair<QString,QString>>{ { "action", "query" }, { "format", "json" }, { "redirects", "1" },
+	        { "prop", "extracts|pageprops" }, { "exintro", "1" }, { "explaintext", "1" }, { "ppprop", "wikibase_item" }, { "titles", title } })
+		q.addQueryItem(i.first, QString::fromLatin1(QUrl::toPercentEncoding(i.second)));
+	url.setQuery(q);
+
+	const uint32_t id = mDetailsCount;
+	torGetKept(url, "wikipedia " + lang + " " + title, this, [this,id,wanted](const QByteArray& data)
+	{
+		if(id != mDetailsCount)
+			return;
+		const QJsonObject pages = QJsonDocument::fromJson(data).object()["query"].toObject()["pages"].toObject();
+		const QJsonObject page = pages.isEmpty()? QJsonObject() : pages.begin().value().toObject();
+		mSummaryText = page["extract"].toString().trimmed();
+		mSource = "Wikipedia";
+		if(mSummaryText.isEmpty())
+			mSummaryText = data.isEmpty()? tr("No summary: Wikipedia does not answer.") : tr("No summary found.");
+		showDetails();
+		const QString item = page["pageprops"].toObject()["wikibase_item"].toString();
+		if(!item.isEmpty())
+			askWikidata(item, wanted);
+	});
+}
+
+static QStringList wikidataItems(const QJsonObject& claims, const QString& property, int most)
+{
+	QStringList ids;
+	for(const QJsonValue& v: claims[property].toArray())
+	{
+		const QString id = v.toObject()["mainsnak"].toObject()["datavalue"].toObject()["value"].toObject()["id"].toString();
+		if(!id.isEmpty() && ids.size() < most)
+			ids << id;
+	}
+	return ids;
+}
+
+static QString wikidataValue(const QJsonObject& claims, const QString& property, const QString& field)
+{
+	const QJsonArray a = claims[property].toArray();
+	return a.isEmpty()? QString() : a.first().toObject()["mainsnak"].toObject()["datavalue"].toObject()["value"].toObject()[field].toString().remove('+');
+}
+
+// The facts are items of their own on Wikidata: a second question gives their names.
+void SimpleSearchPage::askWikidata(const QString& item, const QString& lang)
+{
+	const uint32_t id = mDetailsCount;
+	torGetKept(QUrl("https://www.wikidata.org/w/api.php?action=wbgetentities&format=json&props=claims&ids=" + item), "wikidata " + item, this,
+	           [this,id,item,lang](const QByteArray& data)
+	{
+		if(id != mDetailsCount)
+			return;
+		const QJsonObject claims = QJsonDocument::fromJson(data).object()["entities"].toObject()[item].toObject()["claims"].toObject();
+		const bool series = seriesView();
+		const QStringList genres = wikidataItems(claims, "P136", 3), actors = wikidataItems(claims, "P161", 6),
+		                  makers = wikidataItems(claims, series? "P170" : "P57", 2);	// creators of a series, directors of a film
+		QStringList numbers;
+		if(series)
+		{
+			const QString first = wikidataValue(claims, "P580", "time").left(4), last = wikidataValue(claims, "P582", "time").left(4);
+			if(!first.isEmpty())
+				numbers << (last.isEmpty() || last == first? first : first + "-" + last);
+			const int seasons = wikidataValue(claims, "P2437", "amount").toInt(), episodes = wikidataValue(claims, "P1113", "amount").toInt();
+			if(seasons)
+				numbers << (seasons == 1? tr("1 season") : tr("%1 seasons").arg(seasons));
+			if(episodes)
+				numbers << tr("%1 episodes").arg(episodes);
+		}
+		else
+		{
+			const QString minutes = wikidataValue(claims, "P2047", "amount"), unit = wikidataValue(claims, "P2047", "unit");
+			if(!mFilms[mFilm].year.isEmpty())
+				numbers << mFilms[mFilm].year;
+			if(!minutes.isEmpty() && unit.endsWith("/Q7727"))	// in minutes
+				numbers << tr("%1 min").arg(qRound(minutes.toDouble()));
+		}
+		mFactsText = numbers.join(QString::fromUtf8("  \u00B7  "));
+		showDetails();
+
+		const QStringList all = genres + makers + actors;
+		if(all.isEmpty())
+			return;
+		torGetKept(QUrl("https://www.wikidata.org/w/api.php?action=wbgetentities&format=json&props=labels&languages=" + lang + "|en|mul&ids=" + all.join('|')),
+		           "wikidata names " + lang + " " + all.join(' '), this, [this,id,lang,series,numbers,genres,makers,actors](const QByteArray& data)
+		{
+			if(id != mDetailsCount)
+				return;
+			const QJsonObject items = QJsonDocument::fromJson(data).object()["entities"].toObject();
+			// "crime television series", "film dramatique": it is known to be a film or a series.
+			static const QRegularExpression kind(QString::fromUtf8("(^|\\s)(television series|television program|film|série télévisée|série|de télévision)(?=\\s|$)"),
+			                                     QRegularExpression::CaseInsensitiveOption);
+			auto names = [&items,&lang](const QStringList& ids)
+			{
+				QStringList l;
+				for(const QString& i: ids)
+				{
+					const QJsonObject labels = items[i].toObject()["labels"].toObject();
+					for(const QString& in: { lang, QString("en"), QString("mul") })
+						if(labels.contains(in))
+						{
+							l << labels[in].toObject()["value"].toString();
+							break;
+						}
+				}
+				return l.join(", ");
+			};
+			QStringList first = numbers;
+			const QString what = names(genres).split(", ").replaceInStrings(kind, " ").join(", ").simplified().replace(" ,", ",");
+			if(!what.isEmpty() && !what.startsWith(','))
+				first << what;
+			QStringList lines = { first.join(QString::fromUtf8("  \u00B7  ")) };
+			if(!makers.isEmpty())
+				lines << (series? tr("Created by %1") : tr("Directed by %1")).arg(names(makers));
+			if(!actors.isEmpty())
+				lines << tr("With %1").arg(names(actors));
+			mFactsText = lines.join('\n');
+			showDetails();
+		});
+	});
+}
+
+// Asks each title in turn until one gives the film or the series, then all about it. Wikipedia when none does.
+void SimpleSearchPage::askTmdb(const QStringList& titles)
+{
+	const QString lang = infoLanguage();
+	if(titles.isEmpty())
+	{
+		askWikipedia(lang);
+		return;
+	}
+	const bool tv = seriesView();
+	const uint32_t id = mDetailsCount;
+	const QString title = titles.first();
+	torGetKept(tmdbUrl(tv? "search/tv" : "search/movie", { { "query", title }, { "language", lang }, { "include_adult", "true" } }),
+	           "tmdb search " + mKind + " " + lang + " " + title, this, [this,id,tv,lang,titles](const QByteArray& data)
+	{
+		if(id != mDetailsCount)
+			return;
+		const Film& f = mFilms[mFilm];
+		int found = 0;
+		for(const QJsonValue& v: QJsonDocument::fromJson(data).object()["results"].toArray())
+		{
+			const QJsonObject r = v.toObject();
+			bool same = false;
+			for(const QString& t: { r[tv? "name" : "title"].toString(), r[tv? "original_name" : "original_title"].toString() })
+				same = same || (!f.en.isEmpty() && sameTitle(withoutBrackets(f.en), t)) || (!f.fr.isEmpty() && sameTitle(withoutBrackets(f.fr), t));
+			const int year = r[tv? "first_air_date" : "release_date"].toString().left(4).toInt();
+			if(!same || (year && !f.year.isEmpty() && qAbs(year - f.year.toInt()) > 1))
+				continue;
+			found = r["id"].toInt();
+			break;
+		}
+		if(!found)
+		{
+			askTmdb(titles.mid(1));
+			return;
+		}
+		torGetKept(tmdbUrl(QString(tv? "tv/%1" : "movie/%1").arg(found), { { "language", lang }, { "append_to_response", "credits,translations" } }),
+		           QString("tmdb %1 %2 %3").arg(mKind, lang).arg(found), this, [this,id,lang](const QByteArray& data)
+		{
+			if(id != mDetailsCount)
+				return;
+			const QJsonObject about = QJsonDocument::fromJson(data).object();
+			if(about.isEmpty())
+				askWikipedia(lang);
+			else
+				showTmdb(about);
+		});
+	});
+}
+
+void SimpleSearchPage::showTmdb(const QJsonObject& about)
+{
+	const bool tv = seriesView();
+	QStringList first;
+	if(about["vote_count"].toInt() > 0)
+		first << QString::fromUtf8("\u2605 %1/10").arg(about["vote_average"].toDouble(), 0, 'f', 1);
+	const QString begin = about[tv? "first_air_date" : "release_date"].toString().left(4), end = about["last_air_date"].toString().left(4);
+	if(!begin.isEmpty())
+		first << (tv && about["status"].toString() == "Ended" && !end.isEmpty() && end != begin? begin + "-" + end : begin);
+	if(tv)
+	{
+		const int seasons = about["number_of_seasons"].toInt();
+		first << (seasons == 1? tr("1 season") : tr("%1 seasons").arg(seasons)) << tr("%1 episodes").arg(about["number_of_episodes"].toInt());
+	}
+	else if(about["runtime"].toInt())
+		first << tr("%1 min").arg(about["runtime"].toInt());
+
+	auto names = [](const QJsonArray& a, int most, const QString& job = QString())
+	{
+		QStringList l;
+		for(const QJsonValue& v: a)
+			if(l.size() < most && (job.isEmpty() || v.toObject()["job"].toString() == job))
+				l << v.toObject()["name"].toString();
+		return l.join(", ");
+	};
+	const QString genres = names(about["genres"].toArray(), 3);
+	if(!genres.isEmpty())
+		first << genres;
+	const QJsonObject credits = about["credits"].toObject();
+	const QString makers = tv? names(about["created_by"].toArray(), 2) : names(credits["crew"].toArray(), 2, "Director");
+	const QString actors = names(credits["cast"].toArray(), 6);
+	QStringList lines = { first.join(QString::fromUtf8("  \u00B7  ")) };
+	if(!makers.isEmpty())
+		lines << (tv? tr("Created by %1") : tr("Directed by %1")).arg(makers);
+	if(!actors.isEmpty())
+		lines << tr("With %1").arg(actors);
+	mFactsText = lines.join('\n');
+
+	mSource = "TMDB";
+	mSummaryText = about["overview"].toString();
+	if(mSummaryText.isEmpty())	// not translated: in English
+		for(const QJsonValue& v: about["translations"].toObject()["translations"].toArray())
+			if(v.toObject()["iso_639_1"].toString() == "en")
+				mSummaryText = v.toObject()["data"].toObject()["overview"].toString();
+	if(mSummaryText.isEmpty())
+		mSummaryText = tr("No summary found.");
+
+	// A film without a poster so far, or with a title logo.
+	const QString poster = about["poster_path"].toString();
+	Film& f = mFilms[mFilm];
+	if(!poster.isEmpty() && f.data.isEmpty())
+	{
+		f.picture = "https://image.tmdb.org/t/p/w185" + poster;
+		f.wide = false;
+		fetchPosters();
+	}
+	if(tv)
+	{
+		mTmdbId = about["id"].toInt();
+		for(const QJsonValue& v: about["seasons"].toArray())
+		{
+			SeasonInfo& s = mSeasonInfo[v.toObject()["season_number"].toInt()];
+			s.poster = v.toObject()["poster_path"].toString();
+			s.summary = v.toObject()["overview"].toString();
+		}
+		showSeasons();
+	}
+	else
+		showDetails();
+}
+
+void SimpleSearchPage::askSeason(int season)
+{
+	SeasonInfo& s = mSeasonInfo[season];
+	if(s.asked)
+		return;
+	s.asked = true;
+	const uint32_t id = mDetailsCount;
+	const QString lang = infoLanguage();
+	torGetKept(tmdbUrl(QString("tv/%1/season/%2").arg(mTmdbId).arg(season), { { "language", lang } }),
+	           QString("tmdb season %1 %2 %3").arg(lang).arg(mTmdbId).arg(season), this, [this,id,season](const QByteArray& data)
+	{
+		if(id != mDetailsCount)
+			return;
+		for(const QJsonValue& v: QJsonDocument::fromJson(data).object()["episodes"].toArray())
+		{
+			const QJsonObject e = v.toObject();
+			mSeasonInfo[season].episodes[e["episode_number"].toInt()] = { e["name"].toString(), e["overview"].toString(), e["air_date"].toString() };
+		}
+		if(season == mSeason)
+			showEpisodes();
+	});
+	if(!s.poster.isEmpty())
+	{
+		const QString path = s.poster;
+		torGetKept(QUrl("https://image.tmdb.org/t/p/w185" + path), "tmdb picture " + path, this, [this,id,season](const QByteArray& data)
+		{
+			QPixmap p;
+			if(id == mDetailsCount && season == mSeason && p.loadFromData(data))
+				mFilmPoster->setPixmap(p.scaled(DETAILS_POSTER_SIZE, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+			if(id == mDetailsCount && season != mSeason)
+				mSeasonInfo[season].asked = false;	// shown when the user comes back to it: it is kept by now
+		});
+	}
+}
+
+void SimpleSearchPage::showDetails()
+{
+	mFacts->setText(mFactsText);
+	mFacts->setVisible(!mFactsText.isEmpty());
+	QString text = mSummaryText;
+	const auto season = mSeasonInfo.find(mSeason);
+	if(season != mSeasonInfo.end() && !season->second.summary.isEmpty())
+		text = tr("Season %1: %2").arg(mSeason).arg(season->second.summary) + "\n\n" + text;
+	if(!text.isEmpty() && !mSource.isEmpty())
+		text += "\n(" + mSource + ")";
+	if(!text.isEmpty() && text != mSummary->toPlainText())
+		mSummary->setPlainText(text);
 }
 
 void SimpleNewsPage::open(QListWidgetItem *item)
@@ -3421,6 +4222,118 @@ void SimpleChannelsPage::toggleFollow()
 }
 
 /******************************************************************************/
+/*                                 Settings                                   */
+/******************************************************************************/
+
+SimpleSettingsPage::SimpleSettingsPage(QWidget *parent): QWidget(parent)
+{
+	QVBoxLayout *l = new QVBoxLayout(this);
+	l->addWidget(makeTitle(tr("Settings")));
+
+	QLabel *infos = new QLabel(tr("Films and series"));
+	infos->setStyleSheet("font-size: 14pt; font-weight: bold;");
+	l->addSpacing(8);
+	l->addWidget(infos);
+
+	l->addWidget(makeHint(tr("Language of the summaries, and of the files proposed first when their name says it:")));
+	QComboBox *language = new QComboBox;
+	language->addItem(tr("Automatic"), QString());
+	language->addItem(QString::fromUtf8("Français"), "fr");
+	language->addItem("English", "en");
+	language->setCurrentIndex(qMax(0, language->findData(Settings->valueFromGroup("SimpleUi", "InfoLanguage", QString()).toString())));
+	connect(language, QOverload<int>::of(&QComboBox::activated), this, [language](int i)
+	{ Settings->setValueToGroup("SimpleUi", "InfoLanguage", language->itemData(i).toString()); });
+	QHBoxLayout *line = new QHBoxLayout;
+	line->addWidget(language);
+	line->addStretch(1);
+	l->addLayout(line);
+
+	l->addSpacing(8);
+	QLabel *about = makeHint(tr("TMDB key. Without it, summaries come from Wikipedia. With it, they come from The Movie Database: rating, "
+	                            "titles of the episodes, a poster for each season.\n"
+	                            "The key is free: make an account on themoviedb.org, then open themoviedb.org/settings/api, ask for a key and "
+	                            "paste it here. Either of the two keys shown there works. RetroShare uses it through Tor only."));
+	about->setTextInteractionFlags(Qt::TextSelectableByMouse);
+	l->addWidget(about);
+
+	QHBoxLayout *bar = new QHBoxLayout;
+	mKey = new QLineEdit;
+	mKey->setPlaceholderText(tr("Paste your TMDB key"));
+	mKey->setText(Settings->valueFromGroup("SimpleUi", "TmdbKey", QString()).toString());
+	mKey->setCursorPosition(0);
+	mSave = new QPushButton(tr("Check and save"));
+	mSave->setObjectName("primary");
+	mRemove = new QPushButton(tr("Remove"));
+	mRemove->setVisible(!mKey->text().isEmpty());
+	bar->addWidget(mKey, 1);
+	bar->addWidget(mSave);
+	bar->addWidget(mRemove);
+	l->addLayout(bar);
+
+	mState = makeHint(mKey->text().isEmpty()? QString() : tr("A key is saved."));
+	l->addWidget(mState);
+	l->addStretch(1);
+	l->addWidget(makeHint(tr("This product uses the TMDB API but is not endorsed or certified by TMDB.")));
+
+	connect(mSave, SIGNAL(clicked()), this, SLOT(saveKey()));
+	connect(mKey, SIGNAL(returnPressed()), this, SLOT(saveKey()));
+	connect(mRemove, &QPushButton::clicked, this, [this]()
+	{
+		Settings->setValueToGroup("SimpleUi", "TmdbKey", QString());
+		mKey->clear();
+		mRemove->hide();
+		mState->setText(tr("Key removed: summaries come from Wikipedia."));
+	});
+}
+
+void SimpleSettingsPage::saveKey()
+{
+	const QString key = mKey->text().simplified().remove(' ');
+	if(key.isEmpty() || !mSave->isEnabled())
+		return;
+	mSave->setEnabled(false);
+	mState->setText(tr("Checking the key with TMDB, through Tor..."));
+	checkKey(key, 5);
+}
+
+// Its own request: torGet() does not tell a wrong key from a site that does not answer.
+void SimpleSettingsPage::checkKey(const QString& key, int tries)
+{
+	QNetworkAccessManager *nam = torWeb();
+	const int circuit = sWebCircuit;
+	QNetworkReply *reply = nam? nam->get(webRequest(tmdbUrl("authentication", {}, key), key)) : nullptr;
+	if(!reply)
+	{
+		mSave->setEnabled(true);
+		mState->setText(tr("Tor is not running: try again in a moment."));
+		return;
+	}
+	connect(reply, &QNetworkReply::finished, this, [this,reply,key,tries,circuit]()
+	{
+		reply->deleteLater();
+		const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+		if(status != 200 && status != 401 && tries > 1)
+		{
+			if(circuit == sWebCircuit)
+				++sWebCircuit;	// another Tor exit
+			QTimer::singleShot(500, this, [this,key,tries]() { checkKey(key, tries - 1); });
+			return;
+		}
+		mSave->setEnabled(true);
+		if(status == 401)
+		{
+			mState->setText(tr("TMDB refuses this key: check that all of it was copied. It was not saved."));
+			return;
+		}
+		Settings->setValueToGroup("SimpleUi", "TmdbKey", key);
+		mKey->setText(key);
+		mKey->setCursorPosition(0);
+		mRemove->show();
+		mState->setText(status == 200? tr("The key works: it is used from now on.") : tr("Saved, but TMDB did not answer: not checked yet."));
+	});
+}
+
+/******************************************************************************/
 /*                                  Window                                    */
 /******************************************************************************/
 
@@ -3443,7 +4356,7 @@ SimpleWindow::SimpleWindow(QWidget *parent): QMainWindow(parent)
 	mMenu->setObjectName("menu");
 	mMenu->setFixedWidth(210);
 	// Only pages that work: a page joins the menu when it is done.
-	mMenu->addItems({ tr("New releases"), tr("Search"), tr("Downloads"), tr("Media"), tr("Friends"), tr("Channels") });
+	mMenu->addItems({ tr("New releases"), tr("Search"), tr("Downloads"), tr("Media"), tr("Friends"), tr("Channels"), tr("Settings") });
 	sl->addWidget(mMenu, 1);
 
 	QPushButton *classic = new QPushButton(tr("Classic interface"));
@@ -3472,6 +4385,7 @@ SimpleWindow::SimpleWindow(QWidget *parent): QMainWindow(parent)
 	mPages->addWidget(new SimpleMediaPage);
 	mPages->addWidget(new SimpleFriendsPage);
 	mPages->addWidget(new SimpleChannelsPage);
+	mPages->addWidget(new SimpleSettingsPage);
 	for(int i = 0; i < mPages->count(); ++i)
 		mPages->widget(i)->setContentsMargins(24, 16, 24, 16);
 	h->addWidget(mPages, 1);
