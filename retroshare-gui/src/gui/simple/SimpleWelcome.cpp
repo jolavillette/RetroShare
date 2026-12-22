@@ -253,6 +253,11 @@ SimpleLogin::SimpleLogin(const RsPeerId& id, const QString& nickname, QWidget *p
 	classicButton->setAutoDefault(false);
 	l->addWidget(classicButton);
 
+	QLabel *version = new QLabel(tr("Version %1").arg(RsApplication::retroshareVersion()));
+	version->setStyleSheet("color: #7B8494; font-size: 9pt;");
+	version->setAlignment(Qt::AlignCenter);
+	l->addWidget(version);
+
 	connect(mOpen, SIGNAL(clicked()), this, SLOT(open()));
 	connect(classicButton, SIGNAL(clicked()), this, SLOT(classic()));
 	mPassword->setFocus();

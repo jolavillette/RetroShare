@@ -40,6 +40,7 @@
 #include <QVBoxLayout>
 
 #include "gui/MainWindow.h"
+#include "rshare.h"
 #include "gui/settings/rsharesettings.h"
 #include "util/misc.h"
 #include <QFile>
@@ -1912,13 +1913,14 @@ void SimpleSearchPage::askFilms(const QString& lang, const QString& query)
 {
 	// One question gives the titles, the years, the addresses of the posters and the titles in the other language.
 	QStringList words;
-	for(const QString& w: query.split(QRegularExpression("[\\s\"]+"), Qt::SkipEmptyParts))
-		words << "intitle:\"" + w + "\"";
+	// Without quotes: "amant" also finds "Les Amants du Pont-Neuf" and "L'Amant".
+	for(const QString& w: plainWordsKeepingAccents(query).split(' ', Qt::SkipEmptyParts))
+		words << "intitle:" + w;
 	const QString infobox = mKind == "films"? (lang == "en"? QString("Infobox film") : QString::fromUtf8("Infobox Cinéma (film)"))
 	                                        : (lang == "en"? QString("Infobox television") : QString::fromUtf8("Infobox Série télévisée"));
 	const std::vector<std::pair<QString,QString>> items = {
 		{ "action", "query" }, { "format", "json" }, { "generator", "search" },
-		{ "gsrsearch", words.join(' ') + " hastemplate:\"" + infobox + "\"" }, { "gsrlimit", "30" },
+		{ "gsrsearch", words.join(' ') + " hastemplate:\"" + infobox + "\"" }, { "gsrlimit", "50" },
 		{ "prop", "pageimages|description|langlinks" }, { "piprop", "thumbnail" }, { "pithumbsize", "300" },
 		{ "pilimit", "50" }, { "pilicense", "any" }, { "lllang", lang == "en"? "fr" : "en" }, { "lllimit", "50" } };
 	QUrl url(QString("https://%1.wikipedia.org/w/api.php").arg(lang));
@@ -1993,6 +1995,8 @@ void SimpleSearchPage::addFilms(const QString& lang, const QByteArray& page_list
 	{
 		showFilms();
 		fetchPosters();
+		if(mPending == 0)
+			askEnglishPosters();
 	}
 	else if(mPending == 0)
 		filmsFailed(mFilmsRefused? tr("Wikipedia does not answer: here are the files with these words.") :
@@ -2022,6 +2026,63 @@ QPixmap SimpleSearchPage::posterOfFilm(const Film& f) const
 	QPainter painter(&card);
 	painter.drawPixmap((card.width() - in.width()) / 2, (card.height() - in.height()) / 2, in);
 	return card;
+}
+
+// The French Wikipedia has hardly any poster: the ones of the films it found are asked to their English pages, all
+// at once; a followed channel may have the others.
+void SimpleSearchPage::askEnglishPosters()
+{
+	QStringList titles;
+	for(Film& f: mFilms)
+	{
+		if(f.asked || !f.picture.isEmpty() || !f.data.isEmpty())
+			continue;
+		f.asked = true;
+		for(const QString& t: { f.fr, f.en })
+		{
+			auto known = posterIndex().byName.find(seriesKey(withoutBrackets(t)));
+			if(f.data.isEmpty() && !t.isEmpty() && known != posterIndex().byName.end())
+				f.data = known->second;
+		}
+		if(f.data.isEmpty() && !f.en.isEmpty() && titles.size() < 50)
+			titles << f.en;
+	}
+	showFilms();
+	if(titles.isEmpty())
+		return;
+
+	QUrl url("https://en.wikipedia.org/w/api.php");
+	QUrlQuery q;
+	for(const auto& i: std::vector<std::pair<QString,QString>>{ { "action", "query" }, { "format", "json" },
+	        { "redirects", "1" }, { "prop", "pageimages" }, { "piprop", "thumbnail" }, { "pithumbsize", "300" },
+	        { "pilimit", "50" }, { "pilicense", "any" }, { "titles", titles.join('|') } })
+		q.addQueryItem(i.first, QString::fromLatin1(QUrl::toPercentEncoding(i.second)));
+	url.setQuery(q);
+
+	const uint32_t films_id = mFilmsCount;
+	torGet(url, this, [this,films_id](const QByteArray& page_list)
+	{
+		if(mFilmsCount != films_id)
+			return;
+		const QJsonObject query = QJsonDocument::fromJson(page_list).object()["query"].toObject();
+		std::map<QString,QString> old_name;	// of a page that moved
+		for(const QJsonValue& v: query["redirects"].toArray())
+			old_name[v.toObject()["to"].toString()] = v.toObject()["from"].toString();
+		for(const QJsonValue& v: query["pages"].toObject())
+		{
+			const QString title = v.toObject()["title"].toString();
+			const QJsonObject thumb = v.toObject()["thumbnail"].toObject();
+			if(thumb.isEmpty())
+				continue;
+			for(Film& f: mFilms)
+				if(f.picture.isEmpty() && f.data.isEmpty() && (f.en == title || (old_name.count(title) && f.en == old_name[title])))
+				{
+					f.picture = thumb["source"].toString();
+					f.wide = thumb["width"].toInt() >= thumb["height"].toInt();
+				}
+		}
+		fetchPosters();
+	});
 }
 
 // The main picture of some pages is the title alone, the poster is further down: the picture that is higher than
@@ -2067,12 +2128,27 @@ void SimpleSearchPage::findPosterOnPage(size_t film)
 
 void SimpleSearchPage::showFilms()
 {
-	mGrid->clear();
+	// The nearest to the words typed first: "L'Amant" before "Les Maris, les Femmes, les Amants".
+	const QStringList typed = plainWords(mQuery->text());
+	static const QStringList articles = { "the", "a", "an", "le", "la", "les", "un", "une", "l" };
+	std::vector<std::pair<int,int>> order;
 	for(size_t i = 0; i < mFilms.size(); ++i)
 	{
+		int extra = 0;
+		for(const QString& w: plainWords(shownTitle(mFilms[i])))
+			extra += typed.contains(w)? 0 : articles.contains(w)? 0 : 1;
+		order.push_back({ extra, int(i) });
+	}
+	std::stable_sort(order.begin(), order.end(), [](const std::pair<int,int>& a, const std::pair<int,int>& b) { return a.first < b.first; });
+
+	mGrid->clear();
+	for(const auto& o: order)
+	{
+		const int i = o.second;
 		const Film& f = mFilms[i];
 		QListWidgetItem *it = new QListWidgetItem(QIcon(posterOfFilm(f)), shownTitle(f) + (f.year.isEmpty()? QString() : " (" + f.year + ")"));
-		it->setData(Qt::UserRole, int(i));
+		it->setData(Qt::UserRole, i);
+		it->setSizeHint(mGrid->gridSize());	// room for two lines of title, whatever the first film's needs
 		it->setToolTip(f.title(false) + (f.fr.isEmpty() || f.title(true) == f.title(false)? QString() : "\n" + f.title(true)));
 		mGrid->addItem(it);
 	}
@@ -2093,6 +2169,7 @@ void SimpleSearchPage::fetchPosters()
 		const QString address = mFilms[i].picture;
 		const QString kept = webPosterFile("film" + QString::fromLatin1(QCryptographicHash::hash(address.toUtf8(), QCryptographicHash::Sha1).toHex()));
 		mFilms[i].picture.clear();	// asked
+		mFilms[i].asked = true;
 
 		auto show = [this,i](const QByteArray& data)
 		{
@@ -2100,8 +2177,9 @@ void SimpleSearchPage::fetchPosters()
 			if(!p.loadFromData(data))
 				return false;
 			mFilms[i].data = data;
-			if(QListWidgetItem *it = mGrid->item(int(i)))
-				it->setIcon(QIcon(posterOfFilm(mFilms[i])));
+			for(int row = 0; row < mGrid->count(); ++row)
+				if(mGrid->item(row)->data(Qt::UserRole).toInt() == int(i))
+					mGrid->item(row)->setIcon(QIcon(posterOfFilm(mFilms[i])));
 			if(mFilm == int(i))
 				mFilmPoster->setPixmap(posterOfFilm(mFilms[i]));
 			return true;
@@ -2655,6 +2733,16 @@ SimpleWindow::SimpleWindow(QWidget *parent): QMainWindow(parent)
 	quit->setToolTip(tr("Stop RetroShare"));
 	sl->addWidget(quit);
 	connect(quit, SIGNAL(clicked()), this, SLOT(close()));	// the same question as the window's close button
+
+	// The version, to copy in a report; the library's in the tooltip.
+	QLabel *version = new QLabel(tr("Version %1").arg(RsApplication::retroshareVersion()));
+	version->setStyleSheet("color: #7B8494; font-size: 9pt; padding: 2px 6px;");
+	version->setAlignment(Qt::AlignCenter);
+	version->setWordWrap(true);
+	version->setFixedWidth(210);
+	version->setTextInteractionFlags(Qt::TextSelectableByMouse);
+	version->setToolTip(tr("Library: %1").arg(QString::fromUtf8(RsInit::libRetroShareVersion())));
+	sl->addWidget(version);
 	h->addWidget(side);
 
 	mPages = new QStackedWidget;

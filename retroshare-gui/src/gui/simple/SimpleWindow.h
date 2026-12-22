@@ -67,6 +67,7 @@ private:
 		QString en, fr;	// page titles, "The Matrix", "Matrix (film)"; empty if there is no such page
 		QString year;
 		QString picture;	// address of its poster
+		bool asked = false;	// its English page was asked for a poster
 		bool wide = false;	// that picture is wider than high: the title only
 		QByteArray data;	// the poster once it came
 		QString title(bool french) const;	// as shown: without what is in brackets
@@ -80,6 +81,7 @@ private:
 	void showFilms();
 	void fetchPosters();
 	void findPosterOnPage(size_t film);
+	void askEnglishPosters();
 	QPixmap posterOfFilm(const Film& f) const;
 	void filmsFailed(const QString& why);
 	bool isFileOfFilm(const QString& file) const;
