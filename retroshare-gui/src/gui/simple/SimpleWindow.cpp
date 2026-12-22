@@ -80,6 +80,8 @@
 #include "util/rsthreads.h"
 
 #include <QPainter>
+#include <QMouseEvent>
+#include <QKeyEvent>
 #include <QDateTime>
 #include <QDialog>
 #include <QTextBrowser>
@@ -119,10 +121,11 @@ static bool requestStreaming(const std::string& name, const RsFileHash& hash, ui
 static const QSize POSTER_SIZE(150, 210);
 static QPixmap drawnPoster(const QString& title);
 // The number of this version of the simple interface, shown under the menu.
-static const int SIMPLE_BUILD = 7;
+static const int SIMPLE_BUILD = 8;
 
 static QStringList plainWords(const QString& text);
 static bool hasWords(const QString& text, const QStringList& words);
+static QString withoutBrackets(QString title);
 static bool startPlayer(const QString& path);
 static bool episodeOf(const QString& file, int& season, int& episode);
 static int seasonOf(const QString& title, const QString& text);
@@ -152,6 +155,20 @@ static void webPoster(const QString& name, const QString& kind, QObject *context
 static const int ROLE_POSTER_KEY = Qt::UserRole + 5;
 static const int ROLE_POSTER_KIND = Qt::UserRole + 6;
 static const int ROLE_HAS_POSTER = Qt::UserRole + 7;
+
+// A click on a picture shows it large over the window. "at" gives the picture at a place of the widget, no data if
+// there is none there; "wait" where a double click does something else.
+struct ShownPicture { QByteArray data; QString name, kind; };	// name and kind: to look for a larger one, or empty
+static void enlargeOnClick(QWidget *widget, bool wait, std::function<ShownPicture(const QPoint&)> at);
+static void rememberSource(const QByteArray& picture, const QString& address);
+static ShownPicture pictureOfFile(const QString& file_name, const RsFileHash& hash);
+static QTreeWidgetItem *rowOfPicture(const QTreeWidget *list, int column, const QPoint& pos);
+static void setPoster(QLabel *label, const QPixmap& shown, const QByteArray& picture)
+{
+	label->setPixmap(shown);
+	label->setProperty("picture", picture);
+	label->setCursor(picture.isEmpty()? Qt::ArrowCursor : Qt::PointingHandCursor);
+}
 
 // Every search row has a picture of the same size, empty when there is no poster: rows aligned, one height.
 static QPixmap posterFrame(const QPixmap& poster = QPixmap(), const QSize& size = SEARCH_POSTER_SIZE)
@@ -566,6 +583,13 @@ SimpleSearchPage::SimpleSearchPage(QWidget *parent): QWidget(parent), mKind("all
 	mFilmPoster = new QLabel;
 	mFilmPoster->setAlignment(Qt::AlignTop);
 	beside->addWidget(mFilmPoster);
+	enlargeOnClick(mFilmPoster, false, [this](const QPoint&)
+	{
+		if(mFilm < 0)
+			return ShownPicture();
+		const Film& f = mFilms[mFilm];
+		return ShownPicture{ mFilmPoster->property("picture").toByteArray(), withoutBrackets(f.fr.isEmpty()? f.en : f.fr), f.series? "series" : "films" };
+	});
 	QVBoxLayout *about = new QVBoxLayout;
 	mFacts = new QLabel;
 	mFacts->setTextFormat(Qt::PlainText);
@@ -698,6 +722,11 @@ SimpleSearchPage::SimpleSearchPage(QWidget *parent): QWidget(parent), mKind("all
 	connect(mResults->verticalScrollBar(), SIGNAL(valueChanged(int)), mButtonsTimer, SLOT(start()));
 	connect(mResults->header(), SIGNAL(sortIndicatorChanged(int,Qt::SortOrder)), mButtonsTimer, SLOT(start()));
 	mResults->viewport()->installEventFilter(this);
+	enlargeOnClick(mResults->viewport(), true, [this](const QPoint& pos)
+	{
+		const QTreeWidgetItem *it = rowOfPicture(mResults, SEARCH_COL_NAME, pos);
+		return it? pictureOfFile(it->text(SEARCH_COL_NAME), RsFileHash(it->data(SEARCH_COL_NAME, ROLE_HASH).toString().toStdString())) : ShownPicture();
+	});
 	connect(mEpisodes->verticalScrollBar(), SIGNAL(valueChanged(int)), mButtonsTimer, SLOT(start()));
 	mEpisodes->viewport()->installEventFilter(this);
 }
@@ -1236,6 +1265,11 @@ SimpleDownloadsPage::SimpleDownloadsPage(QWidget *parent): QWidget(parent), mLoo
 	connect(mOpen, SIGNAL(clicked()), this, SLOT(openFolder()));
 	connect(mPlay, SIGNAL(clicked()), this, SLOT(play()));
 	connect(mList, SIGNAL(itemDoubleClicked(QTreeWidgetItem*,int)), this, SLOT(play()));
+	enlargeOnClick(mList->viewport(), true, [this](const QPoint& pos)
+	{
+		const QTreeWidgetItem *it = rowOfPicture(mList, DL_COL_NAME, pos);
+		return it? pictureOfFile(it->text(DL_COL_NAME), hashOf(it)) : ShownPicture();
+	});
 	connect(mList, SIGNAL(itemSelectionChanged()), this, SLOT(updateButtons()));
 
 	mTimer = new QTimer(this);
@@ -2531,7 +2565,7 @@ static void torGet(const QUrl& url, QObject *context, std::function<void(const Q
 }
 
 // The same page, kept in the profile for a month under a name without any key in it.
-static void torGetKept(const QUrl& url, const QString& name, QObject *context, std::function<void(const QByteArray&)> done)
+static void torGetKept(const QUrl& url, const QString& name, QObject *context, std::function<void(const QByteArray&)> done, int tries = 5)
 {
 	const QString dir = QString::fromUtf8(RsAccounts::AccountDirectory().c_str()) + "/simple-infos";
 	QDir().mkpath(dir);
@@ -2552,7 +2586,7 @@ static void torGetKept(const QUrl& url, const QString& name, QObject *context, s
 		if(!data.isEmpty() && f.open(QIODevice::WriteOnly))
 			f.write(data);
 		done(data);
-	});
+	}, tries);
 }
 
 // The language of the summaries: the one chosen in the settings, else French if RetroShare or the computer is.
@@ -2624,7 +2658,7 @@ static void webPosterIn(const QStringList& langs, const QString& name, const QSt
 			}
 			return;
 		}
-		torGet(QUrl(image), context, [name,done](const QByteArray& data)
+		torGet(QUrl(image), context, [name,image,done](const QByteArray& data)
 		{
 			QPixmap p;
 			if(data.isEmpty() || !p.loadFromData(data))
@@ -2636,6 +2670,7 @@ static void webPosterIn(const QStringList& langs, const QString& name, const QSt
 			QFile f(webPosterFile(name));
 			if(f.open(QIODevice::WriteOnly))
 				f.write(data);
+			rememberSource(data, image);
 			refusedNames().erase(name);
 			RsInfo() << "Poster lookup: found for \"" << name.toStdString() << "\"";
 			done(p.scaled(SEARCH_POSTER_SIZE, Qt::KeepAspectRatio, Qt::SmoothTransformation));
@@ -2683,7 +2718,8 @@ static void tmdbPoster(const QString& name, const QString& kind, QObject *contex
 			done(QPixmap());
 			return;
 		}
-		torGet(QUrl("https://image.tmdb.org/t/p/w185" + poster), context, [name,done](const QByteArray& data)
+		const QString address = "https://image.tmdb.org/t/p/w185" + poster;
+		torGet(QUrl(address), context, [name,address,done](const QByteArray& data)
 		{
 			QPixmap p;
 			if(data.isEmpty() || !p.loadFromData(data))
@@ -2694,6 +2730,7 @@ static void tmdbPoster(const QString& name, const QString& kind, QObject *contex
 			QFile f(webPosterFile(name));
 			if(f.open(QIODevice::WriteOnly))
 				f.write(data);
+			rememberSource(data, address);
 			done(p);
 		});
 	});
@@ -2716,6 +2753,247 @@ static void webPoster(const QString& name, const QString& kind, QObject *context
 		else if(guard)
 			webPosterIn({ "en", "fr" }, name, kind, guard.data(), done);	// the English one has the posters
 	});
+}
+
+/******************************************************************************/
+/*                             A picture, large                               */
+/******************************************************************************/
+
+// Where a kept picture came from, by its content: the same picture is kept for the film, the file and the name.
+static QString sourceFile(const QByteArray& picture)
+{
+	return webPosterFile("source" + QString::fromLatin1(QCryptographicHash::hash(picture, QCryptographicHash::Sha1).toHex()));
+}
+
+static void rememberSource(const QByteArray& picture, const QString& address)
+{
+	QFile f(sourceFile(picture));
+	if(!f.exists() && f.open(QIODevice::WriteOnly))
+		f.write(address.toUtf8());
+}
+
+// The addresses of larger ones, to try in this order.
+static QStringList largerAddresses(const QString& address)
+{
+	QString large = address;
+	if(address.startsWith("https://image.tmdb.org/"))
+		return { large.replace("/w185/", "/w780/") };
+	static const QRegularExpression size("/([^/]*?)\\d+px-([^/]*)$");
+	if(!address.contains("/thumb/") || !size.match(address).hasMatch())
+		return {};
+	large.replace(size, "/\\1960px-\\2");
+	QString whole = address.left(address.lastIndexOf('/'));
+	whole.replace("/thumb/", "/");
+	static const QRegularExpression drawn("\\.(svg|pdf|tiff?|xcf)$", QRegularExpression::CaseInsensitiveOption);
+	if(drawn.match(whole).hasMatch())
+		return { large };
+	// Posters under copyright are small files on one Wikipedia; the pictures all of them share may be huge.
+	return address.contains("/wikipedia/commons/")? QStringList{ large, whole } : QStringList{ whole, large };
+}
+
+// A channel's picture has no other one; else a larger one may be found by the name.
+static ShownPicture pictureOfFile(const QString& file_name, const RsFileHash& hash)
+{
+	QFile kept(downloadPosterFile(hash));
+	ShownPicture p;
+	if(!hash.isNull() && kept.open(QIODevice::ReadOnly))
+		p.data = kept.readAll();
+	else
+		p.data = knownPosterFor(file_name, hash);
+	if(channelPosterFor(file_name, hash).isEmpty())
+		p.name = searchNameOf(file_name, &p.kind);
+	return p;
+}
+
+static QTreeWidgetItem *rowOfPicture(const QTreeWidget *list, int column, const QPoint& pos)
+{
+	const int x = pos.x() - list->columnViewportPosition(column);
+	return x >= 0 && x < list->iconSize().width() + 8? list->itemAt(pos) : nullptr;
+}
+
+// The same poster in two sizes, not another one of the same film.
+static bool samePicture(const QPixmap& a, const QPixmap& b)
+{
+	if(a.isNull() || b.isNull() || qAbs(double(a.width()) / a.height() - double(b.width()) / b.height()) > 0.08)
+		return false;
+	static const int SIDE = 16, NEAR = 14;	// of 255
+	const QImage x = a.toImage().scaled(SIDE, SIDE, Qt::IgnoreAspectRatio, Qt::SmoothTransformation).convertToFormat(QImage::Format_RGB32);
+	const QImage y = b.toImage().scaled(SIDE, SIDE, Qt::IgnoreAspectRatio, Qt::SmoothTransformation).convertToFormat(QImage::Format_RGB32);
+	int difference = 0;
+	for(int i = 0; i < SIDE * SIDE; ++i)
+	{
+		const QRgb p = x.pixel(i % SIDE, i / SIDE), q = y.pixel(i % SIDE, i / SIDE);
+		difference += qAbs(qRed(p) - qRed(q)) + qAbs(qGreen(p) - qGreen(q)) + qAbs(qBlue(p) - qBlue(q));
+	}
+	return difference < 3 * SIDE * SIDE * NEAR;
+}
+
+namespace
+{
+/// Over the whole window until a click or Esc: the small picture at once, the larger one when it comes.
+class PictureView: public QWidget
+{
+public:
+	PictureView(QWidget *window, const ShownPicture& picture): QWidget(window), mPressed(false)
+	{
+		setAttribute(Qt::WA_DeleteOnClose);
+		setCursor(Qt::PointingHandCursor);
+		mPicture.loadFromData(picture.data);
+		setGeometry(window->rect());
+		window->installEventFilter(this);
+		show();
+		raise();
+		setFocus();
+
+		QStringList larger;
+		QFile source(sourceFile(picture.data));
+		const bool known = source.open(QIODevice::ReadOnly);
+		if(known)
+			larger = largerAddresses(QString::fromUtf8(source.readAll()));
+		if(!larger.isEmpty())
+			get(larger);
+		else if(picture.name.length() >= 3 && (!known || !tmdbKey().isEmpty()))
+			lookUp(picture.name, picture.kind);
+	}
+
+protected:
+	void paintEvent(QPaintEvent *) override
+	{
+		QPainter painter(this);
+		painter.fillRect(rect(), QColor(0, 0, 0, 215));
+		if(mPicture.isNull())
+			return;
+		// The same place for the small one and the large one.
+		const QSize size = mPicture.size().scaled(this->size() - QSize(60, 60), Qt::KeepAspectRatio);
+		const QRect place(QPoint((width() - size.width()) / 2, (height() - size.height()) / 2), size);
+		if(mPicture.hasAlphaChannel())
+			painter.fillRect(place, QColor("#D9DCE2"));	// logos are drawn for a white page
+		painter.setRenderHint(QPainter::SmoothPixmapTransform);
+		painter.drawPixmap(place, mPicture.scaled(size * devicePixelRatioF(), Qt::KeepAspectRatio, Qt::SmoothTransformation));
+	}
+	void mousePressEvent(QMouseEvent *) override { mPressed = true; }
+	void mouseReleaseEvent(QMouseEvent *) override { if(mPressed) close(); }
+	void keyPressEvent(QKeyEvent *event) override
+	{
+		if(event->key() == Qt::Key_Escape)
+			close();
+	}
+	bool eventFilter(QObject *object, QEvent *event) override
+	{
+		if(object == parentWidget() && event->type() == QEvent::Resize)
+			setGeometry(parentWidget()->rect());
+		return QWidget::eventFilter(object, event);
+	}
+
+private:
+	// Kept before the addresses were, or small where it came from: by its name, if that gives the same picture.
+	void lookUp(const QString& name, const QString& kind)
+	{
+		QFile before(webPosterFile(name));
+		const QByteArray kept = before.open(QIODevice::ReadOnly)? before.readAll() : QByteArray();
+		before.close();
+		auto found = [this,name,kept](const QPixmap& p)
+		{
+			QFile f(webPosterFile(name));
+			if(p.isNull() || !f.open(QIODevice::ReadOnly))
+				return;
+			const QByteArray data = f.readAll();
+			f.close();
+			QPixmap other;
+			if(other.loadFromData(data) && samePicture(mPicture, other))
+			{
+				QFile source(sourceFile(data));
+				if(source.open(QIODevice::ReadOnly))
+					get(largerAddresses(QString::fromUtf8(source.readAll())));
+			}
+			else if(!kept.isEmpty() && f.open(QIODevice::WriteOnly))
+				f.write(kept);	// the lookup replaced it
+		};
+		tmdbPoster(name, kind, this, [this,name,kind,found](const QPixmap& p)
+		{
+			if(p.isNull())
+				webPosterIn({ "en", "fr" }, name, kind, this, found);
+			else
+				found(p);
+		});
+	}
+
+	void get(QStringList addresses)
+	{
+		if(addresses.isEmpty())
+			return;
+		const QString address = addresses.takeFirst();
+		// One without that size answers with an error: the next one then, at once.
+		torGetKept(QUrl(address), "large " + address, this, [this,addresses](const QByteArray& data)
+		{
+			QPixmap p;
+			if(!p.loadFromData(data) || p.width() <= mPicture.width())
+			{
+				get(addresses);
+				return;
+			}
+			mPicture = p;
+			update();
+		}, addresses.isEmpty()? 5 : 1);
+	}
+
+	QPixmap mPicture;
+	bool mPressed;	// here: not the click that opened it
+};
+
+class PictureClick: public QObject
+{
+public:
+	PictureClick(QWidget *widget, bool wait, std::function<ShownPicture(const QPoint&)> at): QObject(widget), mWidget(widget), mAt(at), mPressed(false)
+	{
+		mTimer.setSingleShot(true);
+		mTimer.setInterval(wait? QApplication::doubleClickInterval() : 0);
+		connect(&mTimer, &QTimer::timeout, this, [this]()
+		{
+			const ShownPicture p = mAt(mPos);
+			if(!p.data.isEmpty())
+				new PictureView(mWidget->window(), p);
+		});
+		widget->installEventFilter(this);
+	}
+
+protected:
+	bool eventFilter(QObject *object, QEvent *event) override
+	{
+		if(event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseButtonRelease)
+		{
+			const QMouseEvent *mouse = static_cast<QMouseEvent*>(event);
+			const bool plain = mouse->button() == Qt::LeftButton && !(mouse->modifiers() & (Qt::ControlModifier | Qt::ShiftModifier));
+			if(event->type() == QEvent::MouseButtonPress)
+			{
+				mPressed = plain;
+				mPos = mouse->pos();
+			}
+			else if(mPressed && plain && (mouse->pos() - mPos).manhattanLength() < QApplication::startDragDistance())
+				mTimer.start();
+			if(event->type() == QEvent::MouseButtonRelease)
+				mPressed = false;
+		}
+		else if(event->type() == QEvent::MouseButtonDblClick)
+		{
+			mTimer.stop();
+			mPressed = false;
+		}
+		return QObject::eventFilter(object, event);
+	}
+
+private:
+	QWidget *mWidget;
+	std::function<ShownPicture(const QPoint&)> mAt;
+	QTimer mTimer;
+	QPoint mPos;
+	bool mPressed;
+};
+}
+
+static void enlargeOnClick(QWidget *widget, bool wait, std::function<ShownPicture(const QPoint&)> at)
+{
+	new PictureClick(widget, wait, at);
 }
 
 /******************************************************************************/
@@ -2777,6 +3055,17 @@ SimpleMediaPage::SimpleMediaPage(QWidget *parent): QWidget(parent), mOnTile(null
 	connect(mFolder, SIGNAL(clicked()), this, SLOT(openFolder()));
 	connect(mDelete, SIGNAL(clicked()), this, SLOT(deleteSelected()));
 	connect(mGrid, SIGNAL(itemDoubleClicked(QListWidgetItem*)), this, SLOT(open()));
+	enlargeOnClick(mGrid->viewport(), true, [this](const QPoint& pos)
+	{
+		const QListWidgetItem *it = mGrid->itemAt(pos);
+		if(!it || pos.y() > mGrid->visualItemRect(it).top() + POSTER_SIZE.height())
+			return ShownPicture();
+		const QString key = it->data(ROLE_MEDIA_KEY).toString();	// the episodes of a series have its poster
+		for(const Media& m: mMedia)
+			if(m.key == key && !m.music)
+				return pictureOfFile(QFileInfo(m.path).fileName(), RsFileHash());
+		return ShownPicture();
+	});
 	connect(mGrid, SIGNAL(itemSelectionChanged()), this, SLOT(selectionChanged()));
 }
 
@@ -3483,17 +3772,18 @@ void SimpleSearchPage::fetchPosters()
 		mFilms[i].picture.clear();	// asked
 		mFilms[i].asked = mFilms[i].looked = true;
 
-		auto show = [this,i](const QByteArray& data)
+		auto show = [this,i,address](const QByteArray& data)
 		{
 			QPixmap p;
 			if(!p.loadFromData(data))
 				return false;
 			mFilms[i].data = data;
+			rememberSource(data, address);
 			for(int row = 0; row < mGrid->count(); ++row)
 				if(mGrid->item(row)->data(Qt::UserRole).toInt() == int(i))
 					mGrid->item(row)->setIcon(QIcon(posterOfFilm(mFilms[i])));
 			if(mFilm == int(i))
-				mFilmPoster->setPixmap(posterOfFilm(mFilms[i]).scaled(DETAILS_POSTER_SIZE, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+				setPoster(mFilmPoster, posterOfFilm(mFilms[i]).scaled(DETAILS_POSTER_SIZE, Qt::KeepAspectRatio, Qt::SmoothTransformation), mFilms[i].data);
 			return true;
 		};
 		QFile f(kept);
@@ -3543,7 +3833,7 @@ void SimpleSearchPage::lookUpPosters()
 				mFilms[i].data = kept.readAll();
 				showFilms();
 				if(mFilm == int(i))
-					mFilmPoster->setPixmap(posterOfFilm(mFilms[i]).scaled(DETAILS_POSTER_SIZE, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+					setPoster(mFilmPoster, posterOfFilm(mFilms[i]).scaled(DETAILS_POSTER_SIZE, Qt::KeepAspectRatio, Qt::SmoothTransformation), mFilms[i].data);
 			}
 			// Later: a kept picture calls back at once, from inside the loop.
 			QTimer::singleShot(0, this, [this]() { lookUpPosters(); });
@@ -3706,7 +3996,7 @@ void SimpleSearchPage::openFilm(QListWidgetItem *item)
 	const Film& f = mFilms[i];
 	const QString shown = shownTitle(f);
 	clearDetails();
-	mFilmPoster->setPixmap(posterOfFilm(f).scaled(DETAILS_POSTER_SIZE, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+	setPoster(mFilmPoster, posterOfFilm(f).scaled(DETAILS_POSTER_SIZE, Qt::KeepAspectRatio, Qt::SmoothTransformation), f.data);
 	mDetails->show();
 	mFilmTitle->setText(f.year.isEmpty()? shown : shown + " (" + f.year + ")");
 
@@ -4518,11 +4808,14 @@ void SimpleSearchPage::askSeason(int season)
 	if(!s.poster.isEmpty())
 	{
 		const QString path = s.poster;
-		torGetKept(QUrl("https://image.tmdb.org/t/p/w185" + path), "tmdb picture " + path, this, [this,id,season](const QByteArray& data)
+		torGetKept(QUrl("https://image.tmdb.org/t/p/w185" + path), "tmdb picture " + path, this, [this,id,season,path](const QByteArray& data)
 		{
 			QPixmap p;
 			if(id == mDetailsCount && season == mSeason && p.loadFromData(data))
-				mFilmPoster->setPixmap(p.scaled(DETAILS_POSTER_SIZE, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+			{
+				rememberSource(data, "https://image.tmdb.org/t/p/w185" + path);
+				setPoster(mFilmPoster, p.scaled(DETAILS_POSTER_SIZE, Qt::KeepAspectRatio, Qt::SmoothTransformation), data);
+			}
 			if(id == mDetailsCount && season != mSeason)
 				mSeasonInfo[season].asked = false;	// shown when the user comes back to it: it is kept by now
 		});
@@ -4631,7 +4924,9 @@ void SimpleNewsPage::openPost(int i)
 
 	QHBoxLayout *top = new QHBoxLayout;
 	QLabel *poster = new QLabel;
-	poster->setPixmap(posterOf(p));
+	setPoster(poster, posterOf(p), p.thumbnail);
+	const QByteArray thumbnail = p.thumbnail;
+	enlargeOnClick(poster, false, [thumbnail](const QPoint&) { return ShownPicture{ thumbnail, QString(), QString() }; });
 	top->addWidget(poster);
 	QVBoxLayout *right = new QVBoxLayout;
 	right->addWidget(makeTitle(p.title));
