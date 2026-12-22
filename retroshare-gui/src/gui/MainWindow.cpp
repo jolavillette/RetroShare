@@ -129,6 +129,7 @@
 
 #include "gui/connect/ConnectFriendWizard.h"
 #include "gui/RsGUIEventManager.h"
+#include "gui/simple/SimpleUi.h"
 #include "gui/common/RsCollectionDialog.h"
 #include "gui/common/RsUrlHandler.h"
 #include "settings/rsettingswin.h"
@@ -630,6 +631,9 @@ void MainWindow::initStackedPage()
 #endif
 
   /** Add icon on Action bar */
+#ifdef RS_SIMPLE_FIRST_START
+  addAction(new QAction(QIcon(), tr("Simple interface"), ui->toolBarAction), &MainWindow::showSimpleUi, SLOT(showSimpleUi()));
+#endif
   // I remove add a friend because it's in HOME ghibli
   //addAction(new QAction(QIcon(IMAGE_ADDFRIEND), tr("Add"), ui->toolBarAction), &MainWindow::addFriend, SLOT(addFriend()));
   //addAction(new QAction(QIcon(IMAGE_NEWRSCOLLECTION), tr("New"), ui->toolBarAction), &MainWindow::newRsCollection, SLOT(newRsCollection()));
@@ -708,6 +712,17 @@ void MainWindow::setNewPage(int page)
 	}
 }
 
+void MainWindow::showSimpleUi()
+{
+    SimpleUi::enter();
+}
+
+void MainWindow::setTrayIconVisible(bool visible)
+{
+    if(trayIcon)
+        trayIcon->setVisible(visible);
+}
+
 /** Creates a tray icon with a context menu and adds it to the system
  * notification area. */
 void MainWindow::createTrayIcon()
@@ -717,6 +732,9 @@ void MainWindow::createTrayIcon()
     if (sysTrayStatus) sysTrayStatus->trayMenu = trayMenu;
     QObject::connect(trayMenu, SIGNAL(aboutToShow()), this, SLOT(updateMenu()));
     toggleVisibilityAction = trayMenu->addAction(QIcon(IMAGE_RETROSHARE), tr("Show/Hide"), this, SLOT(toggleVisibilitycontextmenu()));
+#ifdef RS_SIMPLE_FIRST_START
+    trayMenu->addAction(QIcon(), tr("Simple interface"), this, SLOT(showSimpleUi()));
+#endif
     if (sysTrayStatus) sysTrayStatus->toggleVisibilityAction = toggleVisibilityAction;
 
     /* Create status menu */
