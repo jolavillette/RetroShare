@@ -128,7 +128,7 @@ option(RS_GXSCIRCLES  "Enable GXS circles in GUI"  ON )
 option(RS_GXSTHEWIRE  "Enable GXS The Wire in GUI" OFF)
 option(RS_GXSWIKIPOS  "Enable GXS Wiki in GUI"     OFF)
 option(RS_GUI_CMARK    "Enable CommonMark support in GUI"  OFF )
-option(RS_SIMPLE_FIRST_START "First start in the simple interface: a nickname, a Tor profile made by itself" OFF )
+option(RS_SIMPLE_FIRST_START "The simple interface, shown from the first start on; OFF: it is not in the program" OFF )
 set(RS_GXSIDENTITIES ON CACHE BOOL "Enable GXS identities in GUI" FORCE)
 set(RS_IDLE ON CACHE BOOL "Enable Idle support" FORCE)
 
@@ -225,8 +225,16 @@ endif()
 if(DEFINED RS_VERSION_SUFFIX AND NOT (RS_VERSION_SUFFIX STREQUAL ""))
 	set(PROJECT_VERSION_FULL "${PROJECT_VERSION}-${RS_VERSION_SUFFIX}")
 else()
-	include(GetGitRevisionDescription)
-	git_describe_working_tree(PROJECT_VERSION_FULL --dirty --match "v*.*.*")
+	# A source tarball of the super-project (build_scripts/make-source-tarball.sh)
+	# carries the output of git describe in ../Source_Version: read it first, the
+	# tarball may be unpacked inside another git repository (git-buildpackage).
+	if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../Source_Version")
+		file(READ "${CMAKE_CURRENT_SOURCE_DIR}/../Source_Version" PROJECT_VERSION_FULL)
+		string(STRIP "${PROJECT_VERSION_FULL}" PROJECT_VERSION_FULL)
+	else()
+		include(GetGitRevisionDescription)
+		git_describe_working_tree(PROJECT_VERSION_FULL --dirty --match "v*.*.*")
+	endif()
 	if(PROJECT_VERSION_FULL) # AND EXISTS ${PROJECT_SOURCE_DIR}/.git
 		string(SUBSTRING ${PROJECT_VERSION_FULL} 1 -1 PROJECT_VERSION_FULL)
 		string(FIND ${PROJECT_VERSION_FULL}- ${PROJECT_VERSION}- pos)
@@ -282,8 +290,34 @@ target_compile_definitions(${PROJECT_NAME}
 	RS_DIRECT_CHAT
 )
 
+# The channel the application updates itself from (Preferences > Updates), a
+# channel id; empty: the application does not update itself
+# (feature/gui-self-update-from-channel).
+set(RS_UPDATE_CHANNEL "" CACHE STRING "Channel id the application updates itself from (empty: no self-update)")
+if(RS_UPDATE_CHANNEL)
+	target_compile_definitions(${PROJECT_NAME} PRIVATE RS_UPDATE_CHANNEL="${RS_UPDATE_CHANNEL}")
+endif()
+
 if(RS_USE_NATIVE_DIALOGS)
 	target_compile_definitions(${PROJECT_NAME} PRIVATE RS_NATIVEDIALOGS)
+endif()
+
+# Diagnostics only: every MimeTextEdit (the chat inputs) logs a TEXTCURSOR-PROBE
+# line on stderr the moment its internal text cursor drops out of its document's
+# cursor set, the state that ends in a crash in ~QTextCursorPrivate when the
+# widget is destroyed. Reads Qt private headers, so Qt6 only.
+option(RS_TEXTCURSOR_PROBE "Log when a text edit's cursor drops out of its document (diagnostics, Qt6 only)" OFF)
+if(RS_TEXTCURSOR_PROBE)
+	if(NOT QT_VERSION_MAJOR EQUAL 6)
+		message(FATAL_ERROR "RS_TEXTCURSOR_PROBE needs Qt6")
+	endif()
+	if(NOT TARGET Qt6::GuiPrivate)
+		find_package(Qt6 COMPONENTS GuiPrivate REQUIRED)
+	endif()
+	target_sources(${PROJECT_NAME} PRIVATE
+		src/gui/common/TextCursorProbe.cpp src/gui/common/TextCursorProbe.h)
+	target_compile_definitions(${PROJECT_NAME} PRIVATE RS_TEXTCURSOR_PROBE)
+	target_link_libraries(${PROJECT_NAME} PRIVATE Qt6::GuiPrivate)
 endif()
 
 if(RS_SANITIZE)
@@ -399,6 +433,9 @@ if(WIN32)
 	set_target_properties(${PROJECT_NAME} PROPERTIES
 		ARCHIVE_OUTPUT_NAME "retroshare-gui"
 	)
+
+	# ShellExecuteExW and CoInitializeEx (gui/common/RsUrlHandler.cpp)
+	target_link_libraries(${PROJECT_NAME} PRIVATE shell32 ole32)
 
 	if(NOT BUILD_TYPE_UPPER IN_LIST DEV_BUILD_TYPES)
 		# Hide console window on Windows for release builds (Release)
@@ -649,6 +686,14 @@ if(RS_PACKAGE_RUNTIME_DEPENDENCIES AND APPLE)
 			"the runtime dependencies (RS_PACKAGE_RUNTIME_DEPENDENCIES)."
 		)
 	endif()
+	# Qt's own catalogs (qtbase_<language>.qm), which macdeployqt does not copy:
+	# the finish script takes them from there.
+	execute_process(
+		COMMAND "${qmake_location}" -query QT_INSTALL_TRANSLATIONS
+		OUTPUT_VARIABLE RS_QT_TRANSLATIONS_DIR
+		OUTPUT_STRIP_TRAILING_WHITESPACE
+		ERROR_QUIET
+	)
 	set(RS_MACOS_CODESIGN_IDENTITY "-" CACHE STRING
 		"identity to sign the application bundle with; - is an ad-hoc signature"
 	)
