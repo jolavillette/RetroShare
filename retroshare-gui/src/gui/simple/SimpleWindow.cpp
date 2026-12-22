@@ -350,6 +350,9 @@ SimpleSearchPage::SimpleSearchPage(QWidget *parent): QWidget(parent), mKind("fil
 	mResults->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
 	mResults->header()->setSectionResizeMode(SEARCH_COL_NAME, QHeaderView::Stretch);
 	mResults->header()->moveSection(SEARCH_COL_GET, 0);	// beside the name
+	// Thousands of rows: measure the ones on screen only.
+	mResults->setUniformRowHeights(true);
+	mResults->header()->setResizeContentsPrecision(0);
 	mResults->setIconSize(SEARCH_POSTER_SIZE);
 	mViews = new QStackedWidget;
 	mViews->addWidget(mGrid);
@@ -408,6 +411,19 @@ SimpleSearchPage::SimpleSearchPage(QWidget *parent): QWidget(parent), mKind("fil
 	mLookupTimer->setInterval(700);
 	connect(mLookupTimer, SIGNAL(timeout()), this, SLOT(lookUpVisiblePosters()));
 	connect(mResults->verticalScrollBar(), SIGNAL(valueChanged(int)), mLookupTimer, SLOT(start()));
+
+	mArrivedTimer = new QTimer(this);
+	mArrivedTimer->setSingleShot(true);
+	mArrivedTimer->setInterval(400);
+	connect(mArrivedTimer, SIGNAL(timeout()), this, SLOT(showArrived()));
+
+	mButtonsTimer = new QTimer(this);
+	mButtonsTimer->setSingleShot(true);
+	mButtonsTimer->setInterval(30);
+	connect(mButtonsTimer, SIGNAL(timeout()), this, SLOT(showButtons()));
+	connect(mResults->verticalScrollBar(), SIGNAL(valueChanged(int)), mButtonsTimer, SLOT(start()));
+	connect(mResults->header(), SIGNAL(sortIndicatorChanged(int,Qt::SortOrder)), mButtonsTimer, SLOT(start()));
+	mResults->viewport()->installEventFilter(this);
 }
 
 // Posters from the web for the rows on screen that no followed channel gives, a few at a time.
@@ -470,6 +486,8 @@ void SimpleSearchPage::search()
 	mQueries.clear();
 	mGrid->clear();
 	mResults->clear();
+	mRows.clear();
+	mArrived.clear();
 	mFilms.clear();
 	mFilm = -1;
 	mHidden.clear();
@@ -506,6 +524,8 @@ void SimpleSearchPage::searchFiles(const QStringList& queries)
 	++mSearchCount;
 	mViews->setCurrentIndex(1);
 	mResults->clear();
+	mRows.clear();
+	mArrived.clear();
 	mAsked.clear();
 	mHidden.clear();
 	mOthers->hide();
@@ -562,14 +582,46 @@ void SimpleSearchPage::gotFiles(uint32_t request, const std::vector<TurtleFileIn
 		return;
 
 	for(const TurtleFileInfoV2& f: results)
+		mArrived.push_back({ f.fHash, f.fName, f.fSize, r->second.query });
+	if(!mArrivedTimer->isActive())
+		mArrivedTimer->start();
+}
+
+// Answers come in many small parts, each from another friend: shown together a few times per second.
+void SimpleSearchPage::showArrived()
+{
+	std::vector<Found> arrived;
+	arrived.swap(mArrived);
+
+	mResults->setSortingEnabled(false);	// sorted once for all of them, below
+	for(const Found& f: arrived)
 	{
-		const QString name = QString::fromUtf8(f.fName.c_str());
+		const QString name = QString::fromUtf8(f.name.c_str());
 		if(mFilm < 0 || isFileOfFilm(name))
-			addResult(f.fHash, f.fName, f.fSize, r->second.query);
+			addResult(f.hash, f.name, f.size, f.query);
 		else if(isVideo(name))
-			mHidden.push_back({ f.fHash, f.fName, f.fSize, r->second.query });
+			mHidden.push_back(f);
 	}
+	mResults->setSortingEnabled(true);
+	mButtonsTimer->start();
 	showCount();
+}
+
+// The Download buttons of the rows on screen: a search may give thousands of rows, a widget in each would block the window.
+void SimpleSearchPage::showButtons()
+{
+	const QRect view = mResults->viewport()->rect();
+	for(QTreeWidgetItem *it = mResults->itemAt(view.topLeft() + QPoint(1, 1));
+	    it && mResults->visualItemRect(it).top() < view.bottom(); it = mResults->itemBelow(it))
+		if(!mResults->itemWidget(it, SEARCH_COL_GET))
+			setRowButtons(it, SEARCH_COL_GET, { rowButton(it, mGet, tr("Download")) });
+}
+
+bool SimpleSearchPage::eventFilter(QObject *object, QEvent *event)
+{
+	if(object == mResults->viewport() && (event->type() == QEvent::Resize || event->type() == QEvent::Show))
+		mButtonsTimer->start();
+	return QWidget::eventFilter(object, event);
 }
 
 SimpleSearchPage::~SimpleSearchPage()
@@ -583,22 +635,21 @@ void SimpleSearchPage::addResult(const RsFileHash& hash, const std::string& name
 	const QString h = QString::fromStdString(hash.toStdString());
 
 	// The same file from several sources: one row, more sources.
-	for(int i = 0; i < mResults->topLevelItemCount(); ++i)
+	const auto known = mRows.constFind(h);
+	if(known != mRows.constEnd())
 	{
-		QTreeWidgetItem *it = mResults->topLevelItem(i);
-
-		if(it->data(SEARCH_COL_NAME, ROLE_HASH).toString() == h)
-		{
-			// Both titles of a film find the same files: the sources of one query, not of the two.
-			const int count = it->data(SEARCH_COL_NAME, ROLE_COUNT + query).toInt() + 1;
-			it->setData(SEARCH_COL_NAME, ROLE_COUNT + query, count);
-			if(count > it->data(SEARCH_COL_SOURCES, Qt::DisplayRole).toInt())
-				it->setData(SEARCH_COL_SOURCES, Qt::DisplayRole, count);
-			return;
-		}
+		// Both titles of a film find the same files: the sources of one query, not of the two.
+		QTreeWidgetItem *it = known.value();
+		const int count = it->data(SEARCH_COL_NAME, ROLE_COUNT + query).toInt() + 1;
+		it->setData(SEARCH_COL_NAME, ROLE_COUNT + query, count);
+		if(count > it->data(SEARCH_COL_SOURCES, Qt::DisplayRole).toInt())
+			it->setData(SEARCH_COL_SOURCES, Qt::DisplayRole, count);
+		return;
 	}
 
 	QTreeWidgetItem *it = new QTreeWidgetItem;
+	mRows.insert(h, it);
+	it->setSizeHint(SEARCH_COL_GET, QSize(110, 34));	// its button comes when the row shows
 	it->setText(SEARCH_COL_NAME, QString::fromUtf8(name.c_str()));
 	it->setData(SEARCH_COL_NAME, ROLE_HASH, h);
 	it->setData(SEARCH_COL_NAME, ROLE_SIZE, QVariant::fromValue<qulonglong>(size));
@@ -609,14 +660,13 @@ void SimpleSearchPage::addResult(const RsFileHash& hash, const std::string& name
 	if(mFilm >= 0)
 	{
 		mResults->addTopLevelItem(it);
-		setRowButtons(it, SEARCH_COL_GET, { rowButton(it, mGet, tr("Download")) });	// its poster is beside the list
+		// its poster is beside the list
 		return;
 	}
 	const QPixmap poster = searchPosterFor(QString::fromUtf8(name.c_str()), RsFileHash(h.toStdString()));
 	it->setIcon(SEARCH_COL_NAME, QIcon(posterFrame(poster)));
 	it->setData(SEARCH_COL_NAME, ROLE_HAS_POSTER, !poster.isNull());
 	mResults->addTopLevelItem(it);
-	setRowButtons(it, SEARCH_COL_GET, { rowButton(it, mGet, tr("Download")) });
 
 	if(!poster.isNull())
 		return;
@@ -2900,8 +2950,11 @@ void SimpleSearchPage::showOthers()
 {
 	const std::vector<Found> others = mHidden;
 	mHidden.clear();
+	mResults->setSortingEnabled(false);
 	for(const Found& o: others)
 		addResult(o.hash, o.name, o.size, o.query);
+	mResults->setSortingEnabled(true);
+	mButtonsTimer->start();
 	showCount();
 }
 

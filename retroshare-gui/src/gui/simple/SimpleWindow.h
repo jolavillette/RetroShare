@@ -19,6 +19,7 @@
  *******************************************************************************/
 #pragma once
 
+#include <QHash>
 #include <QMainWindow>
 #include <QWidget>
 #include <map>
@@ -50,10 +51,15 @@ public:
 	explicit SimpleSearchPage(QWidget *parent = nullptr);
 	~SimpleSearchPage() override;
 
+protected:
+	bool eventFilter(QObject *object, QEvent *event) override;
+
 private slots:
 	void search();
 	void download(QTreeWidgetItem *item);
 	void downloadSelected();
+	void showButtons();
+	void showArrived();
 	void lookUpVisiblePosters();
 	void sendSearch();
 	void openFilm(QListWidgetItem *item);
@@ -94,6 +100,10 @@ private:
 	QListWidget *mGrid;
 	QPushButton *mBack;
 	QPushButton *mGet;
+	QTimer *mButtonsTimer;
+	QTimer *mArrivedTimer;
+	std::vector<Found> mArrived;	// results not in the list yet
+	QHash<QString,QTreeWidgetItem*> mRows;	// the rows of mResults by hash
 	QPushButton *mOthers;	// shows the files that have the words of the film but may be another one
 	QLabel *mFilmTitle;
 	QLabel *mFilmPoster;
