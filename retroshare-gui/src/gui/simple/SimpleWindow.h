@@ -151,6 +151,38 @@ private:
 	std::set<QString> mAsked;	// film and series names already looked up since the start
 };
 
+/// The films, series and music already downloaded: found again by name, and played.
+class SimpleMediaPage: public QWidget
+{
+	Q_OBJECT
+public:
+	explicit SimpleMediaPage(QWidget *parent = nullptr);
+
+private slots:
+	void refresh();
+	void fill();
+	void open();
+	void openFolder();
+	void back();
+	void selectionChanged();
+	void lookUpPosters();
+
+private:
+	struct Media { QString path; QString name; QString key; bool series; bool music; qint64 when; quint64 size; };
+
+	QLineEdit *mSearch;
+	QListWidget *mGrid;
+	QLabel *mInfo;
+	QPushButton *mPlay;
+	QPushButton *mFolder;
+	QPushButton *mBack;
+	std::vector<Media> mMedia;	// latest first
+	QString mSeries;	// the series whose episodes are shown, by its key; empty for all
+	std::set<QString> mAsked;	// names looked up on the web since the start
+	int mLookups;
+	bool mLoading;
+};
+
 /// The node's own invite, adding a friend from an invite, the friends and how they are connected.
 class SimpleFriendsPage: public QWidget
 {
@@ -206,6 +238,8 @@ private:
 	void openPost(int index);
 	void openSeries(const QString& key);
 
+	QLineEdit *mSearch;	// words of the title: among all the posts, not only the latest
+	QTimer *mTyped;	// the search starts when the typing stops
 	QListWidget *mGrid;
 	QLabel *mInfo;
 	QTimer *mTimer;

@@ -46,6 +46,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QDir>
+#include <QDirIterator>
 #include "util/RsFile.h"
 #include <QScrollBar>
 #include "retroshare/rstor.h"
@@ -112,6 +113,10 @@ static bool requestStreaming(const std::string& name, const RsFileHash& hash, ui
 // links) and by film or series name. Filled by New releases, read by Search; GUI thread only.
 static const QSize POSTER_SIZE(150, 210);
 static QPixmap drawnPoster(const QString& title);
+static QStringList plainWords(const QString& text);
+static bool hasWords(const QString& text, const QStringList& words);
+static bool startPlayer(const QString& path);
+static QString searchNameOf(const QString& file_name, QString *kind);
 static const int ROLE_COUNT = Qt::UserRole + 20;	// and the next ones: sources found by each query
 static const QSize SEARCH_POSTER_SIZE(64, 64);	// square: a poster stands in it, a wide title logo stays readable
 static QPixmap searchPosterFor(const QString& file_name, const RsFileHash& hash);
@@ -128,7 +133,7 @@ static const int DOWNLOAD_WEB_LOOKUPS_AT_ONCE = 1;
 static const int WEB_LOOKUP_PAUSE_MS = 30000;	// before asking again for a refused name
 static std::set<QString>& refusedNames();
 static QString downloadPosterFile(const RsFileHash& hash);
-static void keepDownloadPoster(const RsFileHash& hash, const QByteArray& picture);
+static void keepDownloadPoster(const RsFileHash& hash, const QByteArray& picture, const QString& file);
 static QByteArray knownPosterFor(const QString& file_name, const RsFileHash& hash);
 // The key and kind of a file's film or series name, for the web lookup ("series" or "films").
 static QString searchNameOf(const QString& file_name, QString *kind);
@@ -573,7 +578,7 @@ void SimpleSearchPage::download(QTreeWidgetItem *item)
 	{
 		const bool right_film = mFilm >= 0 && isFileOfFilm(item->text(SEARCH_COL_NAME));
 		const QByteArray of_film = right_film? mFilms[mFilm].data : QByteArray();
-		keepDownloadPoster(hash, of_film.isEmpty()? knownPosterFor(item->text(SEARCH_COL_NAME), hash) : of_film);
+		keepDownloadPoster(hash, of_film.isEmpty()? knownPosterFor(item->text(SEARCH_COL_NAME), hash) : of_film, item->text(SEARCH_COL_NAME));
 		mInfo->setText(tr("\"%1\" is in your downloads.").arg(item->text(SEARCH_COL_NAME)));
 	}
 	else
@@ -715,7 +720,7 @@ void SimpleDownloadsPage::showPoster(QTreeWidgetItem *row)
 	{
 		const QByteArray known = knownPosterFor(file, hash);
 		if(p.loadFromData(known))
-			keepDownloadPoster(hash, known);
+			keepDownloadPoster(hash, known, file);
 	}
 	row->setIcon(DL_COL_NAME, QIcon(posterFrame(p, DOWNLOAD_POSTER_SIZE)));
 	row->setData(DL_COL_NAME, ROLE_HAS_POSTER, !p.isNull());
@@ -794,6 +799,23 @@ SimpleDownloadsPage::~SimpleDownloadsPage()
 		QFile::remove(link);
 }
 
+static bool startPlayer(const QString& path)
+{
+	// A media player rather than the program the desktop opens such files with (on some desktops an editor):
+	// VLC or mpv when installed, else the desktop's choice.
+	QString player = QStandardPaths::findExecutable("vlc");
+#ifdef WINDOWS_SYS
+	for(const QString& d: { qEnvironmentVariable("ProgramFiles"), qEnvironmentVariable("ProgramFiles(x86)") })
+		if(player.isEmpty() && !d.isEmpty() && QFileInfo::exists(d + "/VideoLAN/VLC/vlc.exe"))
+			player = d + "/VideoLAN/VLC/vlc.exe";
+#endif
+	if(player.isEmpty())
+		player = QStandardPaths::findExecutable("mpv");
+
+	return player.isEmpty()? QDesktopServices::openUrl(QUrl::fromLocalFile(path))
+	                       : QProcess::startDetached(player, { path });
+}
+
 void SimpleDownloadsPage::play()
 {
 	const RsFileHash hash = currentHash();
@@ -842,20 +864,7 @@ void SimpleDownloadsPage::play()
 			mPlayLinks << path;
 	}
 
-	// A media player rather than the program the desktop opens such files with (on some desktops an editor):
-	// VLC or mpv when installed, else the desktop's choice.
-	QString player = QStandardPaths::findExecutable("vlc");
-#ifdef WINDOWS_SYS
-	for(const QString& d: { qEnvironmentVariable("ProgramFiles"), qEnvironmentVariable("ProgramFiles(x86)") })
-		if(player.isEmpty() && !d.isEmpty() && QFileInfo::exists(d + "/VideoLAN/VLC/vlc.exe"))
-			player = d + "/VideoLAN/VLC/vlc.exe";
-#endif
-	if(player.isEmpty())
-		player = QStandardPaths::findExecutable("mpv");
-
-	const bool started = player.isEmpty()? QDesktopServices::openUrl(QUrl::fromLocalFile(path))
-	                                     : QProcess::startDetached(player, { path });
-	if(!started)
+	if(!startPlayer(path))
 		QMessageBox::warning(this, tr("Play"), tr("No program found to play \"%1\".").arg(name));
 }
 
@@ -1112,7 +1121,18 @@ SimpleNewsPage::SimpleNewsPage(QWidget *parent): QWidget(parent), mEventHandlerI
 		connect(b, SIGNAL(clicked()), this, SLOT(setFilter()));
 	}
 	filters->addStretch(1);
+	mSearch = new QLineEdit;
+	mSearch->setPlaceholderText(tr("Search in the posts"));
+	mSearch->setClearButtonEnabled(true);
+	mSearch->setFixedWidth(260);
+	filters->addWidget(mSearch);
 	l->addLayout(filters);
+	mTyped = new QTimer(this);
+	mTyped->setSingleShot(true);
+	mTyped->setInterval(400);
+	connect(mSearch, SIGNAL(textChanged(QString)), mTyped, SLOT(start()));
+	connect(mSearch, SIGNAL(returnPressed()), mTyped, SLOT(start()));
+	connect(mTyped, SIGNAL(timeout()), this, SLOT(refresh()));
 
 	mGrid = new QListWidget;
 	mGrid->setViewMode(QListView::IconMode);
@@ -1161,9 +1181,10 @@ void SimpleNewsPage::refresh()
 
 	mLoading = true;
 	QPointer<SimpleNewsPage> self(this);
+	const QStringList words = plainWords(mSearch->text());
 
 	// Blocking channel calls: not on the GUI thread.
-	RsThread::async([self]()
+	RsThread::async([self,words]()
 	{
 		std::vector<Post> posts;
 		std::list<RsGroupMetaData> channels;
@@ -1189,7 +1210,8 @@ void SimpleNewsPage::refresh()
 				continue;
 
 			for(const RsMsgMetaData& m: summaries)
-				if(m.mParentId.isNull())	// posts, not comments
+				if(m.mParentId.isNull()	// posts, not comments
+				   && (words.isEmpty() || hasWords(QString::fromUtf8(m.mMsgName.c_str()), words)))
 					refs.push_back({ qint64(m.mPublishTs), g.mGroupId, m.mMsgId });
 		}
 
@@ -1406,6 +1428,10 @@ void SimpleNewsPage::fillGrid()
 		mGrid->addItem(it);
 	}
 
+	if(!mSearch->text().trimmed().isEmpty())
+		mInfo->setText(mGrid->count()? tr("%1 found in the channels you follow. Double-click one to see and download it.").arg(mGrid->count())
+		                             : tr("No post with these words in the channels you follow. The Search page looks everywhere."));
+	else
 	mInfo->setText(mPosts.empty()?
 	                   tr("Nothing yet: follow channels, or wait for your friends to bring the ones they follow.") :
 	                   tr("The latest posts of all the channels you follow. Double-click one to see and download it."));
@@ -1599,13 +1625,19 @@ static QString downloadPosterFile(const RsFileHash& hash)
 	return dir + "/file-" + QString::fromStdString(hash.toStdString()) + ".img";
 }
 
-static void keepDownloadPoster(const RsFileHash& hash, const QByteArray& picture)
+static void keepDownloadPoster(const RsFileHash& hash, const QByteArray& picture, const QString& file)
 {
 	if(picture.isEmpty())
 		return;
 	QFile f(downloadPosterFile(hash));
 	if(f.open(QIODevice::WriteOnly))
 		f.write(picture);
+
+	// By its name too: the Media page knows the file, not its hash.
+	const QString name = searchNameOf(file, nullptr);
+	QFile n(webPosterFile(name));
+	if(name.length() >= 3 && !n.exists() && n.open(QIODevice::WriteOnly))
+		n.write(picture);
 }
 
 // A picture at hand, without asking the web: a followed channel's, else one an earlier lookup kept.
@@ -1862,6 +1894,247 @@ static void webPoster(const QString& name, const QString& kind, QObject *context
 		else if(guard)
 			webPosterIn({ "en", "fr" }, name, kind, guard.data(), done);	// the English one has the posters
 	});
+}
+
+/******************************************************************************/
+/*                                   Media                                    */
+/******************************************************************************/
+
+static const int ROLE_MEDIA = Qt::UserRole;	// index of the file, -1 for a series
+static const int ROLE_MEDIA_KEY = Qt::UserRole + 1;
+static const int ROLE_MEDIA_NAME = Qt::UserRole + 2;	// still to look up on the web, else empty
+
+SimpleMediaPage::SimpleMediaPage(QWidget *parent): QWidget(parent), mLookups(0), mLoading(false)
+{
+	QVBoxLayout *l = new QVBoxLayout(this);
+	l->addWidget(makeTitle(tr("Media")));
+	mInfo = makeHint(QString());
+	l->addWidget(mInfo);
+
+	QHBoxLayout *bar = new QHBoxLayout;
+	mSearch = new QLineEdit;
+	mSearch->setPlaceholderText(tr("Search in what you downloaded"));
+	mSearch->setClearButtonEnabled(true);
+	mBack = new QPushButton(tr("Back"));
+	mBack->hide();
+	bar->addWidget(mBack);
+	bar->addWidget(mSearch, 1);
+	l->addLayout(bar);
+
+	mGrid = new QListWidget;
+	mGrid->setViewMode(QListView::IconMode);
+	mGrid->setIconSize(POSTER_SIZE);
+	mGrid->setGridSize(QSize(POSTER_SIZE.width()+24, POSTER_SIZE.height()+84));
+	mGrid->setResizeMode(QListView::Adjust);
+	mGrid->setMovement(QListView::Static);
+	mGrid->setWordWrap(true);
+	mGrid->setTextElideMode(Qt::ElideNone);
+	l->addWidget(mGrid, 1);
+
+	QHBoxLayout *buttons = new QHBoxLayout;
+	mPlay = new QPushButton(tr("Play"));
+	mPlay->setObjectName("primary");
+	mPlay->setEnabled(false);
+	mFolder = new QPushButton(tr("Open the folder"));
+	buttons->addWidget(mPlay);
+	buttons->addStretch(1);
+	buttons->addWidget(mFolder);
+	l->addLayout(buttons);
+
+	connect(mSearch, SIGNAL(textChanged(QString)), this, SLOT(fill()));
+	connect(mBack, SIGNAL(clicked()), this, SLOT(back()));
+	connect(mPlay, SIGNAL(clicked()), this, SLOT(open()));
+	connect(mFolder, SIGNAL(clicked()), this, SLOT(openFolder()));
+	connect(mGrid, SIGNAL(itemDoubleClicked(QListWidgetItem*)), this, SLOT(open()));
+	connect(mGrid, SIGNAL(itemSelectionChanged()), this, SLOT(selectionChanged()));
+}
+
+// What is in the download folder now: files moved or deleted since are no longer there.
+void SimpleMediaPage::refresh()
+{
+	if(!rsFiles || mLoading)
+		return;
+	mLoading = true;
+	const QString dir = QString::fromUtf8(rsFiles->getDownloadDirectory().c_str());
+	QPointer<SimpleMediaPage> self(this);
+
+	// A slow or sleeping disk must not freeze the window.
+	RsThread::async([self,dir]()
+	{
+		static const QStringList music = { "mp3", "flac", "ogg", "opus", "m4a", "wav", "wma", "aac", "ape", "aiff" };
+		std::vector<Media> found;
+		QDirIterator it(dir, QDir::Files, QDirIterator::Subdirectories);
+		while(it.hasNext() && found.size() < 20000)
+		{
+			it.next();
+			const QFileInfo f = it.fileInfo();
+			const bool song = music.contains(f.suffix().toLower());
+			if(!song && !isVideo(f.fileName()))
+				continue;
+			QString kind;
+			Media m;
+			m.path = f.absoluteFilePath();
+			m.name = searchNameOf(f.fileName(), &kind);
+			m.series = !song && kind == "series";
+			m.music = song;
+			m.key = seriesKey(m.name);
+			m.when = f.lastModified().toSecsSinceEpoch();
+			m.size = f.size();
+			found.push_back(m);
+		}
+		std::sort(found.begin(), found.end(), [](const Media& a, const Media& b) { return a.when > b.when; });
+		RsQThreadUtils::postToObject([self,found]()
+		{
+			if(!self)
+				return;
+			self->mLoading = false;
+			self->mMedia = found;
+			self->fill();
+		}, qApp);
+	});
+}
+
+void SimpleMediaPage::fill()
+{
+	const QStringList words = plainWords(mSearch->text());
+	const QString selected = mGrid->currentItem()? mGrid->currentItem()->toolTip() : QString();
+	mGrid->clear();
+
+	auto add = [this,&selected](const Media& m, int index, const QString& label, const QString& tip)
+	{
+		QPixmap p;
+		const bool known = !m.music && p.loadFromData(knownPosterFor(QFileInfo(m.path).fileName(), RsFileHash()));
+		QPixmap card(POSTER_SIZE);
+		card.fill(QColor("#0B0D11"));
+		if(known)
+		{
+			const QPixmap in = p.scaled(POSTER_SIZE, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+			QPainter painter(&card);
+			painter.drawPixmap((card.width() - in.width()) / 2, (card.height() - in.height()) / 2, in);
+		}
+		else
+			card = drawnPoster(m.name);
+		QListWidgetItem *it = new QListWidgetItem(QIcon(card), label);
+		it->setSizeHint(mGrid->gridSize());
+		it->setToolTip(tip);
+		it->setData(ROLE_MEDIA, index);
+		it->setData(ROLE_MEDIA_KEY, m.key);
+		it->setData(ROLE_MEDIA_NAME, known || m.music || (index >= 0 && m.series)? QString() : m.name);
+		mGrid->addItem(it);
+		if(tip == selected)
+			mGrid->setCurrentItem(it);
+	};
+
+	if(!mSeries.isEmpty())
+	{
+		// The episodes of one series, in their order.
+		std::vector<int> episodes;
+		for(size_t i = 0; i < mMedia.size(); ++i)
+			if(mMedia[i].series && mMedia[i].key == mSeries)
+				episodes.push_back(int(i));
+		std::sort(episodes.begin(), episodes.end(), [this](int a, int b)
+		{ return QFileInfo(mMedia[a].path).fileName().compare(QFileInfo(mMedia[b].path).fileName(), Qt::CaseInsensitive) < 0; });
+		static const QRegularExpression number("S(\\d{1,2})[ ._-]*E(\\d{1,3})", QRegularExpression::CaseInsensitiveOption);
+		for(int i: episodes)
+		{
+			const QString file = QFileInfo(mMedia[i].path).fileName();
+			const QRegularExpressionMatch m = number.match(file);
+			add(mMedia[i], i, m.hasMatch()? tr("Season %1, episode %2").arg(m.captured(1).toInt()).arg(m.captured(2).toInt()) : file, file);
+		}
+		mInfo->setText(episodes.empty()? QString() : tr("%1: %2 episodes. Double-click one to play it.").arg(mMedia[episodes.front()].name).arg(episodes.size()));
+		selectionChanged();
+		return;
+	}
+
+	std::map<QString,int> episodes;	// a series is one tile
+	for(const Media& m: mMedia)
+		if(m.series)
+			++episodes[m.key];
+	std::set<QString> shown;
+	for(size_t i = 0; i < mMedia.size(); ++i)
+	{
+		const Media& m = mMedia[i];
+		const QString file = QFileInfo(m.path).fileName();
+		if(!words.isEmpty() && !hasWords(m.path.mid(QFileInfo(m.path).path().lastIndexOf('/') + 1), words))
+			continue;
+		if(!m.series)
+			add(m, int(i), m.name, file);
+		else if(shown.insert(m.key).second)
+			add(m, -1, m.name + " (" + (episodes[m.key] == 1? tr("1 episode") : tr("%1 episodes").arg(episodes[m.key])) + ")", m.name);
+	}
+	mInfo->setText(mMedia.empty()? tr("Nothing yet: what you download shows here, ready to play.") :
+	               mGrid->count()? tr("What you downloaded, the latest first. Double-click to play.") : tr("Nothing with these words."));
+	selectionChanged();
+	lookUpPosters();
+}
+
+void SimpleMediaPage::selectionChanged()
+{
+	QListWidgetItem *it = mGrid->currentItem();
+	mPlay->setEnabled(it != nullptr);
+	mPlay->setText(it && it->data(ROLE_MEDIA).toInt() < 0? tr("Episodes") : tr("Play"));
+}
+
+void SimpleMediaPage::open()
+{
+	QListWidgetItem *it = mGrid->currentItem();
+	if(!it)
+		return;
+	const int i = it->data(ROLE_MEDIA).toInt();
+	if(i < 0)
+	{
+		mSeries = it->data(ROLE_MEDIA_KEY).toString();
+		mBack->show();
+		mSearch->setEnabled(false);
+		fill();
+		return;
+	}
+	if(size_t(i) < mMedia.size() && !startPlayer(mMedia[i].path))
+		QMessageBox::warning(this, tr("Play"), tr("No program found to play \"%1\".").arg(it->toolTip()));
+}
+
+void SimpleMediaPage::back()
+{
+	mSeries.clear();
+	mBack->hide();
+	mSearch->setEnabled(true);
+	fill();
+}
+
+void SimpleMediaPage::openFolder()
+{
+	QListWidgetItem *it = mGrid->currentItem();
+	const int i = it? it->data(ROLE_MEDIA).toInt() : -1;
+	const QString dir = i >= 0 && size_t(i) < mMedia.size()? QFileInfo(mMedia[i].path).absolutePath()
+	                                                        : QString::fromUtf8(rsFiles->getDownloadDirectory().c_str());
+	QDesktopServices::openUrl(QUrl::fromLocalFile(dir));
+}
+
+// Each film or series without a poster is looked up once, through Tor.
+void SimpleMediaPage::lookUpPosters()
+{
+	for(int i = 0; i < mGrid->count() && mLookups < DOWNLOAD_WEB_LOOKUPS_AT_ONCE; ++i)
+	{
+		QListWidgetItem *it = mGrid->item(i);
+		const QString name = it->data(ROLE_MEDIA_NAME).toString();
+		if(name.length() < 3 || !mAsked.insert(name).second)
+			continue;
+		++mLookups;
+		QPointer<SimpleMediaPage> self(this);
+		webPoster(name, it->data(ROLE_MEDIA).toInt() < 0? "series" : "films", this, [self,name](const QPixmap& p)
+		{
+			if(!self)
+				return;
+			--self->mLookups;
+			if(p.isNull() && refusedNames().erase(name))
+				QTimer::singleShot(WEB_LOOKUP_PAUSE_MS, self, [self,name]()
+				{ if(self) { self->mAsked.erase(name); self->lookUpPosters(); } });
+			if(!p.isNull() && self->mSeries.isEmpty())
+				self->fill();	// the picture is kept: shown from there
+			else
+				self->lookUpPosters();
+		});
+	}
 }
 
 /******************************************************************************/
@@ -2461,7 +2734,7 @@ void SimpleNewsPage::openPost(int i)
 			const std::string dest = f.folder.empty()? std::string() : base + "/" + f.folder;
 			if(rsFiles && requestStreaming(f.name, f.hash, f.size, dest))
 			{
-				keepDownloadPoster(f.hash, picture);
+				keepDownloadPoster(f.hash, picture, QString::fromUtf8(f.name.c_str()));
 				++added;
 			}
 		}
@@ -2723,7 +2996,7 @@ SimpleWindow::SimpleWindow(QWidget *parent): QMainWindow(parent)
 	mMenu->setObjectName("menu");
 	mMenu->setFixedWidth(210);
 	// Only pages that work: a page joins the menu when it is done.
-	mMenu->addItems({ tr("New releases"), tr("Search"), tr("Downloads"), tr("Friends"), tr("Channels") });
+	mMenu->addItems({ tr("New releases"), tr("Search"), tr("Downloads"), tr("Media"), tr("Friends"), tr("Channels") });
 	sl->addWidget(mMenu, 1);
 
 	QPushButton *classic = new QPushButton(tr("Classic interface"));
@@ -2749,6 +3022,7 @@ SimpleWindow::SimpleWindow(QWidget *parent): QMainWindow(parent)
 	mPages->addWidget(new SimpleNewsPage);
 	mPages->addWidget(new SimpleSearchPage);
 	mPages->addWidget(new SimpleDownloadsPage);
+	mPages->addWidget(new SimpleMediaPage);
 	mPages->addWidget(new SimpleFriendsPage);
 	mPages->addWidget(new SimpleChannelsPage);
 	for(int i = 0; i < mPages->count(); ++i)
