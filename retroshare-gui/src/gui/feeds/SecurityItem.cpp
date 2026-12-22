@@ -304,7 +304,7 @@ void SecurityItem::updateItem()
 		}
 #endif
 		statusLabel->setText(status);
-		trustLabel->setText(QString::fromStdString(RsPeerTrustString(details.trustLvl)));
+		trustLabel->setText(StatusDefs::trustLevelString(details.trustLvl));
 
 		ipLabel->setText(QString::fromStdString(mIP)) ; //QString("%1:%2/%3:%4").arg(QString::fromStdString(details.localAddr)).arg(details.localPort).arg(QString::fromStdString(details.extAddr)).arg(details.extPort));
 
