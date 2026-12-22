@@ -109,6 +109,12 @@ static bool requestStreaming(const std::string& name, const RsFileHash& hash, ui
 // links) and by film or series name. Filled by New releases, read by Search; GUI thread only.
 static const QSize SEARCH_POSTER_SIZE(24, 34);	// rows stay about as high as text rows
 static QPixmap searchPosterFor(const QString& file_name, const RsFileHash& hash);
+// The poster of a download is kept in the profile, by file: it stays when the post or the search is gone.
+static const QSize DOWNLOAD_POSTER_SIZE(40, 56);
+static const int DOWNLOAD_WEB_LOOKUPS_AT_ONCE = 2;
+static QString downloadPosterFile(const RsFileHash& hash);
+static void keepDownloadPoster(const RsFileHash& hash, const QByteArray& picture);
+static QByteArray knownPosterFor(const QString& file_name, const RsFileHash& hash);
 // The key and kind of a file's film or series name, for the web lookup ("series" or "films").
 static QString searchNameOf(const QString& file_name, QString *kind);
 // Looks the name up on Wikipedia through Tor, once; calls back on the GUI thread with the poster.
@@ -118,13 +124,13 @@ static const int ROLE_POSTER_KIND = Qt::UserRole + 6;
 static const int ROLE_HAS_POSTER = Qt::UserRole + 7;
 
 // Every search row has a picture of the same size, empty when there is no poster: rows aligned, one height.
-static QPixmap posterFrame(const QPixmap& poster = QPixmap())
+static QPixmap posterFrame(const QPixmap& poster = QPixmap(), const QSize& size = SEARCH_POSTER_SIZE)
 {
-	QPixmap frame(SEARCH_POSTER_SIZE);
+	QPixmap frame(size);
 	frame.fill(Qt::transparent);
 	if(!poster.isNull())
 	{
-		const QPixmap p = poster.scaled(SEARCH_POSTER_SIZE, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+		const QPixmap p = poster.scaled(size, Qt::KeepAspectRatio, Qt::SmoothTransformation);
 		QPainter painter(&frame);
 		painter.drawPixmap((frame.width() - p.width()) / 2, (frame.height() - p.height()) / 2, p);
 	}
@@ -365,7 +371,10 @@ void SimpleSearchPage::download(QTreeWidgetItem *item)
 	const uint64_t size = item->data(SEARCH_COL_NAME, ROLE_SIZE).toULongLong();
 
 	if(requestStreaming(name, hash, size, ""))
+	{
+		keepDownloadPoster(hash, knownPosterFor(item->text(SEARCH_COL_NAME), hash));
 		mInfo->setText(tr("\"%1\" is in your downloads.").arg(item->text(SEARCH_COL_NAME)));
+	}
 	else
 		mInfo->setText(tr("You already have \"%1\", or it is already downloading.").arg(item->text(SEARCH_COL_NAME)));
 }
@@ -391,7 +400,7 @@ static QString stateInWords(const FileInfo& info)
 	}
 }
 
-SimpleDownloadsPage::SimpleDownloadsPage(QWidget *parent): QWidget(parent)
+SimpleDownloadsPage::SimpleDownloadsPage(QWidget *parent): QWidget(parent), mLookups(0)
 {
 	QVBoxLayout *l = new QVBoxLayout(this);
 	l->addWidget(makeTitle(tr("Downloads")));
@@ -402,6 +411,7 @@ SimpleDownloadsPage::SimpleDownloadsPage(QWidget *parent): QWidget(parent)
 	mList->setRootIsDecorated(false);
 	mList->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
 	mList->header()->setSectionResizeMode(DL_COL_NAME, QHeaderView::Stretch);
+	mList->setIconSize(DOWNLOAD_POSTER_SIZE);
 	l->addWidget(mList, 1);
 
 	QHBoxLayout *buttons = new QHBoxLayout;
@@ -474,12 +484,15 @@ void SimpleDownloadsPage::refresh()
 
 		const int percent = info.size? int(100.0 * double(info.transfered) / double(info.size)) : 0;
 		it->setText(DL_COL_NAME, QString::fromUtf8(info.fname.c_str()));
+		if(it->icon(DL_COL_NAME).isNull())
+			showPoster(it);
 		it->setText(DL_COL_PROGRESS, tr("%1 % of %2").arg(percent).arg(misc::friendlyUnit(info.size)));
 		it->setText(DL_COL_STATE, stateInWords(info));
 		it->setData(DL_COL_STATE, Qt::UserRole, info.downloadStatus);
 	}
 	for(auto& r: rows)
 		delete r.second;
+	lookUpPosters();
 
 	QTreeWidgetItem *cur = mList->currentItem();
 	const uint32_t state = cur? cur->data(DL_COL_STATE, Qt::UserRole).toUInt() : FT_STATE_FAILED;
@@ -487,6 +500,60 @@ void SimpleDownloadsPage::refresh()
 	mPause->setText(state == FT_STATE_PAUSED? tr("Resume") : tr("Pause"));
 	mCancel->setEnabled(cur && state != FT_STATE_COMPLETE);
 	mPlay->setEnabled(cur != nullptr);
+}
+
+// The poster kept with the download, else one a followed channel or an earlier lookup gives; an empty frame
+// otherwise, and the name to look up on the web.
+void SimpleDownloadsPage::showPoster(QTreeWidgetItem *row)
+{
+	const RsFileHash hash(row->data(DL_COL_NAME, ROLE_HASH).toString().toStdString());
+	const QString file = row->text(DL_COL_NAME);
+	QPixmap p;
+
+	if(!p.load(downloadPosterFile(hash)))
+	{
+		const QByteArray known = knownPosterFor(file, hash);
+		if(p.loadFromData(known))
+			keepDownloadPoster(hash, known);
+	}
+	row->setIcon(DL_COL_NAME, QIcon(posterFrame(p, DOWNLOAD_POSTER_SIZE)));
+	row->setData(DL_COL_NAME, ROLE_HAS_POSTER, !p.isNull());
+
+	if(p.isNull() && misc::isPreviewable(QFileInfo(file).suffix()))
+	{
+		QString kind;
+		row->setData(DL_COL_NAME, ROLE_POSTER_KEY, searchNameOf(file, &kind));
+		row->setData(DL_COL_NAME, ROLE_POSTER_KIND, kind);
+	}
+}
+
+// Each name once: the episodes of a series share one lookup.
+void SimpleDownloadsPage::lookUpPosters()
+{
+	for(int i = 0; i < mList->topLevelItemCount() && mLookups < DOWNLOAD_WEB_LOOKUPS_AT_ONCE; ++i)
+	{
+		QTreeWidgetItem *it = mList->topLevelItem(i);
+		const QString wanted = it->data(DL_COL_NAME, ROLE_POSTER_KEY).toString();
+		if(wanted.length() < 3 || it->data(DL_COL_NAME, ROLE_HAS_POSTER).toBool() || !mAsked.insert(wanted).second)
+			continue;
+
+		++mLookups;
+		QPointer<SimpleDownloadsPage> self(this);
+		webPoster(wanted, it->data(DL_COL_NAME, ROLE_POSTER_KIND).toString(), this, [self,wanted](const QPixmap& p)
+		{
+			if(!self)
+				return;
+			--self->mLookups;
+			if(p.isNull())
+				return;
+			for(int i = 0; i < self->mList->topLevelItemCount(); ++i)
+			{
+				QTreeWidgetItem *row = self->mList->topLevelItem(i);
+				if(row->data(DL_COL_NAME, ROLE_POSTER_KEY).toString() == wanted)
+					self->showPoster(row);	// the lookup kept the picture: it is a known one now
+			}
+		});
+	}
 }
 
 void SimpleDownloadsPage::pauseOrResume()
@@ -512,6 +579,7 @@ void SimpleDownloadsPage::cancel()
 		return;
 
 	rsFiles->FileCancel(currentHash());
+	QFile::remove(downloadPosterFile(currentHash()));
 	refresh();
 }
 
@@ -1250,7 +1318,7 @@ static void indexPosters(const std::vector<SimpleNewsPage::Post>& posts)
 	}
 }
 
-static QPixmap searchPosterFor(const QString& file_name, const RsFileHash& hash)
+static QByteArray channelPosterFor(const QString& file_name, const RsFileHash& hash)
 {
 	const SimplePosterIndex& index = posterIndex();
 	QByteArray data;
@@ -1266,6 +1334,12 @@ static QPixmap searchPosterFor(const QString& file_name, const RsFileHash& hash)
 		if(n != index.byName.end())
 			data = n->second;
 	}
+	return data;
+}
+
+static QPixmap searchPosterFor(const QString& file_name, const RsFileHash& hash)
+{
+	const QByteArray data = channelPosterFor(file_name, hash);
 	QPixmap p;
 	if(data.isEmpty() || !p.loadFromData(data))
 		return QPixmap();
@@ -1288,6 +1362,35 @@ static QString webPosterFile(const QString& name)
 	const QString dir = QString::fromUtf8(RsAccounts::AccountDirectory().c_str()) + "/simple-posters";
 	QDir().mkpath(dir);
 	return dir + "/" + seriesKey(name) + ".img";
+}
+
+static QString downloadPosterFile(const RsFileHash& hash)
+{
+	const QString dir = QString::fromUtf8(RsAccounts::AccountDirectory().c_str()) + "/simple-posters";
+	QDir().mkpath(dir);
+	return dir + "/file-" + QString::fromStdString(hash.toStdString()) + ".img";
+}
+
+static void keepDownloadPoster(const RsFileHash& hash, const QByteArray& picture)
+{
+	if(picture.isEmpty())
+		return;
+	QFile f(downloadPosterFile(hash));
+	if(f.open(QIODevice::WriteOnly))
+		f.write(picture);
+}
+
+// A picture at hand, without asking the web: a followed channel's, else one an earlier lookup kept.
+static QByteArray knownPosterFor(const QString& file_name, const RsFileHash& hash)
+{
+	const QByteArray data = channelPosterFor(file_name, hash);
+	if(!data.isEmpty())
+		return data;
+	const QString name = searchNameOf(file_name, nullptr);
+	if(name.length() < 3)
+		return QByteArray();
+	QFile f(webPosterFile(name));
+	return f.open(QIODevice::ReadOnly)? f.readAll() : QByteArray();
 }
 
 static QNetworkAccessManager *torWeb()
@@ -1618,7 +1721,8 @@ void SimpleNewsPage::openPost(int i)
 	buttons->addWidget(close);
 	l->addLayout(buttons);
 
-	connect(dl, &QPushButton::clicked, &d, [to_get,state,dl]()
+	const QByteArray picture = p.thumbnail;
+	connect(dl, &QPushButton::clicked, &d, [to_get,state,dl,picture]()
 	{
 		int added = 0;
 		const std::string base = rsFiles? rsFiles->getDownloadDirectory() : std::string();
@@ -1627,7 +1731,10 @@ void SimpleNewsPage::openPost(int i)
 			// The files of a collection go in its own folder, as in the classic interface.
 			const std::string dest = f.folder.empty()? std::string() : base + "/" + f.folder;
 			if(rsFiles && requestStreaming(f.name, f.hash, f.size, dest))
+			{
+				keepDownloadPoster(f.hash, picture);
 				++added;
+			}
 		}
 		state->setText(SimpleNewsPage::tr("%1 files added to your downloads.").arg(added));
 		dl->setEnabled(false);

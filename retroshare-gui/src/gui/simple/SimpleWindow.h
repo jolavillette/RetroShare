@@ -83,6 +83,8 @@ private slots:
 
 private:
 	RsFileHash currentHash() const;
+	void showPoster(QTreeWidgetItem *row);
+	void lookUpPosters();
 
 	QTreeWidget *mList;
 	QPushButton *mPause;
@@ -91,6 +93,8 @@ private:
 	QPushButton *mPlay;
 	QTimer *mTimer;
 	QStringList mPlayLinks;	// links made to play files still downloading, removed with the page
+	int mLookups;	// web lookups running
+	std::set<QString> mAsked;	// film and series names already looked up since the start
 };
 
 /// The node's own invite, adding a friend from an invite, the friends and how they are connected.
