@@ -133,9 +133,9 @@ class FriendServer : public RsTickingThread
 public:
     FriendServer(const std::string& base_directory,const std::string& listening_address,uint16_t listening_port);
 
-    // A bridge: a Tor node friend with the rest of the network, handed to every client, and handed every client
-    // (without the usual limit) so that it accepts them. Its short invite is a parameter of the server.
-    bool setBridge(const std::string& short_invite);
+    // Bridges: Tor nodes friend with the rest of the network, all handed to every client, and handed every client
+    // (without the usual limit) so that they accept them. Their short invites are a parameter of the server.
+    bool addBridge(const std::string& short_invite);
 
 private:
     // overloads RsTickingThread
@@ -182,8 +182,7 @@ private:
     std::string mListeningAddress;
     uint16_t mListeningPort;
 
-    RsPeerId mBridgeId;          // null when no bridge
-    std::string mBridgeInvite;   // from the command line; the bridge's own latest invite wins once it asks
+    std::map<RsPeerId,std::string> mBridges;   // short invites of the command line; a bridge's own latest invite wins once it asks
 
     Sha1CheckSum mCurrentDataHash;
 };

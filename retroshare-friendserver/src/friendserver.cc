@@ -192,34 +192,34 @@ void FriendServer::handleClientPublish(const RsFriendServerClientPublishItem *it
         sr_item.friend_invites = computeListOfFriendInvites(pi->first,item->n_requested_friends,item->already_received_peers,friends);
         sr_item.PeerId(item->PeerId());
 
-        if(!mBridgeId.isNull())
+        if(mBridges.find(pi->first) != mBridges.end())
         {
-            if(pi->first == mBridgeId)
-            {
-                // The bridge gets every client it does not have yet, so that it accepts them when they dial it.
+            // A bridge gets every client it does not have yet, so that it accepts them when they dial it.
 
-                for(const auto& cp:mCurrentClientPeers)
-                    if(cp.first != mBridgeId && item->already_received_peers.find(cp.first) == item->already_received_peers.end()
-                            && sr_item.friend_invites.find(cp.second.short_certificate) == sr_item.friend_invites.end())
-                    {
-                        auto fl = cp.second.friendship_levels.find(mBridgeId);
-                        sr_item.friend_invites[cp.second.short_certificate] = (fl == cp.second.friendship_levels.end())? RsFriendServer::PeerFriendshipLevel::UNKNOWN : fl->second;
-                        friends.insert(cp.first);
-                    }
-                RsDbg() << "  Answer to the bridge: " << sr_item.friend_invites.size() << " clients.";
-            }
-            else if(item->already_received_peers.find(mBridgeId) == item->already_received_peers.end())
-            {
-                // Every client gets the bridge, which links it to the rest of the network.
+            for(const auto& cp:mCurrentClientPeers)
+                if(cp.first != pi->first && item->already_received_peers.find(cp.first) == item->already_received_peers.end()
+                        && sr_item.friend_invites.find(cp.second.short_certificate) == sr_item.friend_invites.end())
+                {
+                    auto fl = cp.second.friendship_levels.find(pi->first);
+                    sr_item.friend_invites[cp.second.short_certificate] = (fl == cp.second.friendship_levels.end())? RsFriendServer::PeerFriendshipLevel::UNKNOWN : fl->second;
+                    friends.insert(cp.first);
+                }
+            RsDbg() << "  Answer to the bridge " << pi->first << ": " << sr_item.friend_invites.size() << " clients.";
+        }
 
-                auto bp = mCurrentClientPeers.find(mBridgeId);
-                const std::string& invite = (bp != mCurrentClientPeers.end())? bp->second.short_certificate : mBridgeInvite;
+        // Every client gets all the bridges, which link it to the rest of the network.
+
+        for(const auto& bridge:mBridges)
+            if(bridge.first != pi->first && friends.find(bridge.first) == friends.end()
+                    && item->already_received_peers.find(bridge.first) == item->already_received_peers.end())
+            {
+                auto bp = mCurrentClientPeers.find(bridge.first);
+                const std::string& invite = (bp != mCurrentClientPeers.end())? bp->second.short_certificate : bridge.second;
 
                 sr_item.friend_invites[invite] = RsFriendServer::PeerFriendshipLevel::UNKNOWN;
-                friends.insert(mBridgeId);
-                RsDbg() << "  Bridge " << mBridgeId << " added to the answer.";
+                friends.insert(bridge.first);
+                RsDbg() << "  Bridge " << bridge.first << " added to the answer.";
             }
-        }
 
         RsDbg() << "  Got " << sr_item.friend_invites.size() << " closest peers not in the list." ;
         RsDbg() << "  Updating local information for destination peer." ;
@@ -538,7 +538,7 @@ FriendServer::FriendServer(const std::string& base_dir,const std::string& listen
     mRandomPeerBias = RsPgpFingerprint::random();
 }
 
-bool FriendServer::setBridge(const std::string& short_invite)
+bool FriendServer::addBridge(const std::string& short_invite)
 {
     RsPeerDetails details;
     uint32_t error_code = 0;
@@ -551,8 +551,7 @@ bool FriendServer::setBridge(const std::string& short_invite)
     if(!details.isHiddenNode || details.hiddenNodeAddress.empty())
         RsWarn() << "Bridge: its invite carries no onion address; Tor clients will not be able to dial it.";
 
-    mBridgeId = details.id;
-    mBridgeInvite = short_invite;
+    mBridges[details.id] = short_invite;
 
     RsInfo() << "Bridge: " << details.id << " " << details.hiddenNodeAddress << ":" << details.hiddenNodePort
              << ", handed to every client.";
