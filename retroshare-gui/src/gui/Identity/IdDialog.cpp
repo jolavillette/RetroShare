@@ -1105,14 +1105,38 @@ void IdDialog::createExternalCircle()
 	dlg.editNewId(true);
 	dlg.exec();
 }
+
+// The circle a context menu action was made for. The menu keeps it on each action: the circle list is filled again
+// from scratch at every circle update, which can come while the menu is open and leaves no current item behind.
+bool IdDialog::menuCircleId(RsGxsCircleId& id, uint32_t *subscribe_flags)
+{
+    QAction *action = qobject_cast<QAction*>(sender());
+
+    if(action && action->property("circleId").isValid())
+    {
+        id = RsGxsCircleId(action->property("circleId").toString().toStdString());
+        if(subscribe_flags)
+            *subscribe_flags = action->property("circleFlags").toUInt();
+        return !id.isNull();
+    }
+
+    QTreeWidgetItem *item = ui->treeWidget_membership->currentItem();
+
+    if(!getItemCircleId(item,id))
+        return false;
+
+    if(subscribe_flags)
+        *subscribe_flags = item->data(CIRCLEGROUP_CIRCLE_COL_GROUPFLAGS, Qt::UserRole).toUInt();
+    return true;
+}
+
 void IdDialog::showEditExistingCircle()
 {
     RsGxsCircleId id ;
+    uint32_t subscribe_flags = 0;
 
-    if(!getItemCircleId(ui->treeWidget_membership->currentItem(),id))
+    if(!menuCircleId(id,&subscribe_flags))
        return ;
-
-    uint32_t subscribe_flags = ui->treeWidget_membership->currentItem()->data(CIRCLEGROUP_CIRCLE_COL_GROUPFLAGS, Qt::UserRole).toUInt();
 
     CreateCircleDialog dlg;
 
@@ -1124,7 +1148,7 @@ void IdDialog::grantCircleMembership()
 {
 	RsGxsCircleId circle_id ;
 
-    if(!getItemCircleId(ui->treeWidget_membership->currentItem(),circle_id))
+    if(!menuCircleId(circle_id))
 	    return;
 
     RsGxsId gxs_id_to_grant(qobject_cast<QAction*>(sender())->data().toString().toStdString());
@@ -1141,7 +1165,7 @@ void IdDialog::revokeCircleMembership()
 {
 	RsGxsCircleId circle_id ;
 
-    if(!getItemCircleId(ui->treeWidget_membership->currentItem(),circle_id))
+    if(!menuCircleId(circle_id))
 	    return;
 
     if(circle_id.isNull())
@@ -1170,7 +1194,7 @@ void IdDialog::acceptCircleSubscription()
 {
     RsGxsCircleId circle_id ;
 
-    if(!getItemCircleId(ui->treeWidget_membership->currentItem(),circle_id))
+    if(!menuCircleId(circle_id))
         return;
 
     RsGxsId own_id(qobject_cast<QAction*>(sender())->data().toString().toStdString());
@@ -1182,7 +1206,7 @@ void IdDialog::cancelCircleSubscription()
 {
     RsGxsCircleId circle_id ;
 
-    if(!getItemCircleId(ui->treeWidget_membership->currentItem(),circle_id))
+    if(!menuCircleId(circle_id))
         return;
 
     RsGxsId own_id(qobject_cast<QAction*>(sender())->data().toString().toStdString());
@@ -1203,6 +1227,12 @@ void IdDialog::CircleListCustomPopupMenu( QPoint )
     RsGxsId current_gxs_id ;
     RsGxsId item_id(item->data(CIRCLEGROUP_CIRCLE_COL_GROUPID,Qt::UserRole).toString().toStdString());
     bool is_circle ;
+
+    // Every action keeps the circle it was made for, see menuCircleId().
+    QTreeWidgetItem *circle_item = (item_id == RsGxsId(circle_id)) ? item : item->parent();
+    const QString circle_id_str = QString::fromStdString(circle_id.toStdString());
+    const uint32_t circle_flags = circle_item ? circle_item->data(CIRCLEGROUP_CIRCLE_COL_GROUPFLAGS, Qt::UserRole).toUInt() : 0;
+    auto keepCircle = [&](QAction *action) { action->setProperty("circleId", circle_id_str); action->setProperty("circleFlags", circle_flags); };
     bool am_I_circle_admin = false ;
 
     if(item_id == RsGxsId(circle_id))	// is it a circle?
@@ -1215,11 +1245,11 @@ void IdDialog::CircleListCustomPopupMenu( QPoint )
 #endif
 		    if(group_flags & GXS_SERV::GROUP_SUBSCRIBE_ADMIN)
 		    {
-                contextMnu.addAction(FilesDefs::getIconFromQtResourcePath(IMAGE_EDIT), tr("Edit Circle"), this, SLOT(showEditExistingCircle()));
+                keepCircle(contextMnu.addAction(FilesDefs::getIconFromQtResourcePath(IMAGE_EDIT), tr("Edit Circle"), this, SLOT(showEditExistingCircle())));
 			    am_I_circle_admin = true ;
 		    }
 		    else
-                contextMnu.addAction(FilesDefs::getIconFromQtResourcePath(IMAGE_INFO), tr("See details"), this, SLOT(showEditExistingCircle()));
+                keepCircle(contextMnu.addAction(FilesDefs::getIconFromQtResourcePath(IMAGE_INFO), tr("See details"), this, SLOT(showEditExistingCircle())));
 #ifdef CIRCLE_MEMBERSHIP_CATEGORIES
 	}
 #endif
@@ -1230,7 +1260,7 @@ void IdDialog::CircleListCustomPopupMenu( QPoint )
             is_circle = true ;
 
 	    contextMnu.addSeparator() ;
-	    contextMnu.addAction(QIcon(""), tr("Copy retroshare link"), this, SLOT(copyRetroshareCircleLink()));
+	    keepCircle(contextMnu.addAction(QIcon(""), tr("Copy retroshare link"), this, SLOT(copyRetroshareCircleLink())));
 	    contextMnu.addSeparator() ;
     }
     else
@@ -1319,6 +1349,7 @@ void IdDialog::CircleListCustomPopupMenu( QPoint )
 			    QObject::connect(action,SIGNAL(triggered()), this, SLOT(cancelCircleSubscription()));
 
 		    action->setData(QString::fromStdString(ids[i][0].toStdString()));
+		    keepCircle(action);
 		    contextMnu.addAction(action) ;
 	    }
 	    else if(ids[i].size() > 1)
@@ -1342,6 +1373,7 @@ void IdDialog::CircleListCustomPopupMenu( QPoint )
 				    QObject::connect(action,SIGNAL(triggered()), this, SLOT(cancelCircleSubscription()));
 
 			    action->setData(QString::fromStdString(ids[i][j].toStdString()));
+			    keepCircle(action);
 			    menu->addAction(action) ;
 		    }
 
@@ -1361,6 +1393,7 @@ void IdDialog::CircleListCustomPopupMenu( QPoint )
 	    {
 		    QAction *action = new QAction(tr("Revoke this member"),this) ;
 		    action->setData(QString::fromStdString(current_gxs_id.toStdString()));
+		    keepCircle(action);
 		    QObject::connect(action,SIGNAL(triggered()), this, SLOT(revokeCircleMembership()));
 		    contextMnu.addAction(action) ;
 	    }
@@ -1368,6 +1401,7 @@ void IdDialog::CircleListCustomPopupMenu( QPoint )
 	    {
 		    QAction *action = new QAction(tr("Grant membership"),this) ;
 		    action->setData(QString::fromStdString(current_gxs_id.toStdString()));
+		    keepCircle(action);
 		    QObject::connect(action,SIGNAL(triggered()), this, SLOT(grantCircleMembership()));
 		    contextMnu.addAction(action) ;
 	    }
@@ -2638,13 +2672,10 @@ void IdDialog::copyRetroshareLink()
 void IdDialog::copyRetroshareCircleLink()
 {
     RsGxsCircleId circle_id ;
-    QTreeWidgetItem *item = ui->treeWidget_membership->currentItem();
 
-    if(!getItemCircleId(item,circle_id))
+    // The menu offers this action on circle items only.
+    if(!menuCircleId(circle_id))
         return ;
-
-    RsGxsCircleId item_id(item->data(CIRCLEGROUP_CIRCLE_COL_GROUPID,Qt::UserRole).toString().toStdString());
-    if(item_id != RsGxsCircleId(circle_id)) return; // not holding a circle item
 
     RsGxsCircleDetails details;
     if(rsGxsCircles->getCircleDetails(circle_id, details)) {
