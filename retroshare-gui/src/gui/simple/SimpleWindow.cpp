@@ -121,7 +121,7 @@ static bool requestStreaming(const std::string& name, const RsFileHash& hash, ui
 static const QSize POSTER_SIZE(150, 210);
 static QPixmap drawnPoster(const QString& title);
 // The number of this version of the simple interface, shown under the menu.
-static const int SIMPLE_BUILD = 9;
+static const int SIMPLE_BUILD = 10;
 
 static QStringList plainWords(const QString& text);
 static bool hasWords(const QString& text, const QStringList& words);
@@ -1831,11 +1831,11 @@ static QString postCategory(const QString& title, const QString& text, const QSt
 		return channel_category;
 
 	static const QRegularExpression series_title(QString::fromUtf8(
-	        "\\bS\\d{1,2}(\\s*E\\d{1,3})?\\b|\\b\\d{1,2}x\\d{2}\\b|saison|season|[ée]pisode|int[ée]grale|"
+	        "\\bS\\d{1,2}([ ._-]*E\\d{1,3})?\\b|\\b\\d{1,2}x\\d{2}\\b|saison|season|[ée]pisode|int[ée]grale|"
 	        "complete series|mini-?s[ée]rie|\\bs[ée]ries?\\b|en production|tv series"),
 	        QRegularExpression::CaseInsensitiveOption | QRegularExpression::UseUnicodePropertiesOption);
 	static const QRegularExpression series_text(QString::fromUtf8(
-	        "\\bsaison\\s*\\d|\\bseason\\s*\\d|\\bS\\d{2}E\\d{2}\\b|\\d+\\s*[ée]pisodes"),
+	        "\\bsaison\\s*\\d|\\bseason\\s*\\d|\\bS\\d{1,2}[ ._-]*E\\d{1,3}\\b|\\b\\d{1,2}x\\d{2}\\b|\\d+\\s*[ée]pisodes"),
 	        QRegularExpression::CaseInsensitiveOption | QRegularExpression::UseUnicodePropertiesOption);
 
 	if(series_title.match(title).hasMatch())
@@ -2084,7 +2084,7 @@ void SimpleNewsPage::showPosts(const std::vector<Post>& posts)
 static QString seriesName(const QString& title)
 {
 	static const QRegularExpression cut(QString::fromUtf8(
-	        "\\s*(\\(|\\[|\\b(19|20)\\d{2}\\b|\\bS\\d{1,2}(\\s*E\\d{1,3})?\\b|\\bsaisons?\\b|\\bseasons?\\b|"
+	        "\\s*(\\(|\\[|\\b(19|20)\\d{2}\\b|\\bS\\d{1,2}([ ._-]*E\\d{1,3})?\\b|\\bsaisons?\\b|\\bseasons?\\b|"
 	        "\\bint[ée]grale\\b|\\bcomplete\\b|\\b(4k|2160p|1080p|720p|multi|french|truefrench|vostfr|vf|hdr|web)\\b)"),
 	        QRegularExpression::CaseInsensitiveOption | QRegularExpression::UseUnicodePropertiesOption);
 	QString name = title;
@@ -2108,7 +2108,7 @@ static QString seriesKey(const QString& name)
 // The season of a post (S02, Saison 2, Season 2), in its title or else its text; 0 if none.
 static int seasonOf(const QString& title, const QString& text)
 {
-	static const QRegularExpression rx(QString::fromUtf8("\\bS(\\d{1,2})(\\s*E\\d{1,3})?\\b|\\bsaison\\s*(\\d{1,2})|\\bseason\\s*(\\d{1,2})"),
+	static const QRegularExpression rx(QString::fromUtf8("\\bS(\\d{1,2})([ ._-]*E\\d{1,3})?\\b|\\bsaison\\s*(\\d{1,2})|\\bseason\\s*(\\d{1,2})"),
 	                                   QRegularExpression::CaseInsensitiveOption | QRegularExpression::UseUnicodePropertiesOption);
 	QRegularExpressionMatch m = rx.match(title);
 	if(!m.hasMatch())
@@ -2125,14 +2125,14 @@ static int seasonOf(const QString& title, const QString& text)
 	return 0;
 }
 
-// The seasons of the episodes a post gives (Show.S02E05.mkv, Show S02 E05...).
+// The seasons of the episodes a post gives, one file name a line (Show.S02E05.mkv, Show S02.E05, Show 2x05...).
 static std::set<int> seasonsOfFiles(const QString& names)
 {
-	static const QRegularExpression rx("\\bS(\\d{1,2})\\s*E\\d{1,3}", QRegularExpression::CaseInsensitiveOption);
 	std::set<int> seasons;
-	QRegularExpressionMatchIterator it = rx.globalMatch(names);
-	while(it.hasNext())
-		seasons.insert(it.next().captured(1).toInt());
+	int season = 0, episode = 0;
+	for(const QString& name: names.split('\n'))
+		if(episodeOf(name, season, episode))
+			seasons.insert(season);
 	return seasons;
 }
 
@@ -2378,7 +2378,7 @@ static QString searchNameOf(const QString& file_name, QString *kind)
 {
 	QString title = QFileInfo(file_name).completeBaseName();
 	title.replace(QRegularExpression("[._]+"), " ");
-	static const QRegularExpression episode("\\bS\\d{1,2}\\s*E\\d{1,3}\\b|\\bsaison\\b|\\bseason\\b", QRegularExpression::CaseInsensitiveOption);
+	static const QRegularExpression episode("\\bS\\d{1,2}[ ._-]*E\\d{1,3}\\b|\\bsaison\\b|\\bseason\\b", QRegularExpression::CaseInsensitiveOption);
 	if(kind)
 		*kind = episode.match(title).hasMatch()? "series" : "films";
 	return seriesName(title);
@@ -4445,8 +4445,19 @@ void SimpleSearchPage::showSeasons()
 			});
 		}
 	}
+	// Many seasons would leave no room for the episodes: the number alone then, but for the season shown.
+	static const int NAMED_SEASONS = 6;
 	for(QPushButton *b: mSeasonButtons->findChildren<QPushButton*>())
-		b->setChecked(b->property("season").toInt() == mSeason);
+	{
+		const int s = b->property("season").toInt();
+		b->setChecked(s == mSeason);
+		if(s > 0 && s != SEASON_OTHER && seasons.size() > NAMED_SEASONS)
+		{
+			b->setText(s == mSeason? tr("Season %1").arg(s) : QString::number(s));
+			b->setToolTip(tr("Season %1").arg(s));
+			b->setStyleSheet("padding: 8px 11px;");
+		}
+	}
 	mSeasonBar->setVisible(!seasons.isEmpty());
 
 	if(mTmdbId && mSeason != SEASON_OTHER)
@@ -5031,7 +5042,12 @@ void SimpleNewsPage::openPost(int i)
 	right->addWidget(makeTitle(p.title));
 	right->addWidget(makeHint(p.channel + " - " + QDateTime::fromSecsSinceEpoch(p.publishTs).toString(Qt::TextDate)));
 	QTextBrowser *text = new QTextBrowser;
-	text->setHtml(p.text);
+	// The colours of a post are for a white page: blue links do not show on this dark one.
+	QString html = p.text;
+	html.remove(QRegularExpression("(?<=[\"';\\s])(background-)?color\\s*:\\s*[^;\"']+;?", QRegularExpression::CaseInsensitiveOption));
+	html.remove(QRegularExpression("\\s(bg)?color\\s*=\\s*(\"[^\"]*\"|'[^']*')", QRegularExpression::CaseInsensitiveOption));
+	text->document()->setDefaultStyleSheet("a { color: #FF9F43; }");
+	text->setHtml(html);
 	right->addWidget(text, 1);
 	top->addLayout(right, 1);
 	l->addLayout(top, 1);
