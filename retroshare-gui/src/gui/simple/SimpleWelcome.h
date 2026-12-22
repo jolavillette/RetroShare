@@ -21,22 +21,26 @@
 
 #include <QDialog>
 
+#include <utility>
+#include <vector>
+
 #include "retroshare/rstypes.h"
 
+class QComboBox;
 class QLabel;
 class QLineEdit;
 class QPushButton;
 
 /**
- * First start of the simple interface: a nickname, nothing else. The profile is a Tor one, made in the
- * background with a generated passphrase that RetroShare keeps (SimpleUi::storePassphrase), so that the user
- * never has to know or type it.
+ * A new profile of the simple interface: a nickname and a password. The profile is a Tor one, made in the
+ * background.
  */
 class SimpleWelcome: public QDialog
 {
 	Q_OBJECT
 public:
-	explicit SimpleWelcome(QWidget *parent = nullptr);
+	/// from_login: opened by "New profile" of the password window, to which it goes back.
+	explicit SimpleWelcome(bool from_login = false, QWidget *parent = nullptr);
 
 	/// The user asked for the classic profile creation instead.
 	bool wantsClassic() const { return mWantsClassic; }
@@ -65,19 +69,28 @@ class SimpleLogin: public QDialog
 {
 	Q_OBJECT
 public:
-	SimpleLogin(const RsPeerId& id, const QString& nickname, QWidget *parent = nullptr);
+	/// profiles: those of the simple interface, with their nicknames; current is the one shown first.
+	/// others: profiles of the classic interface exist too, a link leads to their login window.
+	SimpleLogin(const std::vector<std::pair<RsPeerId,QString> >& profiles, const RsPeerId& current, bool others,
+	            QWidget *parent = nullptr);
 
-	/// The user asked for the classic login window (another profile, options).
+	/// The user asked for the login window of the classic interface.
 	bool wantsClassic() const { return mWantsClassic; }
+
+	/// The user asked for a new profile.
+	bool wantsNew() const { return mWantsNew; }
 
 private slots:
 	void open();
 	void classic();
+	void newProfile();
 
 private:
-	RsPeerId mId;
+	std::vector<std::pair<RsPeerId,QString> > mProfiles;
+	QComboBox *mChoice;	// null with one profile
 	QLineEdit *mPassword;
 	QPushButton *mOpen;
 	QLabel *mState;
 	bool mWantsClassic;
+	bool mWantsNew;
 };

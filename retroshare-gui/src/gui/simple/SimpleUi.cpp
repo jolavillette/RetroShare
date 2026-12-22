@@ -97,14 +97,36 @@ int SimpleUi::loginWithPassword()
 	if(!s.value(QString("Profiles/") + QString::fromStdString(preferred_id.toStdString()), false).toBool())
 		return 0;
 
-	RsPgpId pgp_id;
-	std::string name, email, location;
-	RsAccounts::GetAccountDetails(preferred_id, pgp_id, name, email, location);
+	std::list<RsPeerId> ids;
+	RsAccounts::GetAccountIds(ids);
 
-	SimpleLogin login(preferred_id, QString::fromUtf8(name.c_str()));
-	if(login.exec() == QDialog::Accepted)
-		return 1;
-	return login.wantsClassic()? 0 : -1;
+	std::vector<std::pair<RsPeerId,QString> > profiles;
+	for(const RsPeerId& id: ids)
+	{
+		if(!s.value(QString("Profiles/") + QString::fromStdString(id.toStdString()), false).toBool())
+			continue;
+		RsPgpId pgp_id;
+		std::string name, email, location;
+		RsAccounts::GetAccountDetails(id, pgp_id, name, email, location);
+		profiles.push_back(std::make_pair(id, QString::fromUtf8(name.c_str())));
+	}
+
+	while(true)
+	{
+		SimpleLogin login(profiles, preferred_id, profiles.size() < ids.size());
+		if(login.exec() == QDialog::Accepted)
+			return 1;
+		if(login.wantsClassic())
+			return 0;
+		if(!login.wantsNew())
+			return -1;
+
+		SimpleWelcome welcome(true);
+		if(welcome.exec() == QDialog::Accepted)
+			return 1;
+		if(!welcome.wantsClassic())	// its link is "Back" here
+			return -1;
+	}
 }
 
 void SimpleUi::chooseAtLogin() { sChooseAtLogin = true; }
