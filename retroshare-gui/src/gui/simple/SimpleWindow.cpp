@@ -28,6 +28,7 @@
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
+#include <QLayout>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QLocale>
@@ -68,7 +69,6 @@
 
 #include <QButtonGroup>
 #include <QCollator>
-#include "gui/common/FlowLayout.h"
 #include <QComboBox>
 
 #include "retroshare/rsfiles.h"
@@ -282,6 +282,67 @@ static void addMenu(QAbstractItemView *view, const QList<QPushButton*>& buttons,
 	});
 }
 
+namespace
+{
+/** Puts the buttons side by side and goes to the next row when the width is used up. */
+class RowsLayout: public QLayout
+{
+public:
+	RowsLayout(QWidget *parent, int gap): QLayout(parent), mGap(gap) { setContentsMargins(0, 0, 0, 0); }
+	~RowsLayout() override { qDeleteAll(mItems); }
+
+	void addItem(QLayoutItem *item) override { mItems.append(item); }
+	int count() const override { return mItems.size(); }
+	QLayoutItem *itemAt(int i) const override { return mItems.value(i, nullptr); }
+	QLayoutItem *takeAt(int i) override { return i >= 0 && i < mItems.size() ? mItems.takeAt(i) : nullptr; }
+	Qt::Orientations expandingDirections() const override { return Qt::Horizontal; }
+	bool hasHeightForWidth() const override { return true; }
+	int heightForWidth(int width) const override { return place(QRect(0, 0, width, 0), false); }
+	QSize sizeHint() const override { return minimumSize(); }
+
+	QSize minimumSize() const override
+	{
+		QSize size;
+		for(const QLayoutItem *item: mItems)
+			size = size.expandedTo(item->minimumSize());
+		return size;
+	}
+
+	void setGeometry(const QRect& rect) override
+	{
+		QLayout::setGeometry(rect);
+		place(rect, true);
+	}
+
+private:
+	/** The height used by the rows; the items are moved only if move is set. */
+	int place(const QRect& rect, bool move) const
+	{
+		int x = rect.x(), y = rect.y(), rowHeight = 0;
+		for(QLayoutItem *item: mItems)
+		{
+			if(item->isEmpty())
+				continue;
+			const QSize size = item->sizeHint();
+			if(rowHeight > 0 && x + size.width() > rect.x() + rect.width())
+			{
+				x = rect.x();
+				y += rowHeight + mGap;
+				rowHeight = 0;
+			}
+			if(move)
+				item->setGeometry(QRect(QPoint(x, y), size));
+			x += size.width() + mGap;
+			rowHeight = qMax(rowHeight, size.height());
+		}
+		return y + rowHeight - rect.y();
+	}
+
+	QList<QLayoutItem*> mItems;
+	int mGap;
+};
+}
+
 /******************************************************************************/
 /*                                  Search                                    */
 /******************************************************************************/
@@ -407,7 +468,7 @@ SimpleSearchPage::SimpleSearchPage(QWidget *parent): QWidget(parent), mKind("fil
 	QHBoxLayout *seasons = new QHBoxLayout(mSeasonBar);
 	seasons->setContentsMargins(0, 0, 0, 0);
 	mSeasonButtons = new QWidget;
-	new FlowLayout(mSeasonButtons, 0, 6, 6);
+	new RowsLayout(mSeasonButtons, 6);
 	mGetSeason = new QPushButton;
 	mGetSeason->hide();
 	seasons->addWidget(mSeasonButtons, 1);
