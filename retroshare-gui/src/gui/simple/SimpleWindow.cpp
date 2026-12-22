@@ -109,6 +109,13 @@ static bool requestStreaming(const std::string& name, const RsFileHash& hash, ui
 // links) and by film or series name. Filled by New releases, read by Search; GUI thread only.
 static const QSize SEARCH_POSTER_SIZE(24, 34);	// rows stay about as high as text rows
 static QPixmap searchPosterFor(const QString& file_name, const RsFileHash& hash);
+// Posters are looked up on the web for films and series only: a song or a source file may carry a film's name.
+static bool isVideo(const QString& file_name)
+{
+	static const QStringList video = { "mkv", "mp4", "avi", "m4v", "mov", "mpg", "mpeg", "wmv", "webm", "ts", "m2ts", "vob",
+	                                   "ogm", "ogv", "flv", "divx", "iso" };
+	return video.contains(QFileInfo(file_name).suffix().toLower());
+}
 // The poster of a download is kept in the profile, by file: it stays when the post or the search is gone.
 static const QSize DOWNLOAD_POSTER_SIZE(40, 56);
 static const int DOWNLOAD_WEB_LOOKUPS_AT_ONCE = 2;
@@ -200,7 +207,7 @@ enum { SEARCH_COL_NAME = 0, SEARCH_COL_SIZE = 1, SEARCH_COL_SOURCES = 2 };
 static const int ROLE_HASH = Qt::UserRole;
 static const int ROLE_SIZE = Qt::UserRole + 1;
 
-SimpleSearchPage::SimpleSearchPage(QWidget *parent): QWidget(parent), mSearchCount(0), mInFlight(0)
+SimpleSearchPage::SimpleSearchPage(QWidget *parent): QWidget(parent), mSearchCount(0), mSends(0), mAnswered(0), mInFlight(0)
 {
 	QVBoxLayout *l = new QVBoxLayout(this);
 	l->addWidget(makeTitle(tr("Search")));
@@ -237,6 +244,10 @@ SimpleSearchPage::SimpleSearchPage(QWidget *parent): QWidget(parent), mSearchCou
 	connect(mQuery, SIGNAL(returnPressed()), this, SLOT(search()));
 	connect(dl, SIGNAL(clicked()), this, SLOT(downloadSelected()));
 	connect(mResults, SIGNAL(itemDoubleClicked(QTreeWidgetItem*,int)), this, SLOT(download(QTreeWidgetItem*)));
+
+	mRetryTimer = new QTimer(this);
+	mRetryTimer->setSingleShot(true);
+	connect(mRetryTimer, SIGNAL(timeout()), this, SLOT(sendSearch()));
 
 	mLookupTimer = new QTimer(this);
 	mLookupTimer->setSingleShot(true);
@@ -294,16 +305,40 @@ void SimpleSearchPage::search()
 	mAsked.clear();
 	mInfo->setText(tr("Searching... results arrive over a few minutes, as your friends answer."));
 
-	const uint32_t search_id = ++mSearchCount;
+	++mSearchCount;
+	mSearched = query;
+	mSends = 0;
+	mAnswered = 0;
+	sendSearch();
+}
+
+// A search goes once, to the friends connected at that moment: one sent while the links are being made, or
+// lost with a link, would leave the page empty for ever. It is sent again, less and less often, until the first
+// result. Only the results of one sending are shown: each sending finds the same files, counted as sources.
+void SimpleSearchPage::sendSearch()
+{
+	static const std::vector<int> pauses = { 12, 20, 30, 45, 60, 90, 120 };	// seconds
+	if(!rsFiles || mSearched.isEmpty() || mAnswered)
+		return;
+
+	const uint32_t search_id = mSearchCount;
+	const int sending = ++mSends;
+	const QString query = mSearched;
 	QPointer<SimpleSearchPage> self(this);
+	if(size_t(sending) <= pauses.size())
+		mRetryTimer->start(1000 * pauses[sending - 1]);
 
 	// The callback runs on a RetroShare thread: hand the results over to the GUI thread.
 	rsFiles->turtleSearchRequest(query.toUtf8().constData(),
-	        [self,search_id](const std::vector<TurtleFileInfoV2>& results)
+	        [self,search_id,sending](const std::vector<TurtleFileInfoV2>& results)
 	{
-		QMetaObject::invokeMethod(qApp, [self,search_id,results]()
+		QMetaObject::invokeMethod(qApp, [self,search_id,sending,results]()
 		{
-			if(!self || self->mSearchCount != search_id)
+			if(!self || self->mSearchCount != search_id || results.empty())
+				return;
+			if(!self->mAnswered)
+				self->mAnswered = sending;
+			else if(self->mAnswered != sending)
 				return;
 
 			for(const TurtleFileInfoV2& r: results)
@@ -348,7 +383,7 @@ void SimpleSearchPage::addResult(const RsFileHash& hash, const std::string& name
 	// No followed channel has it: Wikipedia, through Tor, for the rows on screen (lookUpVisiblePosters).
 	QString kind;
 	const QString wanted = searchNameOf(QString::fromUtf8(name.c_str()), &kind);
-	if(wanted.length() < 3)
+	if(wanted.length() < 3 || !isVideo(QString::fromUtf8(name.c_str())))
 		return;
 	it->setData(SEARCH_COL_NAME, ROLE_POSTER_KEY, wanted);
 	it->setData(SEARCH_COL_NAME, ROLE_POSTER_KIND, kind);
@@ -519,7 +554,7 @@ void SimpleDownloadsPage::showPoster(QTreeWidgetItem *row)
 	row->setIcon(DL_COL_NAME, QIcon(posterFrame(p, DOWNLOAD_POSTER_SIZE)));
 	row->setData(DL_COL_NAME, ROLE_HAS_POSTER, !p.isNull());
 
-	if(p.isNull() && misc::isPreviewable(QFileInfo(file).suffix()))
+	if(p.isNull() && isVideo(file))
 	{
 		QString kind;
 		row->setData(DL_COL_NAME, ROLE_POSTER_KEY, searchNameOf(file, &kind));
@@ -1364,6 +1399,30 @@ static QString webPosterFile(const QString& name)
 	return dir + "/" + seriesKey(name) + ".img";
 }
 
+// A file name and a page title that name the same film: the same but for a short ending ("Matrix" is not "Matrix
+// Reloaded"), without what the title has in brackets ("Matrix (film)"), a leading article nor
+// the number files add inside a title ("The Matrix 4 Resurrections" is "Matrix Resurrections").
+static bool sameTitle(const QString& name, const QString& title)
+{
+	auto keys = [](const QString& t) {
+		static const QRegularExpression article("^(the|a|an|le|la|les|un|une)\\s+|^l'", QRegularExpression::CaseInsensitiveOption);
+		static const QRegularExpression inner("(?<=\\s)\\d\\s+(?=\\D)");
+		QString bare = t;
+		bare.remove(QRegularExpression("\\([^)]*\\)"));
+		bare = bare.trimmed();
+		bare.remove(article);
+		QString plain = bare;
+		plain.remove(inner);
+		return QStringList{ seriesKey(bare), seriesKey(plain) };
+	};
+	for(const QString& a: keys(name))
+		for(const QString& b: keys(title))
+			if(a.length() >= 2 && b.length() >= 2 && (a.startsWith(b) || b.startsWith(a))
+			   && 10 * qMin(a.length(), b.length()) >= 8 * qMax(a.length(), b.length()))
+				return true;
+	return false;
+}
+
 static QString downloadPosterFile(const RsFileHash& hash)
 {
 	const QString dir = QString::fromUtf8(RsAccounts::AccountDirectory().c_str()) + "/simple-posters";
@@ -1449,7 +1508,6 @@ static void webPosterIn(const QStringList& langs, const QString& name, const QSt
 		// something else (a place, a book) with an unrelated picture.
 		static const QRegularExpression about(QString::fromUtf8("film|s[ée]rie|series|t[ée]l[ée]film|feuilleton|television|anim"),
 		                                      QRegularExpression::CaseInsensitiveOption | QRegularExpression::UseUnicodePropertiesOption);
-		const QString key = seriesKey(name);
 		QString image;
 		int best = 1000;
 		const QJsonObject pages = QJsonDocument::fromJson(reply->readAll()).object()["query"].toObject()["pages"].toObject();
@@ -1457,11 +1515,10 @@ static void webPosterIn(const QStringList& langs, const QString& name, const QSt
 		{
 			const QJsonObject page = v.toObject();
 			const QString source = page["thumbnail"].toObject()["source"].toString();
-			const QString title = seriesKey(page["title"].toString());
 			const int index = page["index"].toInt(999);
 			if(source.isEmpty() || index >= best || !about.match(page["description"].toString()).hasMatch())
 				continue;
-			if(!title.startsWith(key) && !key.startsWith(title))
+			if(!sameTitle(name, page["title"].toString()))
 				continue;
 			image = source;
 			best = index;
@@ -1538,7 +1595,6 @@ static void tmdbPoster(const QString& name, const QString& kind, QObject *contex
 	QObject::connect(reply, &QNetworkReply::finished, context, [reply,name,tv,context,done]()
 	{
 		reply->deleteLater();
-		const QString wanted = seriesKey(name);
 		QString poster;
 		const QJsonArray results = QJsonDocument::fromJson(reply->readAll()).object()["results"].toArray();
 		for(const QJsonValue& v: results)
@@ -1551,10 +1607,7 @@ static void tmdbPoster(const QString& name, const QString& kind, QObject *contex
 			                             : QStringList{ r["title"].toString(), r["original_title"].toString() };
 			bool same = false;
 			for(const QString& t: titles)
-			{
-				const QString k = seriesKey(t);
-				same = same || (!k.isEmpty() && (k.startsWith(wanted) || wanted.startsWith(k)));
-			}
+				same = same || sameTitle(name, t);
 			if(same || results.size() == 1)
 			{
 				poster = path;

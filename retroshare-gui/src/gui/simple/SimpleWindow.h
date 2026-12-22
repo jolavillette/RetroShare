@@ -53,6 +53,7 @@ private slots:
 	void download(QTreeWidgetItem *item);
 	void downloadSelected();
 	void lookUpVisiblePosters();
+	void sendSearch();
 
 private:
 	void addResult(const RsFileHash& hash, const std::string& name, uint64_t size);
@@ -61,6 +62,10 @@ private:
 	QTreeWidget *mResults;
 	QLabel *mInfo;
 	uint32_t mSearchCount;	// results of the current search only: an answer to an older one is dropped
+	QString mSearched;	// the words of the current search
+	QTimer *mRetryTimer;	// sends the search again while nothing came
+	int mSends;	// times the current search was sent
+	int mAnswered;	// the sending whose results are shown, 0 before the first result
 	QTimer *mLookupTimer;	// posters of the rows on screen, a moment after the list moved
 	int mInFlight;	// web lookups running
 	std::set<QString> mAsked;	// names already looked up for the current search
