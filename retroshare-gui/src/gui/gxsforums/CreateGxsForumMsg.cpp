@@ -461,6 +461,7 @@ void  CreateGxsForumMsg::createMsg()
 				return;
 			// we have only a single id, so we can use the first one
 			authorId = own_ids.front();
+			msg.mMeta.mAuthorId = authorId;
 			break;
 		}
 		case GxsIdChooser::NoId:
