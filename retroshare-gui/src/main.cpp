@@ -457,6 +457,8 @@ public:
     explicit StartupProgress(QSplashScreen& splash): mSplash(splash), mHandlerId(0)
     {
         RsGUIEventManager::getInstance()->holdEvents();
+        if(!mSplash.isVisible())	// no logo screen wanted: the events are held all the same
+            return;
         waitForSplashOnScreen(mSplash);
 
         rsEvents->registerEventsHandler([this](std::shared_ptr<const RsEvent> event)
@@ -469,7 +471,8 @@ public:
     }
     ~StartupProgress()
     {
-        rsEvents->unregisterEventsHandler(mHandlerId);
+        if(mHandlerId)
+            rsEvents->unregisterEventsHandler(mHandlerId);
         RsGUIEventManager::getInstance()->releaseEvents();
     }
 
@@ -699,14 +702,18 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
         return 0;
     }
 
+#ifdef RS_SIMPLE_FIRST_START
+    std::unique_ptr<LoginSplash> loginSplash;	// the simple interface shows no logo screen, and its profiles open fast
+#else
     std::unique_ptr<LoginSplash> loginSplash(new LoginSplash(argv[0], language));
+#endif
 
     // Now start RS login system
 
     conf.main_executable_path = applicationFilePath.toStdString();
 
     int initResult = RsInit::InitRetroShare(conf);
-    const QList<QUrl> openedDuringSplash = loginSplash->opened();
+    const QList<QUrl> openedDuringSplash = loginSplash ? loginSplash->opened() : QList<QUrl>();
     loginSplash.reset();
 
     if(initResult == RS_INIT_NO_KEYRING)	// happens when we already have accounts, but no pgp key. This is when switching to the openpgp-sdk version.
@@ -925,8 +932,17 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
 
     QSplashScreen splashScreen(FilesDefs::getPixmapFromQtResourcePath(":/images/logo/logo_splash.png")/* , Qt::WindowStaysOnTopHint*/);
 
-    splashScreen.show();
-    showSplashText(splashScreen, rshare.translate("SplashScreen", "Loading the configuration"));
+    // The simple interface has its own start window.
+#ifdef RS_SIMPLE_FIRST_START
+    const bool noLogo = Settings->valueFromGroup("SimpleUi", "Active", false).toBool();
+#else
+    const bool noLogo = false;
+#endif
+    if(!noLogo)
+    {
+        splashScreen.show();
+        showSplashText(splashScreen, rshare.translate("SplashScreen", "Loading the configuration"));
+    }
 
     std::unique_ptr<StartupProgress> startupProgress(new StartupProgress(splashScreen));
     profileSplash.reset();
@@ -972,7 +988,8 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
 
     RsApplication::initPlugins();
 
-    showSplashText(splashScreen, rshare.translate("SplashScreen", "Creating the interface"));
+    if(!noLogo)
+        showSplashText(splashScreen, rshare.translate("SplashScreen", "Creating the interface"));
     QCoreApplication::processEvents();	// forces splashscreen to show up
 
     RsharePeerSettings::Create();
