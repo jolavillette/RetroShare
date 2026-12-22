@@ -942,6 +942,16 @@ behind a firewall or a VPN.</string>
             </layout>
            </item>
            <item>
+            <widget class="QCheckBox" name="normalFriendsThroughTor_CB">
+             <property name="toolTip">
+              <string>Your hidden node also calls friends who do not use Tor, through a Tor exit relay. They do not see your IP address. The relay sees the address of your friend, not yours.</string>
+             </property>
+             <property name="text">
+              <string>Connect to normal friends through Tor</string>
+             </property>
+            </widget>
+           </item>
+           <item>
             <widget class="QPlainTextEdit" name="info_SocksProxy">
              <property name="sizePolicy">
               <sizepolicy hsizetype="Preferred" vsizetype="Preferred">
