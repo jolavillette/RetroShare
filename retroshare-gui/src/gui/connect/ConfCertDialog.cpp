@@ -24,7 +24,9 @@
 #include <QPushButton>
 #include <QDateTime>
 #include <QMenu>
+#include <QApplication>
 #include <QClipboard>
+#include <QPushButton>
 #include <QMap>
 
 #include <iostream>
@@ -111,6 +113,12 @@ ConfCertDialog::ConfCertDialog(const RsPeerId& id, const RsPgpId &pgp_id, QWidge
     {
         QrCodeDialog::show(this, ui.stabWidget->tabText(PageCertificate), ui.userCertificateText->toPlainText());
     });
+
+    // Shown on every page of the dialog. A profile without a node has no ID to give.
+    QPushButton *copyIdButton = ui.buttonBox->addButton(tr("Copy Retroshare ID"), QDialogButtonBox::ActionRole);
+    copyIdButton->setToolTip(tr("Copies the Retroshare ID of this node (short format) to the clipboard"));
+    copyIdButton->setVisible(!peerId.isNull());
+    connect(copyIdButton, SIGNAL(clicked()), this, SLOT(copyRetroshareId()));
 
     ui.avatar->setFrameType(AvatarWidget::NORMAL_FRAME);
 
@@ -335,6 +343,18 @@ void ConfCertDialog::loadInvitePage()
 	font.setStyle(QFont::StyleNormal);
 	ui.userCertificateText->setFont(font);
 	ui.userCertificateText->setText(QString::fromUtf8(invite.c_str()));
+}
+
+void ConfCertDialog::copyRetroshareId()
+{
+	if(peerId.isNull())
+		return;
+
+	std::string invite;
+	if(!rsPeers->getShortInvite(invite, peerId, RsPeers::defaultCertificateFlags | RetroshareInviteFlags::RADIX_FORMAT))
+		return;
+
+	QApplication::clipboard()->setText(QString::fromUtf8(invite.c_str()));
 }
 
 QString ConfCertDialog::getCertificateDescription(const RsPeerDetails& detail, bool signatures_included, bool use_short_format,RetroshareInviteFlags invite_flags)
