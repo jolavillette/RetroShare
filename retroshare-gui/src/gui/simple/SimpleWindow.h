@@ -25,6 +25,7 @@
 #include <set>
 
 #include "retroshare/rstypes.h"
+#include "retroshare/rsfiles.h"
 #include "retroshare/rsevents.h"
 #include "retroshare/rsgxscommon.h"
 #include "retroshare/rsgxsifacetypes.h"
@@ -47,6 +48,7 @@ class SimpleSearchPage: public QWidget
 	Q_OBJECT
 public:
 	explicit SimpleSearchPage(QWidget *parent = nullptr);
+	~SimpleSearchPage() override;
 
 private slots:
 	void search();
@@ -54,16 +56,61 @@ private slots:
 	void downloadSelected();
 	void lookUpVisiblePosters();
 	void sendSearch();
+	void openFilm(QListWidgetItem *item);
+	void backToFilms();
+	void showOthers();
 
 private:
-	void addResult(const RsFileHash& hash, const std::string& name, uint64_t size);
+	/// A film or a series Wikipedia knows, with its English and French titles.
+	struct Film
+	{
+		QString en, fr;	// page titles, "The Matrix", "Matrix (film)"; empty if there is no such page
+		QString year;
+		QString picture;	// address of its poster
+		bool wide = false;	// that picture is wider than high: the title only
+		QByteArray data;	// the poster once it came
+		QString title(bool french) const;	// as shown: without what is in brackets
+	};
+	struct Found { RsFileHash hash; std::string name; uint64_t size; int query; };
+
+	void addResult(const RsFileHash& hash, const std::string& name, uint64_t size, int query);
+	void searchFiles(const QStringList& queries);
+	void askFilms(const QString& lang, const QString& query);
+	void addFilms(const QString& lang, const QByteArray& page_list);
+	void showFilms();
+	void fetchPosters();
+	void findPosterOnPage(size_t film);
+	QPixmap posterOfFilm(const Film& f) const;
+	void filmsFailed(const QString& why);
+	bool isFileOfFilm(const QString& file) const;
+	QString shownTitle(const Film& f) const;
+	void showCount();
+	void gotFiles(uint32_t request, const std::vector<TurtleFileInfoV2>& results);
+
+	QStackedWidget *mViews;	// the posters, the files
+	QListWidget *mGrid;
+	QPushButton *mBack;
+	QPushButton *mOthers;	// shows the files that have the words of the film but may be another one
+	QLabel *mFilmTitle;
+	QLabel *mFilmPoster;
+	QString mKind;	// "films", "series", or empty: any file
+	std::vector<Film> mFilms;
+	int mFilm;	// the one whose files are shown, -1 for none
+	uint32_t mFilmsCount;	// answers to an older question about films are dropped
+	int mPending;	// Wikipedias still to answer
+	int mPosterDownloads;
+	bool mFilmsRefused;	// a Wikipedia did not answer
+	std::vector<Found> mHidden;	// files behind mOthers
 
 	QLineEdit *mQuery;
 	QTreeWidget *mResults;
 	QLabel *mInfo;
 	uint32_t mSearchCount;	// results of the current search only: an answer to an older one is dropped
-	QString mSearched;	// the words of the current search
+	QStringList mQueries;	// the words of the current file search: both titles of a film
 	QTimer *mRetryTimer;	// sends the search again while nothing came
+	struct Request { int sending; int query; };
+	std::map<uint32_t,Request> mRequests;	// the network searches of the current file search, by id
+	RsEventsHandlerId_t mEventHandlerId;
 	int mSends;	// times the current search was sent
 	int mAnswered;	// the sending whose results are shown, 0 before the first result
 	QTimer *mLookupTimer;	// posters of the rows on screen, a moment after the list moved
