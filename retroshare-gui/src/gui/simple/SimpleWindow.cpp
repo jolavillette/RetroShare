@@ -761,6 +761,7 @@ void SimpleSearchPage::search()
 	++mFilmsCount;
 	mOtherTitlesTimer->stop();
 	mNamesSeen.clear();
+	mUnknownSeries.clear();
 	mRetryTimer->stop();
 	mQueries.clear();
 	mGrid->clear();
@@ -3154,7 +3155,7 @@ void SimpleSearchPage::askFilms(const QString& lang, const QString& query, bool 
 	for(const QString& w: plainWordsKeepingAccents(query).split(' ', Qt::SkipEmptyParts))
 		words << "intitle:" + w;
 	const QString infobox = !series? (lang == "en"? QString("Infobox film") : QString::fromUtf8("Infobox Cinéma (film)"))
-	                                        : (lang == "en"? QString("Infobox television") : QString::fromUtf8("Infobox Série télévisée"));
+	                                        : (lang == "en"? QString("Infobox television") : QString::fromUtf8("Infobox Série télévisée|Infobox Série télévisée détaillée"));	// either
 	const std::vector<std::pair<QString,QString>> items = {
 		{ "action", "query" }, { "format", "json" }, { "generator", "search" },
 		{ "gsrsearch", words.join(' ') + " hastemplate:\"" + infobox + "\"" }, { "gsrlimit", "50" },
@@ -3253,8 +3254,18 @@ void SimpleSearchPage::addFilms(const QString& lang, bool series, const QByteArr
 		}
 	}
 	else if(mPending == 0)
-		filmsFailed(mFilmsRefused? tr("Wikipedia does not answer: here are the files with these words.") :
-		            tr("No film or series with this name: here are the files with these words."));
+	{
+		// The files may still name a series that Wikipedia does not know.
+		static const int FILES_MS = 5000;
+		recheckFilms();
+		const uint32_t films_id = mFilmsCount;
+		QTimer::singleShot(mKind == "films"? 0 : FILES_MS, this, [this,films_id]()
+		{
+			if(mFilmsCount == films_id && mFilms.empty())
+				filmsFailed(mFilmsRefused? tr("Wikipedia does not answer: here are the files with these words.") :
+				            tr("No film or series with this name: here are the files with these words."));
+		});
+	}
 }
 
 // In the language of RetroShare, or in the other one when that is where the words typed are.
@@ -3403,11 +3414,13 @@ void SimpleSearchPage::showFilms()
 	// The nearest to the words typed first: "L'Amant" before "Les Maris, les Femmes, les Amants".
 	const QStringList typed = plainWords(mQuery->text());
 	static const QStringList articles = { "the", "a", "an", "le", "la", "les", "un", "une", "l" };
+	// Series guessed from the names of files ("zzgtv-breakingbad", "Los Simpson") only when Wikipedia has none.
+	const bool known_series = std::any_of(mFilms.begin(), mFilms.end(), [](const Film& f) { return f.series && f.there && !f.guessed; });
 	std::vector<std::pair<int,int>> order;
 	for(size_t i = 0; i < mFilms.size(); ++i)
 	{
 		const Film& f = mFilms[i];
-		if(!f.there)
+		if(!f.there || (f.guessed && known_series))
 			continue;
 		// "Gravity.mkv" may be of 2009 or of 2013: of the one that has other files, with their year.
 		const QStringList keys = titleWords(f.en.isEmpty()? f.fr : f.en).keys;
@@ -3468,7 +3481,7 @@ void SimpleSearchPage::fetchPosters()
 		const QString address = mFilms[i].picture;
 		const QString kept = webPosterFile("film" + QString::fromLatin1(QCryptographicHash::hash(address.toUtf8(), QCryptographicHash::Sha1).toHex()));
 		mFilms[i].picture.clear();	// asked
-		mFilms[i].asked = true;
+		mFilms[i].asked = mFilms[i].looked = true;
 
 		auto show = [this,i](const QByteArray& data)
 		{
@@ -3501,6 +3514,39 @@ void SimpleSearchPage::fetchPosters()
 					f.write(data);
 			}
 			fetchPosters();
+		});
+	}
+	lookUpPosters();
+}
+
+// No picture on the pages of Wikipedia: looked up by name, as for the downloads.
+void SimpleSearchPage::lookUpPosters()
+{
+	static const int AT_ONCE = 2;
+	for(size_t i = 0; i < mFilms.size() && mPosterLookups < AT_ONCE; ++i)
+	{
+		Film& f = mFilms[i];
+		if(!f.there || !f.asked || f.looked || !f.picture.isEmpty() || !f.data.isEmpty())
+			continue;
+		f.looked = true;
+		const QString name = withoutBrackets(f.fr.isEmpty()? f.en : f.fr);
+		const uint32_t films_id = mFilmsCount;
+		++mPosterLookups;
+		webPoster(name, f.series? "series" : "films", this, [this,i,name,films_id](const QPixmap& p)
+		{
+			--mPosterLookups;
+			if(mFilmsCount != films_id)
+				return;
+			QFile kept(webPosterFile(name));	// the whole picture, p is a small one
+			if(!p.isNull() && mFilms[i].data.isEmpty() && kept.open(QIODevice::ReadOnly))
+			{
+				mFilms[i].data = kept.readAll();
+				showFilms();
+				if(mFilm == int(i))
+					mFilmPoster->setPixmap(posterOfFilm(mFilms[i]).scaled(DETAILS_POSTER_SIZE, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+			}
+			// Later: a kept picture calls back at once, from inside the loop.
+			QTimer::singleShot(0, this, [this]() { lookUpPosters(); });
 		});
 	}
 }
@@ -3540,6 +3586,7 @@ QStringList SimpleSearchPage::titleQueries(const Film& f) const
 void SimpleSearchPage::recheckFilms()
 {
 	mNamesSeen.clear();
+	mUnknownSeries.clear();
 	mArrived.clear();
 	for(const QString& q: mQueries)
 	{
@@ -3549,6 +3596,47 @@ void SimpleSearchPage::recheckFilms()
 	}
 	if(!mArrived.empty())
 		mArrivedTimer->start();
+}
+
+// A file with an episode number that is of no series Wikipedia gave: its name says which series it is.
+void SimpleSearchPage::noteUnknownSeries(const QString& file)
+{
+	int season = 0, episode = 0;
+	if(!episodeOf(file, season, episode))
+		return;
+	static const QRegularExpression number("(?<![A-Za-z0-9])(S\\d{1,2}[ ._-]*E\\d{1,3}|\\d{1,2}x\\d{2,3})", QRegularExpression::CaseInsensitiveOption);
+	static const QRegularExpression team("^\\s*(\\[[^\\]]*\\]|\\([^)]*\\))");
+	QString name = file.left(number.match(file).capturedStart());
+	name.remove(team);
+	name = seriesName(name.replace(QRegularExpression("[._]+"), " ").simplified());
+	if(name.length() < 2 || !hasWords(name, plainWords(mQuery->text())))
+		return;
+	auto& unknown = mUnknownSeries[seriesKey(name)];
+	unknown.first = name;
+	unknown.second.insert(1000 * season + episode);
+}
+
+// Once Wikipedia has answered; two episodes at least, a single file may have a wrong name.
+bool SimpleSearchPage::addUnknownSeries()
+{
+	if(mPending > 0)
+		return false;
+	bool added = false;
+	for(auto it = mUnknownSeries.begin(); it != mUnknownSeries.end(); )
+	{
+		if(it->second.second.size() < 2)
+		{
+			++it;
+			continue;
+		}
+		Film f;
+		f.en = it->second.first;
+		f.series = f.there = f.sure = f.asked = f.guessed = true;
+		mFilms.push_back(f);
+		added = true;
+		it = mUnknownSeries.erase(it);
+	}
+	return added;
 }
 
 void SimpleSearchPage::lookForFilms()
@@ -3564,17 +3652,24 @@ void SimpleSearchPage::lookForFilms()
 		mArrived.pop_back();
 		if(!isVideo(name) || !mNamesSeen.insert(name).second)
 			continue;
+		bool known = false;
 		for(size_t i = 0; i < mFilms.size(); ++i)
 		{
 			Film& f = mFilms[i];
-			if(f.sure || !isFileOf(f, name))
+			if((f.sure && !f.series) || !isFileOf(f, name))
+				continue;
+			known = known || f.series;
+			if(f.sure)
 				continue;
 			const bool sure = f.series || f.year.isEmpty() || name.contains(f.year);
 			more = more || !f.there || sure;
 			f.there = true;
 			f.sure = sure;
 		}
+		if(!known && mKind != "films")
+			noteUnknownSeries(name);
 	}
+	more = addUnknownSeries() || more;
 	if(!mArrived.empty())
 		QTimer::singleShot(5, this, SLOT(showArrived()));
 	if(more)
@@ -3701,9 +3796,11 @@ bool SimpleSearchPage::isFileOf(const Film& f, const QString& file) const
 		// "Defying.Gravity.S01E01" has the words of "Gravity", but it is of the longer title found by the same search.
 		bool of_longer = false;
 		for(const Film& g: mFilms)
-			for(const QString& u: { g.en, g.fr })
+			for(const QString& u: g.guessed? QStringList() : QStringList{ g.en, g.fr })
 			{
-				const QStringList longer = titleWords(u).words;
+				QStringList longer = titleWords(u).words;
+				if(longer.size() > 1 && articles.contains(longer.front()))
+					longer.removeFirst();	// "The Simpsons" is not longer than "Simpsons"
 				if(longer.size() <= words.size())
 					continue;
 				bool has = true;

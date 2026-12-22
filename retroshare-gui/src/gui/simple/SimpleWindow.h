@@ -141,6 +141,8 @@ private:
 		QString picture;	// address of its poster
 		bool series = false;
 		bool asked = false;	// its English page was asked for a poster
+		bool looked = false;	// its poster was looked up by its name, or its picture asked
+		bool guessed = false;	// a series that only the names of its files tell
 		bool there = false;	// a friend has a file of it: only these are shown
 		bool sure = false;	// and that file has its year
 		bool wide = false;	// that picture is wider than high: the title only
@@ -202,7 +204,10 @@ private:
 	QStringList titleQueries(const Film& f) const;
 	void useQueries(const QStringList& queries);
 	bool anyAnswer() const;
-	void lookForFilms();	// which films have a file, among what arrived
+	void lookForFilms();
+	void noteUnknownSeries(const QString& file);
+	bool addUnknownSeries();
+	void lookUpPosters();	// which films have a file, among what arrived
 	QString shownTitle(const Film& f) const;
 	void showCount();
 	void gotFiles(uint32_t request, const std::vector<TurtleFileInfoV2>& results);
@@ -236,6 +241,7 @@ private:
 	uint32_t mFilmsCount;	// answers to an older question about films are dropped
 	int mPending;	// Wikipedias still to answer
 	int mPosterDownloads;
+	int mPosterLookups = 0;	// by name
 	bool mFilmsRefused;	// a Wikipedia did not answer
 	std::vector<Found> mHidden;	// files behind mOthers
 
@@ -257,6 +263,7 @@ private:
 	struct Request { QString query; int sending; };
 	std::map<uint32_t,Request> mRequests;	// the network searches sent, by id
 	std::set<QString> mNamesSeen;	// files already compared with the films
+	std::map<QString,std::pair<QString,std::set<int>>> mUnknownSeries;	// by key: name, episodes; not among mFilms
 	QStringList mOtherTitles;	// searches still to send for the films without a file: their title in the other language
 	QTimer *mOtherTitlesTimer;
 	QElapsedTimer mFilmsSince;
