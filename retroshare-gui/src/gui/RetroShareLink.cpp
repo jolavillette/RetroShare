@@ -32,6 +32,7 @@
 #include "connect/ConnectFriendWizard.h"
 #include "connect/PGPKeyDialog.h"
 #include "FileTransfer/SearchDialog.h"
+#include "gxs/GxsLinkFetch.h"
 #include "gxschannels/GxsChannelDialog.h"
 #include "gxsforums/GxsForumsDialog.h"
 #ifdef RS_USE_WIRE
@@ -1583,24 +1584,13 @@ static void processList(const QStringList &list, const QString &textSingular, co
 				std::cerr << " RetroShareLink::process ForumRequest : name : " << link.name().toStdString() << ". id : " << link.hash().toStdString() << ". msgId : " << link.msgId().toStdString() << std::endl;
 #endif
 
-				MainWindow::showWindow(MainWindow::Forums);
-				GxsForumsDialog *forumsDialog = dynamic_cast<GxsForumsDialog*>(MainWindow::getPage(MainWindow::Forums));
-				if (!forumsDialog) {
-					return false;
-				}
-
-				if (forumsDialog->navigate(RsGxsGroupId(link.id().toStdString()), RsGxsMessageId(link.msgId().toStdString()))) {
-					if (link.msgId().isEmpty()) {
-						forumFound.append(link.name());
-					} else {
-						forumMsgFound.append(link.name());
-					}
+				// Opened at once, or once the friends online sent it: GxsLinkFetch tells the user.
+				GxsLinkFetch::open({GxsLinkFetch::Kind::Forum, RsGxsGroupId(link.id().toStdString()),
+				                    RsGxsMessageId(link.msgId().toStdString()), link.name()});
+				if (link.msgId().isEmpty()) {
+					forumFound.append(link.name());
 				} else {
-					if (link.msgId().isEmpty()) {
-						forumUnknown.append(link.name());
-					} else {
-						forumMsgUnknown.append(link.name());
-					}
+					forumMsgFound.append(link.name());
 				}
 			}
 			break;
@@ -1611,24 +1601,12 @@ static void processList(const QStringList &list, const QString &textSingular, co
 				std::cerr << " RetroShareLink::process ChannelRequest : name : " << link.name().toStdString() << ". id : " << link.hash().toStdString() << ". msgId : " << link.msgId().toStdString() << std::endl;
 #endif
 
-				MainWindow::showWindow(MainWindow::Channels);
-				GxsChannelDialog *channelDialog = dynamic_cast<GxsChannelDialog*>(MainWindow::getPage(MainWindow::Channels));
-				if (!channelDialog) {
-					return false;
-				}
-
-				if (channelDialog->navigate(RsGxsGroupId(link.id().toStdString()), RsGxsMessageId(link.msgId().toStdString()))) {
-					if (link.msgId().isEmpty()) {
-						channelFound.append(link.name());
-					} else {
-						channelMsgFound.append(link.name());
-					}
+				GxsLinkFetch::open({GxsLinkFetch::Kind::Channel, RsGxsGroupId(link.id().toStdString()),
+				                    RsGxsMessageId(link.msgId().toStdString()), link.name()});
+				if (link.msgId().isEmpty()) {
+					channelFound.append(link.name());
 				} else {
-					if (link.msgId().isEmpty()) {
-						channelUnknown.append(link.name());
-					} else {
-						channelMsgUnknown.append(link.name());
-					}
+					channelMsgFound.append(link.name());
 				}
 			}
 			break;
@@ -1885,25 +1863,12 @@ static void processList(const QStringList &list, const QString &textSingular, co
 				std::cerr << " RetroShareLink::process PostedRequest : name : " << link.name().toStdString() << ". id : " << link.hash().toStdString() << ". msgId : " << link.msgId().toStdString() << std::endl;
 #endif
 
-				MainWindow::showWindow(MainWindow::Posted);
-				PostedDialog *postedDialog = dynamic_cast<PostedDialog*>(MainWindow::getPage(MainWindow::Posted));
-
-				if (!postedDialog) {
-					return false;
-				}
-
-				if (postedDialog->navigate(RsGxsGroupId(link.id().toStdString()), RsGxsMessageId(link.msgId().toStdString()))) {
-					if (link.msgId().isEmpty()) {
-						postedFound.append(link.name());
-					} else {
-						postedMsgFound.append(link.name());
-					}
+				GxsLinkFetch::open({GxsLinkFetch::Kind::Board, RsGxsGroupId(link.id().toStdString()),
+				                    RsGxsMessageId(link.msgId().toStdString()), link.name()});
+				if (link.msgId().isEmpty()) {
+					postedFound.append(link.name());
 				} else {
-					if (link.msgId().isEmpty()) {
-						postedUnknown.append(link.name());
-					} else {
-						postedMsgUnknown.append(link.name());
-					}
+					postedMsgFound.append(link.name());
 				}
 			}
 			break;
