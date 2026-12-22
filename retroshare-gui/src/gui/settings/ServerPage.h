@@ -159,6 +159,7 @@ private:
     void updateStatusHiddenNode();
     void saveAddressesHiddenNode();
     void updateOutProxyIndicator();
+    void showOutProxyIndicators();
     void loadFilteredIps() ;
 
     // Auto-Tor nodes: which tor executable to run, and its version state.
@@ -180,6 +181,9 @@ private:
 	// FIXME: this assumes SAM3 support is enabled in libRetroShare
 	samSettings mSamSettings;
 	bool mSamAccessible; // keeps track wether SAM is accessable or not to en/disable the corresponding buttons
+	bool mTorProxyAnswers = false;	// last answers of the outgoing proxies
+	bool mI2pProxyAnswers = false;
+	uint32_t mOutProxyCheck = 0;	// number of the last check of the proxies: older answers are dropped
 
 	RsEventsHandlerId_t mEventHandlerId;
 	void handleEvent(std::shared_ptr<const RsEvent> event);
