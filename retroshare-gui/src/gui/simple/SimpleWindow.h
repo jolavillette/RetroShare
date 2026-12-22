@@ -75,6 +75,7 @@ private:
 	struct Found { RsFileHash hash; std::string name; uint64_t size; int query; };
 
 	void addResult(const RsFileHash& hash, const std::string& name, uint64_t size, int query);
+	bool request(QTreeWidgetItem *item);	// false if it is already there or downloading
 	void searchFiles(const QStringList& queries);
 	void askFilms(const QString& lang, const QString& query);
 	void addFilms(const QString& lang, const QByteArray& page_list);
@@ -92,6 +93,7 @@ private:
 	QStackedWidget *mViews;	// the posters, the files
 	QListWidget *mGrid;
 	QPushButton *mBack;
+	QPushButton *mGet;
 	QPushButton *mOthers;	// shows the files that have the words of the film but may be another one
 	QLabel *mFilmTitle;
 	QLabel *mFilmPoster;
@@ -130,13 +132,15 @@ public:
 
 private slots:
 	void refresh();
+	void updateButtons();
 	void pauseOrResume();
 	void cancel();
 	void openFolder();
 	void play();
 
 private:
-	RsFileHash currentHash() const;
+	static RsFileHash hashOf(const QTreeWidgetItem *row);
+	QList<QTreeWidgetItem*> selectedUnfinished() const;
 	void showPoster(QTreeWidgetItem *row);
 	void lookUpPosters();
 
@@ -158,16 +162,23 @@ class SimpleMediaPage: public QWidget
 public:
 	explicit SimpleMediaPage(QWidget *parent = nullptr);
 
+protected:
+	bool eventFilter(QObject *object, QEvent *event) override;
+
 private slots:
 	void refresh();
 	void fill();
 	void open();
 	void openFolder();
+	void deleteSelected();
+	void placeOnTile();
 	void back();
 	void selectionChanged();
 	void lookUpPosters();
 
 private:
+	QListWidgetItem *selectedItem() const;	// nullptr unless exactly one is selected
+
 	struct Media { QString path; QString name; QString key; bool series; bool music; qint64 when; quint64 size; };
 
 	QLineEdit *mSearch;
@@ -175,6 +186,9 @@ private:
 	QLabel *mInfo;
 	QPushButton *mPlay;
 	QPushButton *mFolder;
+	QPushButton *mDelete;
+	QWidget *mOnTile;	// Play and Delete on the selected tile
+	QListWidgetItem *mTile;	// that tile
 	QPushButton *mBack;
 	std::vector<Media> mMedia;	// latest first
 	QString mSeries;	// the series whose episodes are shown, by its key; empty for all

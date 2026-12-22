@@ -67,7 +67,15 @@ QPushButton#link { background: transparent; color: #A9B0BC; font-weight: normal;
 
 /******************************************************************************/
 
-SimpleSteps::SimpleSteps(QWidget *parent): QWidget(parent), mBright(true)
+qint64 SimpleSteps::sProfileTime = 0;
+
+static QString inSeconds(qint64 ms)
+{
+	const int s = int(ms / 1000);
+	return s < 60? QObject::tr("%1 s").arg(s) : QObject::tr("%1 min %2 s").arg(s / 60).arg(s % 60, 2, 10, QChar('0'));
+}
+
+SimpleSteps::SimpleSteps(QWidget *parent): QWidget(parent), mStarted(false), mBright(true)
 {
 	const QString names[COUNT] = {
 		tr("Your profile"),
@@ -79,6 +87,7 @@ SimpleSteps::SimpleSteps(QWidget *parent): QWidget(parent), mBright(true)
 		tr("Receiving posts and posters"),
 	};
 
+	setMinimumWidth(640);	// room for the names, the details and the times
 	QGridLayout *g = new QGridLayout(this);
 	g->setContentsMargins(0, 8, 0, 8);
 	g->setHorizontalSpacing(14);
@@ -88,6 +97,7 @@ SimpleSteps::SimpleSteps(QWidget *parent): QWidget(parent), mBright(true)
 	for(int i = 0; i < COUNT; ++i)
 	{
 		mStates[i] = WAITING;
+		mBegin[i] = mTook[i] = 0;
 		mLights[i] = new QLabel;
 		mLights[i]->setFixedSize(16, 16);
 		mDetails[i] = new QLabel;
@@ -97,8 +107,17 @@ SimpleSteps::SimpleSteps(QWidget *parent): QWidget(parent), mBright(true)
 		name->setMinimumWidth(name->sizeHint().width() + 24);	// before the style sheet's bigger font
 		g->addWidget(name, i, 1);
 		g->addWidget(mDetails[i], i, 2, Qt::AlignRight);
+		mTimes[i] = new QLabel;
+		mTimes[i]->setMinimumWidth(100);	// the other columns do not move when a minute is reached
+		mTimes[i]->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+		g->addWidget(mTimes[i], i, 3);
 		paintLight(i);
 	}
+	g->addWidget(new QLabel(tr("Total")), COUNT, 1);
+	mTotal = new QLabel;
+	mTotal->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+	g->addWidget(mTotal, COUNT, 3);
+
 	QTimer *timer = new QTimer(this);
 	connect(timer, SIGNAL(timeout()), this, SLOT(blink()));
 	timer->start(500);
@@ -116,6 +135,33 @@ void SimpleSteps::blink()
 	for(int i = 0; i < COUNT; ++i)
 		if(mStates[i] == RUNNING)
 			paintLight(i);
+	showTimes();
+}
+
+void SimpleSteps::showTimes()
+{
+	if(!mStarted)
+		return;
+	bool running = false;
+	for(int i = 0; i < COUNT; ++i)
+	{
+		running = running || mStates[i] != DONE;
+		if(mStates[i] != WAITING)
+			mTimes[i]->setText(inSeconds(mStates[i] == RUNNING? mClock.elapsed() - mBegin[i] : mTook[i]));
+	}
+	if(running)
+		mTotal->setText(inSeconds(mClock.elapsed() + mBefore));
+}
+
+void SimpleSteps::profileMade()
+{
+	sProfileTime = mClock.elapsed() - mBegin[PROFILE];
+}
+
+void SimpleSteps::addProfileTime()
+{
+	mTook[PROFILE] = mBefore = sProfileTime;
+	showTimes();
 }
 
 void SimpleSteps::set(Step step, State state, const QString& detail)
@@ -123,8 +169,18 @@ void SimpleSteps::set(Step step, State state, const QString& detail)
 	mDetails[step]->setText(detail);
 	if(mStates[step] == state)
 		return;
+	if(!mStarted)
+	{
+		mStarted = true;
+		mClock.start();
+	}
+	if(state == DONE)
+		mTook[step] = mStates[step] == RUNNING? mClock.elapsed() - mBegin[step] : 0;
+	else
+		mBegin[step] = mClock.elapsed();
 	mStates[step] = state;
 	paintLight(step);
+	showTimes();
 }
 
 /******************************************************************************/
@@ -149,7 +205,7 @@ SimpleStart::SimpleStart(bool new_profile): QWidget(nullptr, Qt::Window), mNew(n
 	mSteps = new SimpleSteps;
 	l->addWidget(mSteps);
 
-	mHint = new QLabel(mNew? tr("Nothing to do: it all happens by itself, once. The next starts are much faster.") : QString());
+	mHint = new QLabel(mNew? torText() : QString());
 	mHint->setObjectName("hint");
 	mHint->setWordWrap(true);
 	l->addWidget(mHint);
@@ -162,6 +218,8 @@ SimpleStart::SimpleStart(bool new_profile): QWidget(nullptr, Qt::Window), mNew(n
 
 	mSteps->set(SimpleSteps::PROFILE, SimpleSteps::DONE);
 	mSteps->set(SimpleSteps::TOR, SimpleSteps::RUNNING);
+	if(mNew)
+		mSteps->addProfileTime();
 
 	mTimer = new QTimer(this);
 	connect(mTimer, SIGNAL(timeout()), this, SLOT(tick()));
@@ -170,10 +228,17 @@ SimpleStart::SimpleStart(bool new_profile): QWidget(nullptr, Qt::Window), mNew(n
 	mSame.start();
 }
 
+QString SimpleStart::torText()
+{
+	return tr("The first connection to Tor can take up to 2 or 3 minutes. Nothing to do: the rest follows by itself, "
+	          "and the next starts are much faster.");
+}
+
 void SimpleStart::torReady()
 {
 	mSteps->set(SimpleSteps::TOR, SimpleSteps::DONE);
 	mSteps->set(SimpleSteps::FRIENDS, SimpleSteps::RUNNING, tr("starting RetroShare"));
+	mHint->setText(mNew? tr("Nothing to do: it all happens by itself, once. The next starts are much faster.") : QString());
 	QCoreApplication::processEvents();
 	repaint();
 }
@@ -193,6 +258,8 @@ void SimpleStart::tick()
 	{
 		if(mSteps->state(SimpleSteps::TOR) != SimpleSteps::RUNNING)
 			return;
+		if(!mNew && mSince.elapsed() > 20 * 1000)
+			mHint->setText(tr("Tor is slower than usual: it can take up to 2 or 3 minutes."));
 		// The startup loop runs the event queue while it waits for Tor, which drives this timer.
 		const std::map<std::string,std::string> st = RsTor::bootstrapStatus();
 		const auto p = st.find("progress");
@@ -532,6 +599,7 @@ void SimpleWelcome::finished(bool ok, QString error)
 	mBusy = false;
 	if(ok)
 	{
+		mSteps->profileMade();
 		SimpleUi::showStart(true, this);	// before this window goes: the same list, at the same place
 		accept();
 		return;

@@ -30,6 +30,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QMenu>
 #include <QMessageBox>
 #include <QPointer>
 #include <QPushButton>
@@ -65,6 +66,7 @@
 #include <QProcess>
 
 #include <QButtonGroup>
+#include <QCollator>
 #include <QComboBox>
 
 #include "retroshare/rsfiles.h"
@@ -188,11 +190,18 @@ QLineEdit:focus { border-color: #FF9F43; }
 QPushButton { background: #262C36; border: none; border-radius: 8px; padding: 8px 16px; }
 QPushButton:hover { background: #2F3744; }
 QPushButton#primary { background: #FF9F43; color: #17120A; font-weight: bold; }
+QPushButton#row { background: #323B4A; border-radius: 6px; padding: 3px 10px; font-size: 10pt; }
+QPushButton#row:hover { background: #FF9F43; color: #17120A; }
+QWidget#rowButtons { background: transparent; }
+QMenu { background: #1A1E26; border: 1px solid #2A303B; padding: 4px; }
+QMenu::item { padding: 6px 18px; background: transparent; }
+QMenu::item:selected { background: #FF9F43; color: #17120A; }
 QPushButton:checked { background: #FF9F43; color: #17120A; }
 QPushButton:disabled { color: #5B6372; }
 QPushButton#primary:disabled { background: #262C36; color: #5B6372; }
 QTreeWidget, QListWidget { background: #171A21; color: #ECEEF2; border: 1px solid #262C36; border-radius: 8px; }
 QTreeWidget::item, QListWidget::item { padding: 4px; color: #ECEEF2; }
+QTreeWidget::item:hover, QListWidget::item:hover { background: #1F242D; color: #ECEEF2; }
 QTreeWidget::item:selected, QListWidget::item:selected { background: #2A303B; color: #ECEEF2; }
 QHeaderView::section { background: #13161C; color: #A9B0BC; border: none; padding: 6px; }
 )";
@@ -212,11 +221,64 @@ static QLabel *makeHint(const QString& text)
 	return l;
 }
 
+// A button in the row itself, for the mouse not to travel to the bottom of the page. It does what the button of the
+// page does: on the selected rows if this row is one of them, else on this row only.
+static QPushButton *rowButton(QTreeWidgetItem *row, QPushButton *page_button, const QString& text)
+{
+	QPushButton *b = new QPushButton(text);
+	b->setObjectName("row");
+	b->setFocusPolicy(Qt::NoFocus);
+	QObject::connect(b, &QPushButton::clicked, page_button, [row,page_button]()
+	{
+		QTreeWidget *list = row->treeWidget();
+		if(!row->isSelected())
+			list->setCurrentItem(row, 0, QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+		page_button->click();
+	});
+	return b;
+}
+
+static void setRowButtons(QTreeWidgetItem *row, int column, const QList<QPushButton*>& buttons)
+{
+	QWidget *w = new QWidget;
+	w->setObjectName("rowButtons");
+	QHBoxLayout *l = new QHBoxLayout(w);
+	l->setContentsMargins(0, 0, 0, 0);
+	l->setSpacing(6);
+	for(QPushButton *b: buttons)
+		l->addWidget(b);
+	row->treeWidget()->setItemWidget(row, column, w);
+	// Its size once it has the style sheet of the page, which it gets with its place in the list.
+	for(QPushButton *b: buttons)
+		b->ensurePolished();
+	l->invalidate();
+	row->setSizeHint(column, w->sizeHint() + QSize(10, 8));	// plus the padding of an item in SIMPLE_STYLE
+}
+
+// The buttons of the page in a menu under the mouse; the right click has selected the row by then.
+static void addMenu(QAbstractItemView *view, const QList<QPushButton*>& buttons, std::function<void(QMenu&)> more = nullptr)
+{
+	view->setContextMenuPolicy(Qt::CustomContextMenu);
+	QObject::connect(view, &QWidget::customContextMenuRequested, view, [view,buttons,more](const QPoint& pos)
+	{
+		if(!view->indexAt(pos).isValid())
+			return;
+		QMenu menu(view);
+		for(QPushButton *b: buttons)
+			if(b->isEnabled())
+				QObject::connect(menu.addAction(b->text()), &QAction::triggered, b, &QPushButton::click);
+		if(more)
+			more(menu);
+		if(!menu.isEmpty())
+			menu.exec(view->viewport()->mapToGlobal(pos));
+	});
+}
+
 /******************************************************************************/
 /*                                  Search                                    */
 /******************************************************************************/
 
-enum { SEARCH_COL_NAME = 0, SEARCH_COL_SIZE = 1, SEARCH_COL_SOURCES = 2 };
+enum { SEARCH_COL_NAME = 0, SEARCH_COL_SIZE = 1, SEARCH_COL_SOURCES = 2, SEARCH_COL_GET = 3 };
 static const int ROLE_HASH = Qt::UserRole;
 static const int ROLE_SIZE = Qt::UserRole + 1;
 
@@ -279,13 +341,15 @@ SimpleSearchPage::SimpleSearchPage(QWidget *parent): QWidget(parent), mKind("fil
 	connect(mBack, SIGNAL(clicked()), this, SLOT(backToFilms()));
 
 	mResults = new QTreeWidget;
-	mResults->setHeaderLabels({ tr("Name"), tr("Size"), tr("Sources") });
+	mResults->setHeaderLabels({ tr("Name"), tr("Size"), tr("Sources"), QString() });
 	mResults->setRootIsDecorated(false);
+	mResults->setSelectionMode(QAbstractItemView::ExtendedSelection);
 	mResults->setSortingEnabled(true);
 	mResults->sortByColumn(SEARCH_COL_SOURCES, Qt::DescendingOrder);
 	mResults->header()->setStretchLastSection(false);
 	mResults->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
 	mResults->header()->setSectionResizeMode(SEARCH_COL_NAME, QHeaderView::Stretch);
+	mResults->header()->moveSection(SEARCH_COL_GET, 0);	// beside the name
 	mResults->setIconSize(SEARCH_POSTER_SIZE);
 	mViews = new QStackedWidget;
 	mViews->addWidget(mGrid);
@@ -302,21 +366,27 @@ SimpleSearchPage::SimpleSearchPage(QWidget *parent): QWidget(parent), mKind("fil
 
 	QHBoxLayout *bottom = new QHBoxLayout;
 	mInfo = makeHint(QString());
-	QPushButton *dl = new QPushButton(tr("Download"));
-	dl->setObjectName("primary");
-	dl->hide();	// nothing to download among the posters
-	connect(mViews, &QStackedWidget::currentChanged, dl, [dl](int view) { dl->setVisible(view == 1); });
+	mGet = new QPushButton(tr("Download"));
+	mGet->setObjectName("primary");
+	mGet->hide();	// nothing to download among the posters
+	connect(mViews, &QStackedWidget::currentChanged, mGet, [this](int view) { mGet->setVisible(view == 1); });
 	mOthers = new QPushButton;
 	mOthers->hide();
 	connect(mOthers, SIGNAL(clicked()), this, SLOT(showOthers()));
 	bottom->addWidget(mInfo, 1);
 	bottom->addWidget(mOthers);
-	bottom->addWidget(dl);
+	bottom->addWidget(mGet);
 	l->addLayout(bottom);
 
 	connect(go, SIGNAL(clicked()), this, SLOT(search()));
 	connect(mQuery, SIGNAL(returnPressed()), this, SLOT(search()));
-	connect(dl, SIGNAL(clicked()), this, SLOT(downloadSelected()));
+	connect(mGet, SIGNAL(clicked()), this, SLOT(downloadSelected()));
+	connect(mResults, &QTreeWidget::itemSelectionChanged, this, [this]()
+	{
+		const int n = mResults->selectedItems().size();
+		mGet->setText(n > 1? tr("Download %1 files").arg(n) : tr("Download"));
+	});
+	addMenu(mResults, { mGet });
 	connect(mResults, SIGNAL(itemDoubleClicked(QTreeWidgetItem*,int)), this, SLOT(download(QTreeWidgetItem*)));
 
 	// Results come from a core thread: over to the GUI thread.
@@ -538,13 +608,15 @@ void SimpleSearchPage::addResult(const RsFileHash& hash, const std::string& name
 	it->setToolTip(SEARCH_COL_NAME, it->text(SEARCH_COL_NAME));
 	if(mFilm >= 0)
 	{
-		mResults->addTopLevelItem(it);	// its poster is beside the list
+		mResults->addTopLevelItem(it);
+		setRowButtons(it, SEARCH_COL_GET, { rowButton(it, mGet, tr("Download")) });	// its poster is beside the list
 		return;
 	}
 	const QPixmap poster = searchPosterFor(QString::fromUtf8(name.c_str()), RsFileHash(h.toStdString()));
 	it->setIcon(SEARCH_COL_NAME, QIcon(posterFrame(poster)));
 	it->setData(SEARCH_COL_NAME, ROLE_HAS_POSTER, !poster.isNull());
 	mResults->addTopLevelItem(it);
+	setRowButtons(it, SEARCH_COL_GET, { rowButton(it, mGet, tr("Download")) });
 
 	if(!poster.isNull())
 		return;
@@ -562,41 +634,52 @@ void SimpleSearchPage::addResult(const RsFileHash& hash, const std::string& name
 
 void SimpleSearchPage::downloadSelected()
 {
-	download(mResults->currentItem());
+	const QList<QTreeWidgetItem*> rows = mResults->selectedItems();
+	if(rows.size() < 2)
+	{
+		download(rows.isEmpty()? nullptr : rows.first());
+		return;
+	}
+	int added = 0;
+	for(QTreeWidgetItem *it: rows)
+		added += request(it);
+	mInfo->setText(added == rows.size()? tr("%1 files added to your downloads.").arg(added)
+	                                   : tr("%1 files added to your downloads, you already had the %2 others.").arg(added).arg(rows.size() - added));
 }
 
 void SimpleSearchPage::download(QTreeWidgetItem *item)
 {
 	if(!item || !rsFiles)
 		return;
+	mInfo->setText((request(item)? tr("\"%1\" is in your downloads.")
+	                             : tr("You already have \"%1\", or it is already downloading.")).arg(item->text(SEARCH_COL_NAME)));
+}
 
-	const std::string name = item->text(SEARCH_COL_NAME).toUtf8().constData();
+bool SimpleSearchPage::request(QTreeWidgetItem *item)
+{
+	const QString name = item->text(SEARCH_COL_NAME);
 	const RsFileHash hash(item->data(SEARCH_COL_NAME, ROLE_HASH).toString().toStdString());
-	const uint64_t size = item->data(SEARCH_COL_NAME, ROLE_SIZE).toULongLong();
+	if(!requestStreaming(name.toUtf8().constData(), hash, item->data(SEARCH_COL_NAME, ROLE_SIZE).toULongLong(), ""))
+		return false;
 
-	if(requestStreaming(name, hash, size, ""))
-	{
-		const bool right_film = mFilm >= 0 && isFileOfFilm(item->text(SEARCH_COL_NAME));
-		const QByteArray of_film = right_film? mFilms[mFilm].data : QByteArray();
-		keepDownloadPoster(hash, of_film.isEmpty()? knownPosterFor(item->text(SEARCH_COL_NAME), hash) : of_film, item->text(SEARCH_COL_NAME));
-		mInfo->setText(tr("\"%1\" is in your downloads.").arg(item->text(SEARCH_COL_NAME)));
-	}
-	else
-		mInfo->setText(tr("You already have \"%1\", or it is already downloading.").arg(item->text(SEARCH_COL_NAME)));
+	const bool right_film = mFilm >= 0 && isFileOfFilm(name);
+	const QByteArray of_film = right_film? mFilms[mFilm].data : QByteArray();
+	keepDownloadPoster(hash, of_film.isEmpty()? knownPosterFor(name, hash) : of_film, name);
+	return true;
 }
 
 /******************************************************************************/
 /*                                 Downloads                                  */
 /******************************************************************************/
 
-enum { DL_COL_NAME = 0, DL_COL_PROGRESS = 1, DL_COL_STATE = 2 };
+enum { DL_COL_NAME = 0, DL_COL_PROGRESS = 1, DL_COL_STATE = 2, DL_COL_DO = 3 };
 
 static QString stateInWords(const FileInfo& info)
 {
 	switch(info.downloadStatus)
 	{
 	case FT_STATE_DOWNLOADING:   return QObject::tr("Downloading, %1/s").arg(misc::friendlyUnit(uint64_t(info.tfRate * 1024.0)));
-	case FT_STATE_WAITING:       return QObject::tr("Waiting for a source, RetroShare keeps trying");
+	case FT_STATE_WAITING:       return QObject::tr("Waiting for a source");
 	case FT_STATE_QUEUED:        return QObject::tr("Queued");
 	case FT_STATE_PAUSED:        return QObject::tr("Paused");
 	case FT_STATE_COMPLETE:      return QObject::tr("Done");
@@ -613,11 +696,14 @@ SimpleDownloadsPage::SimpleDownloadsPage(QWidget *parent): QWidget(parent), mLoo
 	l->addWidget(makeHint(tr("You can close the window: downloads go on as long as RetroShare runs.")));
 
 	mList = new QTreeWidget;
-	mList->setHeaderLabels({ tr("Name"), tr("Progress"), tr("State") });
+	mList->setHeaderLabels({ tr("Name"), tr("Progress"), tr("State"), QString() });
 	mList->setRootIsDecorated(false);
 	mList->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
 	mList->header()->setSectionResizeMode(DL_COL_NAME, QHeaderView::Stretch);
+	mList->header()->setStretchLastSection(false);
+	mList->header()->moveSection(DL_COL_DO, 0);	// beside the name
 	mList->setIconSize(DOWNLOAD_POSTER_SIZE);
+	mList->setSelectionMode(QAbstractItemView::ExtendedSelection);
 	l->addWidget(mList, 1);
 
 	QHBoxLayout *buttons = new QHBoxLayout;
@@ -635,11 +721,13 @@ SimpleDownloadsPage::SimpleDownloadsPage(QWidget *parent): QWidget(parent), mLoo
 	buttons->addWidget(mOpen);
 	l->addLayout(buttons);
 
+	addMenu(mList, { mPlay, mPause, mCancel, mOpen });
 	connect(mPause, SIGNAL(clicked()), this, SLOT(pauseOrResume()));
 	connect(mCancel, SIGNAL(clicked()), this, SLOT(cancel()));
 	connect(mOpen, SIGNAL(clicked()), this, SLOT(openFolder()));
 	connect(mPlay, SIGNAL(clicked()), this, SLOT(play()));
 	connect(mList, SIGNAL(itemDoubleClicked(QTreeWidgetItem*,int)), this, SLOT(play()));
+	connect(mList, SIGNAL(itemSelectionChanged()), this, SLOT(updateButtons()));
 
 	mTimer = new QTimer(this);
 	connect(mTimer, SIGNAL(timeout()), this, SLOT(refresh()));
@@ -647,10 +735,36 @@ SimpleDownloadsPage::SimpleDownloadsPage(QWidget *parent): QWidget(parent), mLoo
 	refresh();
 }
 
-RsFileHash SimpleDownloadsPage::currentHash() const
+RsFileHash SimpleDownloadsPage::hashOf(const QTreeWidgetItem *row)
 {
-	QTreeWidgetItem *it = mList->currentItem();
-	return it? RsFileHash(it->data(DL_COL_NAME, ROLE_HASH).toString().toStdString()) : RsFileHash();
+	return RsFileHash(row->data(DL_COL_NAME, ROLE_HASH).toString().toStdString());
+}
+
+// The selected files that are not complete.
+QList<QTreeWidgetItem*> SimpleDownloadsPage::selectedUnfinished() const
+{
+	QList<QTreeWidgetItem*> rows;
+	for(QTreeWidgetItem *it: mList->selectedItems())
+		if(it->data(DL_COL_STATE, Qt::UserRole).toUInt() != FT_STATE_COMPLETE)
+			rows << it;
+	return rows;
+}
+
+static bool allPaused(const QList<QTreeWidgetItem*>& rows)
+{
+	for(const QTreeWidgetItem *it: rows)
+		if(it->data(DL_COL_STATE, Qt::UserRole).toUInt() != FT_STATE_PAUSED)
+			return false;
+	return !rows.isEmpty();
+}
+
+void SimpleDownloadsPage::updateButtons()
+{
+	const QList<QTreeWidgetItem*> rows = selectedUnfinished();
+	mPause->setEnabled(!rows.isEmpty());
+	mPause->setText(allPaused(rows)? tr("Resume") : tr("Pause"));
+	mCancel->setEnabled(!rows.isEmpty());
+	mPlay->setEnabled(mList->selectedItems().size() == 1);
 }
 
 void SimpleDownloadsPage::refresh()
@@ -694,18 +808,29 @@ void SimpleDownloadsPage::refresh()
 			showPoster(it);
 		it->setText(DL_COL_PROGRESS, tr("%1 % of %2").arg(percent).arg(misc::friendlyUnit(info.size)));
 		it->setText(DL_COL_STATE, stateInWords(info));
+		it->setToolTip(DL_COL_NAME, it->text(DL_COL_NAME));
+		it->setToolTip(DL_COL_STATE, info.downloadStatus == FT_STATE_WAITING? tr("RetroShare keeps trying") : QString());
 		it->setData(DL_COL_STATE, Qt::UserRole, info.downloadStatus);
+
+		// The buttons of the row, made again only when they change.
+		const bool playable = info.downloadStatus == FT_STATE_COMPLETE || info.transfered > 0;
+		const int buttons = (info.downloadStatus == FT_STATE_COMPLETE? 1 : info.downloadStatus == FT_STATE_PAUSED? 2 : 3) + (playable? 10 : 0);
+		if(it->data(DL_COL_DO, Qt::UserRole).toInt() != buttons)
+		{
+			it->setData(DL_COL_DO, Qt::UserRole, buttons);
+			QList<QPushButton*> row;
+			if(playable)
+				row << rowButton(it, mPlay, tr("Play"));
+			if(info.downloadStatus != FT_STATE_COMPLETE)
+				row << rowButton(it, mPause, info.downloadStatus == FT_STATE_PAUSED? tr("Resume") : tr("Pause")) << rowButton(it, mCancel, tr("Cancel"));
+			setRowButtons(it, DL_COL_DO, row);
+		}
 	}
 	for(auto& r: rows)
 		delete r.second;
 	lookUpPosters();
 
-	QTreeWidgetItem *cur = mList->currentItem();
-	const uint32_t state = cur? cur->data(DL_COL_STATE, Qt::UserRole).toUInt() : FT_STATE_FAILED;
-	mPause->setEnabled(cur && state != FT_STATE_COMPLETE);
-	mPause->setText(state == FT_STATE_PAUSED? tr("Resume") : tr("Pause"));
-	mCancel->setEnabled(cur && state != FT_STATE_COMPLETE);
-	mPlay->setEnabled(cur != nullptr);
+	updateButtons();
 }
 
 // The poster kept with the download, else one a followed channel or an earlier lookup gives; an empty frame
@@ -768,28 +893,40 @@ void SimpleDownloadsPage::lookUpPosters()
 
 void SimpleDownloadsPage::pauseOrResume()
 {
-	QTreeWidgetItem *it = mList->currentItem();
-	if(!it || !rsFiles)
+	const QList<QTreeWidgetItem*> rows = selectedUnfinished();
+	if(rows.isEmpty() || !rsFiles)
 		return;
 
-	const bool paused = it->data(DL_COL_STATE, Qt::UserRole).toUInt() == FT_STATE_PAUSED;
-	rsFiles->FileControl(currentHash(), paused? RS_FILE_CTRL_START : RS_FILE_CTRL_PAUSE);
+	const uint32_t action = allPaused(rows)? RS_FILE_CTRL_START : RS_FILE_CTRL_PAUSE;
+	for(const QTreeWidgetItem *it: rows)
+		rsFiles->FileControl(hashOf(it), action);
 	refresh();
 }
 
 void SimpleDownloadsPage::cancel()
 {
-	QTreeWidgetItem *it = mList->currentItem();
-	if(!it || !rsFiles)
+	const QList<QTreeWidgetItem*> rows = selectedUnfinished();
+	if(rows.isEmpty() || !rsFiles)
 		return;
 
-	if(QMessageBox::question(this, tr("Cancel the download"),
-	                         tr("Cancel \"%1\"? What was received is deleted.").arg(it->text(DL_COL_NAME)))
-	        != QMessageBox::Yes)
+	// The rows may change while the question is shown.
+	std::vector<RsFileHash> hashes;
+	for(const QTreeWidgetItem *it: rows)
+		hashes.push_back(hashOf(it));
+
+	const QString question = rows.size() == 1? tr("Cancel \"%1\"? What was received is deleted.").arg(rows.first()->text(DL_COL_NAME))
+	                                         : tr("Cancel these %1 downloads? What was received is deleted.").arg(rows.size());
+	if(QMessageBox::question(this, tr("Cancel the download"), question) != QMessageBox::Yes)
 		return;
 
-	rsFiles->FileCancel(currentHash());
-	QFile::remove(downloadPosterFile(currentHash()));
+	for(const RsFileHash& hash: hashes)
+	{
+		FileInfo info;
+		if(rsFiles->FileDetails(hash, RS_FILE_HINTS_DOWNLOAD, info) && info.downloadStatus == FT_STATE_COMPLETE)
+			continue;	// it ended meanwhile: kept
+		rsFiles->FileCancel(hash);
+		QFile::remove(downloadPosterFile(hash));
+	}
 	refresh();
 }
 
@@ -818,7 +955,10 @@ static bool startPlayer(const QString& path)
 
 void SimpleDownloadsPage::play()
 {
-	const RsFileHash hash = currentHash();
+	const QList<QTreeWidgetItem*> rows = mList->selectedItems();
+	if(rows.size() != 1)
+		return;
+	const RsFileHash hash = hashOf(rows.first());
 	FileInfo info;
 	if(hash.isNull() || !rsFiles || !rsFiles->FileDetails(hash, RS_FILE_HINTS_DOWNLOAD, info))
 		return;
@@ -1146,7 +1286,7 @@ SimpleNewsPage::SimpleNewsPage(QWidget *parent): QWidget(parent), mEventHandlerI
 	mGrid->setUniformItemSizes(true);
 	l->addWidget(mGrid, 1);
 
-	connect(mGrid, SIGNAL(itemDoubleClicked(QListWidgetItem*)), this, SLOT(open(QListWidgetItem*)));
+	connect(mGrid, SIGNAL(itemClicked(QListWidgetItem*)), this, SLOT(open(QListWidgetItem*)));
 
 	mTimer = new QTimer(this);
 	connect(mTimer, SIGNAL(timeout()), this, SLOT(refresh()));
@@ -1431,12 +1571,12 @@ void SimpleNewsPage::fillGrid()
 	}
 
 	if(!mSearch->text().trimmed().isEmpty())
-		mInfo->setText(mGrid->count()? tr("%1 found in the channels you follow. Double-click one to see and download it.").arg(mGrid->count())
+		mInfo->setText(mGrid->count()? tr("%1 found in the channels you follow. Click one to see and download it.").arg(mGrid->count())
 		                             : tr("No post with these words in the channels you follow. The Search page looks everywhere."));
 	else
 	mInfo->setText(mPosts.empty()?
 	                   tr("Nothing yet: follow channels, or wait for your friends to bring the ones they follow.") :
-	                   tr("The latest posts of all the channels you follow. Double-click one to see and download it."));
+	                   tr("The latest posts of all the channels you follow. Click one to see and download it."));
 }
 
 // One file to get for a post: attached to it, or behind a file or collection link in its text.
@@ -1476,6 +1616,19 @@ static void addTree(const RsFileTree& tree, RsFileTree::DirIndex dir, const std:
 }
 
 // Channels often give their files as retroshare:// links in the text, not as attachments: take both.
+// Season and episode in a file name: Show.S01E03.mkv, Show 1x03.avi.
+static bool episodeOf(const QString& file, int& season, int& episode)
+{
+	static const QRegularExpression rx("(?<![A-Za-z0-9])(?:S(\\d{1,2})[ ._-]*E(\\d{1,3})|(\\d{1,2})x(\\d{2,3}))(?!\\d)", QRegularExpression::CaseInsensitiveOption);
+	const QRegularExpressionMatch m = rx.match(file);
+	if(!m.hasMatch())
+		return false;
+	const int first = m.captured(1).isEmpty()? 3 : 1;
+	season = m.captured(first).toInt();
+	episode = m.captured(first + 1).toInt();
+	return true;
+}
+
 static std::vector<SimplePostFile> filesOfPost(const SimpleNewsPage::Post& p)
 {
 	std::vector<SimplePostFile> out;
@@ -1904,9 +2057,10 @@ static void webPoster(const QString& name, const QString& kind, QObject *context
 
 static const int ROLE_MEDIA = Qt::UserRole;	// index of the file, -1 for a series
 static const int ROLE_MEDIA_KEY = Qt::UserRole + 1;
+static const int ROLE_MEDIA_ID = Qt::UserRole + 3;	// the path of the file, the key of the series
 static const int ROLE_MEDIA_NAME = Qt::UserRole + 2;	// still to look up on the web, else empty
 
-SimpleMediaPage::SimpleMediaPage(QWidget *parent): QWidget(parent), mLookups(0), mLoading(false)
+SimpleMediaPage::SimpleMediaPage(QWidget *parent): QWidget(parent), mOnTile(nullptr), mTile(nullptr), mLookups(0), mLoading(false)
 {
 	QVBoxLayout *l = new QVBoxLayout(this);
 	l->addWidget(makeTitle(tr("Media")));
@@ -1931,22 +2085,30 @@ SimpleMediaPage::SimpleMediaPage(QWidget *parent): QWidget(parent), mLookups(0),
 	mGrid->setMovement(QListView::Static);
 	mGrid->setWordWrap(true);
 	mGrid->setTextElideMode(Qt::ElideNone);
+	mGrid->setSelectionMode(QAbstractItemView::ExtendedSelection);
 	l->addWidget(mGrid, 1);
 
 	QHBoxLayout *buttons = new QHBoxLayout;
+	mDelete = new QPushButton(tr("Delete"));
+	mDelete->setEnabled(false);
 	mPlay = new QPushButton(tr("Play"));
 	mPlay->setObjectName("primary");
 	mPlay->setEnabled(false);
 	mFolder = new QPushButton(tr("Open the folder"));
 	buttons->addWidget(mPlay);
 	buttons->addStretch(1);
+	buttons->addWidget(mDelete);
 	buttons->addWidget(mFolder);
 	l->addLayout(buttons);
 
+	addMenu(mGrid, { mPlay, mDelete, mFolder });
+	mGrid->viewport()->installEventFilter(this);
+	connect(mGrid->verticalScrollBar(), SIGNAL(valueChanged(int)), this, SLOT(placeOnTile()), Qt::QueuedConnection);
 	connect(mSearch, SIGNAL(textChanged(QString)), this, SLOT(fill()));
 	connect(mBack, SIGNAL(clicked()), this, SLOT(back()));
 	connect(mPlay, SIGNAL(clicked()), this, SLOT(open()));
 	connect(mFolder, SIGNAL(clicked()), this, SLOT(openFolder()));
+	connect(mDelete, SIGNAL(clicked()), this, SLOT(deleteSelected()));
 	connect(mGrid, SIGNAL(itemDoubleClicked(QListWidgetItem*)), this, SLOT(open()));
 	connect(mGrid, SIGNAL(itemSelectionChanged()), this, SLOT(selectionChanged()));
 }
@@ -1999,7 +2161,10 @@ void SimpleMediaPage::refresh()
 void SimpleMediaPage::fill()
 {
 	const QStringList words = plainWords(mSearch->text());
-	const QString selected = mGrid->currentItem()? mGrid->currentItem()->toolTip() : QString();
+	std::set<QString> selected;
+	for(const QListWidgetItem *it: mGrid->selectedItems())
+		selected.insert(it->data(ROLE_MEDIA_ID).toString());
+	mTile = nullptr;
 	mGrid->clear();
 
 	auto add = [this,&selected](const Media& m, int index, const QString& label, const QString& tip)
@@ -2022,9 +2187,10 @@ void SimpleMediaPage::fill()
 		it->setData(ROLE_MEDIA, index);
 		it->setData(ROLE_MEDIA_KEY, m.key);
 		it->setData(ROLE_MEDIA_NAME, known || m.music || (index >= 0 && m.series)? QString() : m.name);
+		it->setData(ROLE_MEDIA_ID, index < 0? m.key : m.path);
 		mGrid->addItem(it);
-		if(tip == selected)
-			mGrid->setCurrentItem(it);
+		if(selected.count(it->data(ROLE_MEDIA_ID).toString()))
+			it->setSelected(true);
 	};
 
 	if(!mSeries.isEmpty())
@@ -2072,14 +2238,144 @@ void SimpleMediaPage::fill()
 
 void SimpleMediaPage::selectionChanged()
 {
-	QListWidgetItem *it = mGrid->currentItem();
-	mPlay->setEnabled(it != nullptr);
-	mPlay->setText(it && it->data(ROLE_MEDIA).toInt() < 0? tr("Episodes") : tr("Play"));
+	const QList<QListWidgetItem*> items = mGrid->selectedItems();
+	mPlay->setEnabled(items.size() == 1);
+	mPlay->setText(items.size() == 1 && items.first()->data(ROLE_MEDIA).toInt() < 0? tr("Episodes") : tr("Play"));
+	mDelete->setEnabled(!items.isEmpty());
+
+	// Play and Delete on the tile itself, at the bottom of the poster: the last one clicked if several are selected.
+	QListWidgetItem *it = items.contains(mGrid->currentItem())? mGrid->currentItem() : items.isEmpty()? nullptr : items.first();
+	if(mOnTile)
+	{
+		mOnTile->hide();
+		mOnTile->deleteLater();	// one of its buttons may be what called this
+		mOnTile = nullptr;
+	}
+	if(!it)
+		return;
+	mOnTile = new QWidget(mGrid->viewport());
+	mOnTile->setObjectName("rowButtons");
+	QHBoxLayout *row = new QHBoxLayout(mOnTile);
+	row->setContentsMargins(0, 0, 0, 0);
+	row->setSpacing(6);
+	for(QPushButton *b: { mPlay, mDelete })
+		if(b->isEnabled())
+		{
+			QPushButton *here = new QPushButton(b == mDelete && items.size() > 1? tr("Delete %1").arg(items.size()) : b->text());
+			here->setObjectName("row");
+			here->setFocusPolicy(Qt::NoFocus);
+			connect(here, SIGNAL(clicked()), b, SLOT(click()));
+			row->addWidget(here);
+		}
+	mTile = it;
+	placeOnTile();
+	mOnTile->show();
+}
+
+void SimpleMediaPage::placeOnTile()
+{
+	if(!mOnTile || !mTile)
+		return;
+	const QRect tile = mGrid->visualItemRect(mTile);
+	const QSize size = mOnTile->sizeHint();
+	mOnTile->setGeometry(tile.center().x() - size.width() / 2, tile.top() + POSTER_SIZE.height() - size.height() - 4, size.width(), size.height());
+}
+
+bool SimpleMediaPage::eventFilter(QObject *object, QEvent *event)
+{
+	// The tiles move when the list gets another width; they do after this event.
+	if(object == mGrid->viewport() && event->type() == QEvent::Resize)
+		QTimer::singleShot(0, this, SLOT(placeOnTile()));
+	return QWidget::eventFilter(object, event);
+}
+
+void SimpleMediaPage::deleteSelected()
+{
+	// Paths, not rows: the list may change while the question is shown.
+	QStringList paths;
+	quint64 size = 0;
+	QString name;
+	auto take = [&paths,&size](const Media& m) { paths << m.path; size += m.size; };
+	const QList<QListWidgetItem*> items = mGrid->selectedItems();
+	for(const QListWidgetItem *it: items)
+	{
+		const int i = it->data(ROLE_MEDIA).toInt();
+		name = it->toolTip();
+		if(i >= 0 && size_t(i) < mMedia.size())
+			take(mMedia[i]);
+		else if(i < 0)
+			for(const Media& m: mMedia)
+				if(m.series && m.key == it->data(ROLE_MEDIA_KEY).toString())
+					take(m);
+	}
+	if(paths.isEmpty())
+		return;
+
+	QString question;
+	if(paths.size() == 1)
+		question = tr("Delete \"%1\" (%2) from this computer?").arg(QFileInfo(paths.first()).fileName(), misc::friendlyUnit(size));
+	else if(items.size() == 1)
+		question = tr("Delete the %1 episodes of \"%2\" (%3) from this computer?").arg(QString::number(paths.size()), name, misc::friendlyUnit(size));
+	else
+		question = tr("Delete these %1 files (%2) from this computer?").arg(QString::number(paths.size()), misc::friendlyUnit(size));
+	if(QMessageBox::question(this, tr("Delete"), question + "\n\n" + tr("They cannot be brought back, only downloaded again."),
+	                         QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+		return;
+
+	mDelete->setEnabled(false);
+	const QString top = QDir(QString::fromUtf8(rsFiles->getDownloadDirectory().c_str())).absolutePath();
+	QPointer<SimpleMediaPage> self(this);
+	RsThread::async([self,paths,top]()
+	{
+		QStringList failed;
+		for(const QString& path: paths)
+		{
+			if(!QFile::remove(path) && QFileInfo::exists(path))
+			{
+				failed << QFileInfo(path).fileName();
+				continue;
+			}
+			// The folders of a collection, once nothing is left in them.
+			QString dir = QFileInfo(path).absolutePath();
+			while(dir.startsWith(top + "/") && QDir().rmdir(dir))
+				dir = QFileInfo(dir).absolutePath();
+		}
+		RsQThreadUtils::postToObject([self,failed,paths]()
+		{
+			if(!self)
+				return;
+			self->refresh();
+			// The core says it has a file while it is in the list of the completed downloads or in the shared files.
+			std::list<RsFileHash> hashes;
+			rsFiles->FileDownloads(hashes);
+			bool listed = false, unfinished_move = false;
+			for(const RsFileHash& hash: hashes)
+			{
+				FileInfo info;
+				if(!rsFiles->FileDetails(hash, RS_FILE_HINTS_DOWNLOAD, info))
+					continue;
+				unfinished_move = unfinished_move || info.downloadStatus == FT_STATE_FAILED;
+				listed = listed || (info.downloadStatus == FT_STATE_COMPLETE && paths.contains(QFileInfo(QString::fromUtf8(info.path.c_str())).absoluteFilePath()));
+			}
+			if(listed && !unfinished_move)
+				rsFiles->FileClearCompleted();
+			rsFiles->ForceDirectoryCheck();
+			if(!failed.isEmpty())
+				QMessageBox::warning(self, SimpleMediaPage::tr("Delete"), SimpleMediaPage::tr("Not deleted, maybe still open in a player:")
+				                     + "\n" + failed.mid(0, 10).join("\n"));
+		}, qApp);
+	});
+}
+
+QListWidgetItem *SimpleMediaPage::selectedItem() const
+{
+	const QList<QListWidgetItem*> items = mGrid->selectedItems();
+	return items.size() == 1? items.first() : nullptr;
 }
 
 void SimpleMediaPage::open()
 {
-	QListWidgetItem *it = mGrid->currentItem();
+	QListWidgetItem *it = selectedItem();
 	if(!it)
 		return;
 	const int i = it->data(ROLE_MEDIA).toInt();
@@ -2105,7 +2401,7 @@ void SimpleMediaPage::back()
 
 void SimpleMediaPage::openFolder()
 {
-	QListWidgetItem *it = mGrid->currentItem();
+	QListWidgetItem *it = selectedItem();
 	const int i = it? it->data(ROLE_MEDIA).toInt() : -1;
 	const QString dir = i >= 0 && size_t(i) < mMedia.size()? QFileInfo(mMedia[i].path).absolutePath()
 	                                                        : QString::fromUtf8(rsFiles->getDownloadDirectory().c_str());
@@ -2626,7 +2922,12 @@ void SimpleNewsPage::openSeries(const QString& key)
 	auto found = mSeries.find(key);
 	if(found == mSeries.end())
 		return;
-	std::vector<std::pair<int,int>> rows;	// season, post
+	if(found->second.size() == 1)
+	{
+		openPost(*found->second.begin());	// nothing to choose before its episodes
+		return;
+	}
+	std::vector<std::pair<int,int>> rows;	// first season, post
 	for(int i: found->second)
 	{
 		int season = seasonOf(mPosts[i].title, mPosts[i].text);
@@ -2647,7 +2948,7 @@ void SimpleNewsPage::openSeries(const QString& key)
 	d.resize(760, 480);
 	QVBoxLayout *l = new QVBoxLayout(&d);
 	l->addWidget(makeTitle(mSeriesName[key]));
-	l->addWidget(makeHint(tr("Double-click a season to see it and download it.")));
+	l->addWidget(makeHint(tr("Click a season to see its episodes and choose what to download.")));
 
 	QTreeWidget *list = new QTreeWidget;
 	list->setHeaderLabels({ tr("Season"), tr("Post"), tr("Channel"), tr("Date") });
@@ -2658,7 +2959,8 @@ void SimpleNewsPage::openSeries(const QString& key)
 	{
 		const Post& p = mPosts[r.second];
 		QTreeWidgetItem *it = new QTreeWidgetItem;
-		it->setText(0, r.first? tr("Season %1").arg(r.first) : tr("-"));
+		const std::set<int> seasons = seasonsOfFiles(p.fileNames);
+		it->setText(0, seasons.size() > 1? seasonsText(seasons) : r.first? tr("Season %1").arg(r.first) : tr("-"));
 		it->setText(1, p.title);
 		it->setText(2, p.channel);
 		it->setText(3, QDateTime::fromSecsSinceEpoch(p.publishTs).toString("yyyy-MM-dd"));
@@ -2672,7 +2974,7 @@ void SimpleNewsPage::openSeries(const QString& key)
 	buttons->addWidget(close);
 	l->addLayout(buttons);
 
-	connect(list, &QTreeWidget::itemDoubleClicked, &d, [this](QTreeWidgetItem *it, int) { openPost(it->data(0, Qt::UserRole).toInt()); });
+	connect(list, &QTreeWidget::itemClicked, &d, [this](QTreeWidgetItem *it, int) { openPost(it->data(0, Qt::UserRole).toInt()); });
 	connect(close, SIGNAL(clicked()), &d, SLOT(accept()));
 	d.exec();
 }
@@ -2686,7 +2988,7 @@ void SimpleNewsPage::openPost(int i)
 	QDialog d(this);
 	d.setWindowTitle(p.title);
 	d.setStyleSheet(SIMPLE_STYLE);
-	d.resize(640, 520);
+	d.resize(820, 620);
 	QVBoxLayout *l = new QVBoxLayout(&d);
 
 	QHBoxLayout *top = new QHBoxLayout;
@@ -2702,47 +3004,122 @@ void SimpleNewsPage::openPost(int i)
 	top->addLayout(right, 1);
 	l->addLayout(top, 1);
 
-	const std::vector<SimplePostFile> to_get = filesOfPost(p);
+	// The episodes in their order, then the other files by name.
+	struct Row { SimplePostFile file; QString name; bool numbered; int season; int episode; };
+	std::vector<Row> rows;
 	uint64_t total = 0;
-	QListWidget *files = new QListWidget;
-	for(const SimplePostFile& f: to_get)
+	bool series = false;
+	for(const SimplePostFile& f: filesOfPost(p))
 	{
-		const std::string shown = f.folder.empty()? f.name : f.folder + "/" + f.name;
-		files->addItem(QString::fromUtf8(shown.c_str()) + "  (" + misc::friendlyUnit(f.size) + ")");
+		Row r = { f, QString::fromUtf8(f.name.c_str()), false, 0, 0 };
+		r.numbered = episodeOf(r.name, r.season, r.episode);
+		series = series || r.numbered;
 		total += f.size;
+		rows.push_back(r);
 	}
-	files->setMaximumHeight(120);
-	l->addWidget(files);
+	QCollator byName;
+	byName.setNumericMode(true);
+	byName.setCaseSensitivity(Qt::CaseInsensitive);
+	std::stable_sort(rows.begin(), rows.end(), [&byName](const Row& a, const Row& b)
+	{
+		if(a.numbered != b.numbered)
+			return a.numbered;
+		if(a.season != b.season)
+			return a.season < b.season;
+		if(a.episode != b.episode)
+			return a.episode < b.episode;
+		return byName.compare(a.name, b.name) < 0;
+	});
+
+	enum { COL_EPISODE = 0, COL_FILE = 1, COL_SIZE = 2, COL_STATE = 3, COL_GET = 4 };
+	QTreeWidget *files = new QTreeWidget;
+	files->setHeaderLabels({ tr("Episode"), tr("Name"), tr("Size"), QString(), QString() });
+	files->setRootIsDecorated(false);
+	files->setSelectionMode(QAbstractItemView::ExtendedSelection);
+	files->header()->setStretchLastSection(false);
+	files->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
+	files->header()->setSectionResizeMode(COL_FILE, QHeaderView::Stretch);
+	files->setColumnHidden(COL_EPISODE, !series);
+	files->header()->moveSection(COL_GET, 0);	// beside the name
+	for(size_t n = 0; n < rows.size(); ++n)
+	{
+		const Row& r = rows[n];
+		QTreeWidgetItem *it = new QTreeWidgetItem;
+		if(r.numbered)
+			it->setText(COL_EPISODE, tr("Season %1, episode %2").arg(r.season).arg(r.episode));
+		it->setText(COL_FILE, r.name);
+		it->setToolTip(COL_FILE, r.file.folder.empty()? r.name : QString::fromUtf8(r.file.folder.c_str()) + "/" + r.name);
+		it->setText(COL_SIZE, misc::friendlyUnit(r.file.size));
+		it->setData(COL_EPISODE, Qt::UserRole, int(n));
+		files->addTopLevelItem(it);
+	}
+	const bool several = rows.size() > 1;
+	if(several)
+		l->addWidget(files, 2);
+	else
+	{
+		files->setMaximumHeight(96);
+		l->addWidget(files);
+	}
 
 	QHBoxLayout *buttons = new QHBoxLayout;
-	QLabel *state = makeHint(to_get.empty()? tr("No file in this post.") : tr("%1 files, %2").arg(to_get.size()).arg(misc::friendlyUnit(total)));
+	QLabel *state = makeHint(rows.empty()? tr("No file in this post.") :
+	                         several? tr("Ctrl or Shift + click to choose several files.") : QString());
+	QPushButton *all = new QPushButton(tr("Download all (%1 files, %2)").arg(rows.size()).arg(misc::friendlyUnit(total)));
+	all->setVisible(several);
 	QPushButton *dl = new QPushButton(tr("Download"));
 	dl->setObjectName("primary");
-	dl->setEnabled(!to_get.empty());
+	dl->setEnabled(false);
 	QPushButton *close = new QPushButton(tr("Close"));
 	buttons->addWidget(state, 1);
+	buttons->addWidget(all);
 	buttons->addWidget(dl);
 	buttons->addWidget(close);
 	l->addLayout(buttons);
 
 	const QByteArray picture = p.thumbnail;
-	connect(dl, &QPushButton::clicked, &d, [to_get,state,dl,picture]()
+	auto get = [rows,state,picture](const QList<QTreeWidgetItem*>& wanted)
 	{
 		int added = 0;
 		const std::string base = rsFiles? rsFiles->getDownloadDirectory() : std::string();
-		for(const SimplePostFile& f: to_get)
+		for(QTreeWidgetItem *it: wanted)
 		{
+			const SimplePostFile& f = rows[it->data(COL_EPISODE, Qt::UserRole).toInt()].file;
 			// The files of a collection go in its own folder, as in the classic interface.
 			const std::string dest = f.folder.empty()? std::string() : base + "/" + f.folder;
 			if(rsFiles && requestStreaming(f.name, f.hash, f.size, dest))
 			{
-				keepDownloadPoster(f.hash, picture, QString::fromUtf8(f.name.c_str()));
+				keepDownloadPoster(f.hash, picture, it->text(COL_FILE));
+				it->setText(COL_STATE, SimpleNewsPage::tr("Added"));
 				++added;
 			}
+			else if(it->text(COL_STATE).isEmpty())
+				it->setText(COL_STATE, SimpleNewsPage::tr("Already there"));
 		}
-		state->setText(SimpleNewsPage::tr("%1 files added to your downloads.").arg(added));
-		dl->setEnabled(false);
+		state->setText(added == 1? SimpleNewsPage::tr("1 file added to your downloads.")
+		                         : SimpleNewsPage::tr("%1 files added to your downloads.").arg(added));
+	};
+	connect(files, &QTreeWidget::itemSelectionChanged, &d, [files,dl]()
+	{
+		const int n = files->selectedItems().size();
+		dl->setEnabled(n > 0);
+		dl->setText(n > 1? SimpleNewsPage::tr("Download %1 files").arg(n) : SimpleNewsPage::tr("Download"));
 	});
+	connect(files, &QTreeWidget::itemDoubleClicked, &d, [get](QTreeWidgetItem *it, int) { get({ it }); });
+	connect(dl, &QPushButton::clicked, &d, [get,files]() { get(files->selectedItems()); });
+	connect(all, &QPushButton::clicked, &d, [get,files,all]()
+	{
+		QList<QTreeWidgetItem*> every;
+		for(int n = 0; n < files->topLevelItemCount(); ++n)
+			every << files->topLevelItem(n);
+		get(every);
+		all->setEnabled(false);
+	});
+	for(int n = 0; n < files->topLevelItemCount(); ++n)
+		setRowButtons(files->topLevelItem(n), COL_GET, { rowButton(files->topLevelItem(n), dl, tr("Download")) });
+	addMenu(files, { dl });
+	if(rows.size() == 1)
+		files->topLevelItem(0)->setSelected(true);
 	connect(close, SIGNAL(clicked()), &d, SLOT(accept()));
 	d.exec();
 }
@@ -2793,6 +3170,17 @@ SimpleChannelsPage::SimpleChannelsPage(QWidget *parent): QWidget(parent), mEvent
 	buttons->addWidget(mFollow);
 	l->addLayout(buttons);
 
+	addMenu(mList, { mFollow }, [this](QMenu& menu)
+	{
+		QMenu *categories = menu.addMenu(tr("Category"));
+		for(int i = 0; i < mCategory->count(); ++i)
+		{
+			QAction *a = categories->addAction(mCategory->itemText(i));
+			a->setCheckable(true);
+			a->setChecked(i == mCategory->currentIndex());
+			connect(a, &QAction::triggered, this, [this,i]() { mCategory->setCurrentIndex(i); categoryChanged(i); });
+		}
+	});
 	connect(mFollow, SIGNAL(clicked()), this, SLOT(toggleFollow()));
 	connect(mCategory, SIGNAL(activated(int)), this, SLOT(categoryChanged(int)));
 	connect(mList, SIGNAL(itemSelectionChanged()), this, SLOT(selectionChanged()));
@@ -2885,6 +3273,7 @@ void SimpleChannelsPage::fill()
 	const QString selected = mList->currentItem()? mList->currentItem()->data(0, ROLE_CHANNEL_ID).toString() : QString();
 	int followed = 0;
 
+	const int scrolled = mList->verticalScrollBar()->value();
 	mList->setSortingEnabled(false);
 	mList->clear();
 
@@ -2898,8 +3287,6 @@ void SimpleChannelsPage::fill()
 		const QString category = categoryName(channelCategory(id, name));
 
 		SimpleChannelItem *it = new SimpleChannelItem;
-		it->setText(0, f? QString::fromUtf8("\u2713") : QString());
-		it->setToolTip(0, f? tr("Followed") : QString());
 		it->setData(0, ROLE_SORT, f? 1 : 0);
 		it->setText(1, name);
 		it->setData(1, ROLE_SORT, name);
@@ -2915,15 +3302,21 @@ void SimpleChannelsPage::fill()
 		it->setData(0, ROLE_CHANNEL_NAME, name);
 		it->setData(0, ROLE_FOLLOWED, f);
 		mList->addTopLevelItem(it);
+		QPushButton *follow = rowButton(it, mFollow, f? QString::fromUtf8("\u2713 ") + tr("Followed") : tr("Follow"));
+		follow->setToolTip(f? tr("Stop following") : tr("Its posts show in New releases"));
+		setRowButtons(it, 0, { follow });
 
 		if(id == selected)
 			mList->setCurrentItem(it);
 	}
 	mList->setSortingEnabled(true);
+	// The list stays where it was, to follow several channels in a row.
+	mList->doItemsLayout();
+	mList->verticalScrollBar()->setValue(scrolled);
 
 	mInfo->setText(mChannels.empty()?
 	                   tr("No channel yet: channels come through your friends, wait a few minutes.") :
-	                   tr("%1 channels known, %2 followed. Select one and press Follow; its posts show in New releases. "
+	                   tr("%1 channels known, %2 followed. Press Follow: its posts show in New releases. "
 	                      "Click a column title to sort.").arg(mChannels.size()).arg(followed));
 	selectionChanged();
 }

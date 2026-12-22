@@ -46,16 +46,27 @@ public:
 	explicit SimpleSteps(QWidget *parent = nullptr);
 	void set(Step step, State state, const QString& detail = QString());
 	State state(Step step) const { return mStates[step]; }
+	void profileMade();	///< keeps the time the profile took, for the list of the next window
+	void addProfileTime();	///< counts it here
 
 private slots:
 	void blink();
 
 private:
 	void paintLight(int step);
+	void showTimes();
 
 	QLabel *mLights[COUNT];
 	QLabel *mDetails[COUNT];
+	QLabel *mTimes[COUNT];
+	QLabel *mTotal;
 	State mStates[COUNT];
+	QElapsedTimer mClock;	// since the first step began; the two arrays below in milliseconds of it
+	qint64 mBegin[COUNT];
+	qint64 mTook[COUNT];
+	qint64 mBefore = 0;	// time spent before this list was shown
+	static qint64 sProfileTime;
+	bool mStarted;
 	bool mBright;
 };
 
@@ -84,6 +95,7 @@ private slots:
 	void tick();
 
 private:
+	static QString torText();
 	void loadChannels();
 	void followChannels(const std::vector<RsGroupMetaData>& channels);
 
