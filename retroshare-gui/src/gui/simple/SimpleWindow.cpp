@@ -478,7 +478,7 @@ static const int ROLE_HASH = Qt::UserRole;
 static const int ROLE_SIZE = Qt::UserRole + 1;
 
 SimpleSearchPage::SimpleSearchPage(QWidget *parent): QWidget(parent), mKind("all"), mAllFiles(false), mFilm(-1), mFilmsCount(0), mPending(0),
-    mPosterDownloads(0), mFilmsRefused(false), mSearchCount(0), mEventHandlerId(0), mSends(0), mAnswered(0), mInFlight(0),
+    mPosterDownloads(0), mFilmsRefused(false), mSearchCount(0), mEventHandlerId(0), mSends(0), mInFlight(0),
     mSeason(SEASON_OTHER), mSeasonChosen(false), mDetailsCount(0), mTmdbId(0)
 {
 	mButtonsTimer = new QTimer(this);
@@ -676,6 +676,9 @@ SimpleSearchPage::SimpleSearchPage(QWidget *parent): QWidget(parent), mKind("all
 				RsQThreadUtils::postToObject([self,e]() { if(self) self->gotFiles(e->mRequestId, e->mResults); }, qApp);
 		}, mEventHandlerId, RsEventType::FILE_TRANSFER);
 
+	mOtherTitlesTimer = new QTimer(this);
+	mOtherTitlesTimer->setSingleShot(true);
+	connect(mOtherTitlesTimer, SIGNAL(timeout()), this, SLOT(searchOtherTitles()));
 	mRetryTimer = new QTimer(this);
 	mRetryTimer->setSingleShot(true);
 	connect(mRetryTimer, SIGNAL(timeout()), this, SLOT(sendSearch()));
@@ -745,6 +748,8 @@ void SimpleSearchPage::lookUpVisiblePosters()
 	}
 }
 
+static const int NO_FILM_MS = 25000;	// without any file of the films found: said so
+
 void SimpleSearchPage::search()
 {
 	const QString query = mQuery->text().simplified();
@@ -754,7 +759,8 @@ void SimpleSearchPage::search()
 
 	++mSearchCount;	// drops what is still on its way for an older search
 	++mFilmsCount;
-	mRequests.clear();
+	mOtherTitlesTimer->stop();
+	mNamesSeen.clear();
 	mRetryTimer->stop();
 	mQueries.clear();
 	mGrid->clear();
@@ -778,7 +784,7 @@ void SimpleSearchPage::search()
 	}
 	if(mKind == "music" || mKind == "other")
 	{
-		searchFiles({ query });
+		searchFiles(typedQueries());
 		return;
 	}
 
@@ -788,6 +794,9 @@ void SimpleSearchPage::search()
 	mFilmsRefused = false;
 	mPosterDownloads = 0;
 	mPending = 0;
+	mFilmsSince.start();
+	mSends = 0;
+	useQueries(typedQueries());	// a film shows once a friend has a file of it
 	for(const bool series: { false, true })
 		if(mKind == "all" || series == (mKind == "series"))
 		{
@@ -801,6 +810,11 @@ void SimpleSearchPage::search()
 	{
 		if(mFilmsCount == films_id && mFilms.empty() && mPending > 0)
 			filmsFailed(tr("Wikipedia does not answer: here are the files with these words."));
+	});
+	QTimer::singleShot(NO_FILM_MS, this, [this,films_id]()
+	{
+		if(mFilmsCount == films_id && mFilm < 0 && mViews->currentIndex() == 0)
+			showFilms();	// says that there is nothing
 	});
 }
 
@@ -822,43 +836,80 @@ void SimpleSearchPage::searchFiles(const QStringList& queries)
 	mOthers->hide();
 	mInfo->setText(tr("Searching... results arrive over a few minutes, as your friends answer."));
 
-	mQueries = queries;
-	mRequests.clear();
 	mSends = 0;
-	mAnswered = 0;
+	mQueries.clear();
+	useQueries(queries);
+}
 
-	// The same search again a little later: friends do not answer it each time. What they found is still true.
-	auto kept = mKeptSearches.find(queries.join('|'));
-	if(kept != mKeptSearches.end() && kept->second.when.secsTo(QDateTime::currentDateTimeUtc()) < KEEP_SEARCH_SECONDS)
+// These words too: what is known of them at once, the rest when the friends answer.
+void SimpleSearchPage::useQueries(const QStringList& queries)
+{
+	const QDateTime now = QDateTime::currentDateTimeUtc();
+	bool to_send = false;
+	for(const QString& q: queries)
 	{
-		mRetryTimer->stop();
-		mRequests = kept->second.requests;	// their late answers
-		mAnswered = kept->second.answered;
-		mArrived = kept->second.files;
-		mArrivedTimer->start();
-		return;
+		if(q.isEmpty() || mQueries.contains(q))
+			continue;
+		const int n = mQueries.size();
+		mQueries << q;
+		auto kept = mKeptSearches.find(q);
+		if(kept != mKeptSearches.end() && kept->second.when.secsTo(now) >= KEEP_SEARCH_SECONDS)
+		{
+			mKeptSearches.erase(kept);
+			kept = mKeptSearches.end();
+		}
+		if(kept == mKeptSearches.end() || !kept->second.answered)
+			to_send = true;
+		else
+			for(Found f: kept->second.files)
+			{
+				f.query = n;
+				mArrived.push_back(f);
+			}
 	}
-	sendSearch();
+	if(!mArrived.empty())
+		mArrivedTimer->start();
+	if(to_send)
+		sendSearch();
+}
+
+bool SimpleSearchPage::anyAnswer() const
+{
+	for(const QString& q: mQueries)
+	{
+		const auto kept = mKeptSearches.find(q);
+		if(kept != mKeptSearches.end() && kept->second.answered)
+			return true;
+	}
+	return false;
 }
 
 // A search goes once, to the friends connected at that moment: one sent while the links are being made, or
 // lost with a link, would leave the page empty for ever. It is sent again, less and less often, until the first
-// result. Only the results of one sending are shown: each sending finds the same files, counted as sources.
+// result. Only the results of one sending are kept: each sending finds the same files, counted as sources.
 void SimpleSearchPage::sendSearch()
 {
 	static const std::vector<int> pauses = { 12, 20, 30, 45, 60, 90, 120 };	// seconds
-	if(!rsFiles || mQueries.isEmpty() || mAnswered)
+	const bool again = sender() == mRetryTimer;
+	if(!rsFiles || mQueries.isEmpty() || (again && anyAnswer()))
 		return;
 
 	const int sending = ++mSends;
 	if(size_t(sending) <= pauses.size())
 		mRetryTimer->start(1000 * pauses[sending - 1]);
 
+	if(mKeptSearches.size() >= 60)	// the old ones go, not those of this page
+		for(auto it = mKeptSearches.begin(); it != mKeptSearches.end(); )
+			it = mQueries.contains(it->first)? std::next(it) : mKeptSearches.erase(it);
+
 	// All the words, in any order and whatever is between them: file names have dots, years, languages.
-	for(int q = 0; q < mQueries.size(); ++q)
+	for(const QString& q: mQueries)
 	{
+		KeptSearch& kept = mKeptSearches[q];
+		if(kept.answered || (!again && kept.sends > 0 && kept.when.secsTo(QDateTime::currentDateTimeUtc()) < 60))
+			continue;
 		std::list<std::string> words;
-		for(const QString& w: mQueries[q].split(' ', Qt::SkipEmptyParts))
+		for(const QString& w: q.split(' ', Qt::SkipEmptyParts))
 			words.push_back(w.toUtf8().constData());
 		uint32_t id;
 		if(words.size() == 1)
@@ -870,43 +921,43 @@ void SimpleSearchPage::sendSearch()
 			all.linearize(e);
 			id = rsFiles->turtleSearch(e);
 		}
-		mRequests[id] = { sending, q };
+		kept.when = QDateTime::currentDateTimeUtc();
+		mRequests[id] = { q, ++kept.sends };
 	}
 }
 
 void SimpleSearchPage::gotFiles(uint32_t request, const std::vector<TurtleFileInfoV2>& results)
 {
-	auto r = mRequests.find(request);
+	const auto r = mRequests.find(request);
 	if(r == mRequests.end() || results.empty())
 		return;
-	if(!mAnswered)
-		mAnswered = r->second.sending;
-	else if(mAnswered != r->second.sending)
+	const auto kept = mKeptSearches.find(r->second.query);
+	if(kept == mKeptSearches.end())
+		return;
+	if(!kept->second.answered)
+		kept->second.answered = r->second.sending;
+	else if(kept->second.answered != r->second.sending)
 		return;
 
-	const QString key = mQueries.join('|');
-	auto kept = mKeptSearches.find(key);
-	if(kept == mKeptSearches.end() || kept->second.answered != mAnswered || !kept->second.requests.count(request))
-	{
-		if(mKeptSearches.size() >= 20)
-			mKeptSearches.clear();
-		kept = mKeptSearches.insert_or_assign(key, KeptSearch()).first;
-		kept->second.when = QDateTime::currentDateTimeUtc();
-		kept->second.answered = mAnswered;
-		kept->second.requests = mRequests;
-	}
+	const int n = mQueries.indexOf(r->second.query);	// -1: of an older search, kept for the next time
 	for(const TurtleFileInfoV2& f: results)
 	{
-		mArrived.push_back({ f.fHash, f.fName, f.fSize, r->second.query });
-		kept->second.files.push_back(mArrived.back());
+		kept->second.files.push_back({ f.fHash, f.fName, f.fSize, n });
+		if(n >= 0)
+			mArrived.push_back(kept->second.files.back());
 	}
-	if(!mArrivedTimer->isActive())
+	if(n >= 0 && !mArrivedTimer->isActive())
 		mArrivedTimer->start();
 }
 
 // Answers come in many small parts, each from another friend: shown together a few times per second.
 void SimpleSearchPage::showArrived()
 {
+	if(mFilm < 0 && mViews->currentIndex() != 1)
+	{
+		lookForFilms();
+		return;
+	}
 	std::vector<Found> arrived;
 	arrived.swap(mArrived);
 
@@ -993,7 +1044,7 @@ void SimpleSearchPage::showEveryFile()
 	++mFilmsCount;	// a late answer does not replace the files
 	mPosterDownloads = 0;
 	mAllFiles = true;
-	searchFiles({ mQuery->text().simplified() });
+	searchFiles(typedQueries());
 }
 
 // Posts of the followed channels with the words typed: they show with the films, at once.
@@ -2257,25 +2308,33 @@ static QString webPosterFile(const QString& name)
 // A file name and a page title that name the same film: the same but for a short ending ("Matrix" is not "Matrix
 // Reloaded"), without what the title has in brackets ("Matrix (film)"), a leading article nor
 // the number files add inside a title ("The Matrix 4 Resurrections" is "Matrix Resurrections").
-static bool sameTitle(const QString& name, const QString& title)
+static QStringList titleKeys(const QString& title)
 {
-	auto keys = [](const QString& t) {
-		static const QRegularExpression article("^(the|a|an|le|la|les|un|une)\\s+|^l'", QRegularExpression::CaseInsensitiveOption);
-		static const QRegularExpression inner("(?<=\\s)\\d\\s+(?=\\D)");
-		QString bare = t;
-		bare.remove(QRegularExpression("\\([^)]*\\)"));
-		bare = bare.trimmed();
-		bare.remove(article);
-		QString plain = bare;
-		plain.remove(inner);
-		return QStringList{ seriesKey(bare), seriesKey(plain) };
-	};
-	for(const QString& a: keys(name))
-		for(const QString& b: keys(title))
+	static const QRegularExpression article("^(the|a|an|le|la|les|un|une)\\s+|^l'", QRegularExpression::CaseInsensitiveOption);
+	static const QRegularExpression inner("(?<=\\s)\\d\\s+(?=\\D)");
+	static const QRegularExpression brackets("\\([^)]*\\)");
+	QString bare = title;
+	bare.remove(brackets);
+	bare = bare.trimmed();
+	bare.remove(article);
+	QString plain = bare;
+	plain.remove(inner);
+	return QStringList{ seriesKey(bare), seriesKey(plain) };
+}
+
+static bool sameKeys(const QStringList& name, const QStringList& title)
+{
+	for(const QString& a: name)
+		for(const QString& b: title)
 			if(a.length() >= 2 && b.length() >= 2 && (a.startsWith(b) || b.startsWith(a))
 			   && 10 * qMin(a.length(), b.length()) >= 8 * qMax(a.length(), b.length()))
 				return true;
 	return false;
+}
+
+static bool sameTitle(const QString& name, const QString& title)
+{
+	return sameKeys(titleKeys(name), titleKeys(title));
 }
 
 static QString downloadPosterFile(const RsFileHash& hash)
@@ -3121,9 +3180,25 @@ void SimpleSearchPage::addFilms(const QString& lang, bool series, const QByteArr
 	if(!mFilms.empty())
 	{
 		showFilms();
-		fetchPosters();
+		recheckFilms();
 		if(mPending == 0)
+		{
 			askEnglishPosters();
+			mOtherTitles.clear();
+			mOtherTitlesTimer->start(6000);
+			const uint32_t films_id = mFilmsCount;
+			QTimer::singleShot(5500, this, [this,films_id]()
+			{
+				static const int MOST = 12;
+				if(mFilmsCount != films_id)
+					return;
+				const QStringList typed = plainWords(mQuery->text());
+				for(const Film& f: mFilms)
+					for(const QString& q: f.there? QStringList() : titleQueries(f))
+						if(mOtherTitles.size() < MOST && q.contains(' ') && !hasWords(q, typed) && !mOtherTitles.contains(q))
+							mOtherTitles << q;
+			});
+		}
 	}
 	else if(mPending == 0)
 		filmsFailed(mFilmsRefused? tr("Wikipedia does not answer: here are the files with these words.") :
@@ -3252,6 +3327,25 @@ void SimpleSearchPage::findPosterOnPage(size_t film)
 	});
 }
 
+namespace
+{
+// Thousands of files are compared with dozens of films: what a name or a title says is worked out once.
+struct TitleWords { QString title; QStringList keys, words; };
+struct FileWords { QString file; QStringList keys, words; QString joined; };
+}
+
+static TitleWords titleWords(const QString& page)
+{
+	static QHash<QString,TitleWords> known;
+	auto it = known.find(page);
+	if(it != known.end())
+		return it.value();
+	if(known.size() > 2000)
+		known.clear();
+	const QString t = withoutBrackets(page);
+	return known.insert(page, { t, titleKeys(t), plainWords(t) }).value();
+}
+
 void SimpleSearchPage::showFilms()
 {
 	// The nearest to the words typed first: "L'Amant" before "Les Maris, les Femmes, les Amants".
@@ -3260,6 +3354,14 @@ void SimpleSearchPage::showFilms()
 	std::vector<std::pair<int,int>> order;
 	for(size_t i = 0; i < mFilms.size(); ++i)
 	{
+		const Film& f = mFilms[i];
+		if(!f.there)
+			continue;
+		// "Gravity.mkv" may be of 2009 or of 2013: of the one that has other files, with their year.
+		const QStringList keys = titleWords(f.en.isEmpty()? f.fr : f.en).keys;
+		if(!f.sure && std::any_of(mFilms.begin(), mFilms.end(), [&keys](const Film& o)
+		   { return o.sure && !o.series && (titleWords(o.en).keys == keys || titleWords(o.fr).keys == keys); }))
+			continue;
 		int extra = 0;
 		for(const QString& w: plainWords(shownTitle(mFilms[i])))
 			extra += typed.contains(w)? 0 : articles.contains(w)? 0 : 1;
@@ -3267,6 +3369,7 @@ void SimpleSearchPage::showFilms()
 	}
 	std::stable_sort(order.begin(), order.end(), [](const std::pair<int,int>& a, const std::pair<int,int>& b) { return a.first < b.first; });
 
+	const int scrolled = mGrid->verticalScrollBar()->value();
 	mGrid->clear();
 	for(const auto& o: order)
 	{
@@ -3294,18 +3397,21 @@ void SimpleSearchPage::showFilms()
 		mGrid->addItem(it);
 	}
 	if(mFilm < 0)
-		mInfo->setText(mGrid->count()? tr("Click a poster to see its files.") : tr("Searching..."));
+		mInfo->setText(mGrid->count()? tr("Click a poster to see its files.") :
+		               mFilmsSince.elapsed() < NO_FILM_MS? tr("Searching...") :
+		               tr("No file of a film or series with this name so far."));
+	mGrid->verticalScrollBar()->setValue(scrolled);
 }
 
 void SimpleSearchPage::fetchPosters()
 {
 	static const int AT_ONCE = 3;
 	for(size_t i = 0; i < mFilms.size(); ++i)
-		if(mFilms[i].wide)
+		if(mFilms[i].there && mFilms[i].wide)
 			findPosterOnPage(i);
 	for(size_t i = 0; i < mFilms.size() && mPosterDownloads < AT_ONCE; ++i)
 	{
-		if(mFilms[i].picture.isEmpty() || !mFilms[i].data.isEmpty())
+		if(!mFilms[i].there || mFilms[i].picture.isEmpty() || !mFilms[i].data.isEmpty())
 			continue;
 		const QString address = mFilms[i].picture;
 		const QString kept = webPosterFile("film" + QString::fromLatin1(QCryptographicHash::hash(address.toUtf8(), QCryptographicHash::Sha1).toHex()));
@@ -3350,8 +3456,93 @@ void SimpleSearchPage::fetchPosters()
 void SimpleSearchPage::filmsFailed(const QString& why)
 {
 	++mFilmsCount;	// a late answer does not replace the files
-	searchFiles({ mQuery->text().simplified() });
+	searchFiles(typedQueries());
 	mInfo->setText(why);
+}
+
+QStringList SimpleSearchPage::typedQueries() const
+{
+	QStringList queries;
+	for(const QString& q: { plainWordsKeepingAccents(mQuery->text()), plainWords(mQuery->text()).join(' ') })
+		if(!q.isEmpty() && !queries.contains(q))
+			queries << q;
+	return queries;
+}
+
+// File names have either title, seldom the article; the accents or not, and one is not found by the other.
+QStringList SimpleSearchPage::titleQueries(const Film& f) const
+{
+	static const QRegularExpression article("^(the|a|an|le|la|les|un|une|l) ");
+	QStringList queries;
+	for(const QString& t: { f.en, f.fr })
+		for(QString q: { plainWordsKeepingAccents(withoutBrackets(t)), plainWords(withoutBrackets(t)).join(' ') })
+		{
+			q.remove(article);
+			if(!q.isEmpty() && !queries.contains(q))
+				queries << q;
+		}
+	return queries;
+}
+
+// Films answered later than the files: compared with all the files again.
+void SimpleSearchPage::recheckFilms()
+{
+	mNamesSeen.clear();
+	mArrived.clear();
+	for(const QString& q: mQueries)
+	{
+		const auto kept = mKeptSearches.find(q);
+		if(kept != mKeptSearches.end())
+			mArrived.insert(mArrived.end(), kept->second.files.begin(), kept->second.files.end());
+	}
+	if(!mArrived.empty())
+		mArrivedTimer->start();
+}
+
+void SimpleSearchPage::lookForFilms()
+{
+	static const int AT_ONCE_MS = 40;	// thousands of files: the window stays alive
+	QElapsedTimer spent;
+	spent.start();
+
+	bool more = false;
+	while(!mArrived.empty() && spent.elapsed() < AT_ONCE_MS)
+	{
+		const QString name = QString::fromUtf8(mArrived.back().name.c_str());
+		mArrived.pop_back();
+		if(!isVideo(name) || !mNamesSeen.insert(name).second)
+			continue;
+		for(size_t i = 0; i < mFilms.size(); ++i)
+		{
+			Film& f = mFilms[i];
+			if(f.sure || !isFileOf(f, name))
+				continue;
+			const bool sure = f.series || f.year.isEmpty() || name.contains(f.year);
+			more = more || !f.there || sure;
+			f.there = true;
+			f.sure = sure;
+		}
+	}
+	if(!mArrived.empty())
+		QTimer::singleShot(5, this, SLOT(showArrived()));
+	if(more)
+	{
+		showFilms();
+		fetchPosters();
+	}
+}
+
+// A film whose files have its title in the other language only: "The Lover" when "amant" was typed. One search at a
+// time, for the nearest films that have no file yet; not for a single word, which thousands of files have.
+void SimpleSearchPage::searchOtherTitles()
+{
+	if(mFilm >= 0 || mViews->currentIndex() != 0)
+		return;
+	if(mOtherTitles.isEmpty())
+		return;
+	useQueries({ mOtherTitles.takeFirst() });
+	if(!mOtherTitles.isEmpty())
+		mOtherTitlesTimer->start(1500);
 }
 
 void SimpleSearchPage::openFilm(QListWidgetItem *item)
@@ -3372,19 +3563,7 @@ void SimpleSearchPage::openFilm(QListWidgetItem *item)
 	mDetails->show();
 	mFilmTitle->setText(f.year.isEmpty()? shown : shown + " (" + f.year + ")");
 
-	// File names have either title, seldom the article.
-	static const QRegularExpression article("^(the|a|an|le|la|les|un|une|l) ");
-	QStringList queries;
-	for(const QString& t: { f.en, f.fr })
-	{
-		// With its accents and without: "Zoé" is not found by "zoe", nor the other way round.
-		for(QString q: { plainWordsKeepingAccents(withoutBrackets(t)), plainWords(withoutBrackets(t)).join(' ') })
-		{
-			q.remove(article);
-			if(!q.isEmpty() && !queries.contains(q))
-				queries << q;
-		}
-	}
+	const QStringList queries = titleQueries(f) + typedQueries();	// the second ones are already answered
 	mResults->sortByColumn(SEARCH_COL_SOURCES, Qt::DescendingOrder);
 	searchFiles(queries);
 	askDetails();
@@ -3393,9 +3572,7 @@ void SimpleSearchPage::openFilm(QListWidgetItem *item)
 void SimpleSearchPage::backToFilms()
 {
 	++mSearchCount;
-	mRequests.clear();
 	mRetryTimer->stop();
-	mQueries.clear();
 	mFilm = -1;
 	mAllFiles = false;
 	mHidden.clear();
@@ -3404,17 +3581,31 @@ void SimpleSearchPage::backToFilms()
 	clearDetails();
 	mFilmTitle->clear();
 	mViews->setCurrentIndex(0);
+	mArrived.clear();
+	mQueries.clear();
+	mSends = 0;
+	useQueries(typedQueries());
 	showFilms();
 	fetchPosters();
 }
 
+static const FileWords& fileWords(const QString& file)
+{
+	static FileWords last;	// asked for each film in turn
+	if(last.file != file)
+	{
+		const QStringList words = plainWords(file);
+		last = { file, titleKeys(searchNameOf(file, nullptr)), words, ' ' + words.join(' ') + ' ' };
+	}
+	return last;
+}
+
 // Its title and nothing more, or its title and its year: "Matrix Reloaded 2003" is not "The Matrix" (1999).
-bool SimpleSearchPage::isFileOfFilm(const QString& file) const
+bool SimpleSearchPage::isFileOf(const Film& f, const QString& file) const
 {
 	if(!isVideo(file))
 		return false;
-	const Film& f = mFilms[mFilm];
-	const QString name = searchNameOf(file, nullptr);
+	const FileWords& in = fileWords(file);
 
 	// A film's file that has another year is another film: "Matrix [4] Resurrections (2021)" is not "The Matrix"
 	// (1999). One year apart is the same: made one year, shown the next.
@@ -3435,18 +3626,20 @@ bool SimpleSearchPage::isFileOfFilm(const QString& file) const
 	static const QRegularExpression episode("S\\d{1,2}[ ._-]*E\\d{1,3}|\\d{1,2}x\\d{2}|saison|season|int.grale|complete|episode|.pisode",
 	                                        QRegularExpression::CaseInsensitiveOption);
 	static const QStringList articles = { "the", "a", "an", "le", "la", "les", "un", "une", "l" };
-	for(const QString& t: { withoutBrackets(f.en), withoutBrackets(f.fr) })
+	for(const QString& page: { f.en, f.fr })
 	{
+		const TitleWords title = titleWords(page);
+		const QString t = title.title;
 		if(t.isEmpty())
 			continue;
 		// Without an episode number, it is the film of that name rather than the series.
-		if(sameTitle(name, t) && (!f.series || episode.match(file).hasMatch()))
+		if(sameKeys(in.keys, title.keys) && (!f.series || episode.match(file).hasMatch()))
 			return true;
-		QStringList words = plainWords(t);
+		QStringList words = title.words;
 		if(words.size() > 1 && articles.contains(words.front()))
 			words.removeFirst();
 		// Whole words: "Andor" is not in "Pandora".
-		const QStringList in_file = plainWords(file);
+		const QStringList& in_file = in.words;
 		bool all = !words.isEmpty();
 		for(const QString& w: words)
 			all = all && in_file.contains(w);
@@ -3456,16 +3649,15 @@ bool SimpleSearchPage::isFileOfFilm(const QString& file) const
 		// "Defying.Gravity.S01E01" has the words of "Gravity", but it is of the longer title found by the same search.
 		bool of_longer = false;
 		for(const Film& g: mFilms)
-			for(const QString& u: { withoutBrackets(g.en), withoutBrackets(g.fr) })
+			for(const QString& u: { g.en, g.fr })
 			{
-				const QStringList longer = plainWords(u);
-				if(longer.size() <= words.size() || u.compare(t, Qt::CaseInsensitive) == 0)
+				const QStringList longer = titleWords(u).words;
+				if(longer.size() <= words.size())
 					continue;
 				bool has = true;
 				for(const QString& w: words)
 					has = has && longer.contains(w);
-				if(has && !plainWords(t).join(' ').contains(longer.join(' ')))
-					of_longer = of_longer || (' ' + in_file.join(' ') + ' ').contains(' ' + longer.join(' ') + ' ');
+				of_longer = of_longer || (has && in.joined.contains(' ' + longer.join(' ') + ' '));
 			}
 		if(of_longer)
 			continue;

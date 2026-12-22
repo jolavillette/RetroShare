@@ -20,6 +20,7 @@
 #pragma once
 
 #include <QDateTime>
+#include <QElapsedTimer>
 #include <QHash>
 #include <QMainWindow>
 #include <QPixmap>
@@ -128,6 +129,7 @@ private slots:
 	void openFilm(QListWidgetItem *item);
 	void backToFilms();
 	void showOthers();
+	void searchOtherTitles();
 	void downloadSeason();
 
 private:
@@ -139,6 +141,8 @@ private:
 		QString picture;	// address of its poster
 		bool series = false;
 		bool asked = false;	// its English page was asked for a poster
+		bool there = false;	// a friend has a file of it: only these are shown
+		bool sure = false;	// and that file has its year
 		bool wide = false;	// that picture is wider than high: the title only
 		QByteArray data;	// the poster once it came
 		QString title(bool french) const;	// as shown: without what is in brackets
@@ -186,12 +190,19 @@ private:
 	void showFilms();
 	void fetchPosters();
 	void findPosterOnPage(size_t film);
+	void recheckFilms();
 	void askEnglishPosters();
 	QPixmap posterOfFilm(const Film& f) const;
 	void filmsFailed(const QString& why);
 	void showBack();
 	bool isOfKind(const QString& file) const;
-	bool isFileOfFilm(const QString& file) const;
+	bool isFileOfFilm(const QString& file) const { return isFileOf(mFilms[mFilm], file); }
+	bool isFileOf(const Film& f, const QString& file) const;
+	QStringList typedQueries() const;	// the words typed, with their accents and without
+	QStringList titleQueries(const Film& f) const;
+	void useQueries(const QStringList& queries);
+	bool anyAnswer() const;
+	void lookForFilms();	// which films have a file, among what arrived
 	QString shownTitle(const Film& f) const;
 	void showCount();
 	void gotFiles(uint32_t request, const std::vector<TurtleFileInfoV2>& results);
@@ -234,19 +245,23 @@ private:
 	uint32_t mSearchCount;	// results of the current search only: an answer to an older one is dropped
 	QStringList mQueries;	// the words of the current file search: both titles of a film
 	QTimer *mRetryTimer;	// sends the search again while nothing came
-	struct Request { int sending; int query; };
-	std::map<uint32_t,Request> mRequests;	// the network searches of the current file search, by id
+	/// What the friends answered to a search. They do not answer the same one again: it is kept for a while.
 	struct KeptSearch
 	{
 		QDateTime when;
-		int answered;
-		std::map<uint32_t,Request> requests;
+		int sends = 0;
+		int answered = 0;	// the sending whose results are kept, 0 before the first result
 		std::vector<Found> files;
 	};
-	std::map<QString,KeptSearch> mKeptSearches;	// what the last file searches found, by their words
+	std::map<QString,KeptSearch> mKeptSearches;	// by their words
+	struct Request { QString query; int sending; };
+	std::map<uint32_t,Request> mRequests;	// the network searches sent, by id
+	std::set<QString> mNamesSeen;	// files already compared with the films
+	QStringList mOtherTitles;	// searches still to send for the films without a file: their title in the other language
+	QTimer *mOtherTitlesTimer;
+	QElapsedTimer mFilmsSince;
 	RsEventsHandlerId_t mEventHandlerId;
 	int mSends;	// times the current search was sent
-	int mAnswered;	// the sending whose results are shown, 0 before the first result
 	QTimer *mLookupTimer;	// posters of the rows on screen, a moment after the list moved
 	int mInFlight;	// web lookups running
 	std::set<QString> mAsked;	// names already looked up for the current search
