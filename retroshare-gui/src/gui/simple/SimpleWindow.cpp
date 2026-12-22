@@ -119,7 +119,7 @@ static bool requestStreaming(const std::string& name, const RsFileHash& hash, ui
 static const QSize POSTER_SIZE(150, 210);
 static QPixmap drawnPoster(const QString& title);
 // The number of this version of the simple interface, shown under the menu.
-static const int SIMPLE_BUILD = 5;
+static const int SIMPLE_BUILD = 6;
 
 static QStringList plainWords(const QString& text);
 static bool hasWords(const QString& text, const QStringList& words);
@@ -1574,6 +1574,8 @@ void SimpleDownloadsPage::openFolder()
 /*                                  Friends                                   */
 /******************************************************************************/
 
+enum { FR_COL_REMOVE = 0, FR_COL_NAME = 1, FR_COL_STATE = 2 };
+
 SimpleFriendsPage::SimpleFriendsPage(QWidget *parent): QWidget(parent)
 {
 	QVBoxLayout *l = new QVBoxLayout(this);
@@ -1604,7 +1606,15 @@ SimpleFriendsPage::SimpleFriendsPage(QWidget *parent): QWidget(parent)
 	mFriendServerState = makeHint(QString());
 	l->addWidget(mFriendServerState);
 
-	mFriends = new QListWidget;
+	mFriends = new QTreeWidget;
+	mFriends->setRootIsDecorated(false);
+	mFriends->setUniformRowHeights(true);
+	mFriends->setSelectionMode(QAbstractItemView::NoSelection);
+	mFriends->setHeaderLabels({ QString(), tr("Friend"), tr("State") });
+	mFriends->header()->setStretchLastSection(false);
+	mFriends->header()->setSectionResizeMode(FR_COL_REMOVE, QHeaderView::ResizeToContents);
+	mFriends->header()->setSectionResizeMode(FR_COL_NAME, QHeaderView::Stretch);
+	mFriends->header()->setSectionResizeMode(FR_COL_STATE, QHeaderView::ResizeToContents);
 	l->addWidget(mFriends, 1);
 
 	connect(copy, SIGNAL(clicked()), this, SLOT(copyInvite()));
@@ -1632,7 +1642,8 @@ void SimpleFriendsPage::refresh()
 	std::list<RsPeerId> ids;
 	rsPeers->getFriendList(ids);
 
-	mFriends->clear();
+	struct Row { QString id, name; bool on; };
+	std::vector<Row> rows;
 	int online = 0;
 
 	for(const RsPeerId& id: ids)
@@ -1640,16 +1651,35 @@ void SimpleFriendsPage::refresh()
 		RsPeerDetails det;
 		if(!rsPeers->getPeerDetails(id, det))
 			continue;
-
 		const bool on = rsPeers->isOnline(id);
 		online += on? 1 : 0;
+		const QString name = QString::fromUtf8(det.name.c_str());
+		rows.push_back({ QString::fromStdString(id.toStdString()), name.isEmpty()? tr("Friend not met yet") : name, on });
+	}
+	std::sort(rows.begin(), rows.end(), [](const Row& a, const Row& b)
+	{ return a.on != b.on? a.on : a.name.compare(b.name, Qt::CaseInsensitive) < 0; });
 
-		QString name = QString::fromUtf8(det.name.c_str());
-		if(name.isEmpty())
-			name = tr("Friend not met yet");
-
-		mFriends->addItem((on? QString::fromUtf8("\u25CF  ") : QString::fromUtf8("\u25CB  ")) + name
-		                  + (on? tr("  (connected)") : QString()));
+	QStringList shown;
+	for(const Row& f: rows)
+		shown << f.id + f.name + (f.on? '1' : '0');
+	if(shown != mShown)
+	{
+		mShown = shown;
+		const int scrolled = mFriends->verticalScrollBar()->value();
+		mFriends->clear();
+		for(const Row& f: rows)
+		{
+			QTreeWidgetItem *it = new QTreeWidgetItem(mFriends);
+			it->setSizeHint(FR_COL_REMOVE, QSize(110, 34));
+			it->setText(FR_COL_NAME, f.name);
+			it->setText(FR_COL_STATE, f.on? tr("Connected") : tr("Not connected"));
+			QPushButton *remove = new QPushButton(tr("Remove"));
+			remove->setObjectName("row");
+			remove->setFocusPolicy(Qt::NoFocus);
+			connect(remove, &QPushButton::clicked, this, [this,f]() { removeFriend(f.id, f.name); });
+			setRowButtons(it, FR_COL_REMOVE, { remove });
+		}
+		mFriends->verticalScrollBar()->setValue(scrolled);
 	}
 
 	QString fs;
@@ -1657,6 +1687,20 @@ void SimpleFriendsPage::refresh()
 		fs = rsFriendServer->isEnabled()? tr("RetroShare finds friends for you through Tor (friend server on). ")
 		                                : tr("Automatic friends are off. ");
 	mFriendServerState->setText(fs + tr("%1 friends, %2 connected.").arg(ids.size()).arg(online));
+}
+
+// The friend server does not hand this friend again: the node remembers the ones it was given.
+void SimpleFriendsPage::removeFriend(const QString& id, const QString& name)
+{
+	const RsPeerId peer(id.toStdString());
+	RsPeerDetails det;
+	if(!rsPeers || !rsPeers->getPeerDetails(peer, det)
+	   || QMessageBox::question(this, tr("Remove a friend"), tr("Remove \"%1\" from your friends? You will no longer be connected.").arg(name)) != QMessageBox::Yes)
+		return;
+	if(!det.gpg_id.isNull())
+		rsPeers->removeFriend(det.gpg_id);	// with all their devices
+	rsPeers->removeFriendLocation(peer);
+	refresh();
 }
 
 void SimpleFriendsPage::copyInvite()

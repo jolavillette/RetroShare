@@ -365,9 +365,12 @@ private slots:
 	void addFriend();
 
 private:
+	void removeFriend(const QString& id, const QString& name);
+
 	QLineEdit *mOwnInvite;
 	QLineEdit *mFriendInvite;
-	QListWidget *mFriends;
+	QTreeWidget *mFriends;
+	QStringList mShown;	// what the list shows: filled again only when it changes, not under the mouse
 	QLabel *mFriendServerState;
 	QTimer *mTimer;
 };
