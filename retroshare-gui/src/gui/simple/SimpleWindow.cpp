@@ -119,7 +119,7 @@ static bool requestStreaming(const std::string& name, const RsFileHash& hash, ui
 static const QSize POSTER_SIZE(150, 210);
 static QPixmap drawnPoster(const QString& title);
 // The number of this version of the simple interface, shown under the menu.
-static const int SIMPLE_BUILD = 3;
+static const int SIMPLE_BUILD = 4;
 
 static QStringList plainWords(const QString& text);
 static bool hasWords(const QString& text, const QStringList& words);
@@ -3377,10 +3377,13 @@ void SimpleSearchPage::openFilm(QListWidgetItem *item)
 	QStringList queries;
 	for(const QString& t: { f.en, f.fr })
 	{
-		QString q = plainWordsKeepingAccents(withoutBrackets(t));
-		q.remove(article);
-		if(!q.isEmpty() && !queries.contains(q))
-			queries << q;
+		// With its accents and without: "Zoé" is not found by "zoe", nor the other way round.
+		for(QString q: { plainWordsKeepingAccents(withoutBrackets(t)), plainWords(withoutBrackets(t)).join(' ') })
+		{
+			q.remove(article);
+			if(!q.isEmpty() && !queries.contains(q))
+				queries << q;
+		}
 	}
 	mResults->sortByColumn(SEARCH_COL_SOURCES, Qt::DescendingOrder);
 	searchFiles(queries);
