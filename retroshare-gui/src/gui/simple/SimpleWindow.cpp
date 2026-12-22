@@ -118,7 +118,7 @@ static bool requestStreaming(const std::string& name, const RsFileHash& hash, ui
 static const QSize POSTER_SIZE(150, 210);
 static QPixmap drawnPoster(const QString& title);
 // The number of this version of the simple interface, shown under the menu.
-static const int SIMPLE_BUILD = 1;
+static const int SIMPLE_BUILD = 2;
 
 static QStringList plainWords(const QString& text);
 static bool hasWords(const QString& text, const QStringList& words);
@@ -619,10 +619,10 @@ SimpleSearchPage::SimpleSearchPage(QWidget *parent): QWidget(parent), mKind("all
 	mInfo = makeHint(QString());
 	mGet = new QPushButton(tr("Download"));
 	mGet->setObjectName("primary");
-	mGet->hide();	// nothing to download among the posters
+	mGet->hide();	// each row has its button: this one is for several rows
 	connect(mViews, &QStackedWidget::currentChanged, mGet, [this](int view)
 	{
-		mGet->setVisible(view == 1);
+		mGet->setVisible(view == 1 && (seriesView()? mEpisodes->selectedItems() : mResults->selectedItems()).size() > 1);
 		mEveryFile->setVisible(view == 0);
 		mInfo->setVisible(view != 2);	// the new posts have their own line
 	});
@@ -650,12 +650,14 @@ SimpleSearchPage::SimpleSearchPage(QWidget *parent): QWidget(parent), mKind("all
 	{
 		const int n = mResults->selectedItems().size();
 		mGet->setText(n > 1? tr("Download %1 files").arg(n) : tr("Download"));
+		mGet->setVisible(n > 1 && mViews->currentIndex() == 1);
 	});
 	addMenu(mResults, { mGet });
 	connect(mEpisodes, &QTreeWidget::itemSelectionChanged, this, [this]()
 	{
 		const int n = mEpisodes->selectedItems().size();
 		mGet->setText(n > 1? tr("Download %1 files").arg(n) : tr("Download"));
+		mGet->setVisible(n > 1 && mViews->currentIndex() == 1);
 		mSeasonChosen = mSeasonChosen || n > 0;	// the season does not change under the mouse
 	});
 	addMenu(mEpisodes, { mGet });
@@ -3385,7 +3387,8 @@ bool SimpleSearchPage::isFileOfFilm(const QString& file) const
 	{
 		if(t.isEmpty())
 			continue;
-		if(sameTitle(name, t))
+		// Without an episode number, it is the film of that name rather than the series.
+		if(sameTitle(name, t) && (!f.series || episode.match(file).hasMatch()))
 			return true;
 		QStringList words = plainWords(t);
 		if(words.size() > 1 && articles.contains(words.front()))
@@ -3414,7 +3417,36 @@ bool SimpleSearchPage::isFileOfFilm(const QString& file) const
 			}
 		if(of_longer)
 			continue;
-		if(f.series? episode.match(file).hasMatch() : (!f.year.isEmpty() && file.contains(f.year)))
+		if(!f.series)
+		{
+			if(!f.year.isEmpty() && file.contains(f.year))
+				return true;
+			continue;
+		}
+
+		// The name of a series comes before the number of the episode; after it, it is the title of an episode of
+		// another series: "Outlaw Star - s01e22 - Gravity Jailbreak".
+		const QRegularExpressionMatch m = episode.match(file);
+		if(!m.hasMatch())
+			continue;
+		QString name_part = file.left(m.capturedStart());
+		name_part.remove(QRegularExpression("^\\s*(\\[[^\\]]*\\]|\\([^)]*\\))"));	// "[team] Name"
+		QStringList before = plainWords(name_part);
+		if(before.isEmpty())	// "1x01 - Name"
+			before = plainWords(file.mid(m.capturedEnd()));
+		if(words.size() > 1)
+		{
+			if((' ' + before.join(' ') + ' ').contains(' ' + words.join(' ') + ' '))
+				return true;
+			continue;
+		}
+		// One word is in many names: the whole name then, but for an article and a year.
+		if(before.size() > 1 && articles.contains(before.front()))
+			before.removeFirst();
+		bool only = !before.isEmpty() && before.front() == words.front();
+		for(int i = 1; i < before.size(); ++i)
+			only = only && before[i].contains(QRegularExpression("^\\d+$"));
+		if(only)
 			return true;
 	}
 	return false;
@@ -3430,7 +3462,7 @@ void SimpleSearchPage::showCount()
 	if(files && seriesView())
 		mInfo->setText(tr("%1 files found. Download takes the best one in your language, Choose shows the others.").arg(files));
 	else if(files)
-		mInfo->setText(tr("%1 files found. Double-click one, or select it and press Download.").arg(files));
+		mInfo->setText(tr("%1 files found.").arg(files));
 	else if(!others.empty())
 		mInfo->setText(tr("No file with exactly this title so far."));
 	mOthers->setText(tr("Show %1 other files with these words").arg(others.size()));
@@ -4283,6 +4315,7 @@ void SimpleNewsPage::openPost(int i)
 	QPushButton *dl = new QPushButton(tr("Download"));
 	dl->setObjectName("primary");
 	dl->setEnabled(false);
+	dl->hide();	// each row has its button: this one is for several rows
 	QPushButton *close = new QPushButton(tr("Close"));
 	buttons->addWidget(state, 1);
 	buttons->addWidget(all);
@@ -4303,7 +4336,7 @@ void SimpleNewsPage::openPost(int i)
 			if(rsFiles && requestStreaming(f.name, f.hash, f.size, dest))
 			{
 				keepDownloadPoster(f.hash, picture, it->text(COL_FILE));
-				it->setText(COL_STATE, SimpleNewsPage::tr("Added"));
+				it->setText(COL_STATE, QString());	// its button says it
 				++added;
 			}
 			else if(it->text(COL_STATE).isEmpty())
@@ -4316,6 +4349,7 @@ void SimpleNewsPage::openPost(int i)
 	{
 		const int n = files->selectedItems().size();
 		dl->setEnabled(n > 0);
+		dl->setVisible(n > 1);
 		dl->setText(n > 1? SimpleNewsPage::tr("Download %1 files").arg(n) : SimpleNewsPage::tr("Download"));
 	});
 	connect(files, &QTreeWidget::itemDoubleClicked, &d, [get](QTreeWidgetItem *it, int) { get({ it }); });
