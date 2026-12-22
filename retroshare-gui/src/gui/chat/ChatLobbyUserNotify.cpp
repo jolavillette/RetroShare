@@ -20,6 +20,7 @@
  *                                                                             *
  *******************************************************************************/
 
+#include "gui/chat/ChatTiming.h"
 #include <QTime>
 #include <QMenu>
 
@@ -304,6 +305,7 @@ void ChatLobbyUserNotify::iconHovered()
 
 void ChatLobbyUserNotify::chatLobbyNewMessage(ChatLobbyId lobby_id, QDateTime time, QString senderName, QString msg)
 {
+	ChatTiming chatTiming("room notify", msg.size());
 
 	bool bGetNickName = false;
 	if (_bCheckForNickName) {
@@ -313,6 +315,7 @@ void ChatLobbyUserNotify::chatLobbyNewMessage(ChatLobbyId lobby_id, QDateTime ti
 		rsIdentity->getIdDetails(gxs_id,details) ;
 		bGetNickName = checkWord(msg, QString::fromUtf8(details.mNickname.c_str()));
 	}
+	chatTiming.lap("nickname");
 
 	bool bFoundTextToNotify = false;
 
@@ -320,6 +323,7 @@ void ChatLobbyUserNotify::chatLobbyNewMessage(ChatLobbyId lobby_id, QDateTime ti
 		for (QStringList::Iterator it = _textToNotify.begin(); it != _textToNotify.end(); ++it) {
 			bFoundTextToNotify |= checkWord(msg, (*it));
 		}
+	chatTiming.lap("words");
 
 	if ((bGetNickName || bFoundTextToNotify || _bCountUnRead)){
 		/* Shown in the menu, and the same text as the anchor of the message in ChatWidget::addChatMsg() */
@@ -331,8 +335,11 @@ void ChatLobbyUserNotify::chatLobbyNewMessage(ChatLobbyId lobby_id, QDateTime ti
 		_listMsg[lobby_id][strAnchor]=msgData;
 		CHATCOUNT_DBG << "CHATCOUNT: Incrementing count for lobby=" << lobby_id << " author='" << senderName.toStdString() << "' anchor='" << strAnchor.toStdString() << "' count=" << _listMsg[lobby_id].size() << std::endl;
 		emit countChanged(lobby_id, _listMsg[lobby_id].size());
+		chatTiming.lap("countChanged");
 		updateIcon();
+		chatTiming.lap("updateIcon");
 		SoundManager::play(SOUND_NEW_LOBBY_MESSAGE);
+		chatTiming.lap("sound");
 	}
 }
 
