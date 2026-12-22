@@ -22,6 +22,7 @@
 #include <QDateTime>
 #include <QHash>
 #include <QMainWindow>
+#include <QPixmap>
 #include <QWidget>
 #include <map>
 #include <set>
@@ -45,6 +46,63 @@ class QTimer;
 class QTreeWidget;
 class QTreeWidgetItem;
 
+/// What is new: the latest posts of all subscribed channels in one grid. In the search page, as long as nothing is typed.
+class SimpleNewsPage: public QWidget
+{
+	Q_OBJECT
+public:
+	explicit SimpleNewsPage(QWidget *parent = nullptr);
+	~SimpleNewsPage() override;
+
+	struct Post
+	{
+		QString title;
+		QString channel;
+		QString channelId;
+		QString category;
+		QString text;
+		qint64 publishTs = 0;
+		QByteArray thumbnail;
+		std::vector<RsGxsFile> files;
+		QString fileNames;	// of its attachments and linked files, one per line: they tell series and seasons
+	};
+
+	struct Tile { int post; QString title; QPixmap poster; };
+	void setKind(const QString& kind);
+	void setWords(const QString& words);
+	std::vector<Tile> tiles() const;	///< the posts with the words given, for the results of a search
+	void openPost(int index);
+
+signals:
+	void postsChanged();
+
+private slots:
+	void refresh();
+	void open(QListWidgetItem *item);
+
+protected:
+	void showEvent(QShowEvent *event) override;
+
+private:
+	void showPosts(const std::vector<Post>& posts);
+	void fillGrid();
+	bool isShown(const Post& p) const;
+	void openSeries(const QString& key);
+
+	QString mWords;	// of the title: among all the posts, not only the latest
+	QListWidget *mGrid;
+	QLabel *mInfo;
+	QTimer *mTimer;
+	QTimer *mSoon;	// a reload shortly after channel events, one for a burst
+	RsEventsHandlerId_t mEventHandlerId;
+	std::vector<Post> mPosts;
+	std::map<QString,std::vector<int>> mSeries;	// in the Series view: the posts of each series, latest first
+	std::map<QString,QString> mSeriesName;
+	QString mFilter = "all";	// as SimpleSearchPage::mKind
+	bool mLoading;
+	bool mAgain;	// an event came during a load: load again after it
+};
+
 /// Search the network for files, download them.
 class SimpleSearchPage: public QWidget
 {
@@ -64,6 +122,9 @@ private slots:
 	void showArrived();
 	void lookUpVisiblePosters();
 	void sendSearch();
+	void showStates();	// Download or Cancel, on the buttons of the files
+	void showEveryFile();
+	void postsFound();
 	void openFilm(QListWidgetItem *item);
 	void backToFilms();
 	void showOthers();
@@ -76,6 +137,7 @@ private:
 		QString en, fr;	// page titles, "The Matrix", "Matrix (film)"; empty if there is no such page
 		QString year;
 		QString picture;	// address of its poster
+		bool series = false;
 		bool asked = false;	// its English page was asked for a poster
 		bool wide = false;	// that picture is wider than high: the title only
 		QByteArray data;	// the poster once it came
@@ -98,7 +160,7 @@ private:
 	/// What TMDB says of a season; without a TMDB key there is none.
 	struct SeasonInfo { QString poster, summary; bool asked = false; std::map<int,EpisodeInfo> episodes; };
 
-	bool seriesView() const { return mFilm >= 0 && mKind == "series"; }
+	bool seriesView() const { return mFilm >= 0 && mFilms[mFilm].series; }
 	void addEpisodeFile(const Found& f, bool other);
 	void showSeasons();	// the buttons, then the episodes of the season chosen
 	void showEpisodes();
@@ -119,20 +181,26 @@ private:
 	bool request(const QString& name, const RsFileHash& hash, uint64_t size);
 	bool request(QTreeWidgetItem *item);	// false if it is already there or downloading
 	void searchFiles(const QStringList& queries);
-	void askFilms(const QString& lang, const QString& query);
-	void addFilms(const QString& lang, const QByteArray& page_list);
+	void askFilms(const QString& lang, const QString& query, bool series);
+	void addFilms(const QString& lang, bool series, const QByteArray& page_list);
 	void showFilms();
 	void fetchPosters();
 	void findPosterOnPage(size_t film);
 	void askEnglishPosters();
 	QPixmap posterOfFilm(const Film& f) const;
 	void filmsFailed(const QString& why);
+	void showBack();
+	bool isOfKind(const QString& file) const;
 	bool isFileOfFilm(const QString& file) const;
 	QString shownTitle(const Film& f) const;
 	void showCount();
 	void gotFiles(uint32_t request, const std::vector<TurtleFileInfoV2>& results);
 
-	QStackedWidget *mViews;	// the posters, the files
+	QStackedWidget *mViews;	// the posters, the files, what is new
+	SimpleNewsPage *mNews;
+	QPushButton *mEveryFile;
+	std::set<RsFileHash> mDownloads;	// at the last look
+	QStringList mSeasonRunning;	// the files of the season shown, when all of them are downloading
 	QListWidget *mGrid;
 	QPushButton *mBack;
 	QPushButton *mGet;
@@ -150,7 +218,8 @@ private:
 	QWidget *mSeasonButtons;
 	QPushButton *mGetSeason;
 	QTreeWidget *mEpisodes;	// in place of mResults for a series
-	QString mKind;	// "films", "series", or empty: any file
+	QString mKind;	// "all", "films", "series", "music" or "other"
+	bool mAllFiles;	// every file with the words, whatever the kind
 	std::vector<Film> mFilms;
 	int mFilm;	// the one whose files are shown, -1 for none
 	uint32_t mFilmsCount;	// answers to an older question about films are dropped
@@ -288,56 +357,6 @@ private:
 	QTimer *mTimer;
 };
 
-/// The latest posts of all subscribed channels in one grid, with their thumbnails.
-class SimpleNewsPage: public QWidget
-{
-	Q_OBJECT
-public:
-	explicit SimpleNewsPage(QWidget *parent = nullptr);
-	~SimpleNewsPage() override;
-
-	struct Post
-	{
-		QString title;
-		QString channel;
-		QString channelId;
-		QString category;
-		QString text;
-		qint64 publishTs = 0;
-		QByteArray thumbnail;
-		std::vector<RsGxsFile> files;
-		QString fileNames;	// of its attachments and linked files, one per line: they tell series and seasons
-	};
-
-private slots:
-	void refresh();
-	void open(QListWidgetItem *item);
-	void setFilter();
-
-protected:
-	void showEvent(QShowEvent *event) override;
-
-private:
-	void showPosts(const std::vector<Post>& posts);
-	void fillGrid();
-	void openPost(int index);
-	void openSeries(const QString& key);
-
-	QLineEdit *mSearch;	// words of the title: among all the posts, not only the latest
-	QTimer *mTyped;	// the search starts when the typing stops
-	QListWidget *mGrid;
-	QLabel *mInfo;
-	QTimer *mTimer;
-	QTimer *mSoon;	// a reload shortly after channel events, one for a burst
-	RsEventsHandlerId_t mEventHandlerId;
-	std::vector<Post> mPosts;
-	std::map<QString,std::vector<int>> mSeries;	// in the Series view: the posts of each series, latest first
-	std::map<QString,QString> mSeriesName;
-	QString mFilter;	// a category, empty for all
-	bool mLoading;
-	bool mAgain;	// an event came during a load: load again after it
-};
-
 /// The channels this node knows (brought by friends): follow or stop following them.
 class SimpleChannelsPage: public QWidget
 {
@@ -386,11 +405,13 @@ signals:
 	void classicWanted();
 
 private slots:
+	void refresh();
 	void saveKey();
 
 private:
 	void checkKey(const QString& key, int tries);
 
+	QStackedWidget *mTabs;
 	QLineEdit *mKey;
 	QPushButton *mSave;
 	QPushButton *mRemove;
@@ -410,9 +431,10 @@ protected:
 private slots:
 	void showPage(int row);
 	void backToClassic();
+	void countDownloads();
 
 private:
-
 	QListWidget *mMenu;
+	QPushButton *mSettings;	// at the bottom, apart from the menu
 	QStackedWidget *mPages;
 };

@@ -117,6 +117,9 @@ static bool requestStreaming(const std::string& name, const RsFileHash& hash, ui
 // links) and by film or series name. Filled by New releases, read by Search; GUI thread only.
 static const QSize POSTER_SIZE(150, 210);
 static QPixmap drawnPoster(const QString& title);
+// The number of this version of the simple interface, shown under the menu.
+static const int SIMPLE_BUILD = 1;
+
 static QStringList plainWords(const QString& text);
 static bool hasWords(const QString& text, const QStringList& words);
 static bool startPlayer(const QString& path);
@@ -197,6 +200,12 @@ QPushButton#primary { background: #FF9F43; color: #17120A; font-weight: bold; }
 QTextBrowser#summary { background: transparent; border: none; color: #C9CFDA; }
 QPushButton#row { background: #323B4A; border-radius: 6px; padding: 3px 10px; font-size: 10pt; }
 QPushButton#row:hover { background: #FF9F43; color: #17120A; }
+QPushButton#row[download_state="1"] { background: #5B3B1C; color: #FFC183; }
+QPushButton#row[download_state="1"]:hover { background: #A33A3A; color: #FFFFFF; }
+QPushButton#row[download_state="2"] { background: #23543A; color: #D8F5E4; }
+QPushButton#side { background: transparent; color: #A9B0BC; text-align: left; padding: 10px 12px; margin: 0px 8px; }
+QPushButton#side:hover, QPushButton#side:checked { background: #222833; color: #ECEEF2; }
+QLabel#build { color: #6B7280; font-size: 11px; padding: 4px 20px 10px 20px; }
 QWidget#rowButtons { background: transparent; }
 QMenu { background: #1A1E26; border: 1px solid #2A303B; padding: 4px; }
 QMenu::item { padding: 6px 18px; background: transparent; }
@@ -242,6 +251,114 @@ static QPushButton *rowButton(QTreeWidgetItem *row, QPushButton *page_button, co
 		if(!row->isSelected())
 			list->setCurrentItem(row, 0, QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
 		page_button->click();
+	});
+	return b;
+}
+
+static const char *BUTTON_HASH = "file_hash";	// on a button that follows the state of a download
+static const char *BUTTON_STATE = "download_state";	// 0 not asked, 1 downloading, 2 done, 3 already on this computer
+
+static std::set<RsFileHash> downloadsNow()
+{
+	std::list<RsFileHash> hashes;
+	if(rsFiles)
+		rsFiles->FileDownloads(hashes);
+	return std::set<RsFileHash>(hashes.begin(), hashes.end());
+}
+
+// Stops these downloads; asks first when something worth keeping has arrived. False if the user keeps them.
+static bool cancelDownloads(QWidget *parent, const QStringList& hashes)
+{
+	uint64_t received = 0;
+	QString name;
+	std::vector<RsFileHash> running;
+	for(const QString& h: hashes)
+	{
+		const RsFileHash hash(h.toStdString());
+		FileInfo info;
+		if(!rsFiles || !rsFiles->FileDetails(hash, RS_FILE_HINTS_DOWNLOAD, info) || info.downloadStatus == FT_STATE_COMPLETE)
+			continue;
+		received += info.transfered;
+		name = QString::fromUtf8(info.fname.c_str());
+		running.push_back(hash);
+	}
+	if(received > 20 * 1024 * 1024 && QMessageBox::question(parent, QObject::tr("Cancel the download"),
+	       running.size() == 1? QObject::tr("Cancel \"%1\"? What was received is deleted.").arg(name)
+	                          : QObject::tr("Cancel these %1 downloads? What was received is deleted.").arg(running.size())) != QMessageBox::Yes)
+		return false;
+	for(const RsFileHash& hash: running)
+	{
+		FileInfo info;
+		if(rsFiles->FileDetails(hash, RS_FILE_HINTS_DOWNLOAD, info) && info.downloadStatus == FT_STATE_COMPLETE)
+			continue;	// it ended meanwhile: kept
+		rsFiles->FileCancel(hash);
+		QFile::remove(downloadPosterFile(hash));
+	}
+	return true;
+}
+
+// Download, then Cancel while it comes, then Play: the button says what happens to its file.
+static void showDownloadStates(QWidget *list, const std::set<RsFileHash>& downloads)
+{
+	for(QPushButton *b: list->findChildren<QPushButton*>())
+	{
+		const QString h = b->property(BUTTON_HASH).toString();
+		if(h.isEmpty())
+			continue;
+		int state = b->property(BUTTON_STATE).toInt() == 3? 3 : 0;
+		QString text = state == 3? QObject::tr("You have it") : QObject::tr("Download");
+		const RsFileHash hash(h.toStdString());
+		FileInfo info;
+		if(downloads.count(hash) && rsFiles->FileDetails(hash, RS_FILE_HINTS_DOWNLOAD, info))
+		{
+			const QString name = QString::fromUtf8(info.fname.c_str());
+			state = info.downloadStatus == FT_STATE_COMPLETE? 2 : 1;
+			text = state == 1? QObject::tr("Cancel") : misc::isPreviewable(QFileInfo(name).suffix())? QObject::tr("Play") : QObject::tr("Done");
+		}
+		if(b->text() == text)
+			continue;
+		b->setText(text);
+		b->setProperty(BUTTON_STATE, state);
+		b->setEnabled(state != 3 && text != QObject::tr("Done"));
+		b->style()->unpolish(b);
+		b->style()->polish(b);
+	}
+}
+
+// info: the line of the page that says what happened.
+static QPushButton *downloadButton(QTreeWidgetItem *row, QPushButton *page_button, QLabel *info, const QString& hash)
+{
+	QPushButton *b = new QPushButton(QObject::tr("Download"));
+	b->setObjectName("row");
+	b->setFocusPolicy(Qt::NoFocus);
+	b->setMinimumWidth(100);	// the row does not move when the text changes
+	b->setProperty(BUTTON_HASH, hash);
+	b->setProperty(BUTTON_STATE, 0);
+	QObject::connect(b, &QPushButton::clicked, page_button, [row,page_button,info,b]()
+	{
+		QTreeWidget *list = row->treeWidget();
+		const QString h = b->property(BUTTON_HASH).toString();
+		const int state = b->property(BUTTON_STATE).toInt();
+		if(state == 1)
+		{
+			if(cancelDownloads(list->window(), { h }))
+				info->setText(QObject::tr("The download is cancelled."));
+		}
+		else if(state == 2)
+		{
+			FileInfo info;
+			if(rsFiles && rsFiles->FileDetails(RsFileHash(h.toStdString()), RS_FILE_HINTS_DOWNLOAD, info))
+				startPlayer(QString::fromUtf8(info.path.c_str()));
+		}
+		else
+		{
+			if(!row->isSelected())
+				list->setCurrentItem(row, 0, QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+			page_button->click();
+			if(!downloadsNow().count(RsFileHash(h.toStdString())))
+				b->setProperty(BUTTON_STATE, 3);	// refused: the file is already here
+		}
+		showDownloadStates(list, downloadsNow());
 	});
 	return b;
 }
@@ -359,7 +476,7 @@ static const int KEEP_SEARCH_SECONDS = 15 * 60;
 static const int ROLE_HASH = Qt::UserRole;
 static const int ROLE_SIZE = Qt::UserRole + 1;
 
-SimpleSearchPage::SimpleSearchPage(QWidget *parent): QWidget(parent), mKind("films"), mFilm(-1), mFilmsCount(0), mPending(0),
+SimpleSearchPage::SimpleSearchPage(QWidget *parent): QWidget(parent), mKind("all"), mAllFiles(false), mFilm(-1), mFilmsCount(0), mPending(0),
     mPosterDownloads(0), mFilmsRefused(false), mSearchCount(0), mEventHandlerId(0), mSends(0), mAnswered(0), mInFlight(0),
     mSeason(SEASON_OTHER), mSeasonChosen(false), mDetailsCount(0), mTmdbId(0)
 {
@@ -368,13 +485,11 @@ SimpleSearchPage::SimpleSearchPage(QWidget *parent): QWidget(parent), mKind("fil
 	mButtonsTimer->setInterval(30);
 
 	QVBoxLayout *l = new QVBoxLayout(this);
-	l->addWidget(makeTitle(tr("Search")));
-	l->addWidget(makeHint(tr("Choose what you look for and type a word of its name. "
-	                         "The search goes through your friends, anonymously.")));
 
 	QHBoxLayout *bar = new QHBoxLayout;
 	mQuery = new QLineEdit;
-	mQuery->setPlaceholderText(tr("What are you looking for?"));
+	mQuery->setPlaceholderText(tr("A film, a series, music..."));
+	mQuery->setClearButtonEnabled(true);
 	QPushButton *go = new QPushButton(tr("Search"));
 	go->setObjectName("primary");
 	bar->addWidget(mQuery, 1);
@@ -383,8 +498,8 @@ SimpleSearchPage::SimpleSearchPage(QWidget *parent): QWidget(parent), mKind("fil
 
 	QHBoxLayout *kinds = new QHBoxLayout;
 	QButtonGroup *group = new QButtonGroup(this);
-	for(const auto& k: std::vector<std::pair<QString,QString>>{ { "films", tr("Films") }, { "series", tr("Series") },
-	                                                            { QString(), tr("All files") } })
+	for(const auto& k: std::vector<std::pair<QString,QString>>{ { "all", tr("All") }, { "films", tr("Films") },
+	             { "series", tr("Series") }, { "music", tr("Music") }, { "other", tr("Other") } })
 	{
 		QPushButton *b = new QPushButton(k.second);
 		b->setCheckable(true);
@@ -395,11 +510,11 @@ SimpleSearchPage::SimpleSearchPage(QWidget *parent): QWidget(parent), mKind("fil
 		connect(b, &QPushButton::clicked, this, [this,kind]()
 		{
 			mKind = kind;
-			if(!mQuery->text().trimmed().isEmpty())
-				search();
+			mNews->setKind(kind);
+			search();
 		});
 	}
-	mBack = new QPushButton(tr("Back to the posters"));
+	mBack = new QPushButton(tr("Back"));
 	mFilmTitle = new QLabel;
 	mFilmTitle->setStyleSheet("font-size: 14pt; font-weight: bold;");
 	mFilmTitle->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);	// a long title does not widen the window
@@ -494,6 +609,10 @@ SimpleSearchPage::SimpleSearchPage(QWidget *parent): QWidget(parent), mKind("fil
 	under->addWidget(mResults, 1);
 	under->addWidget(mEpisodes, 1);
 	mViews->addWidget(files);
+	mNews = new SimpleNewsPage;
+	mViews->addWidget(mNews);
+	mViews->setCurrentWidget(mNews);
+	connect(mNews, SIGNAL(postsChanged()), this, SLOT(postsFound()));
 	l->addWidget(mViews, 1);
 
 	QHBoxLayout *bottom = new QHBoxLayout;
@@ -501,17 +620,31 @@ SimpleSearchPage::SimpleSearchPage(QWidget *parent): QWidget(parent), mKind("fil
 	mGet = new QPushButton(tr("Download"));
 	mGet->setObjectName("primary");
 	mGet->hide();	// nothing to download among the posters
-	connect(mViews, &QStackedWidget::currentChanged, mGet, [this](int view) { mGet->setVisible(view == 1); });
+	connect(mViews, &QStackedWidget::currentChanged, mGet, [this](int view)
+	{
+		mGet->setVisible(view == 1);
+		mEveryFile->setVisible(view == 0);
+		mInfo->setVisible(view != 2);	// the new posts have their own line
+	});
+	mEveryFile = new QPushButton(tr("All the files with these words"));
+	mEveryFile->hide();
+	connect(mEveryFile, SIGNAL(clicked()), this, SLOT(showEveryFile()));
+	mInfo->hide();
 	mOthers = new QPushButton;
 	mOthers->hide();
 	connect(mOthers, SIGNAL(clicked()), this, SLOT(showOthers()));
 	bottom->addWidget(mInfo, 1);
+	bottom->addWidget(mEveryFile);
 	bottom->addWidget(mOthers);
 	bottom->addWidget(mGet);
 	l->addLayout(bottom);
 
 	connect(go, SIGNAL(clicked()), this, SLOT(search()));
 	connect(mQuery, SIGNAL(returnPressed()), this, SLOT(search()));
+	connect(mQuery, &QLineEdit::textChanged, this, [this](const QString& text) { if(text.isEmpty()) search(); });
+	QTimer *states = new QTimer(this);
+	connect(states, SIGNAL(timeout()), this, SLOT(showStates()));
+	states->start(2000);
 	connect(mGet, SIGNAL(clicked()), this, SLOT(downloadSelected()));
 	connect(mResults, &QTreeWidget::itemSelectionChanged, this, [this]()
 	{
@@ -613,7 +746,7 @@ void SimpleSearchPage::search()
 {
 	const QString query = mQuery->text().simplified();
 
-	if(query.isEmpty() || !rsFiles)
+	if(!rsFiles)
 		return;
 
 	++mSearchCount;	// drops what is still on its way for an older search
@@ -633,7 +766,14 @@ void SimpleSearchPage::search()
 	clearDetails();
 	mFilmTitle->clear();
 
-	if(mKind.isEmpty())
+	mAllFiles = false;
+	mNews->setWords(query);
+	if(query.isEmpty())
+	{
+		mViews->setCurrentWidget(mNews);	// nothing asked: what is new
+		return;
+	}
+	if(mKind == "music" || mKind == "other")
 	{
 		searchFiles({ query });
 		return;
@@ -641,12 +781,17 @@ void SimpleSearchPage::search()
 
 	// Films and series: the ones Wikipedia knows by that name, with their posters; the files of one on a click.
 	mViews->setCurrentIndex(0);
-	mInfo->setText(mKind == "films"? tr("Looking for the films with this name...") : tr("Looking for the series with this name..."));
+	mInfo->setText(tr("Searching..."));
 	mFilmsRefused = false;
 	mPosterDownloads = 0;
-	mPending = 2;
-	askFilms("en", query);
-	askFilms("fr", query);
+	mPending = 0;
+	for(const bool series: { false, true })
+		if(mKind == "all" || series == (mKind == "series"))
+		{
+			mPending += 2;
+			askFilms("en", query, series);
+			askFilms("fr", query, series);
+		}
 
 	const uint32_t films_id = mFilmsCount;
 	QTimer::singleShot(45000, this, [this,films_id]()
@@ -660,6 +805,7 @@ void SimpleSearchPage::searchFiles(const QStringList& queries)
 {
 	++mSearchCount;
 	mViews->setCurrentIndex(1);
+	showBack();
 	mResults->clear();
 	mRows.clear();
 	mEpisodes->clear();
@@ -767,7 +913,7 @@ void SimpleSearchPage::showArrived()
 		const QString name = QString::fromUtf8(f.name.c_str());
 		if(seriesView() && isFileOfFilm(name))
 			addEpisodeFile(f, false);
-		else if(mFilm < 0 || isFileOfFilm(name))
+		else if(mFilm < 0? isOfKind(name) : isFileOfFilm(name))
 			addResult(f.hash, f.name, f.size, f.query);
 		else if(isVideo(name))
 			mHidden.push_back(f);
@@ -791,7 +937,76 @@ void SimpleSearchPage::showButtons()
 	for(QTreeWidgetItem *it = mResults->itemAt(view.topLeft() + QPoint(1, 1));
 	    it && mResults->visualItemRect(it).top() < view.bottom(); it = mResults->itemBelow(it))
 		if(!mResults->itemWidget(it, SEARCH_COL_GET))
-			setRowButtons(it, SEARCH_COL_GET, { rowButton(it, mGet, tr("Download")) });
+			setRowButtons(it, SEARCH_COL_GET, { downloadButton(it, mGet, mInfo, it->data(SEARCH_COL_NAME, ROLE_HASH).toString()) });
+	showStates();
+}
+
+void SimpleSearchPage::showStates()
+{
+	if(!isVisible() || mViews->currentIndex() != 1)
+		return;
+	const std::set<RsFileHash> now = downloadsNow();
+	const bool changed = now != mDownloads;
+	mDownloads = now;
+	if(seriesView() && changed)
+		showEpisodes();	// the file of an episode is the one that was chosen
+	showDownloadStates(seriesView()? mEpisodes : mResults, now);
+	if(!seriesView())
+		return;
+
+	// The whole season: cancelled as easily as it was asked.
+	uint64_t size = 0;
+	QStringList running;
+	const QStringList season = bestFilesOfSeason(&size);
+	int there = 0;
+	for(const QString& h: season)
+	{
+		FileInfo info;
+		const RsFileHash hash(h.toStdString());
+		if(!now.count(hash) || !rsFiles->FileDetails(hash, RS_FILE_HINTS_DOWNLOAD, info))
+			continue;
+		++there;
+		if(info.downloadStatus != FT_STATE_COMPLETE)
+			running << h;
+	}
+	mSeasonRunning = there == season.size()? running : QStringList();
+	mGetSeason->setText(!mSeasonRunning.isEmpty()? tr("Cancel the season (%1 files)").arg(running.size())
+	                    : tr("Download the season (%1 episodes, %2)").arg(season.size()).arg(misc::friendlyUnit(size)));
+	mGetSeason->setEnabled(there < season.size() || !running.isEmpty());
+}
+
+// A search of files by words only: music, or what is neither a film nor music.
+bool SimpleSearchPage::isOfKind(const QString& file) const
+{
+	static const QStringList audio = { "mp3", "flac", "ogg", "oga", "m4a", "m4b", "aac", "wav", "wma", "opus", "ape", "alac", "aiff", "mka" };
+	if(mAllFiles)
+		return true;
+	const bool music = audio.contains(QFileInfo(file).suffix().toLower());
+	return mKind == "music"? music : mKind == "other"? !music && !isVideo(file) : true;
+}
+
+void SimpleSearchPage::showEveryFile()
+{
+	++mFilmsCount;	// a late answer does not replace the files
+	mPosterDownloads = 0;
+	mAllFiles = true;
+	searchFiles({ mQuery->text().simplified() });
+}
+
+// Posts of the followed channels with the words typed: they show with the films, at once.
+void SimpleSearchPage::postsFound()
+{
+	if(mQuery->text().trimmed().isEmpty())
+		return;
+	if(mViews->currentIndex() == 0)
+		showFilms();
+	showBack();
+}
+
+void SimpleSearchPage::showBack()
+{
+	const bool tiles = !mFilms.empty() || !mNews->tiles().empty();
+	mBack->setVisible(mViews->currentIndex() == 1 && (mFilm >= 0 || tiles));
 }
 
 bool SimpleSearchPage::eventFilter(QObject *object, QEvent *event)
@@ -1261,7 +1476,7 @@ void SimpleDownloadsPage::openFolder()
 SimpleFriendsPage::SimpleFriendsPage(QWidget *parent): QWidget(parent)
 {
 	QVBoxLayout *l = new QVBoxLayout(this);
-	l->addWidget(makeTitle(tr("Friends")));
+	l->setContentsMargins(0, 0, 0, 0);
 
 	l->addWidget(makeHint(tr("Send this to a friend by mail, text or any messenger. "
 	                         "When they paste it into their RetroShare, you are friends.")));
@@ -1482,38 +1697,8 @@ static QPixmap posterOf(const SimpleNewsPage::Post& post)
 SimpleNewsPage::SimpleNewsPage(QWidget *parent): QWidget(parent), mEventHandlerId(0), mLoading(false), mAgain(false)
 {
 	QVBoxLayout *l = new QVBoxLayout(this);
-	l->addWidget(makeTitle(tr("New releases")));
-	mInfo = makeHint(tr("The latest posts of all the channels you follow."));
-	l->addWidget(mInfo);
-
-	// One filter per category, by the category the user gave each channel (Channels page).
-	QHBoxLayout *filters = new QHBoxLayout;
-	QButtonGroup *group = new QButtonGroup(this);
-	QStringList keys = CATEGORY_KEYS;
-	keys.prepend(QString());
-	for(const QString& k: keys)
-	{
-		QPushButton *b = new QPushButton(k.isEmpty()? tr("All") : categoryName(k));
-		b->setCheckable(true);
-		b->setChecked(k.isEmpty());
-		b->setProperty("category", k);
-		group->addButton(b);
-		filters->addWidget(b);
-		connect(b, SIGNAL(clicked()), this, SLOT(setFilter()));
-	}
-	filters->addStretch(1);
-	mSearch = new QLineEdit;
-	mSearch->setPlaceholderText(tr("Search in the posts"));
-	mSearch->setClearButtonEnabled(true);
-	mSearch->setFixedWidth(260);
-	filters->addWidget(mSearch);
-	l->addLayout(filters);
-	mTyped = new QTimer(this);
-	mTyped->setSingleShot(true);
-	mTyped->setInterval(400);
-	connect(mSearch, SIGNAL(textChanged(QString)), mTyped, SLOT(start()));
-	connect(mSearch, SIGNAL(returnPressed()), mTyped, SLOT(start()));
-	connect(mTyped, SIGNAL(timeout()), this, SLOT(refresh()));
+	l->setContentsMargins(0, 0, 0, 0);
+	mInfo = makeHint(tr("Loading what is new..."));
 
 	mGrid = new QListWidget;
 	mGrid->setViewMode(QListView::IconMode);
@@ -1524,6 +1709,7 @@ SimpleNewsPage::SimpleNewsPage(QWidget *parent): QWidget(parent), mEventHandlerI
 	mGrid->setWordWrap(true);
 	mGrid->setUniformItemSizes(true);
 	l->addWidget(mGrid, 1);
+	l->addWidget(mInfo);
 
 	connect(mGrid, SIGNAL(itemClicked(QListWidgetItem*)), this, SLOT(open(QListWidgetItem*)));
 
@@ -1552,7 +1738,8 @@ void SimpleNewsPage::showEvent(QShowEvent *event)
 
 void SimpleNewsPage::refresh()
 {
-	if(!rsGxsChannels || !isVisible())
+	const QStringList words = plainWords(mWords);
+	if(!rsGxsChannels || (!isVisible() && words.isEmpty()))
 		return;
 	if(mLoading)
 	{
@@ -1562,7 +1749,6 @@ void SimpleNewsPage::refresh()
 
 	mLoading = true;
 	QPointer<SimpleNewsPage> self(this);
-	const QStringList words = plainWords(mSearch->text());
 
 	// Blocking channel calls: not on the GUI thread.
 	RsThread::async([self,words]()
@@ -1632,11 +1818,17 @@ void SimpleNewsPage::refresh()
 
 		std::sort(posts.begin(), posts.end(), [](const Post& a, const Post& b) { return a.publishTs > b.publishTs; });
 
-		RsQThreadUtils::postToObject([self,posts]()
+		RsQThreadUtils::postToObject([self,posts,words]()
 		{
 			if(!self)
 				return;
 			self->mLoading = false;
+			if(words != plainWords(self->mWords))
+			{
+				self->mAgain = false;
+				self->refresh();	// other words were typed meanwhile
+				return;
+			}
 			if(self->mAgain)
 			{
 				self->mAgain = false;
@@ -1647,11 +1839,37 @@ void SimpleNewsPage::refresh()
 	});
 }
 
-void SimpleNewsPage::setFilter()
+void SimpleNewsPage::setKind(const QString& kind)
 {
-	if(QPushButton *b = qobject_cast<QPushButton*>(sender()))
-		mFilter = b->property("category").toString();
+	mFilter = kind;
 	fillGrid();
+}
+
+void SimpleNewsPage::setWords(const QString& words)
+{
+	if(words == mWords)
+		return;
+	mWords = words;
+	mPosts.clear();	// the ones of the former words
+	fillGrid();
+	mInfo->setText(tr("Loading what is new..."));
+	refresh();
+}
+
+bool SimpleNewsPage::isShown(const Post& p) const
+{
+	return mFilter == "all" || p.category == mFilter
+	       || (mFilter == "other" && p.category != "films" && p.category != "series" && p.category != "music");
+}
+
+std::vector<SimpleNewsPage::Tile> SimpleNewsPage::tiles() const
+{
+	std::vector<Tile> l;
+	if(!mWords.isEmpty())
+		for(size_t i = 0; i < mPosts.size(); ++i)
+			if(isShown(mPosts[i]))
+				l.push_back({ int(i), mPosts[i].title, posterOf(mPosts[i]) });
+	return l;
 }
 
 static void indexPosters(const std::vector<SimpleNewsPage::Post>& posts);
@@ -1670,6 +1888,7 @@ void SimpleNewsPage::showPosts(const std::vector<Post>& posts)
 
 	indexPosters(mPosts);
 	fillGrid();
+	emit postsChanged();
 }
 
 // The name of a series in a post title: what comes before its year, season, quality or language.
@@ -1800,22 +2019,18 @@ void SimpleNewsPage::fillGrid()
 	}
 	else for(size_t i = 0; i < mPosts.size(); ++i)
 	{
-		if(!mFilter.isEmpty() && mPosts[i].category != mFilter)
+		if(!isShown(mPosts[i]))
 			continue;
 
-		QListWidgetItem *it = new QListWidgetItem(QIcon(posterOf(mPosts[i])), mPosts[i].title + "\n" + mPosts[i].channel);
+		QListWidgetItem *it = new QListWidgetItem(QIcon(posterOf(mPosts[i])), mPosts[i].title);
 		it->setData(Qt::UserRole, int(i));
 		it->setToolTip(mPosts[i].title);
 		mGrid->addItem(it);
 	}
 
-	if(!mSearch->text().trimmed().isEmpty())
-		mInfo->setText(mGrid->count()? tr("%1 found in the channels you follow. Click one to see and download it.").arg(mGrid->count())
-		                             : tr("No post with these words in the channels you follow. The Search page looks everywhere."));
-	else
-	mInfo->setText(mPosts.empty()?
-	                   tr("Nothing yet: follow channels, or wait for your friends to bring the ones they follow.") :
-	                   tr("The latest posts of all the channels you follow. Click one to see and download it."));
+	mInfo->setText(mGrid->count()? tr("What is new. Click a poster to see its files, or type a name to search everywhere.") :
+	               mPosts.empty()? tr("Nothing new yet: it comes by itself in a few minutes. Type a name to search everywhere.") :
+	                               tr("Nothing new of this kind. Type a name to search everywhere."));
 }
 
 // One file to get for a post: attached to it, or behind a file or collection link in its text.
@@ -2352,7 +2567,7 @@ static const int ROLE_MEDIA_NAME = Qt::UserRole + 2;	// still to look up on the 
 SimpleMediaPage::SimpleMediaPage(QWidget *parent): QWidget(parent), mOnTile(nullptr), mTile(nullptr), mLookups(0), mLoading(false)
 {
 	QVBoxLayout *l = new QVBoxLayout(this);
-	l->addWidget(makeTitle(tr("Media")));
+	l->addWidget(makeTitle(tr("My media")));
 	mInfo = makeHint(QString());
 	l->addWidget(mInfo);
 
@@ -2769,14 +2984,14 @@ QString SimpleSearchPage::Film::title(bool french) const
 	return withoutBrackets((french && !fr.isEmpty()) || en.isEmpty()? fr : en);
 }
 
-void SimpleSearchPage::askFilms(const QString& lang, const QString& query)
+void SimpleSearchPage::askFilms(const QString& lang, const QString& query, bool series)
 {
 	// One question gives the titles, the years, the addresses of the posters and the titles in the other language.
 	QStringList words;
 	// Without quotes: "amant" also finds "Les Amants du Pont-Neuf" and "L'Amant".
 	for(const QString& w: plainWordsKeepingAccents(query).split(' ', Qt::SkipEmptyParts))
 		words << "intitle:" + w;
-	const QString infobox = mKind == "films"? (lang == "en"? QString("Infobox film") : QString::fromUtf8("Infobox Cinéma (film)"))
+	const QString infobox = !series? (lang == "en"? QString("Infobox film") : QString::fromUtf8("Infobox Cinéma (film)"))
 	                                        : (lang == "en"? QString("Infobox television") : QString::fromUtf8("Infobox Série télévisée"));
 	const std::vector<std::pair<QString,QString>> items = {
 		{ "action", "query" }, { "format", "json" }, { "generator", "search" },
@@ -2790,14 +3005,14 @@ void SimpleSearchPage::askFilms(const QString& lang, const QString& query)
 	url.setQuery(q);
 
 	const uint32_t films_id = mFilmsCount;
-	torGet(url, this, [this,lang,films_id](const QByteArray& page_list)
+	torGet(url, this, [this,lang,series,films_id](const QByteArray& page_list)
 	{
 		if(mFilmsCount == films_id)
-			addFilms(lang, page_list);
+			addFilms(lang, series, page_list);
 	});
 }
 
-void SimpleSearchPage::addFilms(const QString& lang, const QByteArray& page_list)
+void SimpleSearchPage::addFilms(const QString& lang, bool series, const QByteArray& page_list)
 {
 	--mPending;
 	if(page_list.isEmpty())
@@ -2816,6 +3031,7 @@ void SimpleSearchPage::addFilms(const QString& lang, const QByteArray& page_list
 		if(!hasWords(title, wanted) && !hasWords(other, wanted))
 			continue;
 		Film f;
+		f.series = series;
 		f.en = lang == "en"? title : other;
 		f.fr = lang == "en"? other : title;
 		f.year = year.match(page["description"].toString()).captured(0);
@@ -2832,7 +3048,7 @@ void SimpleSearchPage::addFilms(const QString& lang, const QByteArray& page_list
 	{
 		const Film& f = n.second;
 		auto same = std::find_if(mFilms.begin(), mFilms.end(), [&f](const Film& o)
-		{ return (!f.en.isEmpty() && o.en == f.en) || (!f.fr.isEmpty() && o.fr == f.fr); });
+		{ return o.series == f.series && ((!f.en.isEmpty() && o.en == f.en) || (!f.fr.isEmpty() && o.fr == f.fr)); });
 		if(same == mFilms.end())
 			mFilms.push_back(f);
 		else
@@ -2860,8 +3076,7 @@ void SimpleSearchPage::addFilms(const QString& lang, const QByteArray& page_list
 	}
 	else if(mPending == 0)
 		filmsFailed(mFilmsRefused? tr("Wikipedia does not answer: here are the files with these words.") :
-		            mKind == "films"? tr("No film with this name on Wikipedia: here are the files with these words.")
-		                            : tr("No series with this name on Wikipedia: here are the files with these words."));
+		            tr("No film or series with this name: here are the files with these words."));
 }
 
 // In the language of RetroShare, or in the other one when that is where the words typed are.
@@ -3006,14 +3221,29 @@ void SimpleSearchPage::showFilms()
 	{
 		const int i = o.second;
 		const Film& f = mFilms[i];
-		QListWidgetItem *it = new QListWidgetItem(QIcon(posterOfFilm(f)), shownTitle(f) + (f.year.isEmpty()? QString() : " (" + f.year + ")"));
+		QListWidgetItem *it = new QListWidgetItem(QIcon(posterOfFilm(f)), shownTitle(f) + (f.year.isEmpty()? QString() : " (" + f.year + ")")
+		                                          + (f.series && mKind == "all"? "\n" + tr("Series") : QString()));
 		it->setData(Qt::UserRole, i);
 		it->setSizeHint(mGrid->gridSize());	// room for two lines of title, whatever the first film's needs
 		it->setToolTip(f.title(false) + (f.fr.isEmpty() || f.title(true) == f.title(false)? QString() : "\n" + f.title(true)));
 		mGrid->addItem(it);
 	}
+	// Then the posts of the followed channels, but for the films and series that are already there.
+	for(const SimpleNewsPage::Tile& t: mNews->tiles())
+	{
+		const QString name = seriesName(t.title);
+		if(std::any_of(mFilms.begin(), mFilms.end(), [&name](const Film& f)
+		{ return sameTitle(name, withoutBrackets(f.en)) || sameTitle(name, withoutBrackets(f.fr)); }))
+			continue;
+		QListWidgetItem *it = new QListWidgetItem(QIcon(t.poster), t.title);
+		it->setData(Qt::UserRole, -1);
+		it->setData(Qt::UserRole + 1, t.post);
+		it->setSizeHint(mGrid->gridSize());
+		it->setToolTip(t.title);
+		mGrid->addItem(it);
+	}
 	if(mFilm < 0)
-		mInfo->setText((mKind == "films"? tr("%1 films. Click one to see its files.") : tr("%1 series. Click one to see its files.")).arg(mFilms.size()));
+		mInfo->setText(mGrid->count()? tr("Click a poster to see its files.") : tr("Searching..."));
 }
 
 void SimpleSearchPage::fetchPosters()
@@ -3076,6 +3306,11 @@ void SimpleSearchPage::filmsFailed(const QString& why)
 void SimpleSearchPage::openFilm(QListWidgetItem *item)
 {
 	const int i = item? item->data(Qt::UserRole).toInt() : -1;
+	if(item && i < 0)
+	{
+		mNews->openPost(item->data(Qt::UserRole + 1).toInt());
+		return;
+	}
 	if(i < 0 || size_t(i) >= mFilms.size())
 		return;
 	mFilm = i;
@@ -3085,7 +3320,6 @@ void SimpleSearchPage::openFilm(QListWidgetItem *item)
 	mFilmPoster->setPixmap(posterOfFilm(f).scaled(DETAILS_POSTER_SIZE, Qt::KeepAspectRatio, Qt::SmoothTransformation));
 	mDetails->show();
 	mFilmTitle->setText(f.year.isEmpty()? shown : shown + " (" + f.year + ")");
-	mBack->show();
 
 	// File names have either title, seldom the article.
 	static const QRegularExpression article("^(the|a|an|le|la|les|un|une|l) ");
@@ -3109,6 +3343,7 @@ void SimpleSearchPage::backToFilms()
 	mRetryTimer->stop();
 	mQueries.clear();
 	mFilm = -1;
+	mAllFiles = false;
 	mHidden.clear();
 	mOthers->hide();
 	mBack->hide();
@@ -3129,7 +3364,7 @@ bool SimpleSearchPage::isFileOfFilm(const QString& file) const
 
 	// A film's file that has another year is another film: "Matrix [4] Resurrections (2021)" is not "The Matrix"
 	// (1999). One year apart is the same: made one year, shown the next.
-	if(mKind == "films" && !f.year.isEmpty())
+	if(!f.series && !f.year.isEmpty())
 	{
 		static const QRegularExpression year("(?<!\\d)(19|20)\\d{2}(?![\\dp])");
 		QRegularExpressionMatchIterator it = year.globalMatch(file);
@@ -3162,7 +3397,24 @@ bool SimpleSearchPage::isFileOfFilm(const QString& file) const
 			all = all && in_file.contains(w);
 		if(!all)
 			continue;
-		if(mKind == "series"? episode.match(file).hasMatch() : (!f.year.isEmpty() && file.contains(f.year)))
+
+		// "Defying.Gravity.S01E01" has the words of "Gravity", but it is of the longer title found by the same search.
+		bool of_longer = false;
+		for(const Film& g: mFilms)
+			for(const QString& u: { withoutBrackets(g.en), withoutBrackets(g.fr) })
+			{
+				const QStringList longer = plainWords(u);
+				if(longer.size() <= words.size() || u.compare(t, Qt::CaseInsensitive) == 0)
+					continue;
+				bool has = true;
+				for(const QString& w: words)
+					has = has && longer.contains(w);
+				if(has && !plainWords(t).join(' ').contains(longer.join(' ')))
+					of_longer = of_longer || (' ' + in_file.join(' ') + ' ').contains(' ' + longer.join(' ') + ' ');
+			}
+		if(of_longer)
+			continue;
+		if(f.series? episode.match(file).hasMatch() : (!f.year.isEmpty() && file.contains(f.year)))
 			return true;
 	}
 	return false;
@@ -3219,6 +3471,7 @@ void SimpleSearchPage::clearDetails()
 	mShownSeasons.clear();
 	mSeason = SEASON_OTHER;
 	mSeasonChosen = false;
+	mSeasonRunning.clear();
 	mFactsText.clear();
 	mSummaryText.clear();
 	mSource.clear();
@@ -3289,6 +3542,10 @@ static int languageRank(const QString& file, const QString& lang)
 // The language first, then the most sources; among equals the largest under 4 GB, else the smallest.
 QString SimpleSearchPage::bestFile(const QStringList& hashes) const
 {
+	for(const QString& h: hashes)
+		if(mDownloads.count(RsFileHash(h.toStdString())))
+			return h;	// the choice is made
+
 	static const uint64_t LARGE = 4ull << 30;
 	QString best;
 	for(const QString& h: hashes)
@@ -3390,7 +3647,15 @@ void SimpleSearchPage::fillEpisodeRow(QTreeWidgetItem *row, const EpisodeFile& f
 	row->setToolTip(EP_COL_FILE, f.name);
 	row->setText(EP_COL_SIZE, misc::friendlyUnit(f.size));
 	row->setText(EP_COL_SOURCES, QString::number(f.count()));
-	row->setData(EP_COL_NAME, ROLE_HASH, QString::fromStdString(f.hash.toStdString()));
+	const QString h = QString::fromStdString(f.hash.toStdString());
+	row->setData(EP_COL_NAME, ROLE_HASH, h);
+	if(QWidget *w = row->treeWidget()? row->treeWidget()->itemWidget(row, EP_COL_GET) : nullptr)
+		for(QPushButton *b: w->findChildren<QPushButton*>())
+			if(b->property(BUTTON_HASH).isValid() && b->property(BUTTON_HASH).toString() != h)
+			{
+				b->setProperty(BUTTON_HASH, h);	// a better file came for this episode
+				b->setProperty(BUTTON_STATE, 0);
+			}
 	if(!row->data(EP_COL_GET, ROLE_EPISODE_FILES).toInt())
 		row->setSizeHint(EP_COL_GET, QSize(210, 34));	// its buttons come when the row shows
 }
@@ -3478,7 +3743,8 @@ void SimpleSearchPage::showEpisodes()
 
 	uint64_t size = 0;
 	const int n = bestFilesOfSeason(&size).size();
-	mGetSeason->setText(tr("Download the season (%1 episodes, %2)").arg(n).arg(misc::friendlyUnit(size)));
+	if(mSeasonRunning.isEmpty())
+		mGetSeason->setText(tr("Download the season (%1 episodes, %2)").arg(n).arg(misc::friendlyUnit(size)));
 	mGetSeason->setVisible(n > 1 && mSeason != SEASON_OTHER);
 	mButtonsTimer->start();
 }
@@ -3494,7 +3760,7 @@ void SimpleSearchPage::showEpisodeButtons()
 		if(!(it->flags() & Qt::ItemIsSelectable) || it->data(EP_COL_GET, ROLE_EPISODE_FILES).toInt() == files)
 			continue;
 		it->setData(EP_COL_GET, ROLE_EPISODE_FILES, files);
-		QList<QPushButton*> buttons = { rowButton(it, mGet, tr("Download")) };
+		QList<QPushButton*> buttons = { downloadButton(it, mGet, mInfo, it->data(EP_COL_NAME, ROLE_HASH).toString()) };
 		if(files > 1)
 		{
 			QPushButton *choose = new QPushButton(tr("Choose (%1)").arg(files - 1));
@@ -3510,6 +3776,7 @@ void SimpleSearchPage::showEpisodeButtons()
 		}
 		setRowButtons(it, EP_COL_GET, buttons);
 	}
+	showStates();
 }
 
 void SimpleSearchPage::requestEpisodes(const QStringList& hashes)
@@ -3530,7 +3797,11 @@ void SimpleSearchPage::requestEpisodes(const QStringList& hashes)
 void SimpleSearchPage::downloadSeason()
 {
 	uint64_t size = 0;
-	requestEpisodes(bestFilesOfSeason(&size));
+	if(mSeasonRunning.isEmpty())
+		requestEpisodes(bestFilesOfSeason(&size));
+	else if(cancelDownloads(this, mSeasonRunning))
+		mInfo->setText(tr("The season is cancelled."));
+	showStates();
 }
 
 /* ---- What is known of the film or the series: TMDB with a key, else Wikipedia and Wikidata. All through Tor. ---- */
@@ -3690,7 +3961,7 @@ void SimpleSearchPage::askTmdb(const QStringList& titles)
 	const uint32_t id = mDetailsCount;
 	const QString title = titles.first();
 	torGetKept(tmdbUrl(tv? "search/tv" : "search/movie", { { "query", title }, { "language", lang }, { "include_adult", "true" } }),
-	           "tmdb search " + mKind + " " + lang + " " + title, this, [this,id,tv,lang,titles](const QByteArray& data)
+	           QString("tmdb search ") + (tv? "series" : "films") + " " + lang + " " + title, this, [this,id,tv,lang,titles](const QByteArray& data)
 	{
 		if(id != mDetailsCount)
 			return;
@@ -3714,7 +3985,7 @@ void SimpleSearchPage::askTmdb(const QStringList& titles)
 			return;
 		}
 		torGetKept(tmdbUrl(QString(tv? "tv/%1" : "movie/%1").arg(found), { { "language", lang }, { "append_to_response", "credits,translations" } }),
-		           QString("tmdb %1 %2 %3").arg(mKind, lang).arg(found), this, [this,id,lang](const QByteArray& data)
+		           QString("tmdb %1 %2 %3").arg(QString(tv? "series" : "films"), lang).arg(found), this, [this,id,lang](const QByteArray& data)
 		{
 			if(id != mDetailsCount)
 				return;
@@ -4056,12 +4327,19 @@ void SimpleNewsPage::openPost(int i)
 			every << files->topLevelItem(n);
 		get(every);
 		all->setEnabled(false);
+		all->setText(SimpleNewsPage::tr("Downloading"));
+		showDownloadStates(files, downloadsNow());
 	});
 	for(int n = 0; n < files->topLevelItemCount(); ++n)
-		setRowButtons(files->topLevelItem(n), COL_GET, { rowButton(files->topLevelItem(n), dl, tr("Download")) });
+		setRowButtons(files->topLevelItem(n), COL_GET, { downloadButton(files->topLevelItem(n), dl, state,
+		                      QString::fromStdString(rows[n].file.hash.toStdString())) });
 	addMenu(files, { dl });
 	if(rows.size() == 1)
 		files->topLevelItem(0)->setSelected(true);
+	showDownloadStates(files, downloadsNow());
+	QTimer states;
+	connect(&states, &QTimer::timeout, files, [files]() { showDownloadStates(files, downloadsNow()); });
+	states.start(2000);
 	connect(close, SIGNAL(clicked()), &d, SLOT(accept()));
 	d.exec();
 }
@@ -4077,8 +4355,8 @@ static const int ROLE_CHANNEL_NAME = Qt::UserRole + 2;
 SimpleChannelsPage::SimpleChannelsPage(QWidget *parent): QWidget(parent), mEventHandlerId(0), mLoading(false), mAgain(false)
 {
 	QVBoxLayout *l = new QVBoxLayout(this);
-	l->addWidget(makeTitle(tr("Channels")));
-	mInfo = makeHint(tr("Channels are kept by contributors who post new releases. Follow one: its posts show in New releases."));
+	l->setContentsMargins(0, 0, 0, 0);
+	mInfo = makeHint(tr("Channels are kept by contributors who post new releases. Follow one: its posts show in Search."));
 	l->addWidget(mInfo);
 
 	mList = new QTreeWidget;
@@ -4245,7 +4523,7 @@ void SimpleChannelsPage::fill()
 		it->setData(0, ROLE_FOLLOWED, f);
 		mList->addTopLevelItem(it);
 		QPushButton *follow = rowButton(it, mFollow, f? QString::fromUtf8("\u2713 ") + tr("Followed") : tr("Follow"));
-		follow->setToolTip(f? tr("Stop following") : tr("Its posts show in New releases"));
+		follow->setToolTip(f? tr("Stop following") : tr("Its posts show in Search"));
 		setRowButtons(it, 0, { follow });
 
 		if(id == selected)
@@ -4258,7 +4536,7 @@ void SimpleChannelsPage::fill()
 
 	mInfo->setText(mChannels.empty()?
 	                   tr("No channel yet: channels come through your friends, wait a few minutes.") :
-	                   tr("%1 channels known, %2 followed. Press Follow: its posts show in New releases. "
+	                   tr("%1 channels known, %2 followed. Press Follow: its posts show in Search. "
 	                      "Click a column title to sort.").arg(mChannels.size()).arg(followed));
 	selectionChanged();
 }
@@ -4315,8 +4593,30 @@ void SimpleChannelsPage::toggleFollow()
 
 SimpleSettingsPage::SimpleSettingsPage(QWidget *parent): QWidget(parent)
 {
-	QVBoxLayout *l = new QVBoxLayout(this);
-	l->addWidget(makeTitle(tr("Settings")));
+	QVBoxLayout *page = new QVBoxLayout(this);
+	page->addWidget(makeTitle(tr("Settings")));
+	QHBoxLayout *tabs = new QHBoxLayout;
+	page->addLayout(tabs);
+	mTabs = new QStackedWidget;
+	page->addWidget(mTabs, 1);
+	QButtonGroup *group = new QButtonGroup(this);
+	QWidget *general = new QWidget;
+	for(const auto& t: std::vector<std::pair<QString,QWidget*>>{ { tr("General"), general }, { tr("Friends"), new SimpleFriendsPage },
+	                                                              { tr("Channels"), new SimpleChannelsPage } })
+	{
+		QPushButton *b = new QPushButton(t.first);
+		b->setCheckable(true);
+		b->setChecked(t.second == general);
+		group->addButton(b);
+		tabs->addWidget(b);
+		mTabs->addWidget(t.second);
+		QWidget *w = t.second;
+		connect(b, &QPushButton::clicked, this, [this,w]() { mTabs->setCurrentWidget(w); refresh(); });
+	}
+	tabs->addStretch(1);
+
+	QVBoxLayout *l = new QVBoxLayout(general);
+	l->setContentsMargins(0, 0, 0, 0);
 
 	QLabel *infos = new QLabel(tr("Films and series"));
 	infos->setStyleSheet("font-size: 14pt; font-weight: bold;");
@@ -4374,6 +4674,12 @@ SimpleSettingsPage::SimpleSettingsPage(QWidget *parent): QWidget(parent)
 	classic_line->addStretch(1);
 	l->addLayout(classic_line);
 	l->addStretch(1);
+
+	// The version, to copy in a report; the library's in the tooltip.
+	QLabel *version = makeHint(tr("Version %1").arg(RsApplication::retroshareVersion()));
+	version->setTextInteractionFlags(Qt::TextSelectableByMouse);
+	version->setToolTip(tr("Library: %1").arg(QString::fromUtf8(RsInit::libRetroShareVersion())));
+	l->addWidget(version);
 	connect(classic, SIGNAL(clicked()), this, SIGNAL(classicWanted()));
 
 	connect(mSave, SIGNAL(clicked()), this, SLOT(saveKey()));
@@ -4385,6 +4691,13 @@ SimpleSettingsPage::SimpleSettingsPage(QWidget *parent): QWidget(parent)
 		mRemove->hide();
 		mState->setText(tr("Key removed: summaries come from Wikipedia."));
 	});
+}
+
+void SimpleSettingsPage::refresh()
+{
+	QWidget *w = mTabs->currentWidget();
+	if(w && w->metaObject()->indexOfSlot("refresh()") >= 0)
+		QMetaObject::invokeMethod(w, "refresh", Qt::QueuedConnection);
 }
 
 void SimpleSettingsPage::saveKey()
@@ -4456,33 +4769,31 @@ SimpleWindow::SimpleWindow(QWidget *parent): QMainWindow(parent)
 	mMenu = new QListWidget;
 	mMenu->setObjectName("menu");
 	mMenu->setFixedWidth(210);
-	// Only pages that work: a page joins the menu when it is done.
-	mMenu->addItems({ tr("New releases"), tr("Search"), tr("Downloads"), tr("Media"), tr("Friends"), tr("Channels"), tr("Settings") });
+	mMenu->addItems({ tr("Search"), tr("Downloads"), tr("My media") });
 	sl->addWidget(mMenu, 1);
 
+	mSettings = new QPushButton(tr("Settings"));
+	mSettings->setObjectName("side");
+	mSettings->setCheckable(true);
+	sl->addWidget(mSettings);
 	QPushButton *quit = new QPushButton(tr("Quit"));
+	quit->setObjectName("side");
 	quit->setToolTip(tr("Stop RetroShare"));
 	sl->addWidget(quit);
-	connect(quit, SIGNAL(clicked()), this, SLOT(close()));	// the same question as the window's close button
 
-	// The version, to copy in a report; the library's in the tooltip.
-	QLabel *version = new QLabel(tr("Version %1").arg(RsApplication::retroshareVersion()));
-	version->setStyleSheet("color: #7B8494; font-size: 9pt; padding: 2px 6px;");
-	version->setAlignment(Qt::AlignCenter);
-	version->setWordWrap(true);
-	version->setFixedWidth(210);
-	version->setTextInteractionFlags(Qt::TextSelectableByMouse);
-	version->setToolTip(tr("Library: %1").arg(QString::fromUtf8(RsInit::libRetroShareVersion())));
-	sl->addWidget(version);
+	// Which build this is: SIMPLE_BUILD goes up at each version given to somebody.
+	QLabel *build = new QLabel(QString("Simple %1 - %2").arg(SIMPLE_BUILD)
+	                           .arg(QLocale::c().toDateTime(QString(__DATE__ " " __TIME__).simplified(), "MMM d yyyy hh:mm:ss").toString("yyyy-MM-dd hh:mm")));
+	build->setObjectName("build");
+	build->setTextInteractionFlags(Qt::TextSelectableByMouse);
+	sl->addWidget(build);
+	connect(quit, SIGNAL(clicked()), this, SLOT(close()));	// the same question as the window's close button
 	h->addWidget(side);
 
 	mPages = new QStackedWidget;
-	mPages->addWidget(new SimpleNewsPage);
 	mPages->addWidget(new SimpleSearchPage);
 	mPages->addWidget(new SimpleDownloadsPage);
 	mPages->addWidget(new SimpleMediaPage);
-	mPages->addWidget(new SimpleFriendsPage);
-	mPages->addWidget(new SimpleChannelsPage);
 	SimpleSettingsPage *settings = new SimpleSettingsPage;
 	mPages->addWidget(settings);
 	for(int i = 0; i < mPages->count(); ++i)
@@ -4493,11 +4804,37 @@ SimpleWindow::SimpleWindow(QWidget *parent): QMainWindow(parent)
 
 	connect(mMenu, SIGNAL(currentRowChanged(int)), this, SLOT(showPage(int)));
 	connect(settings, SIGNAL(classicWanted()), this, SLOT(backToClassic()));
+	connect(mSettings, &QPushButton::clicked, this, [this]()
+	{
+		mMenu->setCurrentRow(-1);
+		showPage(mPages->count() - 1);
+	});
 	mMenu->setCurrentRow(0);
+
+	QTimer *count = new QTimer(this);
+	connect(count, SIGNAL(timeout()), this, SLOT(countDownloads()));
+	count->start(2000);
+}
+
+// How many are on their way, beside "Downloads": seen from every page.
+void SimpleWindow::countDownloads()
+{
+	if(!rsFiles || !isVisible())
+		return;
+	int n = 0;
+	for(const RsFileHash& hash: downloadsNow())
+	{
+		FileInfo info;
+		n += rsFiles->FileDetails(hash, RS_FILE_HINTS_DOWNLOAD, info) && info.downloadStatus != FT_STATE_COMPLETE;
+	}
+	mMenu->item(1)->setText(n? tr("Downloads (%1)").arg(n) : tr("Downloads"));
 }
 
 void SimpleWindow::showPage(int row)
 {
+	if(row < 0)
+		return;
+	mSettings->setChecked(row == mPages->count() - 1);
 	mPages->setCurrentIndex(row);
 
 	// The pages refresh only while shown: refresh the one that appears at once.

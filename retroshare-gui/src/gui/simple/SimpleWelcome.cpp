@@ -31,11 +31,14 @@
 #include <QMessageBox>
 #include <QListView>
 #include <QPointer>
+#include <QProgressBar>
 #include <QPushButton>
 #include <QRegularExpression>
+#include <QSettings>
 #include <QTimer>
 #include <QVBoxLayout>
 #include <algorithm>
+#include <cmath>
 #include <initializer_list>
 #include <thread>
 
@@ -62,12 +65,15 @@ QComboBox QAbstractItemView::item { padding: 8px 12px; min-height: 24px; }
 QComboBox QAbstractItemView::item:selected { background: #FF9F43; color: #17120A; }
 QPushButton { background: #FF9F43; color: #17120A; font-weight: bold; border: none; border-radius: 8px; padding: 10px 16px; }
 QPushButton:disabled { background: #262C36; color: #5B6372; }
+QProgressBar { background: #1A1E26; border: none; border-radius: 5px; }
+QProgressBar::chunk { background: #FF9F43; border-radius: 5px; }
 QPushButton#link { background: transparent; color: #A9B0BC; font-weight: normal; text-decoration: underline; }
 )";
 
 /******************************************************************************/
 
 qint64 SimpleSteps::sProfileTime = 0;
+double SimpleSteps::sProfileShown = 0;
 
 static QString inSeconds(qint64 ms)
 {
@@ -75,12 +81,35 @@ static QString inSeconds(qint64 ms)
 	return s < 60? QObject::tr("%1 s").arg(s) : QObject::tr("%1 min %2 s").arg(s / 60).arg(s % 60, 2, 10, QChar('0'));
 }
 
-SimpleSteps::SimpleSteps(QWidget *parent): QWidget(parent), mStarted(false), mBright(true)
+// How long each step takes, in seconds, on a computer that has not measured it yet: a first start, then the next ones.
+static const double USUAL_FIRST[SimpleSteps::COUNT] = { 4, 25, 15, 8, 60, 3, 15 };
+static const double USUAL_NEXT[SimpleSteps::COUNT] = { 0, 15, 8, 0, 0, 0, 0 };
+static const int BAR_MAX = 1000;
+
+// The times measured here, beside the profiles: they are needed before one is open.
+static QString timesFile()
 {
+	return QString::fromUtf8(RsAccounts::ConfigDirectory().c_str()) + "/simple-ui.ini";
+}
+
+static QString timeKey(bool first, int step)
+{
+	return QString("StepTimes/%1%2").arg(first? "first" : "next").arg(step);
+}
+
+SimpleSteps::SimpleSteps(bool first_start, QWidget *parent): QWidget(parent), mFirst(first_start), mStarted(false), mBright(true)
+{
+	const QSettings times(timesFile(), QSettings::IniFormat);
+	for(int i = 0; i < COUNT; ++i)
+	{
+		const double usual = (mFirst? USUAL_FIRST : USUAL_NEXT)[i];
+		mExpected[i] = 1000 * qBound(usual / 4, times.value(timeKey(mFirst, i), usual).toDouble(), usual * 4);
+	}
+
 	const QString names[COUNT] = {
 		tr("Your profile"),
 		tr("Tor, which hides your address"),
-		tr("Finding friends"),
+		mFirst? tr("Finding friends") : tr("Opening your profile"),
 		tr("Connecting to friends"),
 		tr("Receiving channels"),
 		tr("Following the most popular channels"),
@@ -112,15 +141,44 @@ SimpleSteps::SimpleSteps(QWidget *parent): QWidget(parent), mStarted(false), mBr
 		mTimes[i]->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
 		g->addWidget(mTimes[i], i, 3);
 		paintLight(i);
+		if(!mFirst && i > FRIENDS)	// a profile that has its friends and channels opens before
+			for(QWidget *w: std::initializer_list<QWidget*>{ mLights[i], name, mDetails[i], mTimes[i] })
+				w->hide();
 	}
 	g->addWidget(new QLabel(tr("Total")), COUNT, 1);
 	mTotal = new QLabel;
 	mTotal->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
 	g->addWidget(mTotal, COUNT, 3);
 
+	mBar = new QProgressBar;
+	mBar->setRange(0, BAR_MAX);
+	mBar->setTextVisible(false);
+	mBar->setFixedHeight(10);
+	g->addWidget(mBar, COUNT + 1, 0, 1, 4);
+	QTimer *moves = new QTimer(this);
+	connect(moves, SIGNAL(timeout()), this, SLOT(moveBar()));
+	moves->start(100);
+
 	QTimer *timer = new QTimer(this);
 	connect(timer, SIGNAL(timeout()), this, SLOT(blink()));
 	timer->start(500);
+}
+
+SimpleSteps::~SimpleSteps()
+{
+	// The last step of a start that is not the first ends when this window makes room for the main one.
+	if(!mFirst && mStates[FRIENDS] == RUNNING)
+	{
+		mTook[FRIENDS] = mClock.elapsed() - mBegin[FRIENDS];
+		keepTime(FRIENDS);
+	}
+}
+
+// Half of what was known, half of this time: one slow start does not count for all.
+void SimpleSteps::keepTime(int step)
+{
+	QSettings times(timesFile(), QSettings::IniFormat);
+	times.setValue(timeKey(mFirst, step), (mExpected[step] + mTook[step]) / 2000.0);
 }
 
 void SimpleSteps::paintLight(int i)
@@ -136,6 +194,30 @@ void SimpleSteps::blink()
 		if(mStates[i] == RUNNING)
 			paintLight(i);
 	showTimes();
+}
+
+// The part of the whole time that has passed. A step counts for the time it usually takes; one that lasts longer
+// slows the bar down but does not stop it, and the bar never goes back.
+void SimpleSteps::moveBar()
+{
+	double all = 0, done = 0;
+	for(int i = 0; i < COUNT; ++i)
+	{
+		all += mExpected[i];
+		if(mStates[i] == DONE)
+			done += mExpected[i];
+		else if(mStates[i] == RUNNING && mExpected[i] > 0)
+		{
+			const double t = double(mClock.elapsed() - mBegin[i]) / mExpected[i];
+			done += mExpected[i] * (t < 0.7? t : 1 - 0.3 * std::exp(-(t - 0.7) / 0.3));
+		}
+	}
+	if(all <= 0)
+		return;
+	const double target = BAR_MAX * done / all;
+	if(target > mShown)
+		mShown += (target - mShown) * 0.25;
+	mBar->setValue(int(mShown + 0.5));
 }
 
 void SimpleSteps::showTimes()
@@ -156,11 +238,13 @@ void SimpleSteps::showTimes()
 void SimpleSteps::profileMade()
 {
 	sProfileTime = mClock.elapsed() - mBegin[PROFILE];
+	sProfileShown = mShown;
 }
 
 void SimpleSteps::addProfileTime()
 {
 	mTook[PROFILE] = mBefore = sProfileTime;
+	mShown = sProfileShown;	// the bar goes on from where it was in the window before
 	showTimes();
 }
 
@@ -175,7 +259,11 @@ void SimpleSteps::set(Step step, State state, const QString& detail)
 		mClock.start();
 	}
 	if(state == DONE)
+	{
 		mTook[step] = mStates[step] == RUNNING? mClock.elapsed() - mBegin[step] : 0;
+		if(mStates[step] == RUNNING)
+			keepTime(step);
+	}
 	else
 		mBegin[step] = mClock.elapsed();
 	mStates[step] = state;
@@ -202,7 +290,7 @@ SimpleStart::SimpleStart(bool new_profile): QWidget(nullptr, Qt::Window), mNew(n
 	title->setObjectName("title");
 	l->addWidget(title);
 
-	mSteps = new SimpleSteps;
+	mSteps = new SimpleSteps(mNew);
 	l->addWidget(mSteps);
 
 	mHint = new QLabel(mNew? torText() : QString());
@@ -237,7 +325,7 @@ QString SimpleStart::torText()
 void SimpleStart::torReady()
 {
 	mSteps->set(SimpleSteps::TOR, SimpleSteps::DONE);
-	mSteps->set(SimpleSteps::FRIENDS, SimpleSteps::RUNNING, tr("starting RetroShare"));
+	mSteps->set(SimpleSteps::FRIENDS, SimpleSteps::RUNNING, mNew? tr("starting RetroShare") : QString());
 	mHint->setText(mNew? tr("Nothing to do: it all happens by itself, once. The next starts are much faster.") : QString());
 	QCoreApplication::processEvents();
 	repaint();
@@ -448,7 +536,7 @@ SimpleWelcome::SimpleWelcome(bool from_login, QWidget *parent): QDialog(parent),
 	mHint->setWordWrap(true);
 	l->addWidget(mHint);
 
-	mSteps = new SimpleSteps;
+	mSteps = new SimpleSteps(true);
 	mSteps->hide();
 	l->addWidget(mSteps);
 

@@ -33,6 +33,7 @@ class QComboBox;
 class QLabel;
 class QTimer;
 class QLineEdit;
+class QProgressBar;
 class QPushButton;
 
 /// The steps of a first start, one line each: a light (grey, orange while it runs, green), what it is, how far.
@@ -43,7 +44,9 @@ public:
 	enum Step { PROFILE, TOR, FRIENDS, CONNECTIONS, CHANNELS, FOLLOW, POSTS, COUNT };
 	enum State { WAITING, RUNNING, DONE };
 
-	explicit SimpleSteps(QWidget *parent = nullptr);
+	/// first_start: a new profile, which goes through all the steps.
+	explicit SimpleSteps(bool first_start, QWidget *parent = nullptr);
+	~SimpleSteps() override;
 	void set(Step step, State state, const QString& detail = QString());
 	State state(Step step) const { return mStates[step]; }
 	void profileMade();	///< keeps the time the profile took, for the list of the next window
@@ -51,9 +54,11 @@ public:
 
 private slots:
 	void blink();
+	void moveBar();
 
 private:
 	void paintLight(int step);
+	void keepTime(int step);
 	void showTimes();
 
 	QLabel *mLights[COUNT];
@@ -66,6 +71,11 @@ private:
 	qint64 mTook[COUNT];
 	qint64 mBefore = 0;	// time spent before this list was shown
 	static qint64 sProfileTime;
+	static double sProfileShown;
+	QProgressBar *mBar;	// all the steps together, by the time they take
+	double mExpected[COUNT];	// milliseconds
+	double mShown = 0;
+	bool mFirst;
 	bool mStarted;
 	bool mBright;
 };
