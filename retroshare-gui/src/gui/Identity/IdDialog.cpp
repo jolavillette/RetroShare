@@ -1877,7 +1877,7 @@ QString IdDialog::createUsageText(const RsGxsIdGroup& data) const
 	rsIdentity->getIdDetails(RsGxsId(data.mMeta.mGroupId),det) ;
 
     QString usage_txt ;
-	std::map<rstime_t,RsIdentityUsage> rmap;
+	std::multimap<rstime_t,RsIdentityUsage> rmap;	// several usages can have the same second
 	for(auto it(det.mUseCases.begin()); it!=det.mUseCases.end(); ++it)
 		rmap.insert(std::make_pair(it->second,it->first));
 
