@@ -377,7 +377,8 @@ QString RshareSettings::getLastDir(enumLastDir type)
 		return "";
 	}
 
-	return valueFromGroup("LastDir", key).toString();
+	// Until the user picks a folder, the file dialogs open in the home folder (an empty path is the root).
+	return valueFromGroup("LastDir", key, QDir::homePath()).toString();
 }
 
 void RshareSettings::setLastDir(enumLastDir type, const QString &lastDir)
