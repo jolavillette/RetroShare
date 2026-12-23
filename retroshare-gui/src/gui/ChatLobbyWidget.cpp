@@ -452,8 +452,13 @@ static void updateItem(QTreeWidget *treeWidget, QTreeWidgetItem *item, ChatLobby
 	// QTreeWidgetItem::setData() only signals a change when the value differs: setting the plain
 	// colour then the green one would change each signed room twice per column at every refresh,
 	// and each change makes the tree measure the row again through the item delegate.
+	// No single green is readable on both a white and a dark background: a light text means a
+	// dark background, which gets the lighter one.
 	if(lobby_flags & RS_CHAT_LOBBY_FLAGS_PGP_SIGNED)
-		color = QColor(16, 157, 0); // green
+	{
+		const bool darkBackground = treeWidget->palette().color(QPalette::Active, QPalette::Text).lightness() > 128;
+		color = darkBackground ? QColor(24, 176, 0) : QColor(0, 128, 0);
+	}
 
 	for (int column = 0; column < COLUMN_COUNT; ++column) {
 		item->setData(column, Qt::ForegroundRole, color);
