@@ -467,12 +467,17 @@ private slots:
 	void refresh();
 	void saveKey();
 
+	void changeFolder();
+	void showFolder();
+
 private:
 	void checkKey(const QString& key, int tries);
 
 	QStackedWidget *mTabs;
 	SimpleChannelsPage *mChannels;
 	QPushButton *mChannelsTab;
+	QLabel *mFolder;	// where the downloads go
+	QLabel *mFolderSpace;
 	QLineEdit *mKey;
 	QPushButton *mSave;
 	QPushButton *mRemove;

@@ -48,6 +48,9 @@
 #include "util/misc.h"
 #include <QFile>
 #include <QFileInfo>
+#include <QFileDialog>
+#include <QStorageInfo>
+#include <QTemporaryFile>
 #include <QDir>
 #include <QDirIterator>
 #include "util/RsFile.h"
@@ -122,7 +125,7 @@ static bool requestStreaming(const std::string& name, const RsFileHash& hash, ui
 static const QSize POSTER_SIZE(150, 210);
 static QPixmap drawnPoster(const QString& title);
 // The number of this version of the simple interface, shown under the menu.
-static const int SIMPLE_BUILD = 12;
+static const int SIMPLE_BUILD = 13;
 
 static QStringList plainWords(const QString& text);
 static bool hasWords(const QString& text, const QStringList& words);
@@ -250,6 +253,18 @@ QHeaderView::section { background: #13161C; color: #A9B0BC; border: none; paddin
 
 // Its list opens under it, as a list: drawn as a menu over the button, the usual way of the Fusion style, its lines do not
 // follow the style sheet.
+// Where the downloads go, then where they went before: what is there is still in My media.
+static QStringList mediaFolders()
+{
+	QStringList dirs;
+	if(rsFiles)
+		dirs << QDir(QString::fromUtf8(rsFiles->getDownloadDirectory().c_str())).absolutePath();
+	for(const QString& d: Settings->valueFromGroup("SimpleUi", "FormerFolders", QStringList()).toStringList())
+		if(!dirs.contains(d))
+			dirs << d;
+	return dirs;
+}
+
 static QComboBox *makeCombo()
 {
 	QComboBox *combo = new QComboBox;
@@ -3179,38 +3194,45 @@ void SimpleMediaPage::refresh()
 	if(!rsFiles || mLoading)
 		return;
 	mLoading = true;
-	const QString dir = QString::fromUtf8(rsFiles->getDownloadDirectory().c_str());
+	const QStringList dirs = mediaFolders();
 	QPointer<SimpleMediaPage> self(this);
 
 	// A slow or sleeping disk must not freeze the window.
-	RsThread::async([self,dir]()
+	RsThread::async([self,dirs]()
 	{
 		std::vector<Media> found;
-		QDirIterator it(dir, QDir::Files, QDirIterator::Subdirectories);
-		while(it.hasNext() && found.size() < 20000)
+		QSet<QString> known;	// a folder may be inside another
+		for(const QString& dir: dirs)
 		{
-			it.next();
-			const QFileInfo f = it.fileInfo();
-			const bool song = SimpleMusic::isAudio(f.fileName());
-			if(!song && !isVideo(f.fileName()))
-				continue;
-			QString kind;
-			Media m;
-			m.path = f.absoluteFilePath();
-			m.name = searchNameOf(f.fileName(), &kind);
-			m.series = !song && kind == "series";
-			m.music = song;
-			m.key = seriesKey(m.name);
-			const QString inside = QDir(dir).relativeFilePath(m.path);
-			if(song && inside.contains('/'))
+			QDirIterator it(dir, QDir::Files, QDirIterator::Subdirectories);
+			while(it.hasNext() && found.size() < 20000)
 			{
-				m.series = true;	// the songs of an album
-				m.name = inside.section('/', 0, 0);
-				m.key = "album " + m.name;
+				it.next();
+				const QFileInfo f = it.fileInfo();
+				if(known.contains(f.absoluteFilePath()))
+					continue;
+				known.insert(f.absoluteFilePath());
+				const bool song = SimpleMusic::isAudio(f.fileName());
+				if(!song && !isVideo(f.fileName()))
+					continue;
+				QString kind;
+				Media m;
+				m.path = f.absoluteFilePath();
+				m.name = searchNameOf(f.fileName(), &kind);
+				m.series = !song && kind == "series";
+				m.music = song;
+				m.key = seriesKey(m.name);
+				const QString inside = QDir(dir).relativeFilePath(m.path);
+				if(song && inside.contains('/'))
+				{
+					m.series = true;	// the songs of an album
+					m.name = inside.section('/', 0, 0);
+					m.key = "album " + m.name;
+				}
+				m.when = f.lastModified().toSecsSinceEpoch();
+				m.size = f.size();
+				found.push_back(m);
 			}
-			m.when = f.lastModified().toSecsSinceEpoch();
-			m.size = f.size();
-			found.push_back(m);
 		}
 		std::sort(found.begin(), found.end(), [](const Media& a, const Media& b) { return a.when > b.when; });
 		RsQThreadUtils::postToObject([self,found]()
@@ -3384,9 +3406,9 @@ void SimpleMediaPage::deleteSelected()
 		return;
 
 	mDelete->setEnabled(false);
-	const QString top = QDir(QString::fromUtf8(rsFiles->getDownloadDirectory().c_str())).absolutePath();
+	const QStringList tops = mediaFolders();
 	QPointer<SimpleMediaPage> self(this);
-	RsThread::async([self,paths,top]()
+	RsThread::async([self,paths,tops]()
 	{
 		QStringList failed;
 		for(const QString& path: paths)
@@ -3398,7 +3420,8 @@ void SimpleMediaPage::deleteSelected()
 			}
 			// The folders of a collection, once nothing is left in them.
 			QString dir = QFileInfo(path).absolutePath();
-			while(dir.startsWith(top + "/") && QDir().rmdir(dir))
+			auto inside = [&tops](const QString& d) { return !tops.contains(d) && std::any_of(tops.begin(), tops.end(), [&d](const QString& t) { return d.startsWith(t + "/"); }); };
+			while(inside(dir) && QDir().rmdir(dir))
 				dir = QFileInfo(dir).absolutePath();
 		}
 		RsQThreadUtils::postToObject([self,failed,paths]()
@@ -6126,6 +6149,27 @@ SimpleSettingsPage::SimpleSettingsPage(QWidget *parent): QWidget(parent)
 	QVBoxLayout *l = new QVBoxLayout(general);
 	l->setContentsMargins(0, 0, 0, 0);
 
+	QLabel *folder_title = new QLabel(tr("Where your files go"));
+	folder_title->setStyleSheet("font-size: 14pt; font-weight: bold;");
+	l->addSpacing(8);
+	l->addWidget(folder_title);
+	QHBoxLayout *folder = new QHBoxLayout;
+	mFolder = new QLabel;
+	mFolder->setTextFormat(Qt::PlainText);
+	mFolder->setTextInteractionFlags(Qt::TextSelectableByMouse);
+	mFolder->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);	// a long path does not widen the window
+	QPushButton *change = new QPushButton(tr("Change..."));
+	QPushButton *open = new QPushButton(tr("Open"));
+	folder->addWidget(mFolder, 1);
+	folder->addWidget(change);
+	folder->addWidget(open);
+	l->addLayout(folder);
+	mFolderSpace = makeHint(QString());
+	l->addWidget(mFolderSpace);
+	l->addSpacing(8);
+	connect(change, SIGNAL(clicked()), this, SLOT(changeFolder()));
+	connect(open, &QPushButton::clicked, this, []() { QDesktopServices::openUrl(QUrl::fromLocalFile(mediaFolders().value(0))); });
+
 	QLabel *infos = new QLabel(tr("Films and series"));
 	infos->setStyleSheet("font-size: 14pt; font-weight: bold;");
 	l->addSpacing(8);
@@ -6202,8 +6246,67 @@ SimpleSettingsPage::SimpleSettingsPage(QWidget *parent): QWidget(parent)
 	});
 }
 
+void SimpleSettingsPage::showFolder()
+{
+	const QString dir = mediaFolders().value(0);
+	static const int LONGEST = 560;	// pixels: beside the two buttons, in the smallest window
+	mFolder->setToolTip(QDir::toNativeSeparators(dir));
+	mFolder->setText(mFolder->fontMetrics().elidedText(mFolder->toolTip(), Qt::ElideMiddle, LONGEST));
+
+	// A slow or sleeping disk must not freeze the window.
+	QPointer<SimpleSettingsPage> self(this);
+	RsThread::async([self,dir]()
+	{
+		const QStorageInfo disk(dir);
+		const qint64 left = disk.isValid()? disk.bytesAvailable() : -1;
+		RsQThreadUtils::postToObject([self,left]()
+		{
+			if(self && left >= 0)
+				self->mFolderSpace->setText(tr("%1 free").arg(misc::friendlyUnit(quint64(left))));
+		}, qApp);
+	});
+}
+
+void SimpleSettingsPage::changeFolder()
+{
+	const QStringList before = mediaFolders();
+	const QString chosen = QFileDialog::getExistingDirectory(this, tr("Where your files go"), before.value(0));
+	if(chosen.isEmpty() || !rsFiles)
+		return;
+	QString dir = QDir(chosen).absolutePath();
+	if(dir == before.value(0))
+		return;
+
+	// The folder of the downloads is shared. One that has other files gets a folder of its own inside: they stay private.
+	if(!before.contains(dir) && !QDir(dir).entryList(QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot).isEmpty())
+		dir = QDir(dir).filePath("RetroShare");
+	if(dir == before.value(0))
+		return;
+	bool usable = QDir().mkpath(dir);
+	if(usable)
+	{
+		QTemporaryFile test(dir + "/.simple-XXXXXX");
+		usable = test.open();
+	}
+	const bool shared = rsFiles->getShareDownloadDirectory();
+	if(!usable || !rsFiles->setDownloadDirectory(dir.toUtf8().constData()))
+	{
+		QMessageBox::warning(this, tr("Where your files go"), tr("RetroShare cannot write in \"%1\". Nothing is changed.").arg(QDir::toNativeSeparators(dir)));
+		return;
+	}
+	if(shared && !rsFiles->getShareDownloadDirectory())
+		rsFiles->shareDownloadDirectory(true);
+	QStringList former = before;
+	former.removeAll(dir);
+	Settings->setValueToGroup("SimpleUi", "FormerFolders", former);
+	showFolder();
+	QMessageBox::information(this, tr("Where your files go"), tr("Your next downloads go to:\n%1\n\nThe files you already have stay where they are, and in My media. "
+	                         "The downloads that are running end in the former folder.").arg(QDir::toNativeSeparators(dir)));
+}
+
 void SimpleSettingsPage::refresh()
 {
+	showFolder();
 	QWidget *w = mTabs->currentWidget();
 	if(w && w->metaObject()->indexOfSlot("refresh()") >= 0)
 		QMetaObject::invokeMethod(w, "refresh", Qt::QueuedConnection);
