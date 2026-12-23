@@ -1192,7 +1192,11 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
 
             // Tor works for now, but the Tor network may already condemn it.
             std::string version_warning = RsTor::torVersionWarning();
-            if(!version_warning.empty())
+            // The simple interface (feature/simple-ui, its state in the settings group SimpleUi) shows no window
+            // of the classic one: the warning goes to the log there.
+            if(!version_warning.empty() && Settings->valueFromGroup("SimpleUi", "Active", false).toBool())
+                RsWarn() << "Tor: " << version_warning;
+            else if(!version_warning.empty())
                 askForTorExecutable(QMessageBox::Warning,QObject::tr("Your Tor is outdated"),QString::fromStdString(version_warning)) ;
 
             if(tcd.checkForHiddenService() != TorControlDialog::HIDDEN_SERVICE_STATUS_OK)
