@@ -39,3 +39,10 @@ target_sources(${PROJECT_NAME}
 if(RS_SIMPLE_FIRST_START)
 	target_compile_definitions(${PROJECT_NAME} PRIVATE RS_SIMPLE_FIRST_START)
 endif(RS_SIMPLE_FIRST_START)
+
+# The Movie Database key (v3) of the simple interface's poster lookup, kept out of the sources; empty:
+# Wikipedia only.
+set(RS_SIMPLE_TMDB_KEY "" CACHE STRING "TMDB API key (v3) for the posters of the simple interface")
+if(RS_SIMPLE_TMDB_KEY)
+	target_compile_definitions(${PROJECT_NAME} PRIVATE RS_SIMPLE_TMDB_KEY="${RS_SIMPLE_TMDB_KEY}")
+endif(RS_SIMPLE_TMDB_KEY)
