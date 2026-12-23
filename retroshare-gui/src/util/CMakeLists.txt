@@ -33,6 +33,7 @@ target_sources(${PROJECT_NAME}
 	DateTime.h
 	dllexport.h
 	dllexport.h
+	EmojiImages.h
 	EventFilter.h
 	FontSizeHandler.h
 	global.h
@@ -69,6 +70,7 @@ target_sources(${PROJECT_NAME}
 	AspectRatioPixmapLabel.cpp
 	ClickableLabel.cpp
 	DateTime.cpp
+	EmojiImages.cpp
 	EventFilter.cpp
 	FontSizeHandler.cpp
 	HandleRichText.cpp
