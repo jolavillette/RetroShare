@@ -274,6 +274,7 @@ list(
 
 	src/util/RsSyntaxHighlighter.cpp 
 	src/util/imageutil.cpp 
+	src/util/EmojiImages.cpp 
 	src/util/retroshareWin32.cpp
 
 	src/gui/NetworkDialog/pgpid_item_model.cpp 
@@ -491,6 +492,7 @@ list(
 
 	src/util/RsSyntaxHighlighter.h 
 	src/util/imageutil.h 
+	src/util/EmojiImages.h 
 	src/util/RichTextEdit.h 
 	src/util/retroshareWin32.h
 	src/util/RsProtectedTimer.h 
