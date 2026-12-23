@@ -36,6 +36,7 @@
 #include "retroshare/rsgxscommon.h"
 #include "retroshare/rsgxsifacetypes.h"
 
+class QCheckBox;
 class QComboBox;
 class QLabel;
 class QLineEdit;
@@ -496,6 +497,9 @@ private:
 	QPushButton *mChannelsTab;
 	QLabel *mFolder;	// where the downloads go
 	QLabel *mFolderSpace;
+	QCheckBox *mRemember;
+	QLabel *mRememberState;
+	void showRemember();
 	QLineEdit *mKey;
 	QPushButton *mSave;
 	QPushButton *mRemove;

@@ -56,6 +56,7 @@
 #include <QDir>
 #include <QDirIterator>
 #include "util/RsFile.h"
+#include <QScrollArea>
 #include <QScrollBar>
 #include "retroshare/rstor.h"
 #include "retroshare/rsinit.h"
@@ -74,6 +75,7 @@
 #include <QFontMetrics>
 
 #include <QButtonGroup>
+#include <QCheckBox>
 #include <QCollator>
 #include <QComboBox>
 #include <QStyledItemDelegate>
@@ -127,7 +129,7 @@ static bool requestStreaming(const std::string& name, const RsFileHash& hash, ui
 static const QSize POSTER_SIZE(150, 210);
 static QPixmap drawnPoster(const QString& title);
 // The number of this version of the simple interface, shown under the menu.
-static const int SIMPLE_BUILD = 14;
+static const int SIMPLE_BUILD = 15;
 
 static QStringList plainWords(const QString& text);
 static bool hasWords(const QString& text, const QStringList& words);
@@ -208,7 +210,17 @@ static RsEventsHandlerId_t watchChannels(QObject *page, QTimer *soon)
 
 // One dark look for the whole window, close to the mock-up.
 static const char *SIMPLE_STYLE = R"(
+QScrollArea#scroll, QScrollArea#scroll > QWidget > QWidget { background: transparent; }
+QCheckBox { spacing: 10px; padding: 4px 0; }
+QCheckBox::indicator { width: 16px; height: 16px; border: 2px solid #7B8494; border-radius: 5px; background: #1A1E26; }
+QCheckBox::indicator:checked { border-color: #FF9F43; background: #FF9F43; }
 QWidget { background: #0E1014; color: #ECEEF2; font-size: 11pt; }
+QStackedWidget, QScrollArea#scroll { border: none; }
+QScrollBar:vertical { background: transparent; border: none; width: 10px; margin: 0; }
+QScrollBar::handle:vertical { background: #3A4352; border: none; border-radius: 5px; min-height: 30px; }
+QScrollBar::handle:vertical:hover { background: #FF9F43; }
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; border: none; }
+QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }
 QListWidget#menu { background: #13161C; border: none; border-right: 1px solid #222833; padding: 12px 8px; }
 QListWidget#menu::item { padding: 10px 12px; border-radius: 8px; color: #A9B0BC; }
 QListWidget#menu::item:selected { background: #222833; color: #ECEEF2; }
@@ -6367,7 +6379,14 @@ SimpleSettingsPage::SimpleSettingsPage(QWidget *parent): QWidget(parent)
 	mTabs = new QStackedWidget;
 	page->addWidget(mTabs, 1);
 	QButtonGroup *group = new QButtonGroup(this);
-	QWidget *general = new QWidget;
+	// Scrolls: the window must fit in the screen of a small laptop.
+	QWidget *general_page = new QWidget;
+	QScrollArea *general = new QScrollArea;
+	general->setObjectName("scroll");
+	general->setFrameShape(QFrame::NoFrame);
+	general->setWidgetResizable(true);
+	general->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+	general->setWidget(general_page);
 	mChannels = new SimpleChannelsPage;
 	mChannelsTab = nullptr;
 	for(const auto& t: std::vector<std::pair<QString,QWidget*>>{ { tr("General"), general }, { tr("Friends"), new SimpleFriendsPage },
@@ -6386,8 +6405,8 @@ SimpleSettingsPage::SimpleSettingsPage(QWidget *parent): QWidget(parent)
 	}
 	tabs->addStretch(1);
 
-	QVBoxLayout *l = new QVBoxLayout(general);
-	l->setContentsMargins(0, 0, 0, 0);
+	QVBoxLayout *l = new QVBoxLayout(general_page);
+	l->setContentsMargins(0, 0, 8, 0);
 
 	QLabel *folder_title = new QLabel(tr("Where your files go"));
 	folder_title->setStyleSheet("font-size: 14pt; font-weight: bold;");
@@ -6409,6 +6428,27 @@ SimpleSettingsPage::SimpleSettingsPage(QWidget *parent): QWidget(parent)
 	l->addSpacing(8);
 	connect(change, SIGNAL(clicked()), this, SLOT(changeFolder()));
 	connect(open, &QPushButton::clicked, this, []() { QDesktopServices::openUrl(QUrl::fromLocalFile(mediaFolders().value(0))); });
+
+	mRemember = new QCheckBox(tr("Open without asking for the password"));
+	mRememberState = makeHint(QString());
+	if(SimpleUi::remembered() != SimpleUi::NOT_POSSIBLE)
+	{
+		QLabel *password_title = new QLabel(tr("Password"));
+		password_title->setStyleSheet("font-size: 14pt; font-weight: bold;");
+		l->addSpacing(8);
+		l->addWidget(password_title);
+		l->addWidget(mRemember);
+		l->addWidget(mRememberState);
+		l->addSpacing(8);
+	}
+	else
+		for(QWidget *w: std::initializer_list<QWidget*>{ mRemember, mRememberState })
+		{
+			w->setParent(this);
+			w->hide();
+		}
+	connect(mRemember, &QCheckBox::clicked, this, [this](bool on) { SimpleUi::setRemember(on); showRemember(); });
+	showRemember();
 
 	QLabel *infos = new QLabel(tr("Films and series"));
 	infos->setStyleSheet("font-size: 14pt; font-weight: bold;");
@@ -6505,6 +6545,18 @@ void SimpleSettingsPage::showFolder()
 				self->mFolderSpace->setText(tr("%1 free").arg(misc::friendlyUnit(quint64(left))));
 		}, qApp);
 	});
+}
+
+void SimpleSettingsPage::showRemember()
+{
+	const SimpleUi::Remember r = SimpleUi::remembered();
+	mRemember->setChecked(r != SimpleUi::ASKED);
+	mRememberState->setText(
+	    r == SimpleUi::REMEMBERED? tr("This computer remembers it. Whoever uses your session on this computer can open RetroShare. "
+	                                  "Uncheck it to be asked at each start, or to open another profile.") :
+	    r == SimpleUi::NEXT_TIME?  tr("You type it once more at the next start, then no longer.") :
+	    r == SimpleUi::REFUSED?    tr("This computer did not keep it (no keyring, or it is locked): RetroShare asks for it at each start.") :
+	                               tr("RetroShare asks for it at each start."));
 }
 
 void SimpleSettingsPage::changeFolder()

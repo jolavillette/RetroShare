@@ -48,6 +48,8 @@ bool SimpleUi::sLoggingIn = false;
 bool SimpleUi::sChooseAtLogin = false;
 bool SimpleUi::sToastersWereDisabled = false;
 bool SimpleUi::sNewProfile = false;
+bool SimpleUi::sKept = false;
+bool SimpleUi::sWasAsked = false;
 SimpleWindow *SimpleUi::sWindow = nullptr;
 SimpleStart *SimpleUi::sStart = nullptr;
 
@@ -91,6 +93,46 @@ void SimpleUi::storeSimpleProfile(const RsPeerId& ssl_id)
 {
 	QSettings s(passphraseFile(), QSettings::IniFormat);
 	s.setValue(QString("Profiles/") + QString::fromStdString(ssl_id.toStdString()), true);
+}
+
+bool SimpleUi::remember(const RsPeerId& ssl_id)
+{
+	const QSettings s(passphraseFile(), QSettings::IniFormat);
+	return s.value(QString("Remember/") + QString::fromStdString(ssl_id.toStdString()), true).toBool();
+}
+
+SimpleUi::Remember SimpleUi::remembered()
+{
+#ifdef RS_AUTOLOGIN
+	RsPeerId id;
+	if(!RsAccounts::GetPreferredAccountId(id) || !storedPassphrase(id).empty())
+		return NOT_POSSIBLE;
+	if(!remember(id))
+		return ASKED;
+	return sKept? REMEMBERED : sWasAsked? NEXT_TIME : REFUSED;
+#else
+	return NOT_POSSIBLE;
+#endif
+}
+
+void SimpleUi::setRemember(bool on)
+{
+#ifdef RS_AUTOLOGIN
+	RsPeerId id;
+	if(!RsAccounts::GetPreferredAccountId(id))
+		return;
+	QSettings s(passphraseFile(), QSettings::IniFormat);
+	s.setValue(QString("Remember/") + QString::fromStdString(id.toStdString()), on);
+	RsInit::setAutoLogin(on);
+	if(!on)
+	{
+		RsInit::RsClearAutoLogin();
+		sKept = false;
+		sWasAsked = true;	// turned on again, it needs the password: at the next start
+	}
+#else
+	(void) on;
+#endif
 }
 
 int SimpleUi::loginWithPassword()
@@ -186,16 +228,18 @@ void SimpleUi::afterLogin()
 	}
 
 #ifdef RS_AUTOLOGIN
-	// A profile with a password of the user's asks for it at each start: an automatic login saved for it
-	// (the first simple builds saved one when the profile was made) is erased, as Settings > General does.
+	// A password kept although the user wants to be asked is erased, as Settings > General does.
 	RsPeerId id;
 	if(RsAccounts::GetPreferredAccountId(id))
 	{
 		QSettings s(passphraseFile(), QSettings::IniFormat);
-		if(s.value(QString("Profiles/") + QString::fromStdString(id.toStdString()), false).toBool())
+		sKept = RsInit::getAutoLogin();
+		sWasAsked = !remember(id);
+		if(sWasAsked && s.value(QString("Profiles/") + QString::fromStdString(id.toStdString()), false).toBool())
 		{
 			RsInit::setAutoLogin(false);
 			RsInit::RsClearAutoLogin();
+			sKept = false;
 		}
 	}
 #endif

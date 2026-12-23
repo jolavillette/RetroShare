@@ -141,7 +141,7 @@ SimpleSteps::SimpleSteps(bool first_start, QWidget *parent): QWidget(parent), mF
 		mTimes[i]->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
 		g->addWidget(mTimes[i], i, 3);
 		paintLight(i);
-		if(!mFirst && i > FRIENDS)	// a profile that has its friends and channels opens before
+		if(!mFirst && (i == PROFILE || i > FRIENDS))	// a profile that has its friends and channels opens before
 			for(QWidget *w: std::initializer_list<QWidget*>{ mLights[i], name, mDetails[i], mTimes[i] })
 				w->hide();
 	}
@@ -530,8 +530,13 @@ SimpleWelcome::SimpleWelcome(bool from_login, QWidget *parent): QDialog(parent),
 	mTitle->setObjectName("title");
 	l->addWidget(mTitle);
 
-	mHint = new QLabel(tr("Choose a nickname: it is the name your friends will see. "
-	                             "Then a password: RetroShare asks for it at each start. No account, no mail address."));
+	mHint = new QLabel(tr("Choose a nickname: it is the name your friends will see. ")
+#ifdef RS_AUTOLOGIN
+	                   + tr("Then a password: this computer remembers it for you. Write it down all the same: nobody can give it back. ")
+#else
+	                   + tr("Then a password: RetroShare asks for it at each start. ")
+#endif
+	                   + tr("No account, no mail address."));
 	mHint->setObjectName("hint");
 	mHint->setWordWrap(true);
 	l->addWidget(mHint);
@@ -626,7 +631,7 @@ void SimpleWelcome::start()
 	showForm(false);
 	mSteps->set(SimpleSteps::PROFILE, SimpleSteps::RUNNING, tr("a few seconds"));
 
-	// The user's password protects the profile; it is not kept: RetroShare asks for it at each start.
+	// The user's password protects the profile; what the system keeps opens the node, it is not this password.
 	const std::string passphrase = password.toUtf8().constData();
 	const std::string name = nick.toUtf8().constData();
 	QPointer<SimpleWelcome> self(this);
@@ -658,8 +663,7 @@ void SimpleWelcome::start()
 				SimpleUi::setNewProfile();
 				RsInit::LoadPassword(ssl_password);
 
-				// No automatic login: the password is asked at each start.
-				if(RsApplication::loadCertificate(ssl_id, false))
+				if(RsApplication::loadCertificate(ssl_id, SimpleUi::remember(ssl_id)))
 				{
 					SimpleUi::chooseAtLogin();
 					self->finished(true, QString());
@@ -795,7 +799,8 @@ void SimpleLogin::open()
 	// As the classic login: the password is handed to the library, which opens the profile with it.
 	RsLoginHelper::cachePgpPassphrase(mPassword->text().toUtf8().constData());
 	SimpleUi::setLoggingIn(true);
-	const bool ok = RsApplication::loadCertificate(mProfiles[mChoice? mChoice->currentIndex() : 0].first, false);
+	const RsPeerId id = mProfiles[mChoice? mChoice->currentIndex() : 0].first;
+	const bool ok = RsApplication::loadCertificate(id, SimpleUi::remember(id));
 	SimpleUi::setLoggingIn(false);
 	if(ok)
 	{

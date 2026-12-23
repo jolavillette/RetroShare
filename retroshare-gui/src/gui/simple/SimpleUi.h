@@ -70,6 +70,13 @@ public:
 	/// Marks a profile as made by the simple first start, with a password of the user's.
 	static void storeSimpleProfile(const RsPeerId& ssl_id);
 
+	/// The password of the open profile is kept by the system (keyring, Windows session): the next starts do not
+	/// ask for it. On unless the user turned it off. Not possible in a build without RS_AUTOLOGIN.
+	enum Remember { NOT_POSSIBLE, ASKED, REMEMBERED, NEXT_TIME, REFUSED };	///< NEXT_TIME: kept once typed again; REFUSED: by the system
+	static Remember remembered();
+	static void setRemember(bool on);
+	static bool remember(const RsPeerId& ssl_id);	///< what the user wants
+
 	/// The profile was made by the simple first start: the simple interface is chosen once settings exist.
 	static void chooseAtLogin();
 
@@ -91,6 +98,8 @@ private:
 	static void showWindow();
 
 	static bool sNewProfile;
+	static bool sKept;	// the password of the open profile is kept by the system
+	static bool sWasAsked;	// the user wanted no kept password when the profile was opened
 	static bool sChooseAtLogin;
 	static bool sLoggingIn;
 	static bool sActive;
