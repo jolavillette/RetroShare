@@ -21216,7 +21216,7 @@ arkadaşlarınız da olumlu olarak değerlendirmemiş:
     </message>
     <message>
         <location line="+4"/>
-        <source>Distant</source>
+        <source>Distant files</source>
         <translation>Uzak</translation>
     </message>
     <message>
