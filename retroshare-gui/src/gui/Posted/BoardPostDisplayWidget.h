@@ -83,6 +83,10 @@ protected:
 //    virtual QToolButton *shareButton() =0;
     virtual QFrame      *feedFrame() =0;
 
+public slots:
+    // Opens the gallery of the board's pictures on this post's one.
+    void viewPicture() ;
+
 protected slots:
     void loadComments(bool e);
     void readToggled();
@@ -115,9 +119,6 @@ class BoardPostDisplayWidget_compact : public BoardPostDisplayWidgetBase
 {
     Q_OBJECT
 
-signals:
-    void showGalleryRequest(const RsGxsMessageId& msgId);
-
 public:
     BoardPostDisplayWidget_compact(const RsPostedPost& post, uint8_t display_flags, QWidget *parent);
     virtual ~BoardPostDisplayWidget_compact();
@@ -139,9 +140,6 @@ public:
     QToolButton *shareButton()    override;
 #endif
     QFrame      *feedFrame()      override;
-
-public slots:
-    void viewPicture() ;
 
 protected slots:
     /* GxsGroupFeedItem */
