@@ -444,9 +444,11 @@ QSizeF misc::getFontSizeFactor(const QString &group, const qreal defaultFactor /
 #include <QEvent>
 #include <QFileIconProvider>
 #include <QFileInfo>
+#include <QHash>
 #include <QIcon>
 #include <QMimeDatabase>
 #include <QMimeType>
+#include <QMutex>
 
 /* Type and icon of a file in a file dialog, from its name only. Qt's own provider reads the start of each file to match
  * its content (QMimeDatabase::MatchDefault); a non-native dialog does that on the GUI thread for each file its directory
@@ -471,10 +473,7 @@ public:
 		if(info.isFile())
 		{
 			const QMimeType mime = mMimeDb.mimeTypeForFile(info.fileName(), QMimeDatabase::MatchExtension);
-			QIcon icon = QIcon::fromTheme(mime.iconName());
-			if(icon.isNull())
-				icon = QIcon::fromTheme(mime.genericIconName());
-			return icon.isNull() ? QFileIconProvider::icon(QFileIconProvider::File) : icon;
+			return themeIcon(mime);
 		}
 #endif
 		return QFileIconProvider::icon(info);
@@ -493,6 +492,34 @@ public:
 	}
 
 private:
+#if !defined(Q_OS_WIN) && !defined(Q_OS_MACOS)
+	/* The theme's icon for a type, looked up once: a name the theme does not have costs thousands of file checks at each
+	 * lookup, and a dialog asks for one icon per file, again at each change of its directory. */
+	QIcon themeIcon(const QMimeType& mime) const
+	{
+		const QString key = QIcon::themeName() + '/' + mime.name();
+		{
+			QMutexLocker lock(&mIconsMtx);	// asked by the dialog and by the thread that reads the directory
+			const auto it = mIcons.constFind(key);
+			if(it != mIcons.constEnd())
+				return *it;
+		}
+
+		QIcon icon = QIcon::fromTheme(mime.iconName());
+		if(icon.isNull())
+			icon = QIcon::fromTheme(mime.genericIconName());
+		if(icon.isNull())
+			icon = QFileIconProvider::icon(QFileIconProvider::File);
+
+		QMutexLocker lock(&mIconsMtx);
+		mIcons.insert(key, icon);
+		return icon;
+	}
+
+	mutable QMutex mIconsMtx;
+	mutable QHash<QString, QIcon> mIcons;	// by theme and type, the icon of any file included
+#endif
+
 	const bool mFileIcons;	// false in a directory picker
 	QMimeDatabase mMimeDb;
 };
