@@ -727,7 +727,9 @@ void PostedListWidgetWithModel::postPostLoad()
 #ifdef DEBUG_POSTED
 	std::cerr << "Post channel load..." << std::endl;
 #endif
-	whileBlocking(ui->filter_LE)->setText(QString()); //Clear it before navigate, as it will update it.
+	// The search box shows the model's filter, which a reload of the same board keeps and another board drops.
+	if (mPostedPostsModel->filterStrings().isEmpty())
+		whileBlocking(ui->filter_LE)->setText(QString());
 
 	// If there are no posts, this is what is going to be displayed.
 	ui->postsTree->setPlaceholderText(tr("No posts available in this board"));
