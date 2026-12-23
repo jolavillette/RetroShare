@@ -122,12 +122,13 @@ static bool requestStreaming(const std::string& name, const RsFileHash& hash, ui
 static const QSize POSTER_SIZE(150, 210);
 static QPixmap drawnPoster(const QString& title);
 // The number of this version of the simple interface, shown under the menu.
-static const int SIMPLE_BUILD = 11;
+static const int SIMPLE_BUILD = 12;
 
 static QStringList plainWords(const QString& text);
 static bool hasWords(const QString& text, const QStringList& words);
 static QString withoutBrackets(QString title);
 static bool startPlayer(const QString& path, const QString& shown = QString());
+static bool startPlayer(const QStringList& paths);
 static std::string safeName(const std::string& name);
 static bool episodeOf(const QString& file, int& season, int& episode);
 static int seasonOf(const QString& title, const QString& text);
@@ -288,7 +289,7 @@ static QPushButton *rowButton(QTreeWidgetItem *row, QPushButton *page_button, co
 	return b;
 }
 
-static const char *BUTTON_HASH = "file_hash";	// on a button that follows the state of a download
+static const char *BUTTON_HASH = "file_hash";	// on a button that follows the state of a download; several with commas: an album
 static const char *BUTTON_STATE = "download_state";	// 0 not asked, 1 downloading, 2 done, 3 already on this computer
 
 static std::set<RsFileHash> downloadsNow()
@@ -340,13 +341,24 @@ static void showDownloadStates(QWidget *list, const std::set<RsFileHash>& downlo
 			continue;
 		int state = b->property(BUTTON_STATE).toInt() == 3? 3 : 0;
 		QString text = state == 3? QObject::tr("You have it") : QObject::tr("Download");
-		const RsFileHash hash(h.toStdString());
-		FileInfo info;
-		if(downloads.count(hash) && rsFiles->FileDetails(hash, RS_FILE_HINTS_DOWNLOAD, info))
+		const QStringList files = h.split(',');
+		int there = 0, done = 0;
+		bool playable = false;
+		for(const QString& f: files)
 		{
-			const QString name = QString::fromUtf8(info.fname.c_str());
-			state = info.downloadStatus == FT_STATE_COMPLETE? 2 : 1;
-			text = state == 1? QObject::tr("Cancel") : misc::isPreviewable(QFileInfo(name).suffix())? QObject::tr("Play") : QObject::tr("Done");
+			const RsFileHash hash(f.toStdString());
+			FileInfo info;
+			if(!downloads.count(hash) || !rsFiles->FileDetails(hash, RS_FILE_HINTS_DOWNLOAD, info))
+				continue;
+			++there;
+			done += info.downloadStatus == FT_STATE_COMPLETE;
+			playable = playable || misc::isPreviewable(QFileInfo(QString::fromUtf8(info.fname.c_str())).suffix());
+		}
+		// Some of the songs only: the others can be asked. Unless this button has asked, it had some already then.
+		if(there == files.size() || (there > done && b->property(BUTTON_STATE).toInt() == 1))
+		{
+			state = there == done? 2 : 1;
+			text = state == 1? QObject::tr("Cancel") : playable? QObject::tr("Play") : QObject::tr("Done");
 		}
 		if(b->text() == text)
 			continue;
@@ -374,22 +386,29 @@ static QPushButton *downloadButton(QTreeWidgetItem *row, QPushButton *page_butto
 		const int state = b->property(BUTTON_STATE).toInt();
 		if(state == 1)
 		{
-			if(cancelDownloads(list->window(), { h }))
+			if(cancelDownloads(list->window(), h.split(',')))
 				info->setText(QObject::tr("The download is cancelled."));
 		}
 		else if(state == 2)
 		{
-			FileInfo info;
-			if(rsFiles && rsFiles->FileDetails(RsFileHash(h.toStdString()), RS_FILE_HINTS_DOWNLOAD, info))
-				startPlayer(QString::fromUtf8(info.path.c_str()));
+			QStringList paths;
+			for(const QString& f: h.split(','))
+			{
+				FileInfo info;
+				if(rsFiles && rsFiles->FileDetails(RsFileHash(f.toStdString()), RS_FILE_HINTS_DOWNLOAD, info))
+					paths << QString::fromUtf8(info.path.c_str());
+			}
+			startPlayer(paths);
 		}
 		else
 		{
 			if(!row->isSelected())
 				list->setCurrentItem(row, 0, QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
 			page_button->click();
-			if(!downloadsNow().count(RsFileHash(h.toStdString())))
-				b->setProperty(BUTTON_STATE, 3);	// refused: the file is already here
+			const std::set<RsFileHash> now = downloadsNow();
+			const QStringList files = h.split(',');
+			const bool any = std::any_of(files.begin(), files.end(), [&now](const QString& f) { return now.count(RsFileHash(f.toStdString())) > 0; });
+			b->setProperty(BUTTON_STATE, any? 1 : 3);	// 3, refused: the file is already here
 		}
 		showDownloadStates(list, downloadsNow());
 	});
@@ -499,8 +518,9 @@ private:
 
 // A season of a series in the search page. A row is an episode, with its best file; under it, all its files.
 enum { EP_COL_NAME = 0, EP_COL_FILE = 1, EP_COL_SIZE = 2, EP_COL_SOURCES = 3, EP_COL_GET = 4 };
-static const int WHOLE_ALBUM = 999;	// of an album: the files that hold all of it
+static const int ALBUM_COPIES = 0;	// of an album: the files made together, as a "season" before its songs
 static const int SEASON_OTHER = 1000;	// files whose name gives no season: after all the seasons
+static const int LONGEST_SONG = 300;	// pixels: the other columns need their place
 static const int ROLE_EPISODE_KEY = Qt::UserRole + 30;
 static const int ROLE_EPISODE_FILES = Qt::UserRole + 31;	// number of files the buttons of the row were made for, plus 1
 static const QSize DETAILS_POSTER_SIZE(121, 170);
@@ -882,6 +902,7 @@ void SimpleSearchPage::searchFiles(const QStringList& queries)
 	mEpisodes->clear();
 	mEpisodeFiles.clear();
 	mCopies.clear();
+	mCopySongs.clear();
 	mBySeason.clear();
 	mArrived.clear();
 	mAsked.clear();
@@ -1191,7 +1212,7 @@ void SimpleSearchPage::downloadSelected()
 	{
 		QStringList hashes;
 		for(const QTreeWidgetItem *it: mEpisodes->selectedItems())
-			hashes << it->data(EP_COL_NAME, ROLE_HASH).toString();
+			hashes << it->data(EP_COL_NAME, ROLE_HASH).toString().split(',');
 		requestEpisodes(hashes);
 		return;
 	}
@@ -1234,6 +1255,20 @@ bool SimpleSearchPage::request(const QString& name, const RsFileHash& hash, uint
 		const EpisodeFile f = mEpisodeFiles.value(QString::fromStdString(hash.toStdString()));
 		if(f.season == 1 && f.episode > 0 && f.episode <= a.tracks.size())
 			as = QString::fromUtf8(safeName(QString("%1 - %2.%3").arg(f.episode, 2, 10, QChar('0')).arg(a.tracks[f.episode - 1], QFileInfo(name).suffix()).toUtf8().constData()).c_str());
+	}
+	if(albumView())
+	{
+		// Another copy of this album is there or on its way: not under the same names.
+		const std::string folder = dest;
+		std::set<std::string> taken;
+		for(const RsFileHash& h: downloadsNow())
+		{
+			FileInfo info;
+			if(h != hash && rsFiles->FileDetails(h, RS_FILE_HINTS_DOWNLOAD, info) && info.downloadStatus != FT_STATE_COMPLETE)
+				taken.insert(info.path + "/" + info.fname);
+		}
+		for(int n = 2; n < 20 && (taken.count(dest + "/" + as.toUtf8().constData()) || QFileInfo::exists(QString::fromUtf8(dest.c_str()) + "/" + as)); ++n)
+			dest = folder + " (" + std::to_string(n) + ")";
 	}
 	if(!requestStreaming(as.toUtf8().constData(), hash, size, dest))
 		return false;
@@ -1604,6 +1639,20 @@ static bool startPlayer(const QString& path, const QString& shown)
 	if(started)
 		waitForPlayer(shown.isEmpty()? path : shown);
 	return started;
+}
+
+// One after the other.
+static bool startPlayer(const QStringList& paths)
+{
+	if(paths.size() < 2)
+		return !paths.isEmpty() && startPlayer(paths.first());
+	QFile list(QString::fromUtf8(RsAccounts::AccountDirectory().c_str()) + "/simple-album.m3u8");
+	if(!list.open(QIODevice::WriteOnly))
+		return startPlayer(paths.first());
+	for(const QString& p: paths)
+		list.write(QDir::toNativeSeparators(p).toUtf8() + "\n");
+	list.close();
+	return startPlayer(list.fileName(), paths.first());
 }
 
 void SimpleDownloadsPage::play()
@@ -3416,20 +3465,16 @@ void SimpleMediaPage::open()
 	}
 	if(size_t(i) >= mMedia.size())
 		return;
-	QString play = mMedia[i].path;
+	QStringList play = { mMedia[i].path };
 	if(mMedia[i].music && mMedia[i].series)
 	{
 		// A song of an album, then the next ones.
+		play.clear();
 		const std::vector<int> songs = together(mMedia[i].key);
-		QFile list(QString::fromUtf8(RsAccounts::AccountDirectory().c_str()) + "/simple-album.m3u8");
-		if(list.open(QIODevice::WriteOnly))
-		{
-			for(auto s = std::find(songs.begin(), songs.end(), i); s != songs.end(); ++s)
-				list.write(QDir::toNativeSeparators(mMedia[*s].path).toUtf8() + "\n");
-			play = list.fileName();
-		}
+		for(auto s = std::find(songs.begin(), songs.end(), i); s != songs.end(); ++s)
+			play << mMedia[*s].path;
 	}
-	if(!startPlayer(play, mMedia[i].path))
+	if(!startPlayer(play))
 		QMessageBox::warning(this, tr("Play"), tr("No program found to play \"%1\".").arg(it->toolTip()));
 }
 
@@ -4352,7 +4397,9 @@ void SimpleSearchPage::showCount()
 	for(const Found& o: mHidden)
 		others.insert(o.hash);
 
-	if(files && album)
+	if(files && album && mSeason == ALBUM_COPIES)
+		mInfo->setText(tr("%1 files found. Each line is one copy of the album, its files were made together.").arg(files));
+	else if(files && album)
 		mInfo->setText(tr("%1 files found. Download takes the best one of each song, Choose shows the others.").arg(files));
 	else if(files && seriesView())
 		mInfo->setText(tr("%1 files found. Download takes the best one in your language, Choose shows the others.").arg(files));
@@ -4553,8 +4600,8 @@ void SimpleSearchPage::placeInAlbums(MusicFile& file, size_t first)
 	for(size_t i = first; i < mFilms.size(); ++i)
 	{
 		Film& f = mFilms[i];
-		const SimpleMusic::Place place = file.parts.placeIn(f.music);
-		if(place.stated && SimpleMusic::isWholeAlbum(file.name, file.size))
+		const SimpleMusic::Place place = file.parts.placeIn(f.music, file.size);
+		if(place.whole)
 			++f.whole;
 		else if(place.track >= 0)
 		{
@@ -4586,7 +4633,7 @@ void SimpleSearchPage::lookForAlbums()
 		const Found f = mArrived.back();
 		mArrived.pop_back();
 		const QString name = QString::fromUtf8(f.name.c_str()), h = QString::fromStdString(f.hash.toStdString());
-		if(!SimpleMusic::isAudio(name) || mMusic.contains(h))
+		if((!SimpleMusic::isAudio(name) && !SimpleMusic::isArchive(name)) || mMusic.contains(h))
 			continue;
 		placeInAlbums(*mMusic.insert(h, { name, f.size, SimpleMusic::FileName(name), {} }), 0);
 	}
@@ -4617,7 +4664,7 @@ bool SimpleSearchPage::addUnknownAlbums()
 	for(const MusicFile& m: mMusic)
 	{
 		SimpleMusic::Said s;
-		if(!m.albums.isEmpty() || !SimpleMusic::said(m.name, s) || SimpleMusic::key(s.album).isEmpty())
+		if(!m.albums.isEmpty() || !SimpleMusic::isAudio(m.name) || !SimpleMusic::said(m.name, s) || SimpleMusic::key(s.album).isEmpty())
 			continue;
 		Group& g = groups[SimpleMusic::key(s.album)];
 		g.album = s.album;
@@ -4692,10 +4739,10 @@ void SimpleSearchPage::showAlbums()
 void SimpleSearchPage::addAlbumFile(const Found& f)
 {
 	const QString name = QString::fromUtf8(f.name.c_str());
-	if(!SimpleMusic::isAudio(name))
+	if(!SimpleMusic::isAudio(name) && !SimpleMusic::isArchive(name))
 		return;
-	const SimpleMusic::Place place = SimpleMusic::FileName(name).placeIn(mFilms[mFilm].music);
-	if(place.stated || (place.track >= 0 && !SimpleMusic::isWholeAlbum(name, f.size)))
+	const SimpleMusic::Place place = SimpleMusic::FileName(name).placeIn(mFilms[mFilm].music, f.size);
+	if(place.stated || place.track >= 0)
 		addEpisodeFile(f, false);
 	else
 		mHidden.push_back(f);
@@ -4751,16 +4798,14 @@ void SimpleSearchPage::addEpisodeFile(const Found& f, bool other)
 	e.sources[f.query] = 1;
 	if(albumView())
 	{
-		const SimpleMusic::Place place = SimpleMusic::FileName(file).placeIn(mFilms[mFilm].music);
-		e.stated = place.stated;
-		if(!other && SimpleMusic::isWholeAlbum(file, f.size))
-			e.season = WHOLE_ALBUM;
-		else if(!other && place.track >= 0)
+		if(!other)
+			e.place = SimpleMusic::FileName(file).placeIn(mFilms[mFilm].music, f.size);
+		if(e.place.whole)
+			e.season = ALBUM_COPIES;
+		else if(e.place.track >= 0)
 		{
 			e.season = 1;
-			e.episode = place.track + 1;
-			e.copy = SimpleMusic::copyOf(file, mFilms[mFilm].music.tracks[place.track]);
-			mCopies[e.copy].insert(place.track);
+			e.episode = e.place.track + 1;
 		}
 	}
 	else if(!other && !episodeOf(e.name, e.season, e.episode))
@@ -4771,7 +4816,8 @@ void SimpleSearchPage::addEpisodeFile(const Found& f, bool other)
 			e.season = season;	// a whole season in one file
 	}
 	mEpisodeFiles.insert(h, e);
-	mBySeason[e.season][episodeKey(e.episode, h)] << h;
+	if(!albumView() || e.season != ALBUM_COPIES)	// those are in mCopies
+		mBySeason[e.season][episodeKey(e.episode, h)] << h;
 }
 
 // How well a file suits someone who speaks this language, from what its name says: 3 in it, 2 with its subtitles,
@@ -4806,12 +4852,11 @@ QString SimpleSearchPage::bestFile(const QStringList& hashes) const
 	if(albumView())	// all of one same copy if possible: the one that has the most songs
 	{
 		static const uint64_t HUGE_SONG = 60ull << 20;	// studio masters: ten times larger for the same music
-		auto songs = [this](const EpisodeFile& f) { const auto c = mCopies.find(f.copy); return c == mCopies.end()? size_t(0) : c->second.size(); };
 		QString best;
 		for(const QString& h: hashes)
 		{
 			const EpisodeFile a = mEpisodeFiles.value(h), b = mEpisodeFiles.value(best);
-			if(best.isEmpty() || ((a.size > HUGE_SONG) != (b.size > HUGE_SONG)? a.size <= HUGE_SONG : songs(a) != songs(b)? songs(a) > songs(b) : a.stated != b.stated? a.stated : a.count() != b.count()? a.count() > b.count() : a.size > b.size))
+			if(best.isEmpty() || ((a.size > HUGE_SONG) != (b.size > HUGE_SONG)? a.size <= HUGE_SONG : mCopySongs.value(h) != mCopySongs.value(best)? mCopySongs.value(h) > mCopySongs.value(best) : a.place.stated != b.place.stated? a.place.stated : a.count() != b.count()? a.count() > b.count() : a.size > b.size))
 				best = h;
 		}
 		return best;
@@ -4852,13 +4897,27 @@ QStringList SimpleSearchPage::bestFilesOfSeason(uint64_t *size) const
 QString SimpleSearchPage::seasonName(int season) const
 {
 	if(albumView())
-		return season == 1? tr("Songs") : season == WHOLE_ALBUM? tr("Whole album in one file") : tr("Other files");
+		return season == ALBUM_COPIES? tr("Whole album") : season == 1? tr("Song by song") : tr("Other files");
 	return season == SEASON_OTHER? tr("Other files") : season == 0? tr("Specials") : tr("Season %1").arg(season);
 }
 
 void SimpleSearchPage::showSeasons()
 {
 	QList<int> seasons;
+	if(albumView())
+	{
+		std::vector<SimpleMusic::AlbumFile> files;
+		for(auto f = mEpisodeFiles.constBegin(); f != mEpisodeFiles.constEnd(); ++f)
+			files.push_back({ f.key(), f->name, f->size, f->count(), f->place });
+		std::sort(files.begin(), files.end(), [](const SimpleMusic::AlbumFile& a, const SimpleMusic::AlbumFile& b) { return a.id < b.id; });	// the same order each time
+		mCopies = SimpleMusic::copiesOf(mFilms[mFilm].music, files);
+		mCopySongs.clear();
+		for(const SimpleMusic::Copy& c: mCopies)
+			for(const auto& song: c.songs)
+				mCopySongs[song.second] = int(c.songs.size());
+		if(!mCopies.empty())
+			seasons << ALBUM_COPIES;
+	}
 	for(const auto& s: mBySeason)
 		seasons << s.first;
 	for(const auto& s: mSeasonInfo)
@@ -4876,7 +4935,7 @@ void SimpleSearchPage::showSeasons()
 				season = s.first;
 		if(season == SEASON_OTHER && mBySeason.count(0))
 			season = 0;
-		if(mBySeason.empty() && !seasons.isEmpty())
+		if((mBySeason.empty() || !mCopies.empty()) && !seasons.isEmpty())
 			season = seasons.first();
 	}
 	if(season != mSeason)
@@ -4905,7 +4964,7 @@ void SimpleSearchPage::showSeasons()
 					mEpisodes->clear();
 				}
 				// Later: the buttons may be made again, this one included.
-				QTimer::singleShot(0, this, [this]() { showSeasons(); });
+				QTimer::singleShot(0, this, [this]() { showSeasons(); showCount(); });
 			});
 		}
 	}
@@ -4931,13 +4990,8 @@ void SimpleSearchPage::showSeasons()
 	showEpisodes();
 }
 
-void SimpleSearchPage::fillEpisodeRow(QTreeWidgetItem *row, const EpisodeFile& f) const
+static void setRowFiles(QTreeWidgetItem *row, const QString& h)
 {
-	row->setText(EP_COL_FILE, f.name);
-	row->setToolTip(EP_COL_FILE, f.name);
-	row->setText(EP_COL_SIZE, misc::friendlyUnit(f.size));
-	row->setText(EP_COL_SOURCES, QString::number(f.count()));
-	const QString h = QString::fromStdString(f.hash.toStdString());
 	row->setData(EP_COL_NAME, ROLE_HASH, h);
 	if(QWidget *w = row->treeWidget()? row->treeWidget()->itemWidget(row, EP_COL_GET) : nullptr)
 		for(QPushButton *b: w->findChildren<QPushButton*>())
@@ -4946,13 +5000,97 @@ void SimpleSearchPage::fillEpisodeRow(QTreeWidgetItem *row, const EpisodeFile& f
 				b->setProperty(BUTTON_HASH, h);	// a better file came for this episode
 				b->setProperty(BUTTON_STATE, 0);
 			}
+}
+
+void SimpleSearchPage::fillEpisodeRow(QTreeWidgetItem *row, const EpisodeFile& f) const
+{
+	row->setText(EP_COL_FILE, f.name);
+	row->setToolTip(EP_COL_FILE, f.name);
+	row->setText(EP_COL_SIZE, misc::friendlyUnit(f.size));
+	row->setText(EP_COL_SOURCES, QString::number(f.count()));
+	const QString h = QString::fromStdString(f.hash.toStdString());
+	setRowFiles(row, h);
 	if(!row->data(EP_COL_GET, ROLE_EPISODE_FILES).toInt())
 		row->setSizeHint(EP_COL_GET, QSize(210, 34));	// its buttons come when the row shows
+}
+
+// One row for the files that were made together, its songs under it.
+void SimpleSearchPage::showAlbumCopies()
+{
+	QStringList before, now;
+	for(int i = 0; i < mEpisodes->topLevelItemCount(); ++i)
+		before << mEpisodes->topLevelItem(i)->data(EP_COL_NAME, ROLE_EPISODE_KEY).toString();
+	for(const SimpleMusic::Copy& c: mCopies)
+		now << c.id;
+	if(before != now)
+	{
+		// Another order: made again, the open ones stay open.
+		QSet<QString> open;
+		for(int i = 0; i < mEpisodes->topLevelItemCount(); ++i)
+			if(mEpisodes->topLevelItem(i)->isExpanded())
+				open.insert(before[i]);
+		const int scrolled = mEpisodes->verticalScrollBar()->value();
+		mEpisodes->clear();
+		for(const QString& id: now)
+		{
+			QTreeWidgetItem *row = new QTreeWidgetItem(mEpisodes);
+			row->setData(EP_COL_NAME, ROLE_EPISODE_KEY, id);
+			row->setSizeHint(EP_COL_GET, QSize(210, 34));
+			row->setData(EP_COL_FILE, ROLE_EPISODE_KEY, open.contains(id));	// once it has its songs
+		}
+		mEpisodes->verticalScrollBar()->setValue(scrolled);
+	}
+
+	const QStringList& tracks = mFilms[mFilm].music.tracks;
+	for(size_t i = 0; i < mCopies.size(); ++i)
+	{
+		const SimpleMusic::Copy& c = mCopies[i];
+		QTreeWidgetItem *row = mEpisodes->topLevelItem(int(i));
+		const QString suffix = QFileInfo(mEpisodeFiles.value(c.songs.empty()? c.file : c.songs.begin()->second).name).suffix().toUpper();
+		row->setText(EP_COL_NAME, !c.songs.empty()? tr("%1 of %2 songs").arg(c.songs.size()).arg(tracks.size()) : c.archive? tr("Archive (%1)").arg(suffix) :
+		                          c.disc? tr("Disc %1 in one file").arg(c.disc) : tr("One file"));
+		const QString name = c.songs.empty()? c.name : (c.name.isEmpty()? mFilms[mFilm].music.title : c.name) + " - " + suffix;
+		row->setText(EP_COL_FILE, name);
+		row->setToolTip(EP_COL_FILE, name);
+		row->setText(EP_COL_SIZE, misc::friendlyUnit(c.size));
+		row->setText(EP_COL_SOURCES, QString::number(c.sources));
+
+		QStringList hashes;
+		int at = 0;
+		for(const auto& song: c.songs)
+		{
+			hashes << song.second;
+			if(at >= row->childCount())
+				row->addChild(new QTreeWidgetItem);
+			QTreeWidgetItem *child = row->child(at++);
+			fillEpisodeRow(child, mEpisodeFiles.value(song.second));
+			child->setText(EP_COL_NAME, mEpisodes->fontMetrics().elidedText(QString("%1. %2").arg(song.first + 1).arg(tracks[song.first]), Qt::ElideRight, 2 * LONGEST_SONG / 3));
+		}
+		while(row->childCount() > at)
+			delete row->child(at);
+		setRowFiles(row, c.songs.empty()? c.file : hashes.join(','));
+		if(row->data(EP_COL_FILE, ROLE_EPISODE_KEY).toBool())
+		{
+			row->setData(EP_COL_FILE, ROLE_EPISODE_KEY, false);
+			row->setExpanded(true);
+		}
+	}
+	mGetSeason->hide();	// each row has its button
+	mButtonsTimer->start();
 }
 
 // Brings the rows up to date without making them again: the selection and the open episodes stay.
 void SimpleSearchPage::showEpisodes()
 {
+	if(albumView())
+	{
+		mEpisodes->headerItem()->setText(EP_COL_NAME, mSeason == ALBUM_COPIES? tr("Album") : tr("Song"));
+		if(mSeason == ALBUM_COPIES)
+		{
+			showAlbumCopies();
+			return;
+		}
+	}
 	std::map<QString,QStringList> episodes;
 	const auto found = mBySeason.find(mSeason);
 	if(found != mBySeason.end())
@@ -4988,13 +5126,12 @@ void SimpleSearchPage::showEpisodes()
 				if(!i.date.isEmpty() || !i.summary.isEmpty())
 					row->setToolTip(EP_COL_NAME, "<p>" + (i.date.isEmpty()? QString() : i.date.toHtmlEscaped() + "<br>") + i.summary.toHtmlEscaped() + "</p>");
 			}
-			static const int LONGEST = 300;	// the other columns need their place
-			row->setText(EP_COL_NAME, mEpisodes->fontMetrics().elidedText(name, Qt::ElideRight, LONGEST));
+			row->setText(EP_COL_NAME, mEpisodes->fontMetrics().elidedText(name, Qt::ElideRight, LONGEST_SONG));
 			if(row->text(EP_COL_NAME) != name && row->toolTip(EP_COL_NAME).isEmpty())
 				row->setToolTip(EP_COL_NAME, name);
 		}
 		else
-			row->setText(EP_COL_NAME, mSeason == SEASON_OTHER? tr("Other") : mSeason == WHOLE_ALBUM? tr("Whole album") : tr("Whole season or other"));
+			row->setText(EP_COL_NAME, mSeason == SEASON_OTHER? tr("Other") : tr("Whole season or other"));
 
 		if(e.second.isEmpty())
 		{
@@ -5057,10 +5194,11 @@ void SimpleSearchPage::showEpisodeButtons()
 		QList<QPushButton*> buttons = { downloadButton(it, mGet, mInfo, it->data(EP_COL_NAME, ROLE_HASH).toString()) };
 		if(files > 1)
 		{
-			QPushButton *choose = new QPushButton(tr("Choose (%1)").arg(files - 1));
+			const bool copy = albumView() && mSeason == ALBUM_COPIES;
+			QPushButton *choose = new QPushButton((copy? tr("Songs (%1)") : tr("Choose (%1)")).arg(files - 1));
 			choose->setObjectName("row");
 			choose->setFocusPolicy(Qt::NoFocus);
-			choose->setToolTip(albumView()? tr("Show all the files of this song") : tr("Show all the files of this episode"));
+			choose->setToolTip(copy? tr("Show the songs of this copy") : albumView()? tr("Show all the files of this song") : tr("Show all the files of this episode"));
 			connect(choose, &QPushButton::clicked, this, [this,it]()
 			{
 				mSeasonChosen = true;

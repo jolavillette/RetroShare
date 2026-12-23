@@ -168,8 +168,7 @@ private:
 		uint64_t size;
 		int season, episode;
 		std::map<int,int> sources;	// by query, as in addResult()
-		bool stated = false;	// its name says the album
-		QString copy;	// what the songs of one same copy of an album have in common in their names
+		SimpleMusic::Place place;	// in the album
 		int count() const { int n = 0; for(const auto& s: sources) n = std::max(n, s.second); return n; }
 	};
 	struct EpisodeInfo { QString title, summary, date; };
@@ -195,6 +194,7 @@ private:
 	void showSeasons();	// the buttons, then the episodes of the season chosen
 	void showEpisodes();
 	void showEpisodeButtons();
+	void showAlbumCopies();
 	void fillEpisodeRow(QTreeWidgetItem *row, const EpisodeFile& f) const;
 	QString bestFile(const QStringList& hashes) const;
 	QStringList bestFilesOfSeason(uint64_t *size) const;
@@ -262,7 +262,8 @@ private:
 	QString mKind;	// "all", "films", "series", "music" or "other"
 	bool mAllFiles;	// every file with the words, whatever the kind
 	std::vector<Film> mFilms;
-	std::map<QString,std::set<int>> mCopies;	// of the album shown: the songs that each copy has
+	std::vector<SimpleMusic::Copy> mCopies;	// of the album shown: the files that were made together, the best first
+	QHash<QString,int> mCopySongs;	// by hash: how many songs its copy has
 	QHash<QString,MusicFile> mMusic;	// by hash, all that came for this search
 	size_t mAlbumsPlaced = 0;	// the files were compared with these ones, the first of mFilms
 	int mFilm;	// the one whose files are shown, -1 for none
