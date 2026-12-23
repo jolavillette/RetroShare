@@ -28,6 +28,7 @@
 #include <map>
 #include <set>
 
+#include "SimpleMusic.h"
 #include "retroshare/rstypes.h"
 #include "retroshare/rsfiles.h"
 #include "retroshare/rsevents.h"
@@ -149,6 +150,11 @@ private:
 		bool sure = false;	// and that file has its year
 		bool wide = false;	// that picture is wider than high: the title only
 		QByteArray data;	// the poster once it came
+		bool album = false;	// a music album, shown as a series of one season: its songs are the episodes
+		SimpleMusic::Album music;
+		std::set<int> found;	// its songs that have a file
+		int stated = 0;	// files whose name says this album
+		int whole = 0;	// files that are the whole album
 		QString title(bool french) const;	// as shown: without what is in brackets
 	};
 	struct Found { RsFileHash hash; std::string name; uint64_t size; int query; };
@@ -162,6 +168,8 @@ private:
 		uint64_t size;
 		int season, episode;
 		std::map<int,int> sources;	// by query, as in addResult()
+		bool stated = false;	// its name says the album
+		QString copy;	// what the songs of one same copy of an album have in common in their names
 		int count() const { int n = 0; for(const auto& s: sources) n = std::max(n, s.second); return n; }
 	};
 	struct EpisodeInfo { QString title, summary, date; };
@@ -170,6 +178,20 @@ private:
 
 	bool seriesView() const { return mFilm >= 0 && mFilms[mFilm].series; }
 	void addEpisodeFile(const Found& f, bool other);
+	void addAlbumFile(const Found& f);
+
+	/// Music: the albums Wikipedia knows by these words, then the files that are songs of them.
+	struct MusicFile { QString name; quint64 size; SimpleMusic::FileName parts; QSet<int> albums; };
+	bool albumView() const { return mFilm >= 0 && mFilms[mFilm].album; }
+	void searchAlbums(const QString& query);
+	void askAlbums(const QString& lang, const QString& query);
+	void askAlbumPages(const QString& lang, const QStringList& titles, std::map<QString,Film> albums);
+	void albumsAnswered();
+	void lookForAlbums();
+	void placeInAlbums(MusicFile& file, size_t first);
+	bool addUnknownAlbums();
+	void showAlbums();
+	QString seasonName(int season) const;
 	void showSeasons();	// the buttons, then the episodes of the season chosen
 	void showEpisodes();
 	void showEpisodeButtons();
@@ -240,6 +262,9 @@ private:
 	QString mKind;	// "all", "films", "series", "music" or "other"
 	bool mAllFiles;	// every file with the words, whatever the kind
 	std::vector<Film> mFilms;
+	std::map<QString,std::set<int>> mCopies;	// of the album shown: the songs that each copy has
+	QHash<QString,MusicFile> mMusic;	// by hash, all that came for this search
+	size_t mAlbumsPlaced = 0;	// the files were compared with these ones, the first of mFilms
 	int mFilm;	// the one whose files are shown, -1 for none
 	uint32_t mFilmsCount;	// answers to an older question about films are dropped
 	int mPending;	// Wikipedias still to answer
@@ -344,7 +369,9 @@ private slots:
 private:
 	QListWidgetItem *selectedItem() const;	// nullptr unless exactly one is selected
 
+	/// series: shown with others as one tile, the episodes of a series or the songs of a folder (music too).
 	struct Media { QString path; QString name; QString key; bool series; bool music; qint64 when; quint64 size; };
+	std::vector<int> together(const QString& key) const;	// the files of one tile, in their order
 
 	QLineEdit *mSearch;
 	QListWidget *mGrid;
@@ -356,7 +383,7 @@ private:
 	QListWidgetItem *mTile;	// that tile
 	QPushButton *mBack;
 	std::vector<Media> mMedia;	// latest first
-	QString mSeries;	// the series whose episodes are shown, by its key; empty for all
+	QString mSeries;	// the series or the album whose files are shown, by its key; empty for all
 	std::set<QString> mAsked;	// names looked up on the web since the start
 	int mLookups;
 	bool mLoading;
@@ -395,6 +422,7 @@ public:
 
 	/// films, series, music, games, software or other, from the name of a channel.
 	static QString guessCategory(const QString& name);
+	void showChannel(const QString& id);
 
 protected:
 	void showEvent(QShowEvent *event) override;
@@ -411,6 +439,7 @@ private:
 
 	QTreeWidget *mList;	// columns: followed, name, category, latest post, friends following
 	std::vector<RsGroupMetaData> mChannels;	// the last list loaded
+	QString mWanted;	// the channel to select once the list is there
 	QComboBox *mCategory;
 	QPushButton *mFollow;
 	QLabel *mInfo;
@@ -427,6 +456,7 @@ class SimpleSettingsPage: public QWidget
 	Q_OBJECT
 public:
 	explicit SimpleSettingsPage(QWidget *parent = nullptr);
+	void showChannel(const QString& id);	// in the Channels tab
 
 signals:
 	/// The user goes to the classic interface.
@@ -440,6 +470,8 @@ private:
 	void checkKey(const QString& key, int tries);
 
 	QStackedWidget *mTabs;
+	SimpleChannelsPage *mChannels;
+	QPushButton *mChannelsTab;
 	QLineEdit *mKey;
 	QPushButton *mSave;
 	QPushButton *mRemove;
@@ -458,6 +490,7 @@ protected:
 
 private slots:
 	void showPage(int row);
+	void showChannel(const QString& id);
 	void backToClassic();
 	void countDownloads();
 
