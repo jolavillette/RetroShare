@@ -190,6 +190,8 @@ public:
     // Size of the requested window. rowCount() may still show the previous one
     // while the content of the new window is being fetched.
     uint32_t displayedNbPosts() const { return mDisplayedNbPosts ; }
+    // Words of the search filter. A reload of the same board keeps them, another board starts without.
+    const QStringList& filterStrings() const { return mFilterStrings ; }
     void clear() ;
 
     // AbstractItemModel functions.
