@@ -832,12 +832,14 @@ if(RS_SIMPLE_FIRST_START)
 		src/gui/simple/SimpleUi.h
 		src/gui/simple/SimpleWindow.h
 		src/gui/simple/SimpleWelcome.h
+		src/gui/simple/SimpleArchives.h
 		)
 	list(
 		APPEND RS_GUI_SOURCES
 		src/gui/simple/SimpleUi.cpp
 		src/gui/simple/SimpleWindow.cpp
 		src/gui/simple/SimpleWelcome.cpp
+		src/gui/simple/SimpleArchives.cpp
 		)
 	add_compile_definitions(RS_SIMPLE_FIRST_START)
 endif(RS_SIMPLE_FIRST_START)

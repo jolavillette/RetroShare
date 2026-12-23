@@ -57,6 +57,13 @@ inline bool isAudio(const QString& file)
 	return audio.contains(QFileInfo(file).suffix().toLower());
 }
 
+inline bool isVideo(const QString& file)
+{
+	static const QSet<QString> video = { "mkv", "mp4", "avi", "m4v", "mov", "mpg", "mpeg", "wmv", "webm", "ts", "m2ts", "vob",
+	                                     "ogm", "ogv", "flv", "divx", "iso" };
+	return video.contains(QFileInfo(file).suffix().toLower());
+}
+
 inline bool isLossless(const QString& file)
 {
 	static const QSet<QString> lossless = { "flac", "wav", "ape", "alac", "aiff" };

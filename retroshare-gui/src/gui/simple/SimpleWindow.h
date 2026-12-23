@@ -22,6 +22,7 @@
 #include <QDateTime>
 #include <QElapsedTimer>
 #include <QHash>
+#include <QImage>
 #include <QMainWindow>
 #include <QPixmap>
 #include <QWidget>
@@ -362,6 +363,8 @@ private slots:
 	void open();
 	void openFolder();
 	void deleteSelected();
+	void deleteArchive();
+	void showUnpacking();
 	void placeOnTile();
 	void back();
 	void selectionChanged();
@@ -371,7 +374,18 @@ private:
 	QListWidgetItem *selectedItem() const;	// nullptr unless exactly one is selected
 
 	/// series: shown with others as one tile, the episodes of a series or the songs of a folder (music too).
-	struct Media { QString path; QString name; QString key; bool series; bool music; qint64 when; quint64 size; };
+	/// archive: the one the file came out of, if it is still there; its own path for an archive with nothing to play in it.
+	struct Media
+	{
+		QString path; QString name; QString key; bool series; bool music; qint64 when; quint64 size;
+		QString top;	// the download folder it is in
+		QString archive;
+		QString cover;	// picture in the folder of an album
+	};
+	static void placeInAlbums(std::vector<Media>& found, const std::map<QString,QString>& unpacked, const std::map<QString,QString>& pictures);
+	static QString archiveLabel(const Media& m);
+	bool coverOf(const Media& m, QPixmap& cover) const;
+	void removeFiles(const QStringList& paths);
 	std::vector<int> together(const QString& key) const;	// the files of one tile, in their order
 
 	QLineEdit *mSearch;
@@ -388,6 +402,10 @@ private:
 	std::set<QString> mAsked;	// names looked up on the web since the start
 	int mLookups;
 	bool mLoading;
+	bool mAgain;	// to be read again once it is loaded
+	QPushButton *mDeleteArchive;
+	QString mArchive;	// the one the selected tile came out of
+	std::map<QString,QImage> mCovers;	// by path
 };
 
 /// The node's own invite, adding a friend from an invite, the friends and how they are connected.
@@ -490,6 +508,7 @@ class SimpleWindow: public QMainWindow
 	Q_OBJECT
 public:
 	explicit SimpleWindow(QWidget *parent = nullptr);
+	~SimpleWindow() override;
 
 protected:
 	void closeEvent(QCloseEvent *event) override;
@@ -504,4 +523,6 @@ private:
 	QListWidget *mMenu;
 	QPushButton *mSettings;	// at the bottom, apart from the menu
 	QStackedWidget *mPages;
+	void downloaded(const RsFileHash& hash);
+	RsEventsHandlerId_t mEvents;	// of the file transfer
 };

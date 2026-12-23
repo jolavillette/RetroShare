@@ -20,6 +20,8 @@
 
 #include "SimpleWindow.h"
 #include "SimpleUi.h"
+#include "SimpleArchives.h"
+#include "SimpleUnpack.h"
 
 #include <QApplication>
 #include <QClipboard>
@@ -125,7 +127,7 @@ static bool requestStreaming(const std::string& name, const RsFileHash& hash, ui
 static const QSize POSTER_SIZE(150, 210);
 static QPixmap drawnPoster(const QString& title);
 // The number of this version of the simple interface, shown under the menu.
-static const int SIMPLE_BUILD = 13;
+static const int SIMPLE_BUILD = 14;
 
 static QStringList plainWords(const QString& text);
 static bool hasWords(const QString& text, const QStringList& words);
@@ -140,12 +142,7 @@ static const int ROLE_COUNT = Qt::UserRole + 20;	// and the next ones: sources f
 static const QSize SEARCH_POSTER_SIZE(64, 64);	// square: a poster stands in it, a wide title logo stays readable
 static QPixmap searchPosterFor(const QString& file_name, const RsFileHash& hash);
 // Posters are looked up on the web for films and series only: a song or a source file may carry a film's name.
-static bool isVideo(const QString& file_name)
-{
-	static const QStringList video = { "mkv", "mp4", "avi", "m4v", "mov", "mpg", "mpeg", "wmv", "webm", "ts", "m2ts", "vob",
-	                                   "ogm", "ogv", "flv", "divx", "iso" };
-	return video.contains(QFileInfo(file_name).suffix().toLower());
-}
+using SimpleMusic::isVideo;
 // The poster of a download is kept in the profile, by file: it stays when the post or the search is gone.
 static const QSize DOWNLOAD_POSTER_SIZE(64, 64);
 static const int DOWNLOAD_WEB_LOOKUPS_AT_ONCE = 1;
@@ -1304,6 +1301,7 @@ bool SimpleSearchPage::request(const QString& name, const RsFileHash& hash, uint
 /*                                 Downloads                                  */
 /******************************************************************************/
 
+static const int ROLE_ARCHIVE = Qt::UserRole + 1;	// in DL_COL_STATE: the path of a finished archive
 enum { DL_COL_NAME = 0, DL_COL_PROGRESS = 1, DL_COL_SOURCES = 2, DL_COL_STATE = 3, DL_COL_DO = 4 };
 
 static QString stateInWords(const FileInfo& info)
@@ -1365,6 +1363,7 @@ SimpleDownloadsPage::SimpleDownloadsPage(QWidget *parent): QWidget(parent), mLoo
 		return it? pictureOfFile(it->text(DL_COL_NAME), hashOf(it)) : ShownPicture();
 	});
 	connect(mList, SIGNAL(itemSelectionChanged()), this, SLOT(updateButtons()));
+	connect(SimpleArchives::instance(), SIGNAL(changed()), this, SLOT(refresh()));
 
 	mTimer = new QTimer(this);
 	connect(mTimer, SIGNAL(timeout()), this, SLOT(refresh()));
@@ -1401,7 +1400,11 @@ void SimpleDownloadsPage::updateButtons()
 	mPause->setEnabled(!rows.isEmpty());
 	mPause->setText(allPaused(rows)? tr("Resume") : tr("Pause"));
 	mCancel->setEnabled(!rows.isEmpty());
-	mPlay->setEnabled(mList->selectedItems().size() == 1);
+	const QTreeWidgetItem *one = mList->selectedItems().size() == 1? mList->selectedItems().first() : nullptr;
+	const QString archive = one? one->data(DL_COL_STATE, ROLE_ARCHIVE).toString() : QString();
+	const SimpleArchives::State unpacked = archive.isEmpty()? SimpleArchives::PACKED : SimpleArchives::instance()->stateOf(archive);
+	mPlay->setEnabled(one && unpacked != SimpleArchives::WAITING && unpacked != SimpleArchives::UNPACKING);
+	mPlay->setText(archive.isEmpty()? tr("Play") : unpacked == SimpleArchives::UNPACKED? tr("Open") : tr("Extract"));
 }
 
 void SimpleDownloadsPage::refresh()
@@ -1466,15 +1469,28 @@ void SimpleDownloadsPage::refresh()
 		it->setToolTip(DL_COL_NAME, it->text(DL_COL_NAME));
 		it->setToolTip(DL_COL_STATE, info.downloadStatus == FT_STATE_WAITING? tr("RetroShare keeps trying") : QString());
 		it->setData(DL_COL_STATE, Qt::UserRole, info.downloadStatus);
+		const QString path = QString::fromUtf8(info.path.c_str());
+		const bool archive = done && SimpleArchives::available() && SimpleUnpack::isArchive(path) && QFileInfo::exists(path);
+		const SimpleArchives::State unpacked = archive? SimpleArchives::instance()->stateOf(path) : SimpleArchives::PACKED;
+		it->setData(DL_COL_STATE, ROLE_ARCHIVE, archive? path : QString());
+		if(archive && unpacked != SimpleArchives::PACKED)
+			it->setText(DL_COL_STATE, SimpleArchives::instance()->inWords(path));
 
 		// The buttons of the row, made again only when they change.
 		const bool playable = info.downloadStatus == FT_STATE_COMPLETE || info.transfered > 0;
-		const int buttons = (info.downloadStatus == FT_STATE_COMPLETE? 1 : info.downloadStatus == FT_STATE_PAUSED? 2 : 3) + (playable? 10 : 0);
+		const int buttons = archive? 100 + unpacked : (info.downloadStatus == FT_STATE_COMPLETE? 1 : info.downloadStatus == FT_STATE_PAUSED? 2 : 3) + (playable? 10 : 0);
 		if(it->data(DL_COL_DO, Qt::UserRole).toInt() != buttons)
 		{
 			it->setData(DL_COL_DO, Qt::UserRole, buttons);
 			QList<QPushButton*> row;
-			if(playable)
+			if(archive)
+			{
+				if(unpacked == SimpleArchives::UNPACKED)
+					row << rowButton(it, mPlay, tr("Open"));
+				else if(unpacked == SimpleArchives::PACKED || unpacked == SimpleArchives::FAILED)
+					row << rowButton(it, mPlay, tr("Extract"));
+			}
+			else if(playable)
 				row << rowButton(it, mPlay, tr("Play"));
 			if(info.downloadStatus != FT_STATE_COMPLETE)
 				row << rowButton(it, mPause, info.downloadStatus == FT_STATE_PAUSED? tr("Resume") : tr("Pause")) << rowButton(it, mCancel, tr("Cancel"));
@@ -1670,11 +1686,38 @@ static bool startPlayer(const QStringList& paths)
 	return startPlayer(list.fileName(), paths.first());
 }
 
+// The music or the videos of an archive in the player, anything else in the file manager.
+static void openUnpacked(const QString& archive)
+{
+	const QString folder = SimpleUnpack::folderOf(archive);
+	QStringList media;
+	QDirIterator it(folder, QDir::Files, QDirIterator::Subdirectories);
+	while(it.hasNext() && media.size() < 1000)
+	{
+		const QString file = it.next();
+		if(SimpleMusic::isAudio(file) || isVideo(file))
+			media << file;
+	}
+	std::sort(media.begin(), media.end(), [](const QString& a, const QString& b) { return a.compare(b, Qt::CaseInsensitive) < 0; });
+	if(!startPlayer(media))
+		QDesktopServices::openUrl(QUrl::fromLocalFile(folder));
+}
+
 void SimpleDownloadsPage::play()
 {
 	const QList<QTreeWidgetItem*> rows = mList->selectedItems();
 	if(rows.size() != 1)
 		return;
+	const QString archive = rows.first()->data(DL_COL_STATE, ROLE_ARCHIVE).toString();
+	if(!archive.isEmpty())
+	{
+		if(SimpleArchives::instance()->stateOf(archive) == SimpleArchives::UNPACKED)
+			openUnpacked(archive);
+		else
+			SimpleArchives::instance()->unpack(archive);
+		refresh();
+		return;
+	}
 	const RsFileHash hash = hashOf(rows.first());
 	FileInfo info;
 	if(hash.isNull() || !rsFiles || !rsFiles->FileDetails(hash, RS_FILE_HINTS_DOWNLOAD, info))
@@ -3124,7 +3167,7 @@ static const int ROLE_MEDIA_KEY = Qt::UserRole + 1;
 static const int ROLE_MEDIA_ID = Qt::UserRole + 3;	// the path of the file, the key of the series
 static const int ROLE_MEDIA_NAME = Qt::UserRole + 2;	// still to look up on the web, else empty
 
-SimpleMediaPage::SimpleMediaPage(QWidget *parent): QWidget(parent), mOnTile(nullptr), mTile(nullptr), mLookups(0), mLoading(false)
+SimpleMediaPage::SimpleMediaPage(QWidget *parent): QWidget(parent), mOnTile(nullptr), mTile(nullptr), mLookups(0), mLoading(false), mAgain(false)
 {
 	QVBoxLayout *l = new QVBoxLayout(this);
 	l->addWidget(makeTitle(tr("My media")));
@@ -3159,13 +3202,22 @@ SimpleMediaPage::SimpleMediaPage(QWidget *parent): QWidget(parent), mOnTile(null
 	mPlay->setObjectName("primary");
 	mPlay->setEnabled(false);
 	mFolder = new QPushButton(tr("Open the folder"));
+	mDeleteArchive = new QPushButton;
+	mDeleteArchive->setToolTip(tr("What was extracted from it stays. Your friends can no longer download the archive from you."));
+	mDeleteArchive->hide();
 	buttons->addWidget(mPlay);
 	buttons->addStretch(1);
+	buttons->addWidget(mDeleteArchive);
 	buttons->addWidget(mDelete);
 	buttons->addWidget(mFolder);
 	l->addLayout(buttons);
 
-	addMenu(mGrid, { mPlay, mDelete, mFolder });
+	addMenu(mGrid, { mPlay, mDelete, mDeleteArchive, mFolder });
+	connect(mDeleteArchive, SIGNAL(clicked()), this, SLOT(deleteArchive()));
+	connect(SimpleArchives::instance(), SIGNAL(changed()), this, SLOT(refresh()));
+	QTimer *percent = new QTimer(this);
+	connect(percent, SIGNAL(timeout()), this, SLOT(showUnpacking()));
+	percent->start(1000);
 	mGrid->viewport()->installEventFilter(this);
 	connect(mGrid->verticalScrollBar(), SIGNAL(valueChanged(int)), this, SLOT(placeOnTile()), Qt::QueuedConnection);
 	connect(mSearch, SIGNAL(textChanged(QString)), this, SLOT(fill()));
@@ -3181,26 +3233,80 @@ SimpleMediaPage::SimpleMediaPage(QWidget *parent): QWidget(parent), mOnTile(null
 			return ShownPicture();
 		const QString key = it->data(ROLE_MEDIA_KEY).toString();	// the episodes of a series have its poster
 		for(const Media& m: mMedia)
-			if(m.key == key && !m.music)
+			if(m.key == key && !m.music && m.path != m.archive)
 				return pictureOfFile(QFileInfo(m.path).fileName(), RsFileHash());
 		return ShownPicture();
 	});
 	connect(mGrid, SIGNAL(itemSelectionChanged()), this, SLOT(selectionChanged()));
 }
 
+static bool isCover(const QString& file)
+{
+	static const QRegularExpression cover("^(cover|folder|front|albumart.*|.*[ _(-](cover|front)\\)?)\\.(jpe?g|png)$", QRegularExpression::CaseInsensitiveOption);
+	return cover.match(file).hasMatch();
+}
+
+// The songs of a folder are an album, "CD1" and "CD2" in it too. In a folder of several albums, or of several
+// archives of one album, each is shown apart.
+void SimpleMediaPage::placeInAlbums(std::vector<Media>& found, const std::map<QString,QString>& unpacked, const std::map<QString,QString>& pictures)
+{
+	static const QRegularExpression disc("^(cd|dis[ck]|disque|side|face|vol(ume)?)\\W*[0-9a-d]{1,2}\\b", QRegularExpression::CaseInsensitiveOption);
+	std::map<QString,std::set<QString>> albums;	// first folder, the album folders in it
+	std::vector<QString> folder(found.size());
+	for(size_t i = 0; i < found.size(); ++i)
+	{
+		const Media& m = found[i];
+		QStringList parts = QDir(m.top).relativeFilePath(m.path).split('/');
+		parts.removeLast();
+		if(!m.music || parts.isEmpty())
+			continue;
+		while(parts.size() > 1 && disc.match(parts.last()).hasMatch())
+			parts.removeLast();
+		folder[i] = m.top + '/' + parts.join('/');
+		albums[m.top + '/' + parts.first()].insert(folder[i]);
+	}
+	for(size_t i = 0; i < found.size(); ++i)
+	{
+		Media& m = found[i];
+		if(folder[i].isEmpty())
+			continue;
+		const QString first = m.top + '/' + folder[i].mid(m.top.length() + 1).section('/', 0, 0);
+		const std::set<QString>& all = albums[first];
+		// Songs beside the folders: these are parts of the album, unless they come from an archive.
+		if(all.size() == 1 || (all.count(first) && !unpacked.count(folder[i])))
+			folder[i] = first;
+		m.series = true;
+		m.name = QFileInfo(folder[i]).fileName();
+		m.key = "album " + (folder[i] == first? m.name : folder[i].mid(m.top.length() + 1));
+		if(!m.name.contains(' '))
+			m.name.replace('_', ' ');
+
+		for(QString d = QFileInfo(m.path).absolutePath(); m.cover.isEmpty() && d.length() > m.top.length(); d = QFileInfo(d).absolutePath())
+			if(pictures.count(d))
+				m.cover = pictures.at(d);
+	}
+}
+
 // What is in the download folder now: files moved or deleted since are no longer there.
 void SimpleMediaPage::refresh()
 {
 	if(!rsFiles || mLoading)
+	{
+		mAgain = mLoading;	// something changed since it started
 		return;
+	}
 	mLoading = true;
+	mAgain = false;
 	const QStringList dirs = mediaFolders();
+	const std::map<QString,QImage> covers = mCovers;
 	QPointer<SimpleMediaPage> self(this);
 
 	// A slow or sleeping disk must not freeze the window.
-	RsThread::async([self,dirs]()
+	RsThread::async([self,dirs,covers]()
 	{
-		std::vector<Media> found;
+		std::vector<Media> found, archives;
+		std::map<QString,QString> pictures;	// folder, its cover
+		std::map<QString,QString> unpacked;	// folder, the archive it comes from
 		QSet<QString> known;	// a folder may be inside another
 		for(const QString& dir: dirs)
 		{
@@ -3209,9 +3315,31 @@ void SimpleMediaPage::refresh()
 			{
 				it.next();
 				const QFileInfo f = it.fileInfo();
-				if(known.contains(f.absoluteFilePath()))
+				if(known.contains(f.absoluteFilePath()) || f.absolutePath().contains(".extracting"))
 					continue;
 				known.insert(f.absoluteFilePath());
+				if(isCover(f.fileName()))
+				{
+					QString& cover = pictures[f.absolutePath()];
+					if(cover.isEmpty() || f.fileName().startsWith("cover", Qt::CaseInsensitive))
+						cover = f.absoluteFilePath();
+					continue;
+				}
+				if(SimpleUnpack::isArchive(f.fileName()) && SimpleArchives::available())
+				{
+					Media a;
+					a.path = a.archive = f.absoluteFilePath();
+					a.name = QFileInfo(SimpleUnpack::folderOf(a.path)).fileName().replace('_', ' ');
+					a.key = "archive " + a.path;
+					a.series = a.music = false;
+					a.when = f.lastModified().toSecsSinceEpoch();
+					a.size = 0;
+					for(const QString& v: SimpleUnpack::volumes(a.path))
+						a.size += QFileInfo(v).size();
+					unpacked[SimpleUnpack::folderOf(a.path)] = a.path;
+					archives.push_back(a);
+					continue;
+				}
 				const bool song = SimpleMusic::isAudio(f.fileName());
 				if(!song && !isVideo(f.fileName()))
 					continue;
@@ -3222,28 +3350,75 @@ void SimpleMediaPage::refresh()
 				m.series = !song && kind == "series";
 				m.music = song;
 				m.key = seriesKey(m.name);
-				const QString inside = QDir(dir).relativeFilePath(m.path);
-				if(song && inside.contains('/'))
-				{
-					m.series = true;	// the songs of an album
-					m.name = inside.section('/', 0, 0);
-					m.key = "album " + m.name;
-				}
+				m.top = dir;
 				m.when = f.lastModified().toSecsSinceEpoch();
 				m.size = f.size();
 				found.push_back(m);
 			}
 		}
+
+		// What comes from an archive that is still there, and the archives with nothing to play in them.
+		std::set<QString> with_media;
+		for(Media& m: found)
+			for(QString d = QFileInfo(m.path).absolutePath(); d.length() > m.top.length(); d = QFileInfo(d).absolutePath())
+			{
+				const auto from = unpacked.find(d);
+				if(from == unpacked.end())
+					continue;
+				if(m.archive.isEmpty())
+					m.archive = from->second;
+				with_media.insert(from->second);
+			}
+		placeInAlbums(found, unpacked, pictures);
+		for(const Media& a: archives)
+			if(!with_media.count(a.path))
+				found.push_back(a);
+
+		std::map<QString,QImage> images;
+		for(const Media& m: found)
+			if(!m.cover.isEmpty() && !images.count(m.cover))
+			{
+				const auto kept = covers.find(m.cover);
+				images[m.cover] = kept != covers.end()? kept->second : QImage(m.cover).scaled(POSTER_SIZE, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+			}
 		std::sort(found.begin(), found.end(), [](const Media& a, const Media& b) { return a.when > b.when; });
-		RsQThreadUtils::postToObject([self,found]()
+		RsQThreadUtils::postToObject([self,found,images]()
 		{
 			if(!self)
 				return;
 			self->mLoading = false;
 			self->mMedia = found;
+			self->mCovers = images;
 			self->fill();
+			if(self->mAgain)
+				self->refresh();
 		}, qApp);
 	});
+}
+
+// The picture in the album's folder, else the one of the page it was downloaded from.
+bool SimpleMediaPage::coverOf(const Media& m, QPixmap& cover) const
+{
+	const auto kept = mCovers.find(m.cover);
+	if(kept != mCovers.end() && !kept->second.isNull())
+		cover = QPixmap::fromImage(kept->second);
+	return !cover.isNull() || cover.load(webPosterFile(m.key)) || cover.load(webPosterFile(m.key.section('/', 0, 0)));
+}
+
+QString SimpleMediaPage::archiveLabel(const Media& m)
+{
+	const QString state = SimpleArchives::instance()->inWords(m.path);
+	return (state.isEmpty()? tr("Archive, %1").arg(misc::friendlyUnit(m.size)) : state) + "\n" + m.name;
+}
+
+void SimpleMediaPage::showUnpacking()
+{
+	for(int i = 0; isVisible() && i < mGrid->count(); ++i)
+	{
+		const int n = mGrid->item(i)->data(ROLE_MEDIA).toInt();
+		if(n >= 0 && size_t(n) < mMedia.size() && mMedia[n].path == mMedia[n].archive && mGrid->item(i)->text() != archiveLabel(mMedia[n]))
+			mGrid->item(i)->setText(archiveLabel(mMedia[n]));
+	}
 }
 
 void SimpleMediaPage::fill()
@@ -3258,7 +3433,7 @@ void SimpleMediaPage::fill()
 	auto add = [this,&selected](const Media& m, int index, const QString& label, const QString& tip)
 	{
 		QPixmap p;
-		const bool known = m.music? m.series && p.load(webPosterFile(m.key)) : p.loadFromData(knownPosterFor(QFileInfo(m.path).fileName(), RsFileHash()));
+		const bool known = m.music? m.series && coverOf(m, p) : m.key.startsWith("archive ")? false : p.loadFromData(knownPosterFor(QFileInfo(m.path).fileName(), RsFileHash()));
 		QPixmap card(POSTER_SIZE);
 		card.fill(QColor("#0B0D11"));
 		if(known)
@@ -3274,7 +3449,7 @@ void SimpleMediaPage::fill()
 		it->setToolTip(tip);
 		it->setData(ROLE_MEDIA, index);
 		it->setData(ROLE_MEDIA_KEY, m.key);
-		it->setData(ROLE_MEDIA_NAME, known || m.music || (index >= 0 && m.series)? QString() : m.name);
+		it->setData(ROLE_MEDIA_NAME, known || m.music || m.path == m.archive || (index >= 0 && m.series)? QString() : m.name);
 		it->setData(ROLE_MEDIA_ID, index < 0? m.key : m.path);
 		mGrid->addItem(it);
 		if(selected.count(it->data(ROLE_MEDIA_ID).toString()))
@@ -3308,7 +3483,7 @@ void SimpleMediaPage::fill()
 		if(!words.isEmpty() && !hasWords(m.path.mid(QFileInfo(m.path).path().lastIndexOf('/') + 1), words))
 			continue;
 		if(!m.series)
-			add(m, int(i), m.name, file);
+			add(m, int(i), m.path == m.archive? archiveLabel(m) : m.name, file);
 		else if(shown.insert(m.key).second)
 			add(m, -1, m.name + " (" + (m.music? (episodes[m.key] == 1? tr("1 song") : tr("%1 songs").arg(episodes[m.key])) : episodes[m.key] == 1? tr("1 episode") : tr("%1 episodes").arg(episodes[m.key])) + ")", m.name);
 	}
@@ -3322,9 +3497,35 @@ void SimpleMediaPage::selectionChanged()
 {
 	const QList<QListWidgetItem*> items = mGrid->selectedItems();
 	mPlay->setEnabled(items.size() == 1);
+	mDelete->setEnabled(!items.isEmpty());
 	const bool several = items.size() == 1 && items.first()->data(ROLE_MEDIA).toInt() < 0;
 	mPlay->setText(!several? tr("Play") : items.first()->data(ROLE_MEDIA_KEY).toString().startsWith("album ")? tr("Songs") : tr("Episodes"));
-	mDelete->setEnabled(!items.isEmpty());
+
+	const Media *one = nullptr;	// the first file of the tile
+	if(items.size() == 1)
+	{
+		const std::vector<int> files = several? together(items.first()->data(ROLE_MEDIA_KEY).toString()) : std::vector<int>{ items.first()->data(ROLE_MEDIA).toInt() };
+		if(!files.empty() && size_t(files.front()) < mMedia.size())
+			one = &mMedia[files.front()];
+	}
+	const bool archive = one && one->path == one->archive;
+	if(archive)
+	{
+		const SimpleArchives::State state = SimpleArchives::instance()->stateOf(one->path);
+		mPlay->setText(state == SimpleArchives::UNPACKED? tr("Open") : tr("Extract"));
+		mPlay->setEnabled(state != SimpleArchives::WAITING && state != SimpleArchives::UNPACKING);
+		mDelete->setEnabled(mPlay->isEnabled());
+	}
+	mArchive = one && !archive? one->archive : QString();
+	mDeleteArchive->setVisible(!mArchive.isEmpty());
+	mDeleteArchive->setEnabled(!mArchive.isEmpty());
+	if(!mArchive.isEmpty())
+	{
+		qint64 size = 0;
+		for(const QString& v: SimpleUnpack::volumes(mArchive))
+			size += QFileInfo(v).size();
+		mDeleteArchive->setText(tr("Delete the archive (%1)").arg(misc::friendlyUnit(size)));
+	}
 
 	// Play and Delete on the tile itself, at the bottom of the poster: the last one clicked if several are selected.
 	QListWidgetItem *it = items.contains(mGrid->currentItem())? mGrid->currentItem() : items.isEmpty()? nullptr : items.first();
@@ -3384,7 +3585,22 @@ void SimpleMediaPage::deleteSelected()
 	{
 		const int i = it->data(ROLE_MEDIA).toInt();
 		name = it->toolTip();
-		if(i >= 0 && size_t(i) < mMedia.size())
+		if(i >= 0 && size_t(i) < mMedia.size() && mMedia[i].path == mMedia[i].archive)
+		{
+			// All its files, and what came out of it: it would no longer be shown.
+			const SimpleArchives::State state = SimpleArchives::instance()->stateOf(mMedia[i].path);
+			if(state == SimpleArchives::WAITING || state == SimpleArchives::UNPACKING)
+				continue;
+			paths << SimpleUnpack::volumes(mMedia[i].path);
+			size += mMedia[i].size;
+			QDirIterator out(SimpleUnpack::folderOf(mMedia[i].path), QDir::Files | QDir::Hidden, QDirIterator::Subdirectories);
+			while(out.hasNext())
+			{
+				paths << out.next();
+				size += out.fileInfo().size();
+			}
+		}
+		else if(i >= 0 && size_t(i) < mMedia.size())
 			take(mMedia[i]);
 		else if(i < 0)
 			for(const Media& m: mMedia)
@@ -3406,6 +3622,22 @@ void SimpleMediaPage::deleteSelected()
 		return;
 
 	mDelete->setEnabled(false);
+	removeFiles(paths);
+}
+
+void SimpleMediaPage::deleteArchive()
+{
+	if(mArchive.isEmpty())
+		return;
+	const QStringList paths = SimpleUnpack::volumes(mArchive);
+	if(QMessageBox::question(this, tr("Delete"), tr("Delete the archive \"%1\" from this computer?").arg(QFileInfo(mArchive).fileName()) + "\n\n"
+	                         + tr("What was extracted from it stays. Your friends can no longer download the archive from you."),
+	                         QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes)
+		removeFiles(paths);
+}
+
+void SimpleMediaPage::removeFiles(const QStringList& paths)
+{
 	const QStringList tops = mediaFolders();
 	QPointer<SimpleMediaPage> self(this);
 	RsThread::async([self,paths,tops]()
@@ -3488,6 +3720,14 @@ void SimpleMediaPage::open()
 	}
 	if(size_t(i) >= mMedia.size())
 		return;
+	if(mMedia[i].path == mMedia[i].archive)
+	{
+		if(SimpleArchives::instance()->stateOf(mMedia[i].path) == SimpleArchives::UNPACKED)
+			openUnpacked(mMedia[i].path);
+		else
+			SimpleArchives::instance()->unpack(mMedia[i].path);
+		return;
+	}
 	QStringList play = { mMedia[i].path };
 	if(mMedia[i].music && mMedia[i].series)
 	{
@@ -6363,7 +6603,7 @@ void SimpleSettingsPage::checkKey(const QString& key, int tries)
 /*                                  Window                                    */
 /******************************************************************************/
 
-SimpleWindow::SimpleWindow(QWidget *parent): QMainWindow(parent)
+SimpleWindow::SimpleWindow(QWidget *parent): QMainWindow(parent), mEvents(0)
 {
 	setWindowTitle(tr("RetroShare"));
 	setStyleSheet(SIMPLE_STYLE);
@@ -6423,9 +6663,38 @@ SimpleWindow::SimpleWindow(QWidget *parent): QMainWindow(parent)
 	});
 	mMenu->setCurrentRow(0);
 
+	// A finished archive with music or videos is unpacked at once, the others when asked.
+	QPointer<SimpleWindow> self(this);
+	if(rsEvents && SimpleArchives::available())
+		rsEvents->registerEventsHandler([self](std::shared_ptr<const RsEvent> event)
+		{
+			const auto *ev = dynamic_cast<const RsFileTransferEvent*>(event.get());
+			if(!ev || ev->mFileTransferEventCode != RsFileTransferEventCode::DOWNLOAD_COMPLETE)
+				return;
+			const RsFileHash hash = ev->mHash;
+			RsQThreadUtils::postToObject([self,hash]() { if(self) self->downloaded(hash); }, qApp);
+		}, mEvents, RsEventType::FILE_TRANSFER);
+
 	QTimer *count = new QTimer(this);
 	connect(count, SIGNAL(timeout()), this, SLOT(countDownloads()));
 	count->start(2000);
+}
+
+SimpleWindow::~SimpleWindow()
+{
+	if(rsEvents && mEvents)
+		rsEvents->unregisterEventsHandler(mEvents);
+}
+
+void SimpleWindow::downloaded(const RsFileHash& hash)
+{
+	FileInfo info;
+	if(!isVisible() || !rsFiles || !rsFiles->FileDetails(hash, RS_FILE_HINTS_DOWNLOAD, info))
+		return;
+	const QString path = QString::fromUtf8(info.path.c_str());
+	// In several files, it is not known here when the last one has come: only when asked.
+	if(SimpleUnpack::isArchive(path) && !SimpleUnpack::volumeOf(QFileInfo(path).fileName()) && QFileInfo::exists(path))
+		SimpleArchives::instance()->unpackIfMedia(path);
 }
 
 // How many are on their way, beside "Downloads": seen from every page.
