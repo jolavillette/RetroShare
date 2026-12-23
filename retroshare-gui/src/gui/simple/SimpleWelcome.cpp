@@ -19,12 +19,14 @@
  *******************************************************************************/
 
 #include "SimpleWelcome.h"
+#include "SimpleScene.h"
 #include "SimpleUi.h"
 #include "SimpleWindow.h"
 
 #include <QApplication>
 #include <QCloseEvent>
 #include <QComboBox>
+#include <QFontMetrics>
 #include <QGridLayout>
 #include <QLabel>
 #include <QLineEdit>
@@ -97,7 +99,8 @@ static QString timeKey(bool first, int step)
 	return QString("StepTimes/%1%2").arg(first? "first" : "next").arg(step);
 }
 
-SimpleSteps::SimpleSteps(bool first_start, QWidget *parent): QWidget(parent), mFirst(first_start), mStarted(false), mBright(true)
+SimpleSteps::SimpleSteps(bool first_start, QWidget *parent): QWidget(parent), mTorPercent(-1), mFirst(first_start),
+    mStarted(false), mBright(true)
 {
 	const QSettings times(timesFile(), QSettings::IniFormat);
 	for(int i = 0; i < COUNT; ++i)
@@ -117,12 +120,19 @@ SimpleSteps::SimpleSteps(bool first_start, QWidget *parent): QWidget(parent), mF
 	};
 
 	setMinimumWidth(640);	// room for the names, the details and the times
-	QGridLayout *g = new QGridLayout(this);
-	g->setContentsMargins(0, 8, 0, 8);
+	QVBoxLayout *l = new QVBoxLayout(this);
+	l->setContentsMargins(0, 0, 0, 8);
+	mScene = new SimpleScene(mFirst);
+	l->addWidget(mScene);
+	QGridLayout *g = new QGridLayout;
+	l->addLayout(g);
+	g->setContentsMargins(0, 8, 0, 0);
 	g->setHorizontalSpacing(14);
-	g->setVerticalSpacing(12);
+	g->setVerticalSpacing(8);
 	g->setColumnStretch(1, 1);
 
+	QFont style_font = font();	// the one of WELCOME_STYLE, which applies later
+	style_font.setPointSize(12);
 	for(int i = 0; i < COUNT; ++i)
 	{
 		mStates[i] = WAITING;
@@ -133,7 +143,7 @@ SimpleSteps::SimpleSteps(bool first_start, QWidget *parent): QWidget(parent), mF
 		mDetails[i]->setObjectName("hint");
 		g->addWidget(mLights[i], i, 0);
 		QLabel *name = new QLabel(names[i]);
-		name->setMinimumWidth(name->sizeHint().width() + 24);	// before the style sheet's bigger font
+		name->setMinimumWidth(QFontMetrics(style_font).boundingRect(names[i]).width() + 12);
 		g->addWidget(name, i, 1);
 		g->addWidget(mDetails[i], i, 2, Qt::AlignRight);
 		mTimes[i] = new QLabel;
@@ -196,8 +206,29 @@ void SimpleSteps::blink()
 	showTimes();
 }
 
-// The part of the whole time that has passed. A step counts for the time it usually takes; one that lasts longer
-// slows the bar down but does not stop it, and the bar never goes back.
+// By the time the step usually takes; one that lasts longer slows down but does not stop.
+double SimpleSteps::partDone(int i) const
+{
+	if(mStates[i] != RUNNING || mExpected[i] <= 0)
+		return mStates[i] == DONE? 1 : 0;
+	const double t = double(mClock.elapsed() - mBegin[i]) / mExpected[i];
+	return t < 0.7? t : 1 - 0.3 * std::exp(-(t - 0.7) / 0.3);
+}
+
+void SimpleSteps::setCount(Step step, int count)
+{
+	if(step == TOR)
+		mTorPercent = count;
+	else
+		mScene->setCount(SimpleScene::Part(step), count);
+}
+
+void SimpleSteps::setName(const QString& name)
+{
+	mScene->setName(name);
+}
+
+// The part of the whole time that has passed; the bar never goes back.
 void SimpleSteps::moveBar()
 {
 	double all = 0, done = 0;
@@ -206,11 +237,10 @@ void SimpleSteps::moveBar()
 		all += mExpected[i];
 		if(mStates[i] == DONE)
 			done += mExpected[i];
-		else if(mStates[i] == RUNNING && mExpected[i] > 0)
-		{
-			const double t = double(mClock.elapsed() - mBegin[i]) / mExpected[i];
-			done += mExpected[i] * (t < 0.7? t : 1 - 0.3 * std::exp(-(t - 0.7) / 0.3));
-		}
+		else if(mStates[i] == RUNNING)
+			done += mExpected[i] * partDone(i);
+		const double far = i == TOR && mTorPercent >= 0? mTorPercent / 100.0 : partDone(i);
+		mScene->setPart(SimpleScene::Part(i), mStates[i] == RUNNING, mStates[i] == DONE, far);
 	}
 	if(all <= 0)
 		return;
@@ -269,6 +299,8 @@ void SimpleSteps::set(Step step, State state, const QString& detail)
 	mStates[step] = state;
 	paintLight(step);
 	showTimes();
+	if(state == DONE)	// a step that was over before this list was shown is drawn as such
+		mScene->setPart(SimpleScene::Part(step), false, true, 1, mTook[step] == 0 && step == PROFILE);
 }
 
 /******************************************************************************/
@@ -291,6 +323,11 @@ SimpleStart::SimpleStart(bool new_profile): QWidget(nullptr, Qt::Window), mNew(n
 	l->addWidget(title);
 
 	mSteps = new SimpleSteps(mNew);
+	RsPeerId own;
+	RsPgpId pgp_id;
+	std::string pgp_name, pgp_email, location;
+	if(RsAccounts::GetPreferredAccountId(own) && RsAccounts::GetAccountDetails(own, pgp_id, pgp_name, pgp_email, location))
+		mSteps->setName(QString::fromUtf8(pgp_name.c_str()));
 	l->addWidget(mSteps);
 
 	mHint = new QLabel(mNew? torText() : QString());
@@ -300,6 +337,16 @@ SimpleStart::SimpleStart(bool new_profile): QWidget(nullptr, Qt::Window), mNew(n
 
 	mOpen = new QPushButton(tr("Open RetroShare now, the rest goes on by itself"));
 	mOpen->setObjectName("link");
+	if(mNew)
+	{
+		// Room for two lines and for the link from the start: the window does not grow later.
+		ensurePolished();
+		mHint->ensurePolished();
+		mHint->setMinimumHeight(2 * mHint->fontMetrics().lineSpacing() + 4);
+		QSizePolicy policy = mOpen->sizePolicy();
+		policy.setRetainSizeWhenHidden(true);
+		mOpen->setSizePolicy(policy);
+	}
 	mOpen->hide();
 	l->addWidget(mOpen);
 	connect(mOpen, SIGNAL(clicked()), this, SIGNAL(finished()));
@@ -352,7 +399,10 @@ void SimpleStart::tick()
 		const std::map<std::string,std::string> st = RsTor::bootstrapStatus();
 		const auto p = st.find("progress");
 		if(p != st.end() && !p->second.empty())
+		{
 			mSteps->set(SimpleSteps::TOR, SimpleSteps::RUNNING, QString::fromStdString(p->second) + " %");
+			mSteps->setCount(SimpleSteps::TOR, atoi(p->second.c_str()));
+		}
 		return;
 	}
 
@@ -360,6 +410,8 @@ void SimpleStart::tick()
 	rsPeers->getFriendList(friends);
 	rsPeers->getOnlineList(online);
 
+	mSteps->setCount(SimpleSteps::FRIENDS, int(friends.size()));
+	mSteps->setCount(SimpleSteps::CONNECTIONS, int(online.size()));
 	if(friends.empty())
 		mSteps->set(SimpleSteps::FRIENDS, SimpleSteps::RUNNING, tr("asking the friend server"));
 	else
@@ -435,6 +487,9 @@ void SimpleStart::loadChannels()
 				s.mSame.restart();
 			s.mChannels = int(channels.size());
 			s.mPosts = posts;
+			s.mSteps->setCount(SimpleSteps::CHANNELS, s.mChannels);
+			s.mSteps->setCount(SimpleSteps::FOLLOW, followed);
+			s.mSteps->setCount(SimpleSteps::POSTS, posts);
 
 			// The list of channels comes in several parts: complete once it stops growing.
 			const bool all = !channels.empty() && (followed > 0 || s.mSame.elapsed() > 6000);
@@ -628,6 +683,7 @@ void SimpleWelcome::start()
 	}
 
 	mBusy = true;
+	mSteps->setName(nick);
 	showForm(false);
 	mSteps->set(SimpleSteps::PROFILE, SimpleSteps::RUNNING, tr("a few seconds"));
 
@@ -663,13 +719,14 @@ void SimpleWelcome::start()
 				SimpleUi::setNewProfile();
 				RsInit::LoadPassword(ssl_password);
 
-				if(RsApplication::loadCertificate(ssl_id, SimpleUi::remember(ssl_id)))
+				QString why;
+				if(SimpleUi::loadCertificate(ssl_id, SimpleUi::remember(ssl_id), why))
 				{
 					SimpleUi::chooseAtLogin();
 					self->finished(true, QString());
 					return;
 				}
-				self->finished(false, tr("The profile was made but could not be opened."));
+				self->finished(false, why.isEmpty()? tr("The profile was made but could not be opened.") : why);
 				return;
 			}
 			self->finished(false, QString::fromUtf8(err.c_str()));
@@ -800,7 +857,8 @@ void SimpleLogin::open()
 	RsLoginHelper::cachePgpPassphrase(mPassword->text().toUtf8().constData());
 	SimpleUi::setLoggingIn(true);
 	const RsPeerId id = mProfiles[mChoice? mChoice->currentIndex() : 0].first;
-	const bool ok = RsApplication::loadCertificate(id, SimpleUi::remember(id));
+	QString why;
+	const bool ok = SimpleUi::loadCertificate(id, SimpleUi::remember(id), why);
 	SimpleUi::setLoggingIn(false);
 	if(ok)
 	{
@@ -813,5 +871,5 @@ void SimpleLogin::open()
 	mOpen->setEnabled(true);
 	mPassword->clear();
 	mPassword->setFocus();
-	mState->setText(tr("Wrong password, try again."));
+	mState->setText(why.isEmpty()? tr("Wrong password, try again.") : why);
 }

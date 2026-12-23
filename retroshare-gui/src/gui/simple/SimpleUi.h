@@ -25,6 +25,8 @@
 
 class SimpleStart;
 class SimpleWindow;
+#include <QString>
+
 class QWidget;
 
 /**
@@ -66,6 +68,11 @@ public:
 	/// True while the simple password window opens a profile: the classic passphrase dialog stays closed.
 	static bool loggingIn() { return sLoggingIn; }
 	static void setLoggingIn(bool on) { sLoggingIn = on; }
+
+	/// Opens a profile, or starts the library, without blocking the window that shows the start.
+	/// error: why the profile did not open, empty when it can only be the password.
+	static bool loadCertificate(const RsPeerId& ssl_id, bool auto_login, QString& error);
+	static bool startLibrary();
 
 	/// Marks a profile as made by the simple first start, with a password of the user's.
 	static void storeSimpleProfile(const RsPeerId& ssl_id);
@@ -117,6 +124,7 @@ public:
 	static bool loggingIn() { return false; }
 	static bool loginWithKeptPassphrase() { return false; }
 	static int loginWithPassword() { return 0; }
+	static bool startLibrary() { return false; }
 	static void enter() {}
 	static void afterLogin() {}
 	static void showStart(bool, const QWidget*) {}

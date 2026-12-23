@@ -129,7 +129,7 @@ static bool requestStreaming(const std::string& name, const RsFileHash& hash, ui
 static const QSize POSTER_SIZE(150, 210);
 static QPixmap drawnPoster(const QString& title);
 // The number of this version of the simple interface, shown under the menu.
-static const int SIMPLE_BUILD = 15;
+static const int SIMPLE_BUILD = 16;
 
 static QStringList plainWords(const QString& text);
 static bool hasWords(const QString& text, const QStringList& words);

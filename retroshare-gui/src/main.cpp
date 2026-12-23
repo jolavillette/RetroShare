@@ -673,7 +673,7 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
     QCoreApplication::processEvents();
 
     /* stop Retroshare if startup fails */
-    if (!RsControl::instance()->StartupRetroShare())
+    if (!(SimpleUi::chosen() ? SimpleUi::startLibrary() : RsControl::instance()->StartupRetroShare() != 0))
     {
         std::cerr << "libretroshare failed to startup!" << std::endl;
         return 1;

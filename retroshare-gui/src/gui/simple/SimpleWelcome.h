@@ -35,8 +35,10 @@ class QTimer;
 class QLineEdit;
 class QProgressBar;
 class QPushButton;
+class SimpleScene;
 
-/// The steps of a first start, one line each: a light (grey, orange while it runs, green), what it is, how far.
+/// The steps of a start: a picture that builds up with them, then one line each: a light (grey, orange while it runs,
+/// green), what it is, how far.
 class SimpleSteps: public QWidget
 {
 	Q_OBJECT
@@ -49,6 +51,8 @@ public:
 	~SimpleSteps() override;
 	void set(Step step, State state, const QString& detail = QString());
 	State state(Step step) const { return mStates[step]; }
+	void setCount(Step step, int count);	///< for the picture: friends, connections, channels...; per cent for TOR
+	void setName(const QString& name);	///< of the user, in the picture
 	void profileMade();	///< keeps the time the profile took, for the list of the next window
 	void addProfileTime();	///< counts it here
 
@@ -60,7 +64,10 @@ private:
 	void paintLight(int step);
 	void keepTime(int step);
 	void showTimes();
+	double partDone(int step) const;	// 0 to 1
 
+	SimpleScene *mScene;
+	int mTorPercent;
 	QLabel *mLights[COUNT];
 	QLabel *mDetails[COUNT];
 	QLabel *mTimes[COUNT];

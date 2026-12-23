@@ -22,11 +22,15 @@
 #include "SimpleWelcome.h"
 #include "SimpleWindow.h"
 
+#include <QEventLoop>
 #include <QLabel>
 #include <QSettings>
 #include "retroshare/rstor.h"
+#include <QThread>
 #include <QTimer>
 #include <QVBoxLayout>
+#include <functional>
+#include <memory>
 
 #include "rshare.h"
 #include "gui/MainWindow.h"
@@ -175,6 +179,42 @@ int SimpleUi::loginWithPassword()
 		if(!welcome.wantsClassic())	// its link is "Back" here
 			return -1;
 	}
+}
+
+// Runs work in a thread of its own and comes back when it is done. The windows are drawn meanwhile, clicks and keys wait.
+static void runAside(const std::function<void()>& work)
+{
+	QEventLoop loop;
+	std::unique_ptr<QThread> thread(QThread::create(work));
+	thread->setStackSize(8 * 1024 * 1024);	// as the main thread, where this work is usually done
+	QObject::connect(thread.get(), &QThread::finished, &loop, &QEventLoop::quit);
+	thread->start();
+	loop.exec(QEventLoop::ExcludeUserInputEvents);
+	thread->wait();
+}
+
+bool SimpleUi::loadCertificate(const RsPeerId& ssl_id, bool auto_login, QString& error)
+{
+	error.clear();
+	if(!RsAccounts::SelectAccount(ssl_id))
+		return false;
+
+	RsInit::LoadCertificateStatus status = RsInit::ERR_UNKNOWN;
+	std::string lock_file;
+	runAside([&]() { status = RsInit::LockAndLoadCertificates(auto_login, lock_file); });
+
+	if(status == RsInit::ERR_ALREADY_RUNNING)
+		error = QObject::tr("RetroShare is already open with this profile.");
+	else if(status == RsInit::ERR_CANT_ACQUIRE_LOCK)
+		error = QObject::tr("RetroShare cannot write in the folder of this profile: %1").arg(QString::fromUtf8(lock_file.c_str()));
+	return status == RsInit::OK;
+}
+
+bool SimpleUi::startLibrary()
+{
+	bool ok = false;
+	runAside([&ok]() { ok = RsControl::instance()->StartupRetroShare() != 0; });
+	return ok;
 }
 
 void SimpleUi::chooseAtLogin() { sChooseAtLogin = true; }
