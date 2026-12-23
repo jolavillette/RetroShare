@@ -176,7 +176,8 @@ private:
     RsGxsGroupId mId;
 	RsGxsGroupId mIdToNavigate;
 	int filter;
-    bool mColumnSizeAlreadySet; // remembers if we already did some size set. If not, automatically stretch to content.
+    bool mColumnSizeAlreadySet; // the identity list's column widths come from the saved settings or were set at the first showing
+    bool mShownSinceStart;      // the page was shown in this run: its column widths and splitter are the user's to save
 
     QStyledItemDelegate *mElidedLabelDelegate;
     QStyledItemDelegate *mReputationDelegate;
