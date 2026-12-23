@@ -68,6 +68,7 @@
 #include <gui/settings/rsharesettings.h>
 #include <lang/languagesupport.h>
 #include <util/stringutil.h>
+#include "util/misc.h"
 
 #include <util/argstream.h>
 #include <retroshare/rsinit.h>
@@ -358,6 +359,8 @@ RsApplication::RsApplication(const RsGUIConfigOptions& conf)
 
     /* Initialize GxsIdDetails */
     GxsIdDetails::initialize();
+
+    misc::useFileTypesFromNames(this);
 }
 
 /** Destructor */
