@@ -25,7 +25,8 @@
 #
 # 1. macdeployqt copies the Qt frameworks, the Qt plugins and every other
 #    library the programs and the RetroShare plugins link (Homebrew's, ...)
-#    into the bundle, and rewrites their install names.
+#    into the bundle, and rewrites their install names. Qt's own catalogs,
+#    which it leaves out, are copied after it.
 # 2. Search paths pointing outside the bundle are removed from every binary in
 #    it: the programs keep those of the build tree, and libraries copied from
 #    Homebrew keep Homebrew's.
@@ -68,6 +69,24 @@ execute_process(
 )
 if(NOT result EQUAL 0)
 	message(FATAL_ERROR "macdeployqt failed (${result}):\n${output}")
+endif()
+
+# Qt's own texts (the buttons of the message boxes, the file dialogs, the
+# wizards...) come from Qt's catalogs, qtbase_<language>.qm. They go in the
+# data directory's translations folder, Contents/Resources/translations, where
+# LanguageSupport looks for them; without them those texts stay in English in
+# every language.
+set(qt_translations_dir "@RS_QT_TRANSLATIONS_DIR@")
+file(GLOB qt_catalogs "${qt_translations_dir}/qtbase_*.qm")
+if(qt_catalogs)
+	file(COPY ${qt_catalogs} DESTINATION "${app}/Contents/Resources/translations")
+	list(LENGTH qt_catalogs count)
+	message(STATUS "${count} Qt catalogs from ${qt_translations_dir} in the bundle")
+else()
+	message(WARNING
+		"no Qt catalog (qtbase_*.qm) in \"${qt_translations_dir}\": Qt's own "
+		"texts will stay in English in every language"
+	)
 endif()
 
 # every binary of the bundle: the programs, the libraries and frameworks copied
@@ -141,6 +160,21 @@ foreach(binary IN LISTS bundle_files)
 		break()
 	endforeach()
 endforeach()
+
+# plugins.sha1 in Contents/Resources lists the plugins as shipped, after the
+# changes above: libretroshare loads a plugin listed there without asking the
+# user. Written before the signature, which seals it.
+file(GLOB plugins "${app}/@RS_MACOS_BUNDLE_PLUGIN_SUBDIR@/*.dylib")
+if(plugins)
+	set(manifest "")
+	foreach(plugin IN LISTS plugins)
+		file(SHA1 "${plugin}" hash)
+		get_filename_component(name "${plugin}" NAME)
+		string(APPEND manifest "${hash}  ${name}\n")
+	endforeach()
+	file(WRITE "${app}/Contents/Resources/plugins.sha1" "${manifest}")
+	message(STATUS "plugins.sha1 written in the bundle")
+endif()
 
 message(STATUS "codesign (@RS_MACOS_CODESIGN_IDENTITY@): ${app}")
 execute_process(
