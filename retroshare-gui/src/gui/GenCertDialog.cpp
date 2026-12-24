@@ -680,7 +680,7 @@ void GenCertDialog::genPerson()
 			std::cerr << "GenCertDialog::genPerson() GXS Nickname too short (min " << RSID_MINIMUM_NICKNAME_SIZE<< " chars)";
 			std::cerr << std::endl;
 
-			QMessageBox::warning(this, "", tr("The GXS nickname is too short. Please input at least %1 characters.").arg(RSID_MINIMUM_NICKNAME_SIZE), QMessageBox::Ok, QMessageBox::Ok);
+			QMessageBox::warning(this, "", tr("The chat name is too short: at least %1 characters.").arg(RSID_MINIMUM_NICKNAME_SIZE), QMessageBox::Ok, QMessageBox::Ok);
 			mGXSNickname = "";
 			return;
 		}
@@ -689,7 +689,7 @@ void GenCertDialog::genPerson()
 			std::cerr << "GenCertDialog::genPerson() GXS Nickname too long (max " << RSID_MAXIMUM_NICKNAME_SIZE<< " chars)";
 			std::cerr << std::endl;
 
-			QMessageBox::warning(this, "", tr("The GXS nickname is too long. Please reduce the length to %1 characters.").arg(RSID_MAXIMUM_NICKNAME_SIZE), QMessageBox::Ok, QMessageBox::Ok);
+			QMessageBox::warning(this, "", tr("The chat name is too long: at most %1 characters.").arg(RSID_MAXIMUM_NICKNAME_SIZE), QMessageBox::Ok, QMessageBox::Ok);
 			mGXSNickname = "";
 			return;
 		}

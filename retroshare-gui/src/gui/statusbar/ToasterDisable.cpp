@@ -59,6 +59,6 @@ ToasterDisable::ToasterDisable(QWidget *parent)
 void ToasterDisable::disable(bool isDisable)
 {
     imageButton->setIcon(FilesDefs::getPixmapFromQtResourcePath(isDisable ? IMAGE_TOASTERDISABLE : IMAGE_TOASTERENABLE));
-	imageButton->setToolTip(isDisable ? tr("All Toasters are disabled") : tr("Toasters are enabled"));
+	imageButton->setToolTip(isDisable ? tr("Pop-up notifications are off") : tr("Pop-up notifications are on"));
 	imageButton->setChecked(isDisable);
 }
