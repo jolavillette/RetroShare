@@ -133,7 +133,9 @@ std::list<RsNodeGroupId> GroupSelectionDialog::selectGroups(const std::list<RsNo
 
     gsd.mBox->setSelectedGroupIds(default_groups) ;
 
-    gsd.exec();
+    // Cancel, Escape or closing the window keeps the groups given
+    if(gsd.exec() != QDialog::Accepted)
+        return default_groups ;
 
     std::list<RsNodeGroupId> selected_groups ;
     gsd.mBox->selectedGroupIds(selected_groups);
