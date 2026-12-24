@@ -2701,19 +2701,24 @@ void TransfersDialog::collAutoOpen(const RsFileHash& hash)
 		FileInfo info;
 		if (rsFiles->FileDetails(hash, RS_FILE_HINTS_DOWNLOAD, info)) {
 
-			/* make path for downloaded files */
+			/* the path of a completed download is the full path of its file */
             if (info.downloadStatus == FT_STATE_COMPLETE)
             {
 				std::string path;
-				path = info.path + "/" + info.fname;
+				path = info.path;
 
-				/* open file with a suitable application */
+				/* download the files of the collection */
 				QFileInfo qinfo;
 				qinfo.setFile(QString::fromUtf8(path.c_str()));
                 RsCollection::RsCollectionErrorCode err;
 
                 if (qinfo.exists() && qinfo.absoluteFilePath().endsWith(RsCollection::ExtensionString))
-                    RsCollectionDialog::downloadFiles(RsCollection(qinfo.absoluteFilePath(),err));
+                {
+                    RsCollection collection(qinfo.absoluteFilePath(),err);
+
+                    if(err == RsCollection::RsCollectionErrorCode::COLLECTION_NO_ERROR)
+                        RsCollectionDialog::downloadAllFiles(collection);
+                }
 			}
 		}
 	}
