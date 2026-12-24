@@ -49,6 +49,7 @@
 #include "retroshare/rsplugin.h"
 #include "retroshare/rsturtle.h"
 
+#include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
 #include <QFileDialog>
@@ -112,7 +113,7 @@ std::ostream& operator<<(std::ostream& o, const QModelIndex& i)
 
 class RsDownloadListModel : public QAbstractItemModel
 {
-	//    Q_OBJECT
+	Q_DECLARE_TR_FUNCTIONS(RsDownloadListModel)
 
 public:
 	explicit RsDownloadListModel(QObject *parent = NULL) : QAbstractItemModel(parent) {}
