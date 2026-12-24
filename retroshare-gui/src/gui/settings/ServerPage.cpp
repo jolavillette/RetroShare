@@ -1469,11 +1469,13 @@ void ServerPage::updateOutProxyIndicator()
         socket.disconnectFromHost();
         ui.iconlabel_tor_outgoing->setPixmap(FilesDefs::getPixmapFromQtResourcePath(ICON_STATUS_OK)) ;
         ui.iconlabel_tor_outgoing->setToolTip(tr("Proxy seems to work.")) ;
+        ui.label_tor_outgoing->setText(tr("Tor outgoing Okay")) ;
     }
     else
     {
         ui.iconlabel_tor_outgoing->setPixmap(FilesDefs::getPixmapFromQtResourcePath(ICON_STATUS_UNKNOWN)) ;
         ui.iconlabel_tor_outgoing->setToolTip(tr("Tor proxy is not enabled")) ;
+        ui.label_tor_outgoing->setText(tr("Tor proxy is not enabled")) ;
     }
 
 	if (mHiddenType == RS_HIDDEN_TYPE_I2P && mSamSettings.enable)
@@ -1487,11 +1489,13 @@ void ServerPage::updateOutProxyIndicator()
 			socket.disconnectFromHost();
 			ui.iconlabel_i2p_outgoing->setPixmap(FilesDefs::getPixmapFromQtResourcePath(ICON_STATUS_OK)) ;
 			ui.iconlabel_i2p_outgoing->setToolTip(tr("Proxy seems to work.")) ;
+			ui.label_i2p_outgoing->setText(tr("I2P outgoing Okay")) ;
 		}
 		else
 		{
 			ui.iconlabel_i2p_outgoing->setPixmap(FilesDefs::getPixmapFromQtResourcePath(ICON_STATUS_UNKNOWN)) ;
 			ui.iconlabel_i2p_outgoing->setToolTip(tr("I2P proxy is not enabled")) ;
+			ui.label_i2p_outgoing->setText(tr("I2P proxy is not enabled")) ;
 		}
 	}
 	else
@@ -1502,11 +1506,13 @@ void ServerPage::updateOutProxyIndicator()
 			socket.disconnectFromHost();
 			ui.iconlabel_i2p_outgoing->setPixmap(FilesDefs::getPixmapFromQtResourcePath(ICON_STATUS_OK)) ;
 			ui.iconlabel_i2p_outgoing->setToolTip(tr("Proxy seems to work.")) ;
+			ui.label_i2p_outgoing->setText(tr("I2P outgoing Okay")) ;
 		}
 		else
 		{
 			ui.iconlabel_i2p_outgoing->setPixmap(FilesDefs::getPixmapFromQtResourcePath(ICON_STATUS_UNKNOWN)) ;
 			ui.iconlabel_i2p_outgoing->setToolTip(tr("I2P proxy is not enabled")) ;
+			ui.label_i2p_outgoing->setText(tr("I2P proxy is not enabled")) ;
 		}
 	}
 	socket.connectToHost(ui.hiddenpage_proxyAddress_i2p_2->text(), 7656);
