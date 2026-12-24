@@ -1946,9 +1946,7 @@ void GxsForumThreadWidget::replyForumMessageData(const RsGxsForumMsg &msg)
     {
     CreateGxsForumMsg *cfm = new CreateGxsForumMsg(groupId(), mThreadId,RsGxsMessageId());
 
-    RsHtml::makeQuotedText(ui->postText);
-
-    cfm->insertPastedText(RsHtml::makeQuotedText(ui->postText)) ;
+    cfm->insertQuotedText(RsHtml::makeQuotedText(ui->postText)) ;
     cfm->show();
 
         /* window will destroy itself! */
