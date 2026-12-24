@@ -109,7 +109,7 @@ The page has two tabs: **Directories** and **Transfer options**.
   - **No**: from no friend.
   - **Per user**: only from the friends for whom the option to use them as a
     direct source is checked. See [Friend details](network-details.md).
-- **Trust friend nodes with banned files**: RetroShare also takes into
+- **Also ban the files banned by my friends**: RetroShare also takes into
   account the files your friends have banned to decide which files to
   ignore. It is safer to leave it checked.
 

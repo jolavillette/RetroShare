@@ -195,8 +195,8 @@ in that case move it to the whitelist with the context menu.
   from friends and force you to whitelist their addresses. Off by default.
 - **Ban every masquerading IP reported by your DHT**: every address the DHT
   reports as masquerading is banned. Also drastic. Off by default.
-- **Automatically ban ranges of DHT masquerading IPs starting at** ...
-  **IPs**: when this many reported addresses, from 2 to 255, fall in the same
+- **Ban a whole address range when the number of suspicious addresses in it
+  reaches** ... **IPs**: when this many reported addresses, from 2 to 255, fall in the same
   range, the whole range is banned. On by default, with 2 addresses. Used
   alone, this option protects you well against large scale masquerading.
 
