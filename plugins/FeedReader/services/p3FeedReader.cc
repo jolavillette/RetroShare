@@ -2336,8 +2336,12 @@ void p3FeedReader::onProcessSuccess_addMsgs(uint32_t feedId, std::list<RsFeedRea
 
 		RsFeedReaderFeed *fi = it->second;
 
+		/* A preview feed too: it gets its messages here one at a time and is
+		 * never processed again (canProcessFeed), and the preview window shows
+		 * the work state with the feed name. */
+		fi->workstate = RsFeedReaderFeed::WAITING;
+
 		if (!fi->preview) {
-			fi->workstate = RsFeedReaderFeed::WAITING;
 			fi->content.clear();
 			if (errorState == RS_FEED_ERRORSTATE_OK && postError) {
 				// post error occured
