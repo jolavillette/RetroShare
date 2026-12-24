@@ -35,6 +35,16 @@
 #include "friend_server/fsitem.h"
 #include "friend_server/fsclient.h"
 
+#include <csignal>
+
+// Set by SIGINT / SIGTERM: the server stops its threads and Tor, instead of being killed with them running.
+static volatile std::sig_atomic_t gStopRequested = 0;
+
+static void onStopSignal(int)
+{
+    gStopRequested = 1;
+}
+
 int main(int argc, char* argv[])
 {
 	RsInfo() << "\n" <<
@@ -132,9 +142,22 @@ int main(int argc, char* argv[])
     RsInfo() << "======================================================================================" ;
     RsInfo() << "";
 
-    while(fs.isRunning())
-        std::this_thread::sleep_for(std::chrono::seconds(2));
+    std::signal(SIGINT,onStopSignal);
+    std::signal(SIGTERM,onStopSignal);
 
-	return 0;
+    while(fs.isRunning() && !gStopRequested)
+        std::this_thread::sleep_for(std::chrono::seconds(1));
+
+    // The server thread ends by itself only when it could not start (e.g. it cannot listen).
+    const bool failed = !fs.isRunning();
+
+    if(!failed)
+    {
+        RsInfo() << "Stopping the friend server.";
+        fs.fullstop();
+    }
+    RsTor::stop();
+
+	return failed? 1 : 0;
 }
 
