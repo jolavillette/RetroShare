@@ -283,6 +283,14 @@ IdDialog::IdDialog(QWidget *parent)
     QSortFilterProxyModel_setFilterRegularExpression(mProxyModel, RsIdentityListModel::FilterString);
 
     ui->idTreeWidget->setModel(mProxyModel);
+
+    // Names that arrive after a sort: sort again (the proxy sorts only when asked, see applyWhileKeepingTree())
+    connect(mIdListModel, &RsIdentityListModel::namesArrived, this, [this]()
+    {
+        mProxyModel->setSortingEnabled(true);
+        mProxyModel->sort(mLastSortColumn, mLastSortOrder);
+        mProxyModel->setSortingEnabled(false);
+    });
     //ui->idTreeWidget->setSelectionModel(new QItemSelectionModel(mProxyModel));// useless in Qt5.
 
 	ui->treeWidget_membership->clear();
@@ -354,6 +362,10 @@ IdDialog::IdDialog(QWidget *parent)
 
     connect(ui->idTreeWidget, &QTreeView::doubleClicked, this, &IdDialog::chatIdentityItem);
     connect(ui->idTreeWidget->header(),SIGNAL(sortIndicatorChanged(int,Qt::SortOrder)), this, SLOT(sortColumn(int,Qt::SortOrder)));
+
+    // A to Z by name until the user sorts otherwise (a saved header state brings the user's choice back): Qt's
+    // default sort indicator is Z to A
+    ui->idTreeWidget->header()->setSortIndicator(RsIdentityListModel::COLUMN_THREAD_NAME, Qt::AscendingOrder);
 
 	ui->editButton->hide();
 
