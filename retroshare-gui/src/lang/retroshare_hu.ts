@@ -21189,7 +21189,7 @@ prevents the message to be forwarded to your friends.</source>
     </message>
     <message>
         <location line="+4"/>
-        <source>Distant</source>
+        <source>Distant files</source>
         <translation>Távolság</translation>
     </message>
     <message>
