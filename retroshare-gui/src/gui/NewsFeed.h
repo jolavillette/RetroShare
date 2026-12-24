@@ -107,6 +107,7 @@ private:
 	void handleCircleEvent(std::shared_ptr<const RsEvent> event);
 	void handleForumEvent(std::shared_ptr<const RsEvent> event);
 	void handleMailEvent(std::shared_ptr<const RsEvent> event);
+	void handleChatEvent(std::shared_ptr<const RsEvent> event);
 	void handlePostedEvent(std::shared_ptr<const RsEvent> event);
 	void handleChannelEvent(std::shared_ptr<const RsEvent> event);
 #ifdef RS_USE_WIRE
