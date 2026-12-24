@@ -179,6 +179,15 @@ the [Network](network.md) page.
 
 See [RetroShare links](links.md).
 
+### A friend cannot add you: "not a valid certificate"
+
+If a friend who uses RetroShare 0.6.7 or older gets
+**Not a valid Retroshare certificate!** or
+**Certificate Load Failed: Unknown certificate error** with your ID, or tells
+you that your certificate is corrupt, your profile is probably one that
+these versions cannot read. See "Let a friend who uses RetroShare 0.6.7 add
+you" on the page [Node](settings-node.md) of the Preferences.
+
 ## Related settings
 
 - [Network](settings-network.md): your addresses, discovery, hidden service.
