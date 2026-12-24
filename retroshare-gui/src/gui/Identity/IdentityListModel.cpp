@@ -696,7 +696,6 @@ QVariant RsIdentityListModel::displayRole(const EntryIndex& e, int col) const
         case ENTRY_TYPE_IDENTITY:
         {
                 const HierarchicalIdentityInformation *idinfo = getIdentityInfo(e);
-                const QString loading_string = "["+tr("Loading...")+"]";
 
 #ifdef DEBUG_MODEL_INDEX
                 std::cerr << profile->profile_info.name.c_str() ;
@@ -704,8 +703,9 @@ QVariant RsIdentityListModel::displayRole(const EntryIndex& e, int col) const
                 if(col == COLUMN_THREAD_ID) return QVariant(QString::fromStdString(idinfo->id.toStdString()) );
                 if(col == COLUMN_THREAD_REPUTATION) return QVariant();
 
+                // translated only for a row still loading: a sort calls this for every comparison
                 if(idinfo->nickname.empty())
-                    return loading_string;
+                    return QVariant("["+tr("Loading...")+"]");
 
                 switch(col)
                 {
@@ -754,8 +754,11 @@ const RsIdentityListModel::HierarchicalIdentityInformation *RsIdentityListModel:
         rstime_t now = time(nullptr);
 
         // getIdDetails() copies the whole details, avatar included: a sort or a filter pass only loads the
-        // identities never loaded yet (last_update_TS is 0 until then).
-        if(now > it.last_update_TS + ID_DETAILS_UPDATE_DELAY && !(mReadLoadedDetailsOnly && it.last_update_TS > 0))
+        // identities never loaded yet (last_update_TS is 0 until then), and asks at most once a second for those not
+        // in the cache yet: a sort compares each identity many times, and each failed getIdDetails() queues a cache
+        // load request. A row being painted always asks, so that its name shows as soon as it is there.
+        if(now > it.last_update_TS + ID_DETAILS_UPDATE_DELAY
+                && !(mReadLoadedDetailsOnly && (it.last_update_TS > 0 || it.last_request_TS == now)))
         {
             RsIdentityDetails det;
             if(rsIdentity->getIdDetails(it.id,det))
@@ -767,6 +770,8 @@ const RsIdentityListModel::HierarchicalIdentityInformation *RsIdentityListModel:
                 it.creation_date = det.mPublishTS;
                 mLoadedDetails[it.id] = it;
             }
+            else
+                it.last_request_TS = now;
         }
         return &it;
     }
