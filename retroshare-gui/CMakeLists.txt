@@ -193,25 +193,35 @@ elseif(APPLE)
     set_source_files_properties(src/rsMacIcon.icns PROPERTIES MACOSX_PACKAGE_LOCATION "Resources")
 endif()
 
-# Translations: compile the .ts files listed in RS_TRANSLATIONS into .qm at build
-# time and embed those, so the binary carries the current translations. The .qm
-# committed in src/lang/ are refreshed by hand and lag behind the .ts files (most
-# of them date from 2019); they remain the fallback when Qt LinguistTools is missing.
+# Translations: compile the .ts files of the languages listed in src/lang/lang.qrc
+# into .qm at build time and embed those, so the binary carries the current
+# translations, and a language added to lang.qrc is compiled too. The .qm committed
+# in src/lang/ are refreshed by hand and lag behind the .ts files (most of them
+# date from 2019); they remain the fallback when Qt LinguistTools is missing.
 find_package(Qt${QT_VERSION_MAJOR} QUIET COMPONENTS LinguistTools)
 if(TARGET Qt${QT_VERSION_MAJOR}::lrelease)
 	set(RS_LANG_BINARY_DIR "${CMAKE_CURRENT_BINARY_DIR}/lang")
 	file(MAKE_DIRECTORY "${RS_LANG_BINARY_DIR}")
 	set(RS_QM_FILES "")
 	set(RS_LANG_QRC "<RCC>\n  <qresource prefix=\"/lang\">\n")
-	foreach(RS_TS_FILE IN LISTS RS_TRANSLATIONS)
-		get_filename_component(RS_TS_NAME "${RS_TS_FILE}" NAME_WE)
+	set(RS_LANG_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/src/lang")
+	# lang.qrc is read here: a change to it configures again
+	set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${RS_LANG_SOURCE_DIR}/lang.qrc")
+	file(STRINGS "${RS_LANG_SOURCE_DIR}/lang.qrc" RS_LANG_QRC_LINES REGEX "<file>[^<]*\\.qm</file>")
+	foreach(RS_LINE IN LISTS RS_LANG_QRC_LINES)
+		string(REGEX REPLACE ".*<file>([^<]*)\\.qm</file>.*" "\\1" RS_TS_NAME "${RS_LINE}")
+		set(RS_TS_FILE "${RS_LANG_SOURCE_DIR}/${RS_TS_NAME}.ts")
 		set(RS_QM_FILE "${RS_LANG_BINARY_DIR}/${RS_TS_NAME}.qm")
-		add_custom_command(
-			OUTPUT "${RS_QM_FILE}"
-			COMMAND Qt${QT_VERSION_MAJOR}::lrelease -silent
-				"${CMAKE_CURRENT_SOURCE_DIR}/${RS_TS_FILE}" -qm "${RS_QM_FILE}"
-			DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${RS_TS_FILE}"
-			VERBATIM)
+		if(EXISTS "${RS_TS_FILE}")
+			add_custom_command(
+				OUTPUT "${RS_QM_FILE}"
+				COMMAND Qt${QT_VERSION_MAJOR}::lrelease -silent "${RS_TS_FILE}" -qm "${RS_QM_FILE}"
+				DEPENDS "${RS_TS_FILE}"
+				VERBATIM)
+		else()
+			# no .ts for this one: the committed .qm is copied
+			configure_file("${RS_LANG_SOURCE_DIR}/${RS_TS_NAME}.qm" "${RS_QM_FILE}" COPYONLY)
+		endif()
 		list(APPEND RS_QM_FILES "${RS_QM_FILE}")
 		string(APPEND RS_LANG_QRC "    <file>${RS_TS_NAME}.qm</file>\n")
 	endforeach()
