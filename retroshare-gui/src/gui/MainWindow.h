@@ -145,6 +145,9 @@ public:
     static MainWindow *Create ();
     static MainWindow *getInstance();
 
+    /// The simple interface hides the tray icon while it replaces this window.
+    void setTrayIconVisible(bool visible);
+
     /** Destructor. */
     ~MainWindow();
 
@@ -337,6 +340,7 @@ private slots:
 
     /** Called when user attempts to quit via quit button*/
     void doQuit();
+    void showSimpleUi();
     
     void updateTrayCombine();
 
