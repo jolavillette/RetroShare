@@ -64,7 +64,11 @@ public:
 
 protected:
     bool checkForNewConnections();
-    void locked_closeConnection(const RsPeerId& peer_id);
+
+    // Removes the connection from the map. The caller then calls releaseConnection() on it, outside
+    // the mutex: stopping a streamer waits for its thread, which may be waiting for mFsNiMtx in RecvItem().
+    bool locked_takeConnection(const RsPeerId& peer_id,ConnectionData& c);
+    static void releaseConnection(ConnectionData& c);
 
 private:
     RsMutex mFsNiMtx;
@@ -74,6 +78,7 @@ private:
 
     int mClintListn ;	// listening socket
     std::map<RsPeerId,ConnectionData> mConnections;
+    uint64_t mLastConnectionId;	// a connection is known by a number that is never reused, not by its socket
 
     std::string mListeningAddress;
     uint16_t mListeningPort;
