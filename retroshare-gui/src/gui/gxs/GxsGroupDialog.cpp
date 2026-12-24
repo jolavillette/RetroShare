@@ -146,7 +146,7 @@ void GxsGroupDialog::init()
     ui.circleComboBox->loadCircles(RsGxsCircleId());
     ui.localComboBox->loadGroups(0, RsNodeGroupId());
 	
-	ui.groupDesc->setPlaceholderText(tr("Set a descriptive description here"));
+	ui.groupDesc->setPlaceholderText(tr("Describe it in a few words"));
 
     	ui.personal_ifnopub->hide() ;
     	ui.personal_required->hide() ;
@@ -241,7 +241,7 @@ void GxsGroupDialog::initMode()
 		case MODE_EDIT:
 		{
             ui.stackedWidget->setCurrentIndex(0);
-			ui.postButton->setText(tr("Submit Group Changes"));
+			ui.postButton->setText(tr("Save the changes"));
 		}
 		break;
 	}
@@ -662,7 +662,7 @@ void GxsGroupDialog::createGroup()
 	if(name.isEmpty())
 	{
 		/* error message */
-		QMessageBox::warning(this, "RetroShare", tr("Please add a Name"), QMessageBox::Ok, QMessageBox::Ok);
+		QMessageBox::warning(this, "RetroShare", tr("Please enter a name"), QMessageBox::Ok, QMessageBox::Ok);
 		return; //Don't add  a empty name!!
 	}
 

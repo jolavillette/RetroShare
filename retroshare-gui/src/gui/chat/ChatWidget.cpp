@@ -130,7 +130,7 @@ ChatWidget::ChatWidget(QWidget *parent)
 	uiMaxSearchLimitColor=Settings->getChatSearchMaxSearchLimitColor();
 	cFoundColor=Settings->getChatSearchFoundColor();
 
-	ui->actionSearchWithoutLimit->setText(tr("Don't stop to color after")+" "+QString::number(uiMaxSearchLimitColor)+" "+tr("items found (need more CPU)"));
+	ui->actionSearchWithoutLimit->setText(tr("Highlight every match, even above %1 (slower)").arg(uiMaxSearchLimitColor));
 
 	ui->markButton->setVisible(false);
 	ui->leSearch->setVisible(false);
@@ -151,7 +151,7 @@ ChatWidget::ChatWidget(QWidget *parent)
 
 	ui->notifyButton->setVisible(false);
 
-	ui->markButton->setToolTip(tr("<b>Mark this selected text</b><br><i>Ctrl+M</i>"));
+	ui->markButton->setToolTip(tr("<b>Remember the place of the selected text</b><br><i>Ctrl+M</i>"));
 
 	connect(ui->emoteiconButton, SIGNAL(clicked()), this, SLOT(smileyWidget()));
 	connect(ui->stickerButton, SIGNAL(clicked()), this, SLOT(stickerWidget()));
@@ -1285,9 +1285,9 @@ void ChatWidget::updateLenOfChatTextEdit()
 
 	ui->sendButton->setEnabled(charRemains>=0);
 	if (charRemains>0)
-		text = tr("It remains %1 characters\nafter HTML conversion.").arg(charRemains);
+		text = tr("%1 characters left.").arg(charRemains);
 	else if(charRemains<0)
-		text = tr("Warning: This message is too big of %1 characters\nafter HTML conversion.").arg((0-charRemains));
+		text = tr("This message is too long by %1 characters.").arg((0-charRemains));
 	else
 		text = "";
 
@@ -1523,7 +1523,7 @@ void ChatWidget::on_markButton_clicked(bool bValue)
 		if (ui->textBrowser->textCursor().selectedText().length()>0)
 		{
 			qtcMark=ui->textBrowser->textCursor();
-			ui->markButton->setToolTip(tr("<b>Return to marked text</b><br><i>Ctrl+M</i>"));
+			ui->markButton->setToolTip(tr("<b>Go back to the remembered place</b><br><i>Ctrl+M</i>"));
 
 		} else { bValue=false;}
 	} else {
@@ -1531,7 +1531,7 @@ void ChatWidget::on_markButton_clicked(bool bValue)
 		{
 			ui->textBrowser->setTextCursor(qtcMark);
 			qtcMark=QTextCursor(ui->textBrowser->document());
-			ui->markButton->setToolTip(tr("<b>Mark this selected text</b><br><i>Ctrl+M</i>"));
+			ui->markButton->setToolTip(tr("<b>Remember the place of the selected text</b><br><i>Ctrl+M</i>"));
 
 		}
 	}

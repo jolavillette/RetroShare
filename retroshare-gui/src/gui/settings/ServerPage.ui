@@ -1032,7 +1032,7 @@ You can connect to Hidden Nodes, even if you are running a standard Node, so why
              <item row="0" column="1">
               <widget class="QLineEdit" name="hiddenpage_localAddress">
                <property name="toolTip">
-                <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;This is the local address to which the hidden service points at your localhost. Most of the time, &lt;span style=&quot; font-weight:600;&quot;&gt;127.0.0.1&lt;/span&gt; is the right answer.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+                <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;The address on this computer to which Tor or I2P hands the incoming connections. &lt;span style=&quot; font-weight:600;&quot;&gt;127.0.0.1&lt;/span&gt; is almost always right.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
                </property>
               </widget>
              </item>
@@ -1508,7 +1508,7 @@ If you have issues connecting over Tor check the Tor logs too.</string>
                          </sizepolicy>
                         </property>
                         <property name="text">
-                         <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Server Key - When a key it set it will be used to setup a hidden&lt;br/&gt;service for I2P. Otherwise only a client tunnel is created.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+                         <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Server key: when a key is set, it is used to create an I2P hidden service. Otherwise only outgoing connections are possible.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
                         </property>
                        </widget>
                       </item>
@@ -1737,7 +1737,7 @@ If you have issues connecting over Tor check the Tor logs too.</string>
                 <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;If used alone, this option protects you quite well from large scale IP masquerading.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
                </property>
                <property name="text">
-                <string>Automatically ban ranges of DHT masquerading IPs starting at</string>
+                <string>Ban a whole address range when the number of suspicious addresses in it reaches</string>
                </property>
               </widget>
              </item>

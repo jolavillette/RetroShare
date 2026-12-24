@@ -1513,7 +1513,7 @@ bool MessageComposer::buildMessage(MessageInfo& mi)
 
         if(gxs_id_from.isNull())
         {
-            QMessageBox::warning(this, tr("RetroShare"), tr("Please create an identity to sign distant messages, or remove the distant peers from the destination list."), QMessageBox::Ok);
+            QMessageBox::warning(this, tr("RetroShare"), tr("Without an identity you can only write to your friends. Create an identity, or remove the other recipients."), QMessageBox::Ok);
             return false; // Don't send if cannot sign.
         }
         mi.from = MsgAddress(RsGxsId(ui.respond_to_CB->itemData(ui.respond_to_CB->currentIndex()).toString().toStdString()),MsgAddress::MSG_ADDRESS_MODE_TO) ;
@@ -2948,9 +2948,9 @@ void MessageComposer::checkLength()
 
 	if(has_gxs) {
 		if(charRemains >= 0) {
-			text = tr("It remains %1 characters after HTML conversion.").arg(charRemains);
+			text = tr("%1 characters left.").arg(charRemains);
 		}else{
-			text = tr("Warning: This message is too big of %1 characters after HTML conversion.").arg((0-charRemains));
+			text = tr("This message is too long by %1 characters.").arg((0-charRemains));
 		}
 		ui.actionSend->setEnabled(charRemains>=0);
 		infoLabel->setText(text);

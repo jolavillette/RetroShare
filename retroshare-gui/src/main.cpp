@@ -444,8 +444,8 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
             return 1;
 
         QMessageBox msgBox;
-        msgBox.setText(QObject::tr("This version of RetroShare is using OpenPGP-SDK. As a side effect, it's not using the system shared PGP keyring, but has it's own keyring shared by all RetroShare instances. <br><br>You do not appear to have such a keyring, although PGP keys are mentioned by existing RetroShare accounts, probably because you just changed to this new version of the software."));
-        msgBox.setInformativeText(QObject::tr("Choose between:<br><ul><li><b>Ok</b> to copy the existing keyring from gnupg (safest bet), or </li><li><b>Close without saving</b> to start fresh with an empty keyring (you will be asked to create a new PGP key to work with RetroShare, or import a previously saved pgp keypair). </li><li><b>Cancel</b> to quit and forge a keyring by yourself (needs some PGP skills)</li></ul>"));
+        msgBox.setText(QObject::tr("RetroShare keeps your profile keys in its own keyring, and this keyring was not found, though your existing nodes need it. This happens after an update from a very old version, which used the keyring of GnuPG."));
+        msgBox.setInformativeText(QObject::tr("What do you want to do?<br><ul><li><b>Ok</b>: copy the keyring of GnuPG (recommended).</li><li><b>Close without saving</b>: start with an empty keyring. You will create a new profile or import a saved one.</li><li><b>Cancel</b>: quit, to put the keyring in place yourself.</li></ul>"));
         msgBox.setStandardButtons(QMessageBox::Ok | QMessageBox::Discard | QMessageBox::Cancel);
         msgBox.setDefaultButton(QMessageBox::Ok);
         msgBox.setWindowIcon(FilesDefs::getIconFromQtResourcePath(":/icons/logo_128.png"));

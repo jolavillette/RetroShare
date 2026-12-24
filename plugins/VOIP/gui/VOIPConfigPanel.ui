@@ -368,7 +368,7 @@
              <string>How long to keep transmitting after silence</string>
             </property>
             <property name="whatsThis">
-             <string>&lt;b&gt;This selects how long after a perceived stop in speech transmission should continue.&lt;/b&gt;&lt;br /&gt;Set this higher if your voice breaks up when you speak (seen by a rapidly blinking voice icon next to your name).</string>
+             <string>&lt;b&gt;How long to keep sending after you stop talking.&lt;/b&gt;&lt;br /&gt;Set this higher if your voice is cut between words.</string>
             </property>
             <property name="minimum">
              <number>20</number>

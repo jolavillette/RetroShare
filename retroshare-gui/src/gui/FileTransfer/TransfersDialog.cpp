@@ -2155,7 +2155,7 @@ void TransfersDialog::dlPreviewFile()
 	if (info.downloadStatus != FT_STATE_COMPLETE) {
 		if (previewStarted) {
 			/* wait for the file to open then remove the link */
-			QMessageBox::information(this, tr("File preview"), tr("Click OK when program terminates!"));
+			QMessageBox::information(this, tr("File preview"), tr("When you have closed the program that shows the file, click OK: the temporary link to the file is then deleted."));
 		}
 		/* try to delete the preview file */
 		forever {

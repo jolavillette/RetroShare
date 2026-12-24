@@ -641,7 +641,7 @@ void RsCollectionDialog::makeDir()
 
     if(selected_indices.size() > 1)
     {
-        QMessageBox::information(nullptr,tr("Too many places selected"),tr("Please select at most one directory where to create the new folder"));
+        QMessageBox::information(nullptr,tr("Several items selected"),tr("Select the folder in which to create the new one, or nothing to create it at the top."));
         return;
     }
 
@@ -654,7 +654,7 @@ void RsCollectionDialog::makeDir()
 
     if(e.is_file)
     {
-        QMessageBox::information(nullptr,tr("Selected place cannot be a file"),tr("Please select at most one directory where to create the new folder"));
+        QMessageBox::information(nullptr,tr("A file is selected"),tr("Select the folder in which to create the new one, or nothing to create it at the top."));
         return;
     }
     QString childName = QInputDialog::getText(this, tr("New Directory"), tr("Enter the new directory's name"), QLineEdit::Normal);
@@ -742,7 +742,7 @@ void RsCollectionDialog::download()
             std::cerr << "Creating subdir " << sdd.name << " to directory " << path << std::endl;
 
             if(!QDir(QApplication::applicationDirPath()).mkpath(QString::fromUtf8(subpath.c_str())))
-                QMessageBox::warning(NULL,tr("Unable to make path"),tr("Unable to make path:")+"<br>  "+QString::fromUtf8(subpath.c_str())) ;
+                QMessageBox::warning(NULL,tr("Folder not created"),tr("This folder could not be created:")+"<br>  "+QString::fromUtf8(subpath.c_str())) ;
 
             recursDL(dirdata.subdirs[i],subpath);
         }
@@ -766,7 +766,7 @@ void RsCollectionDialog::download()
 
                 QMessageBox mb;
                 mb.setText(tr("Incompatible filename."));
-                mb.setInformativeText(tr("This filename is not usable on your system.")+"\n"+tr("Retroshare can replace every problematic chars by '_'.")
+                mb.setInformativeText(tr("This filename is not usable on your system.")+"\n"+tr("RetroShare can replace each forbidden character with '_'.")
                                       +"\n"+tr("What do you want to do?"));
                 QAbstractButton *btnCorrect = mb.addButton(tr("Correct filename"), QMessageBox::YesRole);
                 QAbstractButton *btnCorrectAll = mb.addButton(tr("Correct all"), QMessageBox::AcceptRole);

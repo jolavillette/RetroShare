@@ -386,10 +386,10 @@ void CreateGxsForumMsg::checkLength()
 	std::wstring msg = text.toStdWString();
 	int charRemains = MAX_ALLOWED_GXS_MESSAGE_SIZE - msg.length();
 	if(charRemains >= 0) {
-		text = tr("It remains %1 characters after HTML conversion.").arg(charRemains);
+		text = tr("%1 characters left.").arg(charRemains);
 		ui->info_Label->setStyleSheet("QLabel#info_Label { }");
 	}else{
-		text = tr("Warning: This message is too big of %1 characters after HTML conversion.").arg((0-charRemains));
+		text = tr("This message is too long by %1 characters.").arg((0-charRemains));
 	    ui->info_Label->setStyleSheet("QLabel#info_Label {color: red; font: bold; }");
 	}
 	ui->postButton->setToolTip(text);
@@ -462,7 +462,7 @@ void  CreateGxsForumMsg::createMsg()
 		default:
 			std::cerr << "CreateGxsForumMsg::createMsg() ERROR GETTING AuthorId!";
 			std::cerr << std::endl;
-			QMessageBox::warning(this, tr("RetroShare"),tr("Congrats, you found a bug!")+" "+QString(__FILE__)+":"+QString::number(__LINE__), QMessageBox::Ok, QMessageBox::Ok);
+			QMessageBox::warning(this, tr("RetroShare"),tr("The message was not posted: no identity could be used. Please report this error:")+" "+QString(__FILE__)+":"+QString::number(__LINE__), QMessageBox::Ok, QMessageBox::Ok);
 
 			return;
 		}//switch (ui->idChooser->getChosenId(authorId))
@@ -641,7 +641,7 @@ void CreateGxsForumMsg::loadCircleInfo(const RsGxsGroupId& circle_id)
             RsGxsId tmpid ;
             if(self->ui->idChooser->countEnabledEntries() == 0)
             {
-                QMessageBox::information(NULL,tr("No compatible ID for this forum"),tr("None of your identities is allowed to post in this forum. This could be due to the forum being limited to a circle that contains none of your identities, or forum flags requiring a PGP-signed identity.")) ;
+                QMessageBox::information(NULL,tr("No compatible ID for this forum"),tr("None of your identities is allowed to post in this forum. This could be due to the forum being limited to a circle that contains none of your identities, or to the forum accepting only signed identities.")) ;
                 if(self)	// the message box runs an event loop
                     self->close() ;
             }
