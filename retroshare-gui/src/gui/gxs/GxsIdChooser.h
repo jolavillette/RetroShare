@@ -26,6 +26,8 @@
 
 #include "retroshare/rsgxsifacetypes.h"
 
+#include <QTimer>
+
 // This class implement a basic RS functionality which is that ComboBox displaying Id
 // should update regularly. They also should update only when visible, to save CPU time.
 //
@@ -80,9 +82,14 @@ private slots:
 
 private:
     void loadPrivateIds();
+    void loadId(const RsGxsId& id);
+    void loadPendingIds();
     void setDefaultItem();
     void handleEvent_main_thread(std::shared_ptr<const RsEvent> event);
 
+	std::set<RsGxsId> mLoadingIds;	// own ids whose details are not loaded yet: asked again by mLoadingTimer
+	QTimer *mLoadingTimer = nullptr;
+	int mLoadingAttempts = 0;
 	uint32_t mFlags;
 	RsGxsId mDefaultId;
 	bool mFirstLoad;
