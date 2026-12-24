@@ -22,6 +22,7 @@
 #include "rsharesettings.h"
 #include "util/misc.h"
 #include "retroshare/rsgxschannels.h"
+#include "gui/settings/ResetSyncButton.h"
 
 ChannelPage::ChannelPage(QWidget * parent, Qt::WindowFlags flags)
     : ConfigPage(parent, flags)
@@ -31,6 +32,11 @@ ChannelPage::ChannelPage(QWidget * parent, Qt::WindowFlags flags)
 
 	/* Initialize GroupFrameSettingsWidget */
 	ui.groupFrameSettingsWidget->setOpenAllInNewTabText(tr("Open each channel in a new tab"));
+
+#ifdef RS_GXS_RESET_SYNCHRONIZATION
+	addResetSyncButton(this, QCoreApplication::translate("ResetSyncButton", "channels"),
+	                   []() { if (rsGxsChannels) rsGxsChannels->resetSynchronization(); });
+#endif
     ui.groupFrameSettingsWidget->setType(GroupFrameSettings::Channel) ;
 
 	connect(ui.emoteicon_checkBox,SIGNAL(toggled(bool)),this,SLOT(updateEmotes())) ;
