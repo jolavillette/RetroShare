@@ -45,6 +45,9 @@ CrashStackTrace gCrashStackTrace;
 #include "gui/FriendsDialog.h"
 #include "gui/GenCertDialog.h"
 #include "gui/MainWindow.h"
+#include "gui/simple/SimpleUi.h"
+#include <memory>
+#include "gui/simple/SimpleWelcome.h"
 #include "gui/NetworkDialog.h"
 #include "gui/NetworkView.h"
 #include "gui/QuickStartWizard.h"
@@ -1027,7 +1030,15 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
             /* check for existing Certificate */
             bool genCert = false;
             std::list<RsPeerId> accountIds;
-            if (RsAccounts::GetAccountIds(accountIds) && (accountIds.size() > 0))
+
+            // A profile made by the simple first start: its kept passphrase (no window), or its password in the
+            // simple password window; the classic login window for any other profile.
+            const int simpleLogin = SimpleUi::loginWithKeptPassphrase()? 1 : SimpleUi::loginWithPassword();
+            if (simpleLogin < 0)
+                return 1;
+            if (simpleLogin > 0)
+                ;
+            else if (RsAccounts::GetAccountIds(accountIds) && (accountIds.size() > 0))
             {
                 StartDialog sd;
                 QTimer::singleShot(0, &sd, [&profileSplash]() { profileSplash.reset(); });	// once the dialog is on screen
@@ -1042,6 +1053,19 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
             {
                 genCert = true;
             }
+
+#ifdef RS_SIMPLE_FIRST_START
+            if (genCert && accountIds.empty())
+            {
+                // First start: a nickname, and the profile is made by itself (Tor, kept passphrase).
+                SimpleWelcome sw;
+
+                if (sw.exec() == QDialog::Accepted)
+                    genCert = false;
+                else if (!sw.wantsClassic())
+                    return 1;
+            }
+#endif
 
             if (genCert)
             {
@@ -1095,6 +1119,7 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
 
     /* recreate global settings object, now with correct path, specific to the selected node */
     RshareSettings::Create(true);
+    SimpleUi::afterLogin();
     RsApplication::resetLanguageAndStyle();
 
     SoundManager::create();
@@ -1142,7 +1167,12 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
         {
             TorControlDialog tcd;
             QString error_msg ;
-            tcd.show();
+
+            // The simple interface shows its own start window, nothing of the classic one.
+            if(SimpleUi::chosen())
+                SimpleUi::showStart(false, nullptr);	// already there after the simple login
+            else
+                tcd.show();
 
             while(tcd.checkForTor(error_msg) != TorControlDialog::TOR_STATUS_OK || tcd.checkForHiddenService() != TorControlDialog::HIDDEN_SERVICE_STATUS_OK)	// runs until some status is reached: either tor works, or it fails.
             {
@@ -1158,6 +1188,7 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
             }
 
             tcd.hide();
+            SimpleUi::torReady();
 
             // Tor works for now, but the Tor network may already condemn it.
             std::string version_warning = RsTor::torVersionWarning();
@@ -1187,7 +1218,7 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
     QCoreApplication::processEvents();
 
     /* stop Retroshare if startup fails */
-    if (!RsControl::instance()->StartupRetroShare())
+    if (!(SimpleUi::chosen() ? SimpleUi::startLibrary() : RsControl::instance()->StartupRetroShare() != 0))
     {
         std::cerr << "libretroshare failed to startup!" << std::endl;
         return 1;
@@ -1289,7 +1320,13 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
     rshare.startArgsDelivery();
 
     /* only show window, if not startMinimized */
-    if (RsInit::getStartMinimised() || Settings->getStartMinimized())
+    if (SimpleUi::chosen())
+    {
+        // The simple interface was on when RetroShare stopped: nothing of the classic one shows.
+        splashScreen.close();
+        SimpleUi::enter();
+    }
+    else if (RsInit::getStartMinimised() || Settings->getStartMinimized())
     {
         splashScreen.close();
     } else {
