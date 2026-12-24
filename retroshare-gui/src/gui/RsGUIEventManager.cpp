@@ -145,12 +145,18 @@ bool RsGUIEventManager::GUI_askForPassword(const std::string& title, const std::
 	Gui_InputDialogReturn ret = {0, QString()};
 	qRegisterMetaType<Gui_InputDialogReturn>("Gui_InputDialogReturn");
 
+    // The passphrase is also asked at login, before the main window exists.
     if(sameThread)
     {
-        ret = MainWindow::getInstance()->guiInputDialog(windowTitle, labelText, textEchoMode, modal);
+        ret = MainWindow::inputDialog(windowTitle, labelText, textEchoMode, modal);
     }
     else
     {
+#if QT_VERSION >= QT_VERSION_CHECK(5, 10, 0)
+        QMetaObject::invokeMethod( qApp
+                                 , [&]() { ret = MainWindow::inputDialog(windowTitle, labelText, textEchoMode, modal); }
+                                 , Qt::BlockingQueuedConnection );
+#else
         QMetaObject::invokeMethod( MainWindow::getInstance()
                                  , "guiInputDialog"
                                  , Qt::BlockingQueuedConnection
@@ -160,6 +166,7 @@ bool RsGUIEventManager::GUI_askForPassword(const std::string& title, const std::
                                  , Q_ARG(QLineEdit::EchoMode, textEchoMode)
                                  , Q_ARG(bool,                modal)
                                   );
+#endif
     }
 
     //cancelled = false ;
