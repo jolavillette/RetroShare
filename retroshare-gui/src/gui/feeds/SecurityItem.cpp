@@ -141,6 +141,14 @@ void SecurityItem::updateItemStatic()
 			requestLabel->hide();
 			avatar->setDefaultAvatar(":images/avatar_refused.png");
 			break;
+        case RsFeedTypeFlags::RS_FEED_ITEM_SEC_PEER_CLOSED_AFTER_AUTH:
+			title = tr("This node closes the connection right after authenticating us: you are probably on its ban list, or its IP whitelist requirement is not met.");
+			titleLabel->setToolTip(tr("This node recognizes yours, then closes the connection at once. "
+			                          "It has happened several times in a row. RetroShare tries again every few minutes. "
+			                          "To stop this, remove the node from your friends."));
+			requestLabel->hide();
+			avatar->setDefaultAvatar(":images/avatar_refused.png");
+			break;
         case RsFeedTypeFlags::RS_FEED_ITEM_SEC_UNKNOWN_IN:
 			title = tr("Unknown (Incoming) Connect Attempt");
 			requestLabel->hide();
