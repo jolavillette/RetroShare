@@ -88,6 +88,7 @@ public:
     struct HierarchicalIdentityInformation
     {
         rstime_t last_update_TS;
+        rstime_t last_request_TS = 0;	// last getIdDetails() that failed (identity not in the cache yet)
         RsGxsId id;
         RsPgpId owner;
         uint32_t flags;
