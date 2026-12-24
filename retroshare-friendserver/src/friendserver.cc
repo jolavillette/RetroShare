@@ -16,6 +16,79 @@
 
 #include "friendserver.h"
 #include "friend_server/fsitem.h"
+#include "pqi/authssl.h"
+#include "pqi/sslfns.h"
+
+#include <memory>
+#include <vector>
+#include <openssl/evp.h>
+#include <openssl/x509.h>
+#ifdef WINDOWS_SYS
+#include <winsock2.h>
+#else
+#include <arpa/inet.h>
+#endif
+
+// Encrypts to the key of a TLS certificate, in the format of AuthSSL::encrypt(), which the client's
+// AuthSSL::decrypt() reads: key length (network order), the AES key encrypted to the certificate's key,
+// the IV (EVP_MAX_IV_LENGTH bytes), then the AES-128-CBC data. The certificate must be the one of the
+// node that asks (expected_id, from its invite): anyone may send someone else's public certificate,
+// and would then get an answer that only that node can read.
+static bool encryptToCertificate(const std::string& pem, const RsPeerId& expected_id,
+                                 const unsigned char *in, int inlen, std::vector<unsigned char>& out)
+{
+    X509 *x509 = loadX509FromPEM(pem);
+
+    if(!x509)
+    {
+        RsErr() << "  Cannot read the client's TLS certificate.";
+        return false;
+    }
+    std::unique_ptr<X509,void(*)(X509*)> cert(x509,X509_free);
+
+    if(RsX509Cert::getCertSslId(*x509) != expected_id)
+    {
+        RsErr() << "  The TLS certificate is not the one of " << expected_id;
+        return false;
+    }
+
+    EVP_PKEY *public_key = X509_get_pubkey(x509);
+    if(!public_key)
+        return false;
+    std::unique_ptr<EVP_PKEY,void(*)(EVP_PKEY*)> key(public_key,EVP_PKEY_free);
+
+    std::unique_ptr<EVP_CIPHER_CTX,void(*)(EVP_CIPHER_CTX*)> ctx(EVP_CIPHER_CTX_new(),EVP_CIPHER_CTX_free);
+    if(!ctx)
+        return false;
+
+    std::vector<unsigned char> ek(EVP_PKEY_size(public_key));
+    unsigned char *ek_ptr = ek.data();
+    int eklen = 0;
+    unsigned char iv[EVP_MAX_IV_LENGTH] = {0};
+
+    if(!EVP_SealInit(ctx.get(), EVP_aes_128_cbc(), &ek_ptr, &eklen, iv, &public_key, 1))
+        return false;
+
+    const int net_ekl = htonl(eklen);
+    out.resize(sizeof(net_ekl) + eklen + EVP_MAX_IV_LENGTH + inlen + EVP_CIPHER_block_size(EVP_aes_128_cbc()));
+
+    size_t offset = 0;
+    memcpy(out.data()+offset,&net_ekl,sizeof(net_ekl)); offset += sizeof(net_ekl);
+    memcpy(out.data()+offset,ek.data(),eklen);           offset += eklen;
+    memcpy(out.data()+offset,iv,EVP_MAX_IV_LENGTH);      offset += EVP_MAX_IV_LENGTH;
+
+    int len = 0;
+    if(!EVP_SealUpdate(ctx.get(), out.data()+offset, &len, in, inlen))
+        return false;
+    offset += len;
+
+    if(!EVP_SealFinal(ctx.get(), out.data()+offset, &len))
+        return false;
+    offset += len;
+
+    out.resize(offset);
+    return true;
+}
 
 static const rstime_t MAXIMUM_PEER_INACTIVE_DELAY    = 600;
 static const rstime_t DELAY_BETWEEN_TWO_AUTOWASH     =  60;
@@ -42,7 +115,8 @@ void FriendServer::threadTick()
 
         switch(fsitem->PacketSubType())
         {
-        case RS_PKT_SUBTYPE_FS_CLIENT_PUBLISH: handleClientPublish(dynamic_cast<RsFriendServerClientPublishItem*>(fsitem));
+        case RS_PKT_SUBTYPE_FS_CLIENT_PUBLISH:
+        case RS_PKT_SUBTYPE_FS_CLIENT_PUBLISH_TLS: handleClientPublish(dynamic_cast<RsFriendServerClientPublishItem*>(fsitem));
             break;
         case RS_PKT_SUBTYPE_FS_CLIENT_REMOVE: handleClientRemove(dynamic_cast<RsFriendServerClientRemoveItem*>(fsitem));
             break;
@@ -118,6 +192,35 @@ void FriendServer::handleClientPublish(const RsFriendServerClientPublishItem *it
         sr_item.friend_invites = computeListOfFriendInvites(pi->first,item->n_requested_friends,item->already_received_peers,friends);
         sr_item.PeerId(item->PeerId());
 
+        if(mBridges.find(pi->first) != mBridges.end())
+        {
+            // A bridge gets every client it does not have yet, so that it accepts them when they dial it.
+
+            for(const auto& cp:mCurrentClientPeers)
+                if(cp.first != pi->first && item->already_received_peers.find(cp.first) == item->already_received_peers.end()
+                        && sr_item.friend_invites.find(cp.second.short_certificate) == sr_item.friend_invites.end())
+                {
+                    auto fl = cp.second.friendship_levels.find(pi->first);
+                    sr_item.friend_invites[cp.second.short_certificate] = (fl == cp.second.friendship_levels.end())? RsFriendServer::PeerFriendshipLevel::UNKNOWN : fl->second;
+                    friends.insert(cp.first);
+                }
+            RsDbg() << "  Answer to the bridge " << pi->first << ": " << sr_item.friend_invites.size() << " clients.";
+        }
+
+        // Every client gets all the bridges, which link it to the rest of the network.
+
+        for(const auto& bridge:mBridges)
+            if(bridge.first != pi->first && friends.find(bridge.first) == friends.end()
+                    && item->already_received_peers.find(bridge.first) == item->already_received_peers.end())
+            {
+                auto bp = mCurrentClientPeers.find(bridge.first);
+                const std::string& invite = (bp != mCurrentClientPeers.end())? bp->second.short_certificate : bridge.second;
+
+                sr_item.friend_invites[invite] = RsFriendServer::PeerFriendshipLevel::UNKNOWN;
+                friends.insert(bridge.first);
+                RsDbg() << "  Bridge " << bridge.first << " added to the answer.";
+            }
+
         RsDbg() << "  Got " << sr_item.friend_invites.size() << " closest peers not in the list." ;
         RsDbg() << "  Updating local information for destination peer." ;
 
@@ -148,12 +251,25 @@ void FriendServer::handleClientPublish(const RsFriendServerClientPublishItem *it
 
         uint32_t encrypted_mem_size = serialized_clear_size+1000;	// leave some extra space
         RsTemporaryMemory encrypted_mem(encrypted_mem_size);
+        std::vector<unsigned char> tls_encrypted;
 
-        if(!mPgpHandler->encryptDataBin(PGPHandler::pgpIdFromFingerprint(pi->second.pgp_fingerprint),
-                                        serialized_clear_mem,serialized_clear_size,
-                                        encrypted_mem,&encrypted_mem_size))
+        // A client that sent its TLS certificate gets the answer encrypted to it: it reads it without the
+        // profile passphrase. An older client gets it encrypted to its PGP key, as before.
+        auto tls_item = dynamic_cast<const RsFriendServerClientPublishTlsItem*>(item);
+        bool encrypted;
+
+        if(tls_item)
         {
-            RsErr() << "Cannot encrypt item for PGP Id/FPR " << pi->second.pgp_fingerprint << ". Something went wrong." ;
+            encrypted = encryptToCertificate(tls_item->ssl_certificate,pi->first,serialized_clear_mem,serialized_clear_size,tls_encrypted);
+            encrypted_mem_size = tls_encrypted.size();
+        }
+        else
+            encrypted = mPgpHandler->encryptDataBin(PGPHandler::pgpIdFromFingerprint(pi->second.pgp_fingerprint),
+                                                    serialized_clear_mem,serialized_clear_size,
+                                                    encrypted_mem,&encrypted_mem_size);
+        if(!encrypted)
+        {
+            RsErr() << "Cannot encrypt item for " << pi->first << " (" << (tls_item? "TLS" : "PGP") << "). Something went wrong." ;
             delete encrypted_response_item;
             sendEndOfTransmission(item->PeerId());
             return;
@@ -162,7 +278,7 @@ void FriendServer::handleClientPublish(const RsFriendServerClientPublishItem *it
         encrypted_response_item->bin_len = encrypted_mem_size;
         encrypted_response_item->bin_data = malloc(encrypted_mem_size);
 
-        memcpy(encrypted_response_item->bin_data,encrypted_mem,encrypted_mem_size);
+        memcpy(encrypted_response_item->bin_data,tls_item? tls_encrypted.data() : (unsigned char*)encrypted_mem,encrypted_mem_size);
 
         // Send the item.
 
@@ -420,6 +536,26 @@ FriendServer::FriendServer(const std::string& base_dir,const std::string& listen
     // Random bias. Should be cryptographically safe.
 
     mRandomPeerBias = RsPgpFingerprint::random();
+}
+
+bool FriendServer::addBridge(const std::string& short_invite)
+{
+    RsPeerDetails details;
+    uint32_t error_code = 0;
+
+    if(short_invite.empty() || !RsCertificate::decodeRadix64ShortInvite(short_invite, details, error_code))
+    {
+        RsErr() << "Bridge: cannot read the short invite \"" << short_invite << "\", error " << error_code;
+        return false;
+    }
+    if(!details.isHiddenNode || details.hiddenNodeAddress.empty())
+        RsWarn() << "Bridge: its invite carries no onion address; Tor clients will not be able to dial it.";
+
+    mBridges[details.id] = short_invite;
+
+    RsInfo() << "Bridge: " << details.id << " " << details.hiddenNodeAddress << ":" << details.hiddenNodePort
+             << ", handed to every client.";
+    return true;
 }
 
 void FriendServer::run()
