@@ -95,6 +95,8 @@ private slots:
     void toggleIpDetermination(bool) ;
     void toggleTunnelConnection(bool) ;
     void clearKnownAddressList() ;
+    void cleanOldAddresses() ;
+    void saveAddressMaxAges() ;
     void handleNetworkReply(QNetworkReply *reply);
 
     // welcome chat server
