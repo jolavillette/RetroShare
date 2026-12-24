@@ -315,7 +315,7 @@ void ChatLobbyDialog::fetchHistory()
 	cbLocal->setChecked(true); // Default to checking local
 	sourceLayout->addWidget(cbLocal);
 
-	QCheckBox* cbAllFriends = new QCheckBox(tr("All Connected Friends in this Room"), sourceGroup);
+	QCheckBox* cbAllFriends = new QCheckBox(tr("All connected friends in this room"), sourceGroup);
 	cbAllFriends->setChecked(true); // Default to checking all friends
 	sourceLayout->addWidget(cbAllFriends);
 
@@ -373,7 +373,7 @@ void ChatLobbyDialog::fetchHistory()
 
 	if (peerCheckboxes.isEmpty()) {
 		cbAllFriends->setEnabled(false);
-		cbAllFriends->setText(tr("All Connected Friends in this Room (None available)"));
+		cbAllFriends->setText(tr("All connected friends in this room (none)"));
 	}
 	updateDialogState();
 
@@ -435,11 +435,11 @@ void ChatLobbyDialog::fetchHistory()
 	// on mSelectedPeersForHistory.
 	if (rsChats->requestLobbyHistory(lobbyId, mSelectedPeersForHistory)) {
 		mIsWaitingForProbes = true;
-		ui.chatWidget->addChatMsg(true, tr("Chat room management"), QDateTime::currentDateTime(), QDateTime::currentDateTime(), tr("--- Requesting history from %1 peers. Waiting for their answers... ---").arg(mSelectedPeersForHistory.size()), ChatWidget::MSGTYPE_SYSTEM);
+		ui.chatWidget->addChatMsg(true, tr("Chat room management"), QDateTime::currentDateTime(), QDateTime::currentDateTime(), tr("--- History asked from %1 friends. Waiting for their answers... ---").arg(mSelectedPeersForHistory.size()), ChatWidget::MSGTYPE_SYSTEM);
 
 		mHistoryProbeTimer->start(HISTORY_PROBE_TIMEOUT_MS);
 	} else {
-		QMessageBox::warning(this, tr("Fetch History"), tr("Failed to send history probe request."));
+		QMessageBox::warning(this, tr("Fetch History"), tr("Your friends could not be asked for the history."));
 
 		// Do not lose the local lines
 		finishHistoryFetch();
@@ -1241,7 +1241,7 @@ void ChatLobbyDialog::onHistoryProbeTimeout()
 		return;
 	}
 
-	ui.chatWidget->addChatMsg(true, tr("Chat room management"), QDateTime::currentDateTime(), QDateTime::currentDateTime(), tr("--- Received responses from %1 peers. Starting download... ---").arg(mBufferedProbeResponses.size()), ChatWidget::MSGTYPE_SYSTEM);
+	ui.chatWidget->addChatMsg(true, tr("Chat room management"), QDateTime::currentDateTime(), QDateTime::currentDateTime(), tr("--- %1 friends answered. Receiving the messages... ---").arg(mBufferedProbeResponses.size()), ChatWidget::MSGTYPE_SYSTEM);
 
 	// Start data phase
 	mBufferedHistoryData.clear();
@@ -1315,7 +1315,7 @@ void ChatLobbyDialog::finishHistoryFetch()
 	}
 
 	if (uniqueMsgs.empty()) {
-		ui.chatWidget->addChatMsg(true, tr("Chat room management"), QDateTime::currentDateTime(), QDateTime::currentDateTime(), tr("--- No historical messages found. ---"), ChatWidget::MSGTYPE_SYSTEM);
+		ui.chatWidget->addChatMsg(true, tr("Chat room management"), QDateTime::currentDateTime(), QDateTime::currentDateTime(), tr("--- No older messages found. ---"), ChatWidget::MSGTYPE_SYSTEM);
 		return;
 	}
 
@@ -1329,11 +1329,11 @@ void ChatLobbyDialog::finishHistoryFetch()
 
 	QString header;
 	if (!hasRelayed)
-		header = tr("--- Loaded %1 local historical messages ---").arg(total);
+		header = tr("--- %1 older messages, from this computer ---").arg(total);
 	else if (!hasLocal)
-		header = tr("--- Loaded %1 historical messages sent by %2 ---").arg(total).arg(mHistoryRelayNames.join(", "));
+		header = tr("--- %1 older messages, sent by %2 ---").arg(total).arg(mHistoryRelayNames.join(", "));
 	else
-		header = tr("--- Loaded %1 historical messages (local + sent by %2, deduplicated) ---").arg(total).arg(mHistoryRelayNames.join(", "));
+		header = tr("--- %1 older messages, from this computer and from %2 ---").arg(total).arg(mHistoryRelayNames.join(", "));
 
 	ui.chatWidget->addChatMsg(true, tr("Chat room management"), QDateTime::currentDateTime(), QDateTime::currentDateTime(), header, ChatWidget::MSGTYPE_SYSTEM);
 
@@ -1376,7 +1376,7 @@ void ChatLobbyDialog::displayNextHistoryBatch()
 	}
 
 	if (mHistoryDisplayQueue.empty())
-		ui.chatWidget->addChatMsg(true, tr("Chat room management"), QDateTime::currentDateTime(), QDateTime::currentDateTime(), tr("--- End of historical messages ---"), ChatWidget::MSGTYPE_SYSTEM);
+		ui.chatWidget->addChatMsg(true, tr("Chat room management"), QDateTime::currentDateTime(), QDateTime::currentDateTime(), tr("--- End of the older messages ---"), ChatWidget::MSGTYPE_SYSTEM);
 	else
 		QTimer::singleShot(0, this, SLOT(displayNextHistoryBatch()));
 }
