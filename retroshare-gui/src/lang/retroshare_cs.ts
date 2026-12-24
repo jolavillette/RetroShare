@@ -21090,7 +21090,7 @@ Vysoká pravděpodobnost že soubor bude nalezen</translation>
     </message>
     <message>
         <location line="+4"/>
-        <source>Distant</source>
+        <source>Distant files</source>
         <translation>Vzdálené</translation>
     </message>
     <message>

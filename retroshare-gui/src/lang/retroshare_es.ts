@@ -21207,7 +21207,7 @@ en la red (siempre informar de archivos disponibles)</translation>
     </message>
     <message>
         <location line="+4"/>
-        <source>Distant</source>
+        <source>Distant files</source>
         <translation>Remoto</translation>
     </message>
     <message>
