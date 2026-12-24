@@ -79,14 +79,14 @@ void NATStatus::getNATStatus()
 	    case RsNetState::BAD_NATSYM:
 		{
             iconLabel->setPixmap(FilesDefs::getPixmapFromQtResourcePath(":/icons/bullet_red_128.png").scaledToHeight(S,Qt::SmoothTransformation)) ;
-            iconLabel->setToolTip( text + tr("Nasty Firewall")) ;
+            iconLabel->setToolTip( text + tr("Your router blocks incoming connections")) ;
 		}
 		break ;
 
 	    case RsNetState::BAD_NODHT_NAT:
 		{
             iconLabel->setPixmap(FilesDefs::getPixmapFromQtResourcePath(":/icons/bullet_red_128.png").scaledToHeight(S,Qt::SmoothTransformation)) ;
-            iconLabel->setToolTip( text + tr("DHT Disabled and Firewalled")) ;
+            iconLabel->setToolTip( text + tr("Behind a router, and the DHT is off")) ;
 		}
 		break ;
 
@@ -101,14 +101,14 @@ void NATStatus::getNATStatus()
 	    case RsNetState::WARNING_NATTED:
 		{
             iconLabel->setPixmap(FilesDefs::getPixmapFromQtResourcePath(":/icons/bullet_yellow_128.png").scaledToHeight(S,Qt::SmoothTransformation)) ;
-            iconLabel->setToolTip( text + tr("Behind Firewall")) ;
+            iconLabel->setToolTip( text + tr("Behind a router")) ;
 		}
 		break ;
 
 	    case RsNetState::WARNING_NODHT:
 		{
             iconLabel->setPixmap(FilesDefs::getPixmapFromQtResourcePath(":/icons/bullet_yellow_128.png").scaledToHeight(S,Qt::SmoothTransformation)) ;
-			iconLabel->setToolTip( text + tr("DHT Disabled")) ;
+			iconLabel->setToolTip( text + tr("The DHT is off")) ;
 		}
 		break ;
 
@@ -116,14 +116,14 @@ void NATStatus::getNATStatus()
 	    case RsNetState::GOOD:
 		{
             iconLabel->setPixmap(FilesDefs::getPixmapFromQtResourcePath(":/icons/bullet_green_128.png").scaledToHeight(S,Qt::SmoothTransformation)) ;
-			iconLabel->setToolTip( text + tr("RetroShare Server")) ;
+			iconLabel->setToolTip( text + tr("Reachable from the Internet")) ;
 		}
 		break ;
 
 	    case RsNetState::ADV_FORWARD:
 		{
             iconLabel->setPixmap(FilesDefs::getPixmapFromQtResourcePath(":/icons/bullet_green_128.png").scaledToHeight(S,Qt::SmoothTransformation)) ;
-			iconLabel->setToolTip( text + tr("Forwarded Port")) ;
+			iconLabel->setToolTip( text + tr("Port opened by hand")) ;
 		}
 		break ;
 	}

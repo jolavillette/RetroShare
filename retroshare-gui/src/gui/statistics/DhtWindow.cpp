@@ -183,10 +183,10 @@ void DhtWindow::updateNetStatus()
 			label->setText(tr("FULL CONE NAT"));
 			break;
 	    case RsNatTypeMode::OTHER:
-			label->setText(tr("OTHER NAT"));
+			label->setText(tr("Other NAT"));
 			break;
 	    case RsNatTypeMode::NONE:
-			label->setText(tr("NO NAT"));
+			label->setText(tr("No NAT"));
 			break;
 	}
 
@@ -198,19 +198,19 @@ void DhtWindow::updateNetStatus()
 	switch(natHole)
 	{
 	    case RsNatHoleMode::UNKNOWN:
-			label->setText(tr("UNKNOWN NAT HOLE STATUS"));
+			label->setText(tr("Unknown"));
 			break;
 	    case RsNatHoleMode::NONE:
-			label->setText(tr("NO NAT HOLE"));
+			label->setText(tr("No port opened"));
 			break;
 	    case RsNatHoleMode::UPNP:
-			label->setText(tr("UPNP FORWARD"));
+			label->setText(tr("Port opened by UPnP"));
 			break;
 	    case RsNatHoleMode::NATPMP:
-			label->setText(tr("NATPMP FORWARD"));
+			label->setText(tr("Port opened by NAT-PMP"));
 			break;
 	    case RsNatHoleMode::FORWARDED:
-			label->setText(tr("MANUAL FORWARD"));
+			label->setText(tr("Port opened by hand"));
 			break;
 	}
 
@@ -247,34 +247,34 @@ void DhtWindow::updateNetStatus()
 	switch(netState)
 	{
 	    case RsNetState::BAD_UNKNOWN:
-			label->setText(tr("NET BAD: Unknown State"));
+			label->setText(tr("Bad: unknown state"));
 			break;
 	    case RsNetState::BAD_OFFLINE:
-			label->setText(tr("NET BAD: Offline"));
+			label->setText(tr("Bad: offline"));
 			break;
 	    case RsNetState::BAD_NATSYM:
-			label->setText(tr("NET BAD: Behind Symmetric NAT"));
+			label->setText(tr("Bad: behind a symmetric NAT (the router blocks incoming connections)"));
 			break;
 	    case RsNetState::BAD_NODHT_NAT:
-			label->setText(tr("NET BAD: Behind NAT & No DHT"));
+			label->setText(tr("Bad: behind a NAT, and the DHT is off"));
 			break;
 	    case RsNetState::WARNING_RESTART:
-			label->setText(tr("NET WARNING: NET Restart"));
+			label->setText(tr("Warning: the network is restarting"));
 			break;
 	    case RsNetState::WARNING_NATTED:
-			label->setText(tr("NET WARNING: Behind NAT"));
+			label->setText(tr("Warning: behind a NAT"));
 			break;
 	    case RsNetState::WARNING_NODHT:
-			label->setText(tr("NET WARNING: No DHT"));
+			label->setText(tr("Warning: the DHT is off"));
 			break;
 	    case RsNetState::GOOD:
-			label->setText(tr("NET STATE GOOD!"));
+			label->setText(tr("Good"));
 			break;
 	    case RsNetState::ADV_FORWARD:
-			label->setText(tr("CAUTION: UNVERIFIABLE FORWARD!"));
+			label->setText(tr("Caution: port opened by hand, RetroShare cannot check it"));
 			break;
 	    case RsNetState::ADV_DARK_FORWARD:
-			label->setText(tr("CAUTION: UNVERIFIABLE FORWARD & NO DHT"));
+			label->setText(tr("Caution: port opened by hand, RetroShare cannot check it; the DHT is off"));
 			break;
 	}
 }
@@ -382,7 +382,7 @@ void DhtWindow::updateNetPeers()
 		{
 			default:
 		    case RsDhtPeerDht::NOT_ACTIVE:
-				dhtstate = tr("Not Active (Maybe Connected!)");
+				dhtstate = tr("Not searched (perhaps already connected)");
 				break;
 		    case RsDhtPeerDht::SEARCHING:
 				dhtstate = tr("Searching");
@@ -592,8 +592,8 @@ void DhtWindow::updateRelays()
 		QString srcstr = QString::fromStdString(rpit->mSrcAddr);
 		QString proxystr = tr("Yourself");
 		QString deststr = QString::fromStdString(rpit->mDestAddr);
-		QString agestr = QString(tr("%1 secs ago")).arg(now - rpit->mCreateTS);
-		QString lastsendstr = QString(tr("%1 secs ago")).arg(now - rpit->mLastTS);
+		QString agestr = QString(tr("%1 seconds ago")).arg(now - rpit->mCreateTS);
+		QString lastsendstr = QString(tr("%1 seconds ago")).arg(now - rpit->mLastTS);
 		QString bandwidthstr = QString(tr("%1B/s")).arg(QString::number(rpit->mBandwidth));
 		QString classstr = QString::number(rpit->mRelayClass);
 
@@ -674,7 +674,7 @@ void DhtWindow::updateDhtPeers()
 		QString ipstr = QString::fromStdString(it->mAddr);
 		QString idstr = QString::fromStdString(it->mDhtId);
 		QString flagsstr = QString(tr("0x%1 EX:0x%2")).arg(it->mPeerFlags, 0, 16, QChar('0')).arg(it->mExtraFlags, 0, 16, QChar('0'));
-		QString foundstr = QString(tr("%1 secs ago")).arg(now - it->mFoundTime);
+		QString foundstr = QString(tr("%1 seconds ago")).arg(now - it->mFoundTime);
 
 		QString lastsendstr;
 		if (it->mLastSendTime == 0)
@@ -683,10 +683,10 @@ void DhtWindow::updateDhtPeers()
 		}
 		else
 		{
-			lastsendstr = QString (tr("%1 secs ago")).arg(now - it->mLastSendTime);
+			lastsendstr = QString (tr("%1 seconds ago")).arg(now - it->mLastSendTime);
 		}
 
-		QString lastrecvstr = QString (tr("%1 secs ago")).arg(now - it->mLastRecvTime);
+		QString lastrecvstr = QString (tr("%1 seconds ago")).arg(now - it->mLastRecvTime);
 
 		dht_item -> setData(DTW_COL_BUCKET, Qt::DisplayRole, buckstr);
 		dht_item -> setData(DTW_COL_IPADDR, Qt::DisplayRole, ipstr);

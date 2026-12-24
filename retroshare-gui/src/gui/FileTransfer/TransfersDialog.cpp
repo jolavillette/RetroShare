@@ -268,7 +268,7 @@ public:
         case DLListDelegate::COLUMN_STATUS:       return tr("Status");
         case DLListDelegate::COLUMN_PRIORITY:     return tr("Speed / Queue position");
         case DLListDelegate::COLUMN_REMAINING:    return tr("Remaining");
-        case DLListDelegate::COLUMN_DOWNLOADTIME: return tr("Download time", "i.e: Estimated Time of Arrival / Time left");
+        case DLListDelegate::COLUMN_DOWNLOADTIME: return tr("Time left", "i.e: Estimated Time of Arrival / Time left");
         case DLListDelegate::COLUMN_ID:           return tr("Hash");
         case DLListDelegate::COLUMN_LASTDL:       return tr("Last Time Seen", "i.e: Last Time Receiced Data");
         case DLListDelegate::COLUMN_PATH:         return tr("Path", "i.e: Where file is saved");
@@ -1035,8 +1035,8 @@ TransfersDialog::TransfersDialog(QWidget *parent)
     showDLRemainingAct= new QAction(tr("Remaining"),this);
     showDLRemainingAct->setCheckable(true); showDLRemainingAct->setToolTip(tr("Show Remaining Column"));
     connect(showDLRemainingAct,SIGNAL(triggered(bool)),this,SLOT(setShowDLRemainingColumn(bool))) ;
-    showDLDownloadTimeAct= new QAction(tr("Download time"),this);
-    showDLDownloadTimeAct->setCheckable(true); showDLDownloadTimeAct->setToolTip(tr("Show Download time Column"));
+    showDLDownloadTimeAct= new QAction(tr("Time left"),this);
+    showDLDownloadTimeAct->setCheckable(true); showDLDownloadTimeAct->setToolTip(tr("Show the Time left column"));
     connect(showDLDownloadTimeAct,SIGNAL(triggered(bool)),this,SLOT(setShowDLDownloadTimeColumn(bool))) ;
     showDLIDAct= new QAction(tr("Hash"),this);
     showDLIDAct->setCheckable(true); showDLIDAct->setToolTip(tr("Show Hash Column"));

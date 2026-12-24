@@ -206,7 +206,7 @@ void IdDetailsDialog::loadIdentity(RsGxsIdGroup data)
 	if (isOwnId)
     {
 		if (data.mPgpKnown)
-			ui->lineEdit_Type->setText(tr("Identity owned by you, linked to your Retroshare node")) ;
+			ui->lineEdit_Type->setText(tr("Yours, linked to your profile")) ;
 		else
 			ui->lineEdit_Type->setText(tr("Anonymous identity, owned by you")) ;
     }
@@ -214,11 +214,11 @@ void IdDetailsDialog::loadIdentity(RsGxsIdGroup data)
 	{
 		if(data.mPgpKnown)
 			if (rsPeers->isGPGAccepted(data.mPgpId))
-				ui->lineEdit_Type->setText(tr("Owned by a friend Retroshare node")) ;
+				ui->lineEdit_Type->setText(tr("Linked to the profile of a friend")) ;
 			else
-				ui->lineEdit_Type->setText(tr("Owned by 2-hops Retroshare node")) ;
+				ui->lineEdit_Type->setText(tr("Linked to a profile you know, not a friend")) ;
 		else
-			ui->lineEdit_Type->setText(tr("Owned by unknown Retroshare node")) ;
+			ui->lineEdit_Type->setText(tr("Linked to an unknown profile")) ;
 	}
 	else
 		ui->lineEdit_Type->setText(tr("Anonymous identity")) ;

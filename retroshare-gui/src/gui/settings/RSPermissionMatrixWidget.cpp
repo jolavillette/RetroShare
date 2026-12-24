@@ -492,7 +492,7 @@ void RSPermissionMatrixWidget::paintEvent(QPaintEvent *)
       QString remote_status = remotely_allowed?tr("Enabled by remote peer"):tr("Disabled by remote peer") ;
 
       if(!service_perms.mDefaultAllowed)
-          local_status = tr("Globally switched Off") ;
+          local_status = tr("Off for everybody") ;
 
       const QFont& font(_painter->font()) ;
       QFontMetrics fm(font);
@@ -674,23 +674,23 @@ QString RSPermissionMatrixWidget::ServiceDescription(uint16_t serviceid)
 	switch(serviceid)
 	{
 		case RS_SERVICE_TYPE_DISC:			return tr("Location info exchange between friends. Helps to find actual address in case of dynamic IPs<br>Without it you will have to rely on DHT only for getting fresh addresses");
-		case RS_SERVICE_TYPE_CHAT:			return tr("Used by direct F2F chat, distant chat and chat lobbies");
-		case RS_SERVICE_TYPE_MSG:			return tr("Mailing service. Also required for direct f2f chat");
-		case RS_SERVICE_TYPE_TURTLE:		return tr("Anonymous routing. Used by file transfers and file search,<br> distant chat, distant mail and distant channels/etc sync");
-		case RS_SERVICE_TYPE_HEARTBEAT:		return tr("Checks if peers alive");
-		case RS_SERVICE_TYPE_FILE_TRANSFER:	return tr("File transfer. If you kill it - you won't be able to dl files from friend shares. Anonymous access unnaffected");
+		case RS_SERVICE_TYPE_CHAT:			return tr("Used by private chat with friends, broadcast chat and chat rooms");
+		case RS_SERVICE_TYPE_MSG:			return tr("Mail. Private chat with friends needs it too");
+		case RS_SERVICE_TYPE_TURTLE:		return tr("Anonymous tunnels. Used by file transfers and searches,<br>distant chat, distant mail and the sync of distant channels");
+		case RS_SERVICE_TYPE_HEARTBEAT:		return tr("Checks that friends are still connected");
+		case RS_SERVICE_TYPE_FILE_TRANSFER:	return tr("File transfers with friends. If you turn it off, files can no longer be downloaded directly from friends; anonymous tunnels still work");
 		case RS_SERVICE_TYPE_GROUTER:		return tr("Used by distant mail for immediate delivery using anonymous tunnels (turtle router)");
 		case RS_SERVICE_TYPE_FILE_DATABASE:	return tr("Exchange shared directories info, aka browsable(visible) files");
-		case RS_SERVICE_TYPE_SERVICEINFO:	return tr("Allows your node to tell to your friends which service are ON on your side, and vice-versa");
+		case RS_SERVICE_TYPE_SERVICEINFO:	return tr("Tells your friends which services are on at your side, and the other way round");
 		case RS_SERVICE_TYPE_BWCTRL:		return tr("Speed management");
 		case RS_SERVICE_TYPE_GXS_TUNNEL:	return tr("Used by distant chat, distant mail, and distant channels sync for transfer data using anonymous tunnels");
 		case RS_SERVICE_TYPE_BANLIST:		return tr("IP filter lists exchange");
 		case RS_SERVICE_TYPE_STATUS:		return tr("Share user status like online, away, busy with friends");
 		case RS_SERVICE_GXS_TYPE_GXSID:		return tr("Identity data exchange. Required by all identities-related functions like chats, forums, mail, etc");
-		case RS_SERVICE_GXS_TYPE_PHOTO:		return tr("RS_SERVICE_GXS_TYPE_PHOTO");
-		case RS_SERVICE_GXS_TYPE_WIKI:		return tr("RS_SERVICE_GXS_TYPE_WIKI");
+		case RS_SERVICE_GXS_TYPE_PHOTO:		return tr("Photos");
+		case RS_SERVICE_GXS_TYPE_WIKI:		return tr("Wiki");
 		case RS_SERVICE_GXS_TYPE_FORUMS:	return tr("Transfer Forums");
-		case RS_SERVICE_GXS_TYPE_POSTED:	return tr("Transfer Posted");
+		case RS_SERVICE_GXS_TYPE_POSTED:	return tr("Transfer Boards");
 		case RS_SERVICE_GXS_TYPE_CHANNELS:	return tr("Transfer Channels");
 		case RS_SERVICE_GXS_TYPE_GXSCIRCLE:	return tr("Transfer Circles");
 		case RS_SERVICE_GXS_TYPE_REPUTATION:return tr("Votes exchange - bans/upvotes for Identities");

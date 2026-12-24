@@ -496,7 +496,7 @@
              </column>
              <column>
               <property name="text">
-               <string>Status Flags</string>
+               <string>Status flags</string>
               </property>
              </column>
              <column>
@@ -583,7 +583,7 @@
              </column>
              <column>
               <property name="text">
-               <string>Cb Status</string>
+               <string>Callback status</string>
               </property>
              </column>
              <column>

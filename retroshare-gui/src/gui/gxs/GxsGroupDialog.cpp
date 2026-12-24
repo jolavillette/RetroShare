@@ -269,7 +269,7 @@ void GxsGroupDialog::setupDefaults()
 		else if (mDefaultsFlags & GXS_GROUP_DEFAULTS_DISTRIB_GROUP)
 		{
 			ui.typeGroup->setChecked(true);
-			ui.distributionValueLabel->setText(tr("Restricted to circle:"));
+			ui.distributionValueLabel->setText(tr("Members of a circle only:"));
             		ui.distributionCircleComboBox->setVisible(true) ;
 		}
 		else if (mDefaultsFlags & GXS_GROUP_DEFAULTS_DISTRIB_LOCAL)
@@ -525,7 +525,7 @@ void GxsGroupDialog::updateFromExistingMeta(const QString &description)
         break;
     case GXS_CIRCLE_TYPE_EXTERNAL:
         ui.typeGroup->setChecked(true);
-        distribution_string = tr("Restricted to circle:") ;
+        distribution_string = tr("Members of a circle only:") ;
         ui.localComboBox->setVisible(false) ;
         ui.distributionCircleComboBox->setVisible(true) ;
         ui.distributionCircleComboBox->loadCircles(mGrpMeta.mCircleId);

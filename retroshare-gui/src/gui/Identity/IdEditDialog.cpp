@@ -345,7 +345,7 @@ void IdEditDialog::loadExistingId(const RsGxsIdGroup& id_group)
 		}
 		else
 		{
-			ui->lineEdit_GpgId->setText(tr("Unknown GpgId"));
+			ui->lineEdit_GpgId->setText(tr("Unknown profile"));
 			ui->lineEdit_GpgName->setText(tr("Unknown real name"));
 		}
 	}

@@ -79,7 +79,7 @@
         <item row="9" column="1">
          <widget class="QLineEdit" name="overallOpinion_TF">
           <property name="toolTip">
-           <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Overall reputation score, accounting for yours and your friends'.&lt;/p&gt;&lt;p&gt;Negative is bad, positive is good. Zero is neutral. If the score is too low,&lt;/p&gt;&lt;p&gt;the identity is flagged as bad, and will be filtered out in forums, chat lobbies,&lt;/p&gt;&lt;p&gt;channels, etc.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+           <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Reputation of this identity, from your opinion and the votes of your friends.&lt;/p&gt;&lt;p&gt;What a negative identity posts is hidden in forums, chat rooms and channels.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
           </property>
           <property name="readOnly">
            <bool>true</bool>
@@ -102,7 +102,7 @@
            </font>
           </property>
           <property name="text">
-           <string>Overall:</string>
+           <string>Reputation:</string>
           </property>
          </widget>
         </item>
@@ -407,7 +407,7 @@
         <item row="8" column="1">
          <widget class="QLineEdit" name="neighborNodesOpinion_TF">
           <property name="toolTip">
-           <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Average opinion of neighbor nodes about this identity. Negative is bad,&lt;/p&gt;&lt;p&gt;positive is good. Zero is neutral.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+           <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Votes of your friends about this identity.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
           </property>
           <property name="readOnly">
            <bool>true</bool>

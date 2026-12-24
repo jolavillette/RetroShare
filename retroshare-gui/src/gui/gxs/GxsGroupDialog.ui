@@ -471,7 +471,7 @@
              <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Only the members of the circle can see it and receive its posts.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
             </property>
             <property name="text">
-             <string>Restricted to Circle</string>
+             <string>Members of a circle only</string>
             </property>
             <property name="icon">
              <iconset resource="../icons.qrc">
@@ -507,7 +507,7 @@
              <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Only the friends of the chosen group receive it, and only from your node: they do not pass it on to each other.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
             </property>
             <property name="text">
-             <string>Restricted node group </string>
+             <string>Friends of a group only</string>
             </property>
             <property name="icon">
              <iconset resource="../icons.qrc">

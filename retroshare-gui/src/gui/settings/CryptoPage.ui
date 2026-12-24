@@ -591,7 +591,7 @@
          <item>
           <widget class="QCheckBox" name="_shortFormat_CB">
            <property name="toolTip">
-            <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;The short format only contains the profile fingerprint, and authentication is based on the node ID (ID of the SSL key). If you choose the old (long) format, the certificate includes the full profile public key. There is no fundamental difference between making friends with either method, because the public profile keys will be exchanged and checked w.r.t. the fingerprint after connection.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+            <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Short: only the identifiers of your profile and of your node. The keys are exchanged and checked at the first connection.&lt;/p&gt;&lt;p&gt;Long: also holds the full public key of your profile, for old versions of RetroShare.&lt;/p&gt;&lt;p&gt;Both make the same friendship.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
            </property>
            <property name="text">
             <string>Short format</string>

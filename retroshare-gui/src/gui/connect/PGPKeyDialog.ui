@@ -109,7 +109,7 @@
                 </property>
                 <item>
                  <property name="text">
-                  <string>Unset</string>
+                  <string>Not set</string>
                  </property>
                  <property name="icon">
                   <iconset resource="../icons.qrc">
@@ -136,7 +136,7 @@
                 </item>
                 <item>
                  <property name="text">
-                  <string>Marginal</string>
+                  <string>Partial</string>
                  </property>
                  <property name="icon">
                   <iconset resource="../icons.qrc">
@@ -154,7 +154,7 @@
                 </item>
                 <item>
                  <property name="text">
-                  <string>Ultimate</string>
+                  <string>Highest</string>
                  </property>
                  <property name="icon">
                   <iconset resource="../icons.qrc">
@@ -426,10 +426,10 @@ p, li { white-space: pre-wrap; }
           <item>
            <widget class="QCheckBox" name="_require_WL_CB">
             <property name="toolTip">
-             <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Peers that have this option cannot connect if their connection address is not in the whitelist. This protects you from traffic forwarding attacks. When used, rejected peers will be reported by &amp;quot;security feed items&amp;quot; in the News Feed section. From there, you can whitelist/blacklist their IP. Applies to all locations of the same node.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+             <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;This friend is refused unless their address is in your list of allowed addresses (IP whitelist). It protects you from someone who would relay and watch your connections.&lt;/p&gt;&lt;p&gt;Refusals show in Activity, where you can allow or ban the address. Applies to all the nodes of this profile.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
             </property>
             <property name="text">
-             <string>Require white list clearance</string>
+             <string>Accept this friend only from allowed IP addresses</string>
             </property>
            </widget>
           </item>

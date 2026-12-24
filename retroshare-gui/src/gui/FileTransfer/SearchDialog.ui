@@ -125,8 +125,7 @@
       <item>
        <widget class="QCheckBox" name="_anonF2Fsearch_CB">
         <property name="toolTip">
-         <string>Multi-hop search at distance 6 in the network 
-(always reports available files)</string>
+         <string>Search beyond your friends, through anonymous tunnels</string>
         </property>
         <property name="text">
          <string>Distant</string>

@@ -41,9 +41,7 @@ DHTStatus::DHTStatus(QWidget *parent)
     hbox->setSpacing(6);
        
     statusDHT = new QLabel("<strong>" + tr("DHT") + ":</strong>", this );
-	 statusDHT->setToolTip(tr("<p>Retroshare uses Bittorrent's DHT as a proxy for connexions. It does not \"store\" your IP in the DHT. \
-				                        Instead the DHT is used by your trusted nodes to reach you while processing standard DHT requests. \
-												The status bullet will turn green as soon as Retroshare gets a DHT response from one of your trusted nodes.</p>")) ;
+	 statusDHT->setToolTip(tr("<p>The DHT is a public directory shared with BitTorrent. Your friends use it to find your current address, and you to find theirs.</p><p>The light turns green once RetroShare has found other RetroShare nodes there.</p>")) ;
     hbox->addWidget(statusDHT);
     
     dhtstatusLabel = new QLabel( this );
