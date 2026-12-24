@@ -252,7 +252,9 @@ void BoardPostDisplayWidgetBase::baseSetup()
         }
 
         ElidedLabel *label = titleLabel();
-        label->setText( QString::fromUtf8(mPost.mMeta.mMsgName.c_str()) );
+        QString title = QString::fromUtf8(mPost.mMeta.mMsgName.c_str());
+        label->setText(title);
+        label->setToolTip(title);	// the label cuts a long title
 
         if (urlOkay)
         {
@@ -260,7 +262,7 @@ void BoardPostDisplayWidgetBase::baseSetup()
 
             label->setStyleSheet("text-decoration: underline; color:" + QApplication::palette().color(QPalette::Link).name() + ";");
             label->setCursor(QCursor(Qt::PointingHandCursor));
-            label->setToolTip(siteurl);
+            label->setToolTip(title + "\n" + siteurl);
 
             connect(label, &ElidedLabel::clicked, this, [url] () {
                 QDesktopServices::openUrl(url);
