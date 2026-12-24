@@ -2080,8 +2080,8 @@ Double-cliquez sur un salon pour y entrer et discuter.</translation>
     </message>
     <message>
         <location line="-13"/>
-        <source>When focus on text browser after showing chat room</source>
-        <translation type="unfinished"></translation>
+        <source>In chat rooms, makes the input field smaller while you read older messages. It gets its size back when you type.</source>
+        <translation>Dans les salons, réduit le champ de saisie pendant que vous lisez les anciens messages. Il reprend sa taille quand vous écrivez.</translation>
     </message>
     <message>
         <location line="+3"/>
@@ -2100,13 +2100,13 @@ Double-cliquez sur un salon pour y entrer et discuter.</translation>
     </message>
     <message>
         <location line="+37"/>
-        <source>If your system is set up correctly, this next square should measure 1 cm.</source>
-        <translation type="unfinished"></translation>
+        <source>If the screen resolution is set correctly, this square measures 1 cm:</source>
+        <translation>Si la résolution de l&apos;écran est bien réglée, ce carré mesure 1 cm :</translation>
     </message>
     <message>
         <location line="+36"/>
-        <source>This next square is scaled accordingly to your system font size.</source>
-        <translation type="unfinished"></translation>
+        <source>This square grows with the font size of your system:</source>
+        <translation>Ce carré grandit avec la taille de police de votre système :</translation>
     </message>
     <message>
         <location line="+65"/>
@@ -2116,13 +2116,13 @@ Double-cliquez sur un salon pour y entrer et discuter.</translation>
     </message>
     <message>
         <location line="-470"/>
-        <source>Checked, if the identity and the text above occurrences must be in the same case to trigger count.</source>
-        <translation type="unfinished">Sélectionné, si l&apos;identité et le texte ci-dessus de même origine doivent être dans le même cas pour déclencher le comptage.</translation>
+        <source>Count your name and the texts below only when upper and lower case match. Unchecked: &quot;Bob&quot; also matches &quot;bob&quot;.</source>
+        <translation>Compter votre nom et les textes ci-dessous seulement si majuscules et minuscules correspondent. Décoché : « Bob » compte aussi « bob ».</translation>
     </message>
     <message>
         <location line="+3"/>
-        <source>Case sensitive search</source>
-        <translation type="unfinished"></translation>
+        <source>Match case when counting</source>
+        <translation>Respecter la casse pour compter</translation>
     </message>
     <message>
         <location line="+7"/>
@@ -2222,8 +2222,8 @@ Double-cliquez sur un salon pour y entrer et discuter.</translation>
     </message>
     <message>
         <location line="+7"/>
-        <source>Color All Text Found</source>
-        <translation>Colorer tout le texte trouvé</translation>
+        <source>Highlight every match (slower)</source>
+        <translation>Surligner toutes les occurrences (plus lent)</translation>
     </message>
     <message>
         <location line="+40"/>
@@ -2237,18 +2237,18 @@ Double-cliquez sur un salon pour y entrer et discuter.</translation>
     </message>
     <message>
         <location line="-63"/>
-        <source>Maximum count for coloring matching text</source>
-        <translation>Compte maximum pour colorer le texte correspondant</translation>
+        <source>Otherwise, highlight at most this many matches</source>
+        <translation>Sinon, surligner au plus ce nombre d&apos;occurrences</translation>
     </message>
     <message>
         <location line="-59"/>
-        <source>Threshold for automatic search</source>
-        <translation>Seuil pour recherche automatique</translation>
+        <source>Start searching after this number of characters</source>
+        <translation>Lancer la recherche à partir de ce nombre de caractères</translation>
     </message>
     <message>
         <location line="-9"/>
-        <source>Show Bar by default</source>
-        <translation>Afficher la barre par défaut</translation>
+        <source>Show the search bar by default</source>
+        <translation>Afficher la barre de recherche par défaut</translation>
     </message>
     <message>
         <location filename="../gui/settings/ChatPage.cpp" line="-58"/>
@@ -2511,17 +2511,13 @@ Double-cliquez sur un salon pour y entrer et discuter.</translation>
     </message>
     <message>
         <location line="+25"/>
-        <source>It remains %1 characters
-after HTML conversion.</source>
-        <translation>Il reste %1 caractères
-après la conversion en HTML.</translation>
+        <source>%1 characters left.</source>
+        <translation>Encore %1 caractères possibles.</translation>
     </message>
     <message>
         <location line="+2"/>
-        <source>Warning: This message is too big of %1 characters
-after HTML conversion.</source>
-        <translation>Avertissement : ce message est trop grand de %1 caractères
-après la conversion en HTML.</translation>
+        <source>This message is too long by %1 characters.</source>
+        <translation>Ce message est trop long de %1 caractères.</translation>
     </message>
     <message>
         <location line="+274"/>
@@ -2597,8 +2593,8 @@ après la conversion en HTML.</translation>
     </message>
     <message>
         <location line="+8"/>
-        <source>Don&apos;t stop to color after X items found (need more CPU)</source>
-        <translation>Ne pas cesser de colorer après X articles trouvés (nécessite davantage de CPU)</translation>
+        <source>Highlight every match (slower)</source>
+        <translation>Surligner toutes les occurrences (plus lent)</translation>
     </message>
     <message>
         <location filename="../gui/chat/ChatWidget.cpp" line="-1730"/>
@@ -2627,8 +2623,8 @@ après la conversion en HTML.</translation>
     </message>
     <message>
         <location line="+242"/>
-        <source>WARNING: Could take a long time on big history.</source>
-        <translation>AVERTISSEMENT : cela pourrait prendre longtemps si c&apos;est un historique de grande taille.</translation>
+        <source>Can take a long time in a long conversation.</source>
+        <translation>Peut être long dans une longue conversation.</translation>
     </message>
     <message>
         <location line="+5"/>
@@ -2638,8 +2634,8 @@ après la conversion en HTML.</translation>
     <message>
         <location filename="../gui/chat/ChatWidget.cpp" line="+11"/>
         <location line="+1350"/>
-        <source>&lt;b&gt;Mark this selected text&lt;/b&gt;&lt;br&gt;&lt;i&gt;Ctrl+M&lt;/i&gt;</source>
-        <translation>&lt;b&gt;Marquer ce texte comme sélectionné&lt;/b&gt;&lt;br&gt;&lt;i&gt;Ctrl+M&lt;/i&gt;</translation>
+        <source>&lt;b&gt;Remember the place of the selected text&lt;/b&gt;&lt;br&gt;&lt;i&gt;Ctrl+M&lt;/i&gt;</source>
+        <translation>&lt;b&gt;Mémoriser l&apos;endroit du texte sélectionné&lt;/b&gt;&lt;br&gt;&lt;i&gt;Ctrl+M&lt;/i&gt;</translation>
     </message>
     <message>
         <location line="-867"/>
@@ -2670,8 +2666,8 @@ Double cliquez pour ajouter son nom dans le champ de saisie du message.</transla
     </message>
     <message>
         <location line="+36"/>
-        <source>&lt;b&gt;Return to marked text&lt;/b&gt;&lt;br&gt;&lt;i&gt;Ctrl+M&lt;/i&gt;</source>
-        <translation>&lt;b&gt;Retour au texte marqué&lt;/b&gt;&lt;br&gt;&lt;i&gt;Ctrl+M&lt;/i&gt;</translation>
+        <source>&lt;b&gt;Go back to the remembered place&lt;/b&gt;&lt;br&gt;&lt;i&gt;Ctrl+M&lt;/i&gt;</source>
+        <translation>&lt;b&gt;Revenir à l&apos;endroit mémorisé&lt;/b&gt;&lt;br&gt;&lt;i&gt;Ctrl+M&lt;/i&gt;</translation>
     </message>
     <message>
         <location filename="../gui/chat/ChatWidget.ui" line="-365"/>
@@ -2680,8 +2676,8 @@ Double cliquez pour ajouter son nom dans le champ de saisie du message.</transla
     </message>
     <message>
         <location filename="../gui/chat/ChatWidget.cpp" line="-1363"/>
-        <source>Don&apos;t stop to color after</source>
-        <translation>Ne pas cesser de colorer après</translation>
+        <source>Highlight every match, even above %1 (slower)</source>
+        <translation>Surligner toutes les occurrences, même au-delà de %1 (plus lent)</translation>
     </message>
     <message>
         <location line="+0"/>
@@ -3231,8 +3227,8 @@ Double cliquez pour ajouter son nom dans le champ de saisie du message.</transla
     </message>
     <message>
         <location line="+65"/>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:10pt;&quot;&gt;Signing a friend&apos;s key is a way to express your trust into this friend, to your other friends. The signatures below cryptographically attest that owners of the listed keys recognise the current PGP key as authentic.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:10pt;&quot;&gt;Signer la clé d&apos;un ami est un moyen d&apos;exprimer votre confiance en cet ami, à vos autres amis. Les signatures sous cryptographie attestent que les propriétaires des clés répertoriées reconnaissent la clé PGP actuelle comme authentique.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:10pt;&quot;&gt;Signing a friend&apos;s key tells your other friends that you trust this person. The people listed below have signed this key: they confirm that it belongs to this person.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:10pt;&quot;&gt;Signer la clé d&apos;un ami indique à vos autres amis que vous faites confiance à cette personne. Les personnes ci-dessous ont signé cette clé : elles confirment qu&apos;elle appartient bien à cette personne.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <location line="-153"/>
@@ -3461,13 +3457,13 @@ Attention: Dans vos Préférences de Fichiers, vous avez interdit le télécharg
     </message>
     <message>
         <location line="+22"/>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:10pt;&quot;&gt;Signing a friend&apos;s key is a way to express your trust into this friend, to your other friends. It helps them to decide whether to allow connections from that key based on your own trust. Signing a key is absolutely optional and cannot be undone, so do it wisely.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:10pt;&quot;&gt;Signer la clé d&apos;un ami est une façon d&apos;exprimer à vos autres amis votre confiance en cet ami. Cela les aide à décider, en se basant sur votre propre confiance, si ils doivent permettre des connexions depuis cette clé. Signer une clé est absolument facultatif et ne peut pas être défait, alors faites-le avec sagesse.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:10pt;&quot;&gt;Signing a friend&apos;s key tells your other friends that you trust this person. It can help them decide whether to accept connections from this person. It is optional and cannot be undone.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:10pt;&quot;&gt;Signer la clé d&apos;un ami indique à vos autres amis que vous faites confiance à cette personne. Cela peut les aider à décider d&apos;accepter ou non ses connexions. C&apos;est facultatif et irréversible.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <location line="+65"/>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;This option allows you to automatically download a file that is recommended in an message coming from this node. This can be used for instance to send files between your own nodes. Applied to all locations of the same node.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Cette option vous permet de télécharger automatiquement un fichier recommandé dans un message provenant de cet ami. Cela peut être utilisé par exemple pour envoyer des fichiers entre vos propres amis. Appliqué à tous les emplacements du même ami.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Downloads automatically the files recommended in the messages of this friend. Useful for instance to send files between your own nodes. This setting applies to all the nodes of this profile.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Télécharge automatiquement les fichiers recommandés dans les messages de cet ami. Utile par exemple pour envoyer des fichiers entre vos propres nœuds. Ce réglage s&apos;applique à tous les nœuds de ce profil.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <location line="+10"/>
@@ -3517,8 +3513,8 @@ contact même si vous n&apos;êtes pas amis.</translation>
     </message>
     <message>
         <location line="-3"/>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p align=&quot;justify&quot;&gt;Retroshare periodically checks your friend lists for browsable files matching your transfers, to establish a direct transfer. In this case, your friend knows you&apos;re downloading the file.&lt;/p&gt;&lt;p align=&quot;justify&quot;&gt;To prevent this behavior for this friend only, uncheck this box. You can still perform a direct transfer if you explicitly ask for it, by e.g. downloading from your friend&apos;s file list. This setting is applied to all nodes with the same profile key.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation type="unfinished"></translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p align=&quot;justify&quot;&gt;Retroshare periodically checks your friend lists for browsable files matching your transfers, to establish a direct transfer. In this case, your friend knows you&apos;re downloading the file.&lt;/p&gt;&lt;p align=&quot;justify&quot;&gt;To prevent this behavior for this friend only, uncheck this box. You can still perform a direct transfer if you explicitly ask for it, by e.g. downloading from your friend&apos;s file list. This setting applies to all the nodes of this profile.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p align=&quot;justify&quot;&gt;Retroshare cherche régulièrement, dans les listes de fichiers visibles de vos amis, ceux qui correspondent à vos transferts, pour établir un transfert direct. Dans ce cas, votre ami sait que vous téléchargez le fichier.&lt;/p&gt;&lt;p align=&quot;justify&quot;&gt;Pour l&apos;empêcher pour cet ami seulement, décochez cette case. Un transfert direct reste possible si vous le demandez vous-même, par exemple en téléchargeant depuis la liste de fichiers de votre ami. Ce réglage s&apos;applique à tous les nœuds de ce profil.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <location line="+23"/>
@@ -4423,8 +4419,8 @@ p, li { white-space: pre-wrap; }
     </message>
     <message>
         <location line="-95"/>
-        <source>Allow channels to get frame for message thumbnail from movie media attachments or not</source>
-        <translation>permet ou non d&apos;extraire une miniature à partir du fichier joint</translation>
+        <source>Make the thumbnail of the post from a picture of the attached video</source>
+        <translation>Tirer la miniature de la publication d&apos;une image de la vidéo jointe</translation>
     </message>
     <message>
         <location line="-116"/>
@@ -4505,23 +4501,23 @@ p, li { white-space: pre-wrap; }
     </message>
     <message>
         <location line="-242"/>
-        <source>This file already in this post:</source>
-        <translation type="unfinished"></translation>
+        <source>This file is already in the post:</source>
+        <translation>Ce fichier est déjà dans la publication :</translation>
     </message>
     <message>
         <location line="+218"/>
-        <source>Post refers to non shared files</source>
-        <translation type="unfinished"></translation>
+        <source>Files you do not share</source>
+        <translation>Fichiers que vous ne partagez pas</translation>
     </message>
     <message>
         <location line="+1"/>
-        <source>This post contains files that you are currently not sharing. Do you still want to post?</source>
-        <translation type="unfinished"></translation>
+        <source>Your node does not share these files of the post: nobody will be able to download them from you. Post anyway?</source>
+        <translation>Votre nœud ne partage pas ces fichiers de la publication : personne ne pourra les télécharger chez vous. Publier quand même ?</translation>
     </message>
     <message>
         <location line="+11"/>
-        <source>Post refers to temporary shared files</source>
-        <translation type="unfinished"></translation>
+        <source>Files shared for 30 days only</source>
+        <translation>Fichiers partagés pendant 30 jours seulement</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -4560,8 +4556,8 @@ p, li { white-space: pre-wrap; }
     </message>
     <message>
         <location filename="../gui/gxschannels/CreateGxsChannelMsg.cpp" line="-722"/>
-        <source>You are about to add files you&apos;re not actually sharing. Do you still want this to happen?</source>
-        <translation>Vous êtes sur le point d&apos;ajouter les fichiers que vous ne partagez pas actuellement. Voulez-vous toujours faire cela ?</translation>
+        <source>Your node does not share these files: nobody will be able to download them from you. Add them anyway?</source>
+        <translation>Votre nœud ne partage pas ces fichiers : personne ne pourra les télécharger chez vous. Les ajouter quand même ?</translation>
     </message>
     <message>
         <location line="-171"/>
@@ -4584,9 +4580,20 @@ p, li { white-space: pre-wrap; }
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+65"/>
-        <source>About to post un-owned files to a channel.</source>
-        <translation>Vous êtes sur le point de publier un fichier non-possédé sur la chaîne.</translation>
+        <source>&lt;!DOCTYPE HTML PUBLIC &quot;-//W3C//DTD HTML 4.0//EN&quot; &quot;http://www.w3.org/TR/REC-html40/strict.dtd&quot;&gt;
+&lt;html&gt;&lt;head&gt;&lt;meta name=&quot;qrichtext&quot; content=&quot;1&quot; /&gt;&lt;style type=&quot;text/css&quot;&gt;
+p, li { white-space: pre-wrap; }
+&lt;/style&gt;&lt;/head&gt;&lt;body style=&quot; font-family:&apos;Ubuntu&apos;; font-size:11pt; font-weight:400; font-style:normal;&quot;&gt;
+&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;span style=&quot; font-family:&apos;MS Shell Dlg 2&apos;; font-size:10pt; font-weight:600;&quot;&gt;Attachments:&lt;/span&gt;&lt;/p&gt;
+&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;img src=&quot;:/images/feedback_arrow.png&quot; /&gt;&lt;span style=&quot; font-family:&apos;&apos;; font-size:;&quot;&gt; Drop files here or use the Add File button to attach files of your computer.&lt;/span&gt;&lt;/p&gt;
+&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;img src=&quot;:/images/feedback_arrow.png&quot; /&gt;&lt;span style=&quot; font-family:&apos;&apos;; font-size:;&quot;&gt; Or paste RetroShare links of your shared files.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;!DOCTYPE HTML PUBLIC &quot;-//W3C//DTD HTML 4.0//EN&quot; &quot;http://www.w3.org/TR/REC-html40/strict.dtd&quot;&gt;
+&lt;html&gt;&lt;head&gt;&lt;meta name=&quot;qrichtext&quot; content=&quot;1&quot; /&gt;&lt;style type=&quot;text/css&quot;&gt;
+p, li { white-space: pre-wrap; }
+&lt;/style&gt;&lt;/head&gt;&lt;body style=&quot; font-family:&apos;Ubuntu&apos;; font-size:11pt; font-weight:400; font-style:normal;&quot;&gt;
+&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;span style=&quot; font-family:&apos;MS Shell Dlg 2&apos;; font-size:10pt; font-weight:600;&quot;&gt;Fichiers joints :&lt;/span&gt;&lt;/p&gt;
+&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;img src=&quot;:/images/feedback_arrow.png&quot; /&gt;&lt;span style=&quot; font-family:&apos;&apos;; font-size:;&quot;&gt; Déposez des fichiers ici ou utilisez le bouton Ajouter un fichier pour joindre des fichiers de votre ordinateur.&lt;/span&gt;&lt;/p&gt;
+&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;img src=&quot;:/images/feedback_arrow.png&quot; /&gt;&lt;span style=&quot; font-family:&apos;&apos;; font-size:;&quot;&gt; Ou collez des liens RetroShare de vos fichiers partagés.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
 </context>
 <context>
@@ -4688,13 +4695,13 @@ p, li { white-space: pre-wrap; }
     </message>
     <message>
         <location line="+34"/>
-        <source>It remains %1 characters after HTML conversion.</source>
-        <translation type="unfinished"></translation>
+        <source>%1 characters left.</source>
+        <translation>Encore %1 caractères possibles.</translation>
     </message>
     <message>
         <location line="+3"/>
-        <source>Warning: This message is too big of %1 characters after HTML conversion.</source>
-        <translation type="unfinished"></translation>
+        <source>This message is too long by %1 characters.</source>
+        <translation>Ce message est trop long de %1 caractères.</translation>
     </message>
     <message>
         <location line="+17"/>
@@ -4742,8 +4749,8 @@ Voulez-vous annuler ce message?</translation>
     </message>
     <message>
         <location line="+0"/>
-        <source>None of your identities is allowed to post in this forum. This could be due to the forum being limited to a circle that contains none of your identities, or forum flags requiring a PGP-signed identity.</source>
-        <translation>Aucune de vos identités n&apos;est autorisée à poster dans ce forum. Ceci pourrait être dû à un forum qui serait limité à un cercle qui ne contient aucune de vos identités, ou à des drapeaux de forum exigeant une identité signée en PGP.</translation>
+        <source>None of your identities is allowed to post in this forum. This could be due to the forum being limited to a circle that contains none of your identities, or to the forum accepting only signed identities.</source>
+        <translation>Aucune de vos identités n&apos;est autorisée à publier dans ce forum. Le forum est peut-être limité à un cercle qui ne contient aucune de vos identités, ou n&apos;accepte que les identités signées.</translation>
     </message>
     <message>
         <location filename="../gui/gxsforums/CreateGxsForumMsg.ui" line="-44"/>
@@ -4763,8 +4770,8 @@ Voulez-vous annuler ce message?</translation>
     </message>
     <message>
         <location filename="../gui/gxsforums/CreateGxsForumMsg.cpp" line="-16"/>
-        <source>Congrats, you found a bug!</source>
-        <translation>Félicitations, vous avez trouvé un bug !</translation>
+        <source>The message was not posted: no identity could be used. Please report this error:</source>
+        <translation>Le message n&apos;a pas été publié : aucune identité utilisable. Merci de signaler cette erreur :</translation>
     </message>
 </context>
 <context>
@@ -6154,8 +6161,8 @@ et utiliser le bouton d&apos;importation pour la charger</translation>
     </message>
     <message>
         <location line="+16"/>
-        <source>Set message to read on activate</source>
-        <translation>Changer l&apos;état de lecture du message</translation>
+        <source>Mark a message as read when it is opened</source>
+        <translation>Marquer un message comme lu quand il est ouvert</translation>
     </message>
     <message>
         <location line="+7"/>
@@ -7950,6 +7957,12 @@ p, li { white-space: pre-wrap; }
         <source>Subscribe to download and read messages</source>
         <translation>S&apos;abonner pour télécharger et lire les messages</translation>
     </message>
+    <message>
+        <source>This item is stored in an old format that is no longer supported.
+Open &quot;Edit&quot; and press &quot;Update&quot; to convert it.</source>
+        <translation>Cet élément est enregistré dans un ancien format qui n&apos;est plus pris en charge.
+Ouvrez « Modifier » et cliquez sur « Mettre à jour » pour le convertir.</translation>
+    </message>
 </context>
 <context>
     <name>GuiExprElement</name>
@@ -8535,8 +8548,8 @@ p, li { white-space: pre-wrap; }
     <message>
         <location line="+7"/>
         <location line="+84"/>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Includes all posts, comments and votes. This number is progressively updated when new friend connect. The local vs. at friends difference may indicate that you would get older posts by increasing the synchronization period.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation type="unfinished"></translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Posts, comments and votes. The number of your friends is updated when they connect. If it is higher than yours, a longer synchronization period may bring you the older posts.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Publications, commentaires et votes. Le nombre de vos amis est mis à jour quand ils se connectent. S&apos;il est plus grand que le vôtre, une période de synchronisation plus longue peut vous apporter les publications plus anciennes.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <location line="-74"/>
@@ -9175,13 +9188,13 @@ avant de pouvoir commenter</translation>
     </message>
     <message>
         <location line="+19"/>
-        <source>It remains %1 characters after HTML conversion.</source>
-        <translation type="unfinished"></translation>
+        <source>%1 characters left.</source>
+        <translation>Encore %1 caractères possibles.</translation>
     </message>
     <message>
         <location line="+3"/>
-        <source>Warning: This message is too big of %1 characters after HTML conversion.</source>
-        <translation type="unfinished"></translation>
+        <source>This message is too long by %1 characters.</source>
+        <translation>Ce message est trop long de %1 caractères.</translation>
     </message>
 </context>
 <context>
@@ -9213,8 +9226,8 @@ avant de pouvoir commenter</translation>
     </message>
     <message>
         <location line="+4"/>
-        <source>Forum moderators can edit/delete/pinup others posts</source>
-        <translation type="unfinished"></translation>
+        <source>Moderators can edit, delete and pin the posts of other people</source>
+        <translation>Les modérateurs peuvent modifier, supprimer et épingler les messages des autres</translation>
     </message>
     <message>
         <location line="-11"/>
@@ -9584,18 +9597,18 @@ avant de pouvoir commenter</translation>
     </message>
     <message>
         <location line="+1"/>
-        <source>&lt;li&gt;&lt;b&gt;&lt;font color=&quot;#ff0000&quot;&gt;Messages from this author are replaced by this text. &lt;/font&gt;&lt;/b&gt;&lt;/li&gt;&lt;/ul&gt;</source>
-        <translation>&lt;li&gt;&lt;b&gt;&lt;font color=&quot;#ff0000&quot;&gt;Les messages issus de cet auteur sont remplacés par ce texte.&lt;/font&gt;&lt;/b&gt;&lt;/li&gt;&lt;/ul&gt;</translation>
+        <source>&lt;li&gt;&lt;b&gt;&lt;font color=&quot;#ff0000&quot;&gt;Messages from this author are hidden. &lt;/font&gt;&lt;/b&gt;&lt;/li&gt;&lt;/ul&gt;</source>
+        <translation>&lt;li&gt;&lt;b&gt;&lt;font color=&quot;#ff0000&quot;&gt;Les messages de cet auteur sont masqués. &lt;/font&gt;&lt;/b&gt;&lt;/li&gt;&lt;/ul&gt;</translation>
     </message>
     <message>
         <location line="+1"/>
-        <source>&lt;p&gt;&lt;b&gt;&lt;font color=&quot;#ff0000&quot;&gt;You can force the visibility and forwarding of messages by setting a different opinion for that Id in People&apos;s tab.&lt;/font&gt;&lt;/b&gt;&lt;/p&gt;</source>
-        <translation>&lt;p&gt;&lt;b&gt;&lt;font color=&quot;#ff0000&quot;&gt;Vous pouvez forcer la visibilité et le transfert de messages en mettant une opinion différente concernant cette ID dans l&apos;onglet &quot;Pers.&quot;.&lt;/font&gt;&lt;/b&gt;&lt;/p&gt;</translation>
+        <source>&lt;p&gt;&lt;b&gt;&lt;font color=&quot;#ff0000&quot;&gt;To see these messages and pass them on, give this person another opinion in the People page.&lt;/font&gt;&lt;/b&gt;&lt;/p&gt;</source>
+        <translation>&lt;p&gt;&lt;b&gt;&lt;font color=&quot;#ff0000&quot;&gt;Pour voir ces messages et les transmettre, donnez une autre opinion à cette personne dans la page Personnes.&lt;/font&gt;&lt;/b&gt;&lt;/p&gt;</translation>
     </message>
     <message>
         <location line="+10"/>
-        <source>The author of this message (with ID %1) is banned. And named by name ( %2 )</source>
-        <translation type="unfinished"></translation>
+        <source>The author of this message is banned: %2 (ID %1)</source>
+        <translation>L&apos;auteur de ce message est banni : %2 (ID %1)</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -9604,8 +9617,8 @@ avant de pouvoir commenter</translation>
     </message>
     <message>
         <location line="+1"/>
-        <source>You can force the visibility and forwarding of messages by setting a different opinion for that Id in People&apos;s tab.</source>
-        <translation type="unfinished"></translation>
+        <source>To see these messages and pass them on, give this person another opinion in the People page.</source>
+        <translation>Pour voir ces messages et les transmettre, donnez une autre opinion à cette personne dans la page Personnes.</translation>
     </message>
     <message>
         <location line="+285"/>
@@ -9683,8 +9696,8 @@ avant de pouvoir commenter</translation>
     </message>
     <message>
         <location line="+1"/>
-        <source>Doing this, you trust your friends to decide to forward this message or not.</source>
-        <translation>En faisant cela, vous faites confiance à vos amis pour décider de transmettre ce message ou non.</translation>
+        <source>The votes of your friends decide whether the messages of this person are shown and passed on.</source>
+        <translation>Les votes de vos amis décident si les messages de cette personne sont affichés et transmis.</translation>
     </message>
     <message>
         <location line="+4"/>
@@ -9728,13 +9741,13 @@ avant de pouvoir commenter</translation>
     </message>
     <message>
         <location line="+65"/>
-        <source>Anonymous/unknown posts forwarded if reputation is positive</source>
-        <translation>Messages anonymes / inconnus transmis si la réputation est positive</translation>
+        <source>Posts by anonymous identities and by unknown profiles are passed on only if their author has a positive reputation</source>
+        <translation>Les messages d&apos;identités anonymes et de profils inconnus ne sont transmis que si leur auteur a une réputation positive</translation>
     </message>
     <message>
         <location line="+1"/>
-        <source>Anonymous posts forwarded if reputation is positive</source>
-        <translation>Messages anonymes transmis si la réputation est positive</translation>
+        <source>Posts by anonymous identities are passed on only if their author has a positive reputation</source>
+        <translation>Les messages d&apos;identités anonymes ne sont transmis que si leur auteur a une réputation positive</translation>
     </message>
     <message>
         <location line="+3"/>
@@ -9790,18 +9803,18 @@ This message is missing. You should receive it later.</source>
     </message>
     <message>
         <location line="+159"/>
-        <source>Failed to retrieve this message. Is the database currently overloaded?</source>
-        <translation type="unfinished"></translation>
+        <source>This message could not be read. Try again in a moment.</source>
+        <translation>Ce message n&apos;a pas pu être lu. Réessayez dans un moment.</translation>
     </message>
     <message>
         <location line="+6"/>
-        <source>No data for this message. Is the database corrupted?</source>
-        <translation type="unfinished"></translation>
+        <source>This message is empty or damaged on this computer.</source>
+        <translation>Ce message est vide ou abîmé sur cet ordinateur.</translation>
     </message>
     <message>
         <location line="+9"/>
-        <source>More than one entry for this message. Is the database corrupted?</source>
-        <translation type="unfinished"></translation>
+        <source>This message is stored more than once on this computer: its data may be damaged.</source>
+        <translation>Ce message est enregistré plusieurs fois sur cet ordinateur : ses données sont peut-être abîmées.</translation>
     </message>
     <message>
         <location line="-838"/>
@@ -10088,8 +10101,8 @@ This message is missing. You should receive it later.</source>
     </message>
     <message>
         <location line="-9"/>
-        <source>Please add a Name</source>
-        <translation>Veuillez ajoutez un nom</translation>
+        <source>Please enter a name</source>
+        <translation>Veuillez entrer un nom</translation>
     </message>
     <message>
         <location line="+82"/>
@@ -10109,8 +10122,8 @@ This message is missing. You should receive it later.</source>
     </message>
     <message>
         <location line="-608"/>
-        <source>Submit Group Changes</source>
-        <translation>Soumettre des changements de groupe</translation>
+        <source>Save the changes</source>
+        <translation>Enregistrer les modifications</translation>
     </message>
     <message>
         <location filename="../gui/gxs/GxsGroupDialog.ui" line="-474"/>
@@ -10119,8 +10132,8 @@ This message is missing. You should receive it later.</source>
     </message>
     <message>
         <location filename="../gui/gxs/GxsGroupDialog.cpp" line="-95"/>
-        <source>Set a descriptive description here</source>
-        <translation>Mettez ici une description descriptive</translation>
+        <source>Describe it in a few words</source>
+        <translation>Décrivez-le en quelques mots</translation>
     </message>
     <message>
         <location filename="../gui/gxs/GxsGroupDialog.ui" line="+421"/>
@@ -10139,13 +10152,13 @@ This message is missing. You should receive it later.</source>
     </message>
     <message>
         <location line="-140"/>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Messages will spread way beyond your friend nodes, as long as people subscribe to the channel/forum/posted you&apos;re creating.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Les messages se propageront bien au-delà de vos nœuds amis, à condition que les gens s&apos;abonnent à la chaîne, au forum ou à la publication que vous créez.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Posts spread beyond your friends, from subscriber to subscriber.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Les messages se propagent au-delà de vos amis, d&apos;abonné en abonné.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <location line="+26"/>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Messages will spread among Retroshare nodes that host one of the identities listed as member of the circle and who also subscribe the media. Only these nodes will be able to see that this forum/channel/posted media exists. &lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Les messages se diffuseront parmi les noeuds Retroshare qui hébergent une des identités inscrites comme membre du cercle et qui a aussi adhéré au média. Seuls ces noeuds pourront voir qu&apos;existe ce média de forum/chaîne/message posté.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Only the members of the circle can see it and receive its posts.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Seuls les membres du cercle peuvent le voir et recevoir ses messages.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <location line="+3"/>
@@ -10154,8 +10167,8 @@ This message is missing. You should receive it later.</source>
     </message>
     <message>
         <location line="+33"/>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Messages will only be distributed to the selected subset of your friend nodes. They will not forward messages with each other, but only use your own node as a central hub to distribute them.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Les messages seront seulement distribués au sous-ensemble choisi de vos noeuds d&apos;ami. Ils ne transféreront pas d de messages de l&apos;un à l&apos;autre, mais utiliseront seulement votre propre noeud en tant que hub central pour les distribuer.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Only the friends of the chosen group receive it, and only from your node: they do not pass it on to each other.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Seuls les amis du groupe choisi le reçoivent, et seulement de votre nœud : ils ne se le transmettent pas entre eux.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <location line="+3"/>
@@ -10174,8 +10187,8 @@ This message is missing. You should receive it later.</source>
     </message>
     <message>
         <location line="+52"/>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;The identity here can be used to send feedback.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation type="unfinished"></translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;People can write to this identity about what is posted here.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;On peut écrire à cette identité au sujet de ce qui est publié ici.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <location line="+16"/>
@@ -10194,23 +10207,23 @@ This message is missing. You should receive it later.</source>
     </message>
     <message>
         <location line="+130"/>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;This combo box allows you to choose how posts are handled depending on the node the poster belongs to.&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;All allowed&lt;/span&gt;: all posts are treated equally.&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;Defavor posts from unsigned IDs&lt;/span&gt;: anonymous IDs will require a reputation of 0.4 to be received/forwarded.&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;Defavor posts from unsigned IDs and IDs from unknown nodes&lt;/span&gt;: anonymous IDs and IDs signed by unknown Retroshare nodes will require a reputation of 0.4 to be received/forwarded.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Cette boîte combo vous permet de choisir comment les choses postées sont traitées selon le noeud auquel appartient le posteur.&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;Tout autorisé&lt;/span&gt; : toutes les choses postées sont traitées également.&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;Défavoriser les choses postées par des IDs non signées&lt;/span&gt; : les IDs anonymes ont besoin d&apos;une réputation de 0,4 pour être reçues/transférées.&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;Défavoriser les choses postées par des IDs non signées et des IDs issues de noeuds inconnus&lt;/span&gt; : les IDs anonymes et les IDs signées par des noeuds Retroshare inconnus auront besoin d&apos;une réputation de 0,4 pour être reçues/transférées.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;What happens to the posts of people your node does not know well.&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;All posts treated equally&lt;/span&gt;: every post is passed on, unless its author is banned.&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;Hold back anonymous identities&lt;/span&gt;: posts by anonymous identities are passed on only if their author has a positive reputation.&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;Hold back anonymous identities and unknown profiles&lt;/span&gt;: the same rule also applies to identities signed by a profile your node does not know.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Ce que deviennent les messages des personnes que votre nœud connaît mal.&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;Tous les messages traités de même&lt;/span&gt; : chaque message est transmis, sauf si son auteur est banni.&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;Retenir les identités anonymes&lt;/span&gt; : les messages d&apos;identités anonymes ne sont transmis que si leur auteur a une réputation positive.&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;Retenir les identités anonymes et les profils inconnus&lt;/span&gt; : la même règle s&apos;applique aussi aux identités signées par un profil que votre nœud ne connaît pas.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <location line="+4"/>
-        <source>All allowed</source>
-        <translation>Tout autorisé</translation>
+        <source>All posts treated equally</source>
+        <translation>Tous les messages traités de même</translation>
     </message>
     <message>
         <location line="+5"/>
-        <source>Defavor unsigned IDs</source>
-        <translation>Défavoriser les IDs non signées</translation>
+        <source>Hold back anonymous identities</source>
+        <translation>Retenir les identités anonymes</translation>
     </message>
     <message>
         <location line="+5"/>
-        <source>Defavor unsigned IDs and IDs from unknown nodes</source>
-        <translation>Défavoriser les IDs non signées et les IDs issues de noeuds inconnus</translation>
+        <source>Hold back anonymous identities and unknown profiles</source>
+        <translation>Retenir les identités anonymes et les profils inconnus</translation>
     </message>
     <message>
         <location line="+201"/>
@@ -11210,18 +11223,8 @@ new short format</source>
     </message>
     <message>
         <location line="+13"/>
-        <source>&lt;!DOCTYPE HTML PUBLIC &quot;-//W3C//DTD HTML 4.0//EN&quot; &quot;http://www.w3.org/TR/REC-html40/strict.dtd&quot;&gt;
-&lt;html&gt;&lt;head&gt;&lt;meta name=&quot;qrichtext&quot; content=&quot;1&quot; /&gt;&lt;style type=&quot;text/css&quot;&gt;
-p, li { white-space: pre-wrap; }
-&lt;/style&gt;&lt;/head&gt;&lt;body style=&quot; font-family:&apos;MS Shell Dlg 2&apos;; font-size:8pt; font-weight:400; font-style:normal;&quot;&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;span style=&quot; font-family:&apos;Sans&apos;; font-size:9pt;&quot;&gt;Your own opinion about an identity rules the visibility of that identity for yourself and your friend nodes. Your own opinion is shared among friends and used to compute a reputation score: If your opinion about an identity is neutral, the reputation score is the average of your friend&apos;s opinions. If not, your own opinion gives the score.&lt;/span&gt;&lt;/p&gt;
-&lt;p style=&quot; margin-top:12px; margin-bottom:12px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;span style=&quot; font-family:&apos;Sans&apos;; font-size:9pt;&quot;&gt;The overall score is used in chat lobbies, forums and channels to decide on the actions to take for each specific identity. When the overall score is lower than -0.6, the identity is banned, which prevents all messages and forums/channels authored by this identity to be forwarded, both ways. Some forums also have special anti-spam flags that require a higher reputation level, making them more sensitive to bad opinions. Banned identities gradually lose their activity and eventually disappear (after 30 days). &lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;!DOCTYPE HTML PUBLIC &quot;-//W3C//DTD HTML 4.0//EN&quot; &quot;http://www.w3.org/TR/REC-html40/strict.dtd&quot;&gt;
-&lt;html&gt;&lt;head&gt;&lt;meta name=&quot;qrichtext&quot; content=&quot;1&quot; /&gt;&lt;style type=&quot;text/css&quot;&gt;
-p, li { white-space: pre-wrap; }
-&lt;/style&gt;&lt;/head&gt;&lt;body style=&quot; font-family:&apos;MS Shell Dlg 2&apos;; font-size:8pt; font-weight:400; font-style:normal;&quot;&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;span style=&quot; font-family:&apos;Sans&apos;; font-size:9pt;&quot;&gt;Votre propre opinion sur une identité régit la visibilité de cette identité pour vous et vos nœuds amis. Votre opinion est partagée entre amis et utilisée pour calculer un score de réputation: Si votre opinion sur une identité est neutre, le score de réputation est la moyenne des opinions de votre ami. Si non, votre propre opinion donne le score.&lt;/span&gt;&lt;/p&gt;
-&lt;p style=&quot; margin-top:12px; margin-bottom:12px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;span style=&quot; font-family:&apos;Sans&apos;; font-size:9pt;&quot;&gt;Le score global est utilisé dans les lobbies de discussion, forums et canaux pour décider des actions à prendre pour chaque identité spécifique. Lorsque le score global est inférieur à -0,6, l&apos;identité est bannie, ce qui empêche tous les messages et les forums / canaux créés par cette identité d&apos;être transmis, dans les deux sens. Certains forums ont également des drapeaux spéciaux anti-spam qui exigent un niveau de réputation plus élevé, les rendant plus sensibles aux mauvaises opinions. Les identités bannies perdent peu à peu leur activité et finissent par disparaître (après 30 jours).&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Your opinion decides whether you see what this identity posts, and it is shared with your friends.&lt;/p&gt;&lt;p&gt;If you have no opinion, the votes of your friends decide: when the negative votes outnumber the positive ones, the identity becomes negative.&lt;/p&gt;&lt;p&gt;What a negative identity posts is hidden, and no longer passed on to your friends. Some forums also require a positive reputation from anonymous or unknown authors.&lt;/p&gt;&lt;p&gt;The number of votes needed, and the time after which banned identities are deleted, are set in Preferences &gt; People.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Votre opinion décide si vous voyez ce que publie cette identité, et elle est transmise à vos amis.&lt;/p&gt;&lt;p&gt;Sans opinion de votre part, les votes de vos amis décident : quand les votes négatifs sont plus nombreux que les positifs, l&apos;identité devient négative.&lt;/p&gt;&lt;p&gt;Ce que publie une identité négative est masqué, et n&apos;est plus transmis à vos amis. Certains forums exigent en plus une réputation positive des auteurs anonymes ou inconnus.&lt;/p&gt;&lt;p&gt;Le nombre de votes nécessaires, et le délai de suppression des identités bannies, se règlent dans Préférences &amp;gt; Personnes.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <location line="-237"/>
@@ -11541,8 +11544,8 @@ Votes négatifs</translation>
     </message>
     <message>
         <location line="+150"/>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-family:&apos;Sans&apos;; font-size:9pt;&quot;&gt;Your own opinion about an identity rules the visibility of that identity for yourself and your friend nodes. Your own opinion is shared among friends and used to compute a reputation score: If your opinion about an identity is neutral, the reputation score is the difference between friend&apos;s positive and negative opinions. If not, your own opinion gives the score.&lt;/span&gt;&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; font-family:&apos;Sans&apos;; font-size:9pt;&quot;&gt;The overall score is used in chat lobbies, forums and channels to decide on the actions to take for each specific identity. When the overall score is lower than -1, the identity is banned, which prevents all messages and forums/channels authored by this identity to be forwarded, both ways. Some forums also have special anti-spam flags that require a non negative reputation level, making them more sensitive to bad opinions. Banned identities gradually lose their activity and eventually disappear (after 5 days).&lt;/span&gt;&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; font-family:&apos;Sans&apos;; font-size:9pt;&quot;&gt;You can change the thresholds and the time of inactivity to delete identities in preferences -&amp;gt; people. &lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation type="unfinished"></translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Your opinion decides whether you see what this identity posts, and it is shared with your friends.&lt;/p&gt;&lt;p&gt;If you have no opinion, the votes of your friends decide: when the negative votes outnumber the positive ones, the identity becomes negative.&lt;/p&gt;&lt;p&gt;What a negative identity posts is hidden, and no longer passed on to your friends. Some forums also require a positive reputation from anonymous or unknown authors.&lt;/p&gt;&lt;p&gt;The number of votes needed, and the time after which banned identities are deleted, are set in Preferences &gt; People.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Votre opinion décide si vous voyez ce que publie cette identité, et elle est transmise à vos amis.&lt;/p&gt;&lt;p&gt;Sans opinion de votre part, les votes de vos amis décident : quand les votes négatifs sont plus nombreux que les positifs, l&apos;identité devient négative.&lt;/p&gt;&lt;p&gt;Ce que publie une identité négative est masqué, et n&apos;est plus transmis à vos amis. Certains forums exigent en plus une réputation positive des auteurs anonymes ou inconnus.&lt;/p&gt;&lt;p&gt;Le nombre de votes nécessaires, et le délai de suppression des identités bannies, se règlent dans Préférences &amp;gt; Personnes.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <location line="+84"/>
@@ -13673,13 +13676,13 @@ Voulez-vous enregistrer votre message ?</translation>
     </message>
     <message>
         <location line="+7"/>
-        <source>It remains %1 characters after HTML conversion.</source>
-        <translation type="unfinished"></translation>
+        <source>%1 characters left.</source>
+        <translation>Encore %1 caractères possibles.</translation>
     </message>
     <message>
         <location line="+2"/>
-        <source>Warning: This message is too big of %1 characters after HTML conversion.</source>
-        <translation type="unfinished"></translation>
+        <source>This message is too long by %1 characters.</source>
+        <translation>Ce message est trop long de %1 caractères.</translation>
     </message>
     <message>
         <location line="-37"/>
@@ -13760,8 +13763,8 @@ Voulez-vous enregistrer votre message ?</translation>
     </message>
     <message>
         <location line="-146"/>
-        <source>Please create an identity to sign distant messages, or remove the distant peers from the destination list.</source>
-        <translation>Veuillez créer une identité pour signer vos messages distants, ou enlever de la liste de destinations les pairs distants.</translation>
+        <source>Without an identity you can only write to your friends. Create an identity, or remove the other recipients.</source>
+        <translation>Sans identité, vous ne pouvez écrire qu&apos;à vos amis. Créez une identité, ou retirez les autres destinataires.</translation>
     </message>
     <message>
         <location line="+148"/>
@@ -13798,8 +13801,8 @@ Voulez-vous enregistrer votre message ?</translation>
     </message>
     <message>
         <location line="+6"/>
-        <source>Set message to read on activate</source>
-        <translation>Signaler les messages non lus</translation>
+        <source>Mark a message as read when it is opened</source>
+        <translation>Marquer un message comme lu quand il est ouvert</translation>
     </message>
     <message>
         <location line="+9"/>
@@ -15672,8 +15675,8 @@ Trafic faible : 10% du trafic standard et TODO : tous les transferts de fichiers
     </message>
     <message>
         <location line="-61"/>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;The trust level is an optional and local parameter that you can set in order to remember your option about a given PGP key. It is not used whatsoever to authorize connections. &lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Le niveau de confiance est un paramètre facultatif et local que vous pouvez mettre en oeuvre pour vous rappeler votre opinion (en anglais: &quot;option&quot;) au sujet d&apos;une clé PGP donnée. Cela n&apos;est pas utilisé en quelconque façon pour autoriser les connections. &lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Your own note about how much you trust this key. Nobody else sees it, and it does not decide who can connect.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Votre propre note sur la confiance que vous accordez à cette clé. Personne d&apos;autre ne la voit, et elle ne décide pas qui peut se connecter.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <location line="+4"/>
@@ -15712,8 +15715,8 @@ Trafic faible : 10% du trafic standard et TODO : tous les transferts de fichiers
     </message>
     <message>
         <location line="-15"/>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:10pt;&quot;&gt;Signing a friend&apos;s key is a way to express your trust into this friend, to your other friends. The signatures below cryptographically attest that owners of the listed keys recognise the current PGP key as authentic.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:10pt;&quot;&gt;Signer la clé d&apos;un ami est une façon d&apos;exprimer à vos autres amis votre confiance en cet ami. Les signatures ci-dessous certifient cryptographiquement que les propriétaires des clés listées reconnaissent la clé PGP actuelle comme authentique.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:10pt;&quot;&gt;Signing a friend&apos;s key tells your other friends that you trust this person. The people listed below have signed this key: they confirm that it belongs to this person.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:10pt;&quot;&gt;Signer la clé d&apos;un ami indique à vos autres amis que vous faites confiance à cette personne. Les personnes ci-dessous ont signé cette clé : elles confirment qu&apos;elle appartient bien à cette personne.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <location line="-144"/>
@@ -15721,12 +15724,12 @@ Trafic faible : 10% du trafic standard et TODO : tous les transferts de fichiers
 &lt;html&gt;&lt;head&gt;&lt;meta name=&quot;qrichtext&quot; content=&quot;1&quot; /&gt;&lt;style type=&quot;text/css&quot;&gt;
 p, li { white-space: pre-wrap; }
 &lt;/style&gt;&lt;/head&gt;&lt;body style=&quot; font-family:&apos;Sans&apos;; font-size:9pt; font-weight:400; font-style:normal;&quot;&gt;
-&lt;p align=&quot;justify&quot; style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;span style=&quot; font-size:10pt;&quot;&gt;Signing a friend&apos;s key is a way to express your trust into this friend, to your other friends. It helps them to decide whether to allow connections from that key based on your own trust. Signing a key is absolutely optional and cannot be undone, so do it wisely.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+&lt;p align=&quot;justify&quot; style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;span style=&quot; font-size:10pt;&quot;&gt;Signing a friend&apos;s key tells your other friends that you trust this person. It can help them decide whether to accept connections from this person. It is optional and cannot be undone.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
         <translation>&lt;!DOCTYPE HTML PUBLIC &quot;-//W3C//DTD HTML 4.0//EN&quot; &quot;http://www.w3.org/TR/REC-html40/strict.dtd&quot;&gt;
 &lt;html&gt;&lt;head&gt;&lt;meta name=&quot;qrichtext&quot; content=&quot;1&quot; /&gt;&lt;style type=&quot;text/css&quot;&gt;
 p, li { white-space: pre-wrap; }
 &lt;/style&gt;&lt;/head&gt;&lt;body style=&quot; font-family:&apos;Sans&apos;; font-size:9pt; font-weight:400; font-style:normal;&quot;&gt;
-&lt;p align=&quot;justify&quot; style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;span style=&quot; font-size:10pt;&quot;&gt;Signer la clé d&apos;un ami est une façon d&apos;exprimer à vos autres amis votre confiance en cet ami. Cela les aide à décider, en se basant sur votre propre confiance, si ils doivent permettre des connexions depuis cette clé. Signer une clé est absolument facultatif et ne peut pas être défait, alors faites-le avec sagesse.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+&lt;p align=&quot;justify&quot; style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;span style=&quot; font-size:10pt;&quot;&gt;Signer la clé d&apos;un ami indique à vos autres amis que vous faites confiance à cette personne. Cela peut les aider à décider d&apos;accepter ou non ses connexions. C&apos;est facultatif et irréversible.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <location line="+7"/>
@@ -15790,8 +15793,8 @@ p, li { white-space: pre-wrap; }
     </message>
     <message>
         <location line="+23"/>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p align=&quot;justify&quot;&gt;Retroshare periodically checks your friend lists for browsable files matching your transfers, to establish a direct transfer. In this case, your friend knows you&apos;re downloading the file.&lt;/p&gt;&lt;p align=&quot;justify&quot;&gt;To prevent this behavior for this friend only, uncheck this box. You can still perform a direct transfer if you explicitly ask for it, by e.g. downloading from your friend&apos;s file list. This setting is applied to all locations of the same node.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p align=&quot;justify&quot;&gt;Retroshare vérifie périodiquement les listes de votre ami pour trouver des fichiers parcourables correspondants à vos transferts, afin d&apos;établir un transfert direct. Dans ce cas, votre ami sait que vous téléchargez le fichier.&lt;/p&gt;&lt;p align=&quot;justify&quot;&gt;Pour empêcher ce comportement pour cet ami seulement, décochez cette boîte. Vous pouvez toujours exécuter un transfert direct si vous le demandez explicitement, par exemple en téléchargeant depuis la liste de fichiers de votre ami. Cet réglage est appliqué à tous les emplacements du même noeud.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p align=&quot;justify&quot;&gt;Retroshare periodically checks your friend lists for browsable files matching your transfers, to establish a direct transfer. In this case, your friend knows you&apos;re downloading the file.&lt;/p&gt;&lt;p align=&quot;justify&quot;&gt;To prevent this behavior for this friend only, uncheck this box. You can still perform a direct transfer if you explicitly ask for it, by e.g. downloading from your friend&apos;s file list. This setting applies to all the nodes of this profile.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p align=&quot;justify&quot;&gt;Retroshare cherche régulièrement, dans les listes de fichiers visibles de vos amis, ceux qui correspondent à vos transferts, pour établir un transfert direct. Dans ce cas, votre ami sait que vous téléchargez le fichier.&lt;/p&gt;&lt;p align=&quot;justify&quot;&gt;Pour l&apos;empêcher pour cet ami seulement, décochez cette case. Un transfert direct reste possible si vous le demandez vous-même, par exemple en téléchargeant depuis la liste de fichiers de votre ami. Ce réglage s&apos;applique à tous les nœuds de ce profil.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <location line="+3"/>
@@ -16203,13 +16206,13 @@ Attention: Dans vos Préférences de Fichiers, vous avez interdit le télécharg
     </message>
     <message>
         <location line="+6"/>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Anyone in your contact list will automatically have a positive opinion if not set. This allows to automatically raise reputations of used nodes. &lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Toute personne dans votre liste de contacts aura automatiquement une opinion positive si elle n&apos;est pas définie. Cela permet d&apos;augmenter automatiquement la réputation des nœuds utilisés.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;The identities in your contacts count as rated positively by you, unless you gave them another opinion yourself.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Les identités de vos contacts comptent comme ayant une opinion positive de votre part, sauf si vous leur en avez donné une autre.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <location line="+3"/>
-        <source>use &quot;positive&quot; as the default opinion for contacts (instead of neutral)</source>
-        <translation type="unfinished"></translation>
+        <source>Give my contacts a positive opinion by default</source>
+        <translation>Donner par défaut une opinion positive à mes contacts</translation>
     </message>
     <message>
         <location line="+10"/>
@@ -16218,23 +16221,23 @@ Attention: Dans vos Préférences de Fichiers, vous avez interdit le télécharg
     </message>
     <message>
         <location line="+12"/>
-        <source>Difference in votes (+/-) to rate an ID negatively:</source>
-        <translation>Différence de votes (+/-) pour noter un ID négativement:</translation>
+        <source>Votes of friends needed to rate an identity negative:</source>
+        <translation>Votes d&apos;amis nécessaires pour rendre une identité négative :</translation>
     </message>
     <message>
         <location line="+10"/>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;When an identity receives more negative votes than positive votes, it switches from &amp;quot;Neutral&amp;quot; to &amp;quot;Negative (according to your friends)&amp;quot;. By default, a one-vote difference is enough, but you can make this harder to happen by selecting a higher number here.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Lorsqu&apos;une identité reçoit plus de votes négatifs que de votes positifs, elle passe de &quot;Neutre&quot; À &quot;Négatif (selon vos amis)&quot;. Par défaut, une différence d&apos;un vote suffit, mais vous pouvez rendre cela plus difficile à réaliser en sélectionnant un nombre plus élevé ici.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;An identity you have not rated becomes &quot;Negative (according to your friends)&quot; when the negative votes of your friends outnumber the positive ones by at least this number. The higher the number, the more votes it takes.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Une identité sur laquelle vous n&apos;avez pas d&apos;opinion devient « Négatif (selon vos amis) » quand les votes négatifs de vos amis dépassent les positifs d&apos;au moins ce nombre. Plus il est grand, plus il faut de votes.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <location line="+13"/>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;When an identity receives more positive votes than negative votes, it switches from &amp;quot;Neutral&amp;quot; to &amp;quot;Positive (according to your friends)&amp;quot;. By default, a one-vote difference is enough, but you can make this harder to happen by selecting a higher number here.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Lorsqu&apos;une identité reçoit des votes plus positifs que des votes négatifs, elle passe de &quot;Neutre&quot; À &quot;positif (selon vos amis)&quot;. Par défaut, une différence d&apos;un vote suffit, mais vous pouvez rendre cela plus difficile à réaliser en sélectionnant un nombre plus élevé ici.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;An identity you have not rated becomes &quot;Positive (according to your friends)&quot; when the positive votes of your friends outnumber the negative ones by at least this number. The higher the number, the more votes it takes.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Une identité sur laquelle vous n&apos;avez pas d&apos;opinion devient « Positif (selon vos amis) » quand les votes positifs de vos amis dépassent les négatifs d&apos;au moins ce nombre. Plus il est grand, plus il faut de votes.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <location line="+19"/>
-        <source>Difference in votes (+/-) to rate an ID positively:</source>
-        <translation>Différence de votes (+/-) pour noter un ID positivement:</translation>
+        <source>Votes of friends needed to rate an identity positive:</source>
+        <translation>Votes d&apos;amis nécessaires pour rendre une identité positive :</translation>
     </message>
     <message>
         <location line="+13"/>
@@ -16248,8 +16251,8 @@ Attention: Dans vos Préférences de Fichiers, vous avez interdit le télécharg
     </message>
     <message>
         <location line="+10"/>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Banned identities are not stamped and therefore lose activity. They get deleted automatically after a finit period of time.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Les identités bannies ne sont pas estampillées et donc perdent de leur activité. Ils sont automatiquement supprimés après un certain temps.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;A banned identity that has not been used for this number of days is deleted from your node.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Une identité bannie qui n&apos;a pas servi pendant ce nombre de jours est supprimée de votre nœud.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <location line="+3"/>
@@ -16259,8 +16262,8 @@ Attention: Dans vos Préférences de Fichiers, vous avez interdit le télécharg
     </message>
     <message>
         <location line="-3"/>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;In order to prevent deleted banned IDs to come back because they are used in e.g. forums or channels, banned identities are kept in a list for some time. After that, they are &amp;quot;cleared&amp;quot; from the banning list, and will be downloaded again as unbanned if used in forus, chat rooms, etc.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Afin d&apos;empêcher les ID bannies supprimées de revenir parce qu&apos;ils sont utilisés dans, par ex. Forums ou canaux, les identités bannies sont conservées dans une liste pendant un certain temps. Après cela, ils sont &quot;effacés&quot; À partir de la liste d&apos;interdiction, et sera téléchargé à nouveau comme non autorisé s&apos;il est utilisé dans les forums, les salons de tchat, etc.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;RetroShare remembers a banned identity for this number of days, even after deleting it, so that it does not come back through forums, channels or chat rooms.&lt;/p&gt;&lt;p&gt;After that the ban is forgotten: if the identity is still in use, it is downloaded again, no longer banned.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;RetroShare se souvient d&apos;une identité bannie pendant ce nombre de jours, même après l&apos;avoir supprimée, pour qu&apos;elle ne revienne pas par les forums, les chaînes ou les salons.&lt;/p&gt;&lt;p&gt;Ensuite le bannissement est oublié : si l&apos;identité sert encore, elle est téléchargée à nouveau, et n&apos;est plus bannie.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
 </context>
 <context>
@@ -17379,8 +17382,8 @@ p, li { white-space: pre-wrap; }
     </message>
     <message>
         <location line="+49"/>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Maximum number of data items (including posts, comments, votes) across friend nodes.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation type="unfinished"></translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Posts, comments and votes: the highest number held by one of your friends.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Publications, commentaires et votes : le plus grand nombre détenu par un de vos amis.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <location line="+3"/>
@@ -18662,13 +18665,13 @@ Les caractères &lt;b&gt;&quot;,|,/,\,&amp;lt;,&amp;gt;,*,?&lt;/b&gt; seront rem
     </message>
     <message>
         <location filename="../gui/common/RsCollectionDialog.cpp" line="+1388"/>
-        <source>Unable to make path</source>
-        <translation>Impossible de créer le chemin</translation>
+        <source>Folder not created</source>
+        <translation>Dossier non créé</translation>
     </message>
     <message>
         <location line="+0"/>
-        <source>Unable to make path:</source>
-        <translation>Impossible de créer le chemin :</translation>
+        <source>This folder could not be created:</source>
+        <translation>Ce dossier n&apos;a pas pu être créé :</translation>
     </message>
     <message>
         <location filename="../gui/common/RsCollection.cpp" line="+306"/>
@@ -18697,13 +18700,13 @@ Les caractères &lt;b&gt;&quot;,|,/,\,&amp;lt;,&amp;gt;,*,?&lt;/b&gt; seront rem
     </message>
     <message>
         <location filename="../main.cpp" line="+269"/>
-        <source>This version of RetroShare is using OpenPGP-SDK. As a side effect, it&apos;s not using the system shared PGP keyring, but has it&apos;s own keyring shared by all RetroShare instances. &lt;br&gt;&lt;br&gt;You do not appear to have such a keyring, although PGP keys are mentioned by existing RetroShare accounts, probably because you just changed to this new version of the software.</source>
-        <translation>Cette version de Retroshare utilise OpenPGP SDK. En contre partie, elle n&apos;utilise plus le système de trousseau de clés PGP, mais possède son propre trousseau de clés partagé par toutes les instances de Retroshare. &lt;br&gt;&lt;br&gt; Vous ne semblez pas posséder un tel trousseau, bien que des clés PGP apparaissent pour les comptes Retroshare existants, probablement parce que vous venez d&apos;installer cette nouvelle version du logiciel.</translation>
+        <source>RetroShare keeps your profile keys in its own keyring, and this keyring was not found, though your existing nodes need it. This happens after an update from a very old version, which used the keyring of GnuPG.</source>
+        <translation>RetroShare garde les clés de vos profils dans son propre trousseau, et ce trousseau est introuvable alors que vos nœuds existants en ont besoin. Cela arrive après la mise à jour d&apos;une très ancienne version, qui utilisait le trousseau de GnuPG.</translation>
     </message>
     <message>
         <location line="+1"/>
-        <source>Choose between:&lt;br&gt;&lt;ul&gt;&lt;li&gt;&lt;b&gt;Ok&lt;/b&gt; to copy the existing keyring from gnupg (safest bet), or &lt;/li&gt;&lt;li&gt;&lt;b&gt;Close without saving&lt;/b&gt; to start fresh with an empty keyring (you will be asked to create a new PGP key to work with RetroShare, or import a previously saved pgp keypair). &lt;/li&gt;&lt;li&gt;&lt;b&gt;Cancel&lt;/b&gt; to quit and forge a keyring by yourself (needs some PGP skills)&lt;/li&gt;&lt;/ul&gt;</source>
-        <translation>Choisissez entre :&lt;br&gt;&lt;ul&gt;&lt;li&gt;&lt;b&gt;Ok&lt;/b&gt; copier le trousseau de clés existant de gnupg (choix le plus sûr), ou &lt;/li&gt;&lt;li&gt;&lt;b&gt; Fermer sans enregistrer &lt;/b&gt;  repartir de zéro avec un trousseau de clés vide (il vous sera demandé de créer une nouvelle clé PGP pour Retroshare, ou d&apos;importer une paire de clés PGP précédemment enregistrée). &lt;/li&gt;&lt;li&gt;&lt;b&gt;Annuler&lt;/b&gt; quitter et fabriquer un trousseau de clés par vous-même (avoir quelques compétences PGP)&lt;/li&gt;&lt;/ul&gt;</translation>
+        <source>What do you want to do?&lt;br&gt;&lt;ul&gt;&lt;li&gt;&lt;b&gt;Ok&lt;/b&gt;: copy the keyring of GnuPG (recommended).&lt;/li&gt;&lt;li&gt;&lt;b&gt;Close without saving&lt;/b&gt;: start with an empty keyring. You will create a new profile or import a saved one.&lt;/li&gt;&lt;li&gt;&lt;b&gt;Cancel&lt;/b&gt;: quit, to put the keyring in place yourself.&lt;/li&gt;&lt;/ul&gt;</source>
+        <translation>Que voulez-vous faire ?&lt;br&gt;&lt;ul&gt;&lt;li&gt;&lt;b&gt;OK&lt;/b&gt; : copier le trousseau de GnuPG (recommandé).&lt;/li&gt;&lt;li&gt;&lt;b&gt;Fermer sans enregistrer&lt;/b&gt; : partir d&apos;un trousseau vide. Vous créerez un nouveau profil ou en importerez un enregistré.&lt;/li&gt;&lt;li&gt;&lt;b&gt;Annuler&lt;/b&gt; : quitter, pour mettre en place le trousseau vous-même.&lt;/li&gt;&lt;/ul&gt;</translation>
     </message>
     <message>
         <location line="+31"/>
@@ -20353,13 +20356,13 @@ p, li { white-space: pre-wrap; }
     </message>
     <message>
         <location line="+15"/>
-        <source>It remains %1 characters after HTML conversion.</source>
-        <translation type="unfinished"></translation>
+        <source>%1 characters left.</source>
+        <translation>Encore %1 caractères possibles.</translation>
     </message>
     <message>
         <location line="+4"/>
-        <source>Warning: This message is too big of %1 characters after HTML conversion.</source>
-        <translation type="unfinished"></translation>
+        <source>This message is too long by %1 characters.</source>
+        <translation>Ce message est trop long de %1 caractères.</translation>
     </message>
     <message>
         <location line="+8"/>
@@ -20542,18 +20545,18 @@ Les fichiers concernés sont affichés en rouge.</translation>
     </message>
     <message>
         <location line="-165"/>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Add selected item to collection one by one.&lt;/p&gt;&lt;p&gt;Select parent dir to add this too.&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; font-style:italic; vertical-align:sub;&quot;&gt;&amp;lt;Enter&amp;gt;&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Ajouter à la collection les articles sélectionnés un par un.&lt;/p&gt;&lt;p&gt;Sélectionner le répertoire parent pour ajouter ceci aussi.&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; font-style:italic; vertical-align:sub;&quot;&gt;&amp;lt;Entrée&amp;gt;&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Add only the selected items. The content of the selected folders is not added.&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; font-style:italic; vertical-align:sub;&quot;&gt;&amp;lt;Enter&amp;gt;&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Ajouter seulement les éléments sélectionnés. Le contenu des dossiers sélectionnés n&apos;est pas ajouté.&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; font-style:italic; vertical-align:sub;&quot;&gt;&amp;lt;Enter&amp;gt;&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <location line="+26"/>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Add selected item to collection.&lt;/p&gt;&lt;p&gt;If a directory is selected, all of his children will be added.&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; text-decoration: underline; vertical-align:sub;&quot;&gt;&amp;lt;Shift + Enter&amp;gt;&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Ajouter à la collection l&apos;article sélectionné.&lt;/p&gt;&lt;p&gt;Si un répertoire est sélectionné, tous ses enfants seront ajoutés.&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; text-decoration: underline; vertical-align:sub;&quot;&gt;&amp;lt;Shift + Entrée&amp;gt;&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Add the selected items, with the whole content of the selected folders.&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; text-decoration: underline; vertical-align:sub;&quot;&gt;&amp;lt;Shift + Enter&amp;gt;&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Ajouter les éléments sélectionnés, avec tout le contenu des dossiers sélectionnés.&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; text-decoration: underline; vertical-align:sub;&quot;&gt;&amp;lt;Shift + Enter&amp;gt;&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <location line="+52"/>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Make a new directory in the collection.&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; font-style:italic; vertical-align:sub;&quot;&gt;&amp;lt;+&amp;gt;&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Faire une nouveau dossier dans la collection.&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; font-style:italic; vertical-align:sub;&quot;&gt;&amp;lt;+&amp;gt;&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Create a folder in the collection.&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; font-style:italic; vertical-align:sub;&quot;&gt;&amp;lt;+&amp;gt;&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Créer un dossier dans la collection.&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; font-style:italic; vertical-align:sub;&quot;&gt;&amp;lt;+&amp;gt;&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <location line="+60"/>
@@ -20681,6 +20684,30 @@ Les fichiers concernés sont affichés en rouge.</translation>
         <location filename="../gui/common/RsCollectionDialog.ui" line="+163"/>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Remove selected item from collection.&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; font-style:italic; vertical-align:sub;&quot;&gt;&amp;lt;Del&amp;gt;&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
         <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Enlever de la collection l&apos;article sélectionné.&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; font-style:italic; vertical-align:sub;&quot;&gt;&lt;Suppr&gt;&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+    </message>
+    <message>
+        <source>Several items selected</source>
+        <translation>Plusieurs éléments sélectionnés</translation>
+    </message>
+    <message>
+        <source>Select the folder in which to create the new one, or nothing to create it at the top.</source>
+        <translation>Sélectionnez le dossier dans lequel créer le nouveau, ou rien pour le créer à la racine.</translation>
+    </message>
+    <message>
+        <source>A file is selected</source>
+        <translation>Un fichier est sélectionné</translation>
+    </message>
+    <message>
+        <source>Folder not created</source>
+        <translation>Dossier non créé</translation>
+    </message>
+    <message>
+        <source>This folder could not be created:</source>
+        <translation>Ce dossier n&apos;a pas pu être créé :</translation>
+    </message>
+    <message>
+        <source>RetroShare can replace each forbidden character with &apos;_&apos;.</source>
+        <translation>RetroShare peut remplacer chaque caractère interdit par « _ ».</translation>
     </message>
 </context>
 <context>
@@ -20915,10 +20942,10 @@ displayed nor forwarded to your friends.</source>
     </message>
     <message>
         <location line="+1"/>
-        <source>You have not set an opinion for this person,
- and your friends do not vote positively: Spam regulation 
-prevents the message to be forwarded to your friends.</source>
-        <translation type="unfinished">Vous n&apos;avez pas donné d&apos;opinion pour cette personne et vos amis ne votent pas positivement: La régulation du spam empêche le message d&apos;être transmis à vos amis.</translation>
+        <source>This message is not passed on to your friends: this forum requires a positive
+reputation for this kind of author, and neither you nor your friends gave one.</source>
+        <translation>Ce message n&apos;est pas transmis à vos amis : ce forum exige une réputation positive
+pour ce type d&apos;auteur, et ni vous ni vos amis ne lui en avez donné une.</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -20927,8 +20954,8 @@ prevents the message to be forwarded to your friends.</source>
     </message>
     <message>
         <location line="+99"/>
-        <source>[ ... Redacted message ... ]</source>
-        <translation type="unfinished">[ ... Message rédigé ... ]</translation>
+        <source>[Message hidden: its author is banned]</source>
+        <translation>[Message masqué : son auteur est banni]</translation>
     </message>
     <message>
         <location line="+27"/>
@@ -21547,8 +21574,8 @@ prevents the message to be forwarded to your friends.</source>
     </message>
     <message>
         <location line="+2"/>
-        <source>&lt;p&gt;This is the IP your friend claims it is connected to. If you just changed IPs, this is a false warning. If not, that means your connection to this friend is forwarded by an intermediate peer, which would be suspicious.&lt;/p&gt;</source>
-        <translation>&lt;p&gt;Ceci est l&apos;IP à laquelle votre ami prétend être connecté. Si vous avez juste changé d&apos;IPs, ceci est une fausse alerte. Sinon, cela signifie que votre connexion à cet ami est retransmise via un pair intermédiaire, ce qui serait suspect.&lt;/p&gt;</translation>
+        <source>&lt;p&gt;This is the address from which your friend sees you. If your address has just changed, ignore this warning. If not, somebody may be relaying your connection to this friend, which is suspicious.&lt;/p&gt;</source>
+        <translation>&lt;p&gt;C&apos;est l&apos;adresse d&apos;où votre ami vous voit. Si votre adresse vient de changer, ignorez cet avertissement. Sinon, quelqu&apos;un relaie peut-être votre connexion à cet ami, ce qui est suspect.&lt;/p&gt;</translation>
     </message>
     <message>
         <location filename="../gui/feeds/SecurityIpItem.ui" line="-112"/>
@@ -22161,8 +22188,8 @@ Vous pouvez vous connecter à des noeuds cachés, même si vous exécutez un noe
     </message>
     <message>
         <location line="+56"/>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Server Key - When a key it set it will be used to setup a hidden&lt;br/&gt;service for I2P. Otherwise only a client tunnel is created.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation type="unfinished"></translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Server key: when a key is set, it is used to create an I2P hidden service. Otherwise only outgoing connections are possible.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Clé du serveur : si une clé est définie, elle sert à créer un service caché I2P. Sinon, seules les connexions sortantes sont possibles.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <location line="+20"/>
@@ -22491,8 +22518,8 @@ Si vous avez des soucis concernant la connexion via Tor, pensez à lire les logs
     </message>
     <message>
         <location line="+7"/>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;This is the local address to which the hidden service points at your localhost. Most of the time, &lt;span style=&quot; font-weight:600;&quot;&gt;127.0.0.1&lt;/span&gt; is the right answer.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Ceci est l&apos;adresse locale vers laquelle pointe le service caché vers votre localhost. La plupart du temps, &lt;span style=&quot; font-weight:600;&quot;&gt;127.0.0.1&lt;/span&gt; est la bonne réponse.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;The address on this computer to which Tor or I2P hands the incoming connections. &lt;span style=&quot; font-weight:600;&quot;&gt;127.0.0.1&lt;/span&gt; is almost always right.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;L&apos;adresse, sur cet ordinateur, à laquelle Tor ou I2P remet les connexions entrantes. &lt;span style=&quot; font-weight:600;&quot;&gt;127.0.0.1&lt;/span&gt; convient presque toujours.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <location line="+25"/>
@@ -22589,8 +22616,8 @@ Si vous avez des soucis concernant la connexion via Tor, pensez à lire les logs
     </message>
     <message>
         <location line="+3"/>
-        <source>Automatically ban ranges of DHT masquerading IPs starting at</source>
-        <translation>Bannir automatiquement de la DHT les plages auxquelles débutent les IP masquerading</translation>
+        <source>Ban a whole address range when the number of suspicious addresses in it reaches</source>
+        <translation>Bannir toute une plage d&apos;adresses quand le nombre d&apos;adresses suspectes y atteint</translation>
     </message>
     <message>
         <location line="-938"/>
@@ -24001,8 +24028,8 @@ p, li { white-space: pre-wrap; }
     </message>
     <message>
         <location line="+14"/>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;When following sybolic links, Retroshare can encounter the same directory/file more than once. If checked, this option will make tell Retroshare to silently ignore the file. This option saves Retroshare indexing against directory loops.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Lorsqu&apos;il suit des liens symboliques, Retroshare peut rencontrer le même répertoire/fichier plus d&apos;une fois. Si cochée, cette option fera comprendre à Retroshare qu&apos;il doit ignorer silencieusement le fichier. Cette option économise à Retroshare de l&apos;indexation, envers les boucles de répertoires.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;When it follows symbolic links, RetroShare can meet the same file or folder more than once. Checked: only the first one is indexed. This also protects against links that go round in circles.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;En suivant les liens symboliques, RetroShare peut rencontrer plusieurs fois le même fichier ou dossier. Coché : seul le premier est indexé. Cela protège aussi contre les liens qui tournent en rond.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <location line="+3"/>
@@ -24016,8 +24043,8 @@ p, li { white-space: pre-wrap; }
     </message>
     <message>
         <location line="+10"/>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;This value allows you to limit the depth of the directory hierarchy you are indexing, starting from the base directory. If you allow Retroshare to follow symbolic links and unchecked &amp;quot;Ignore duplicate files/directories&amp;quot;, this option will avoid that Retroshare loops indefinitly while parsing directories.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation type="unfinished"></translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Limits how many levels of subfolders are indexed.&lt;/p&gt;&lt;p&gt;If RetroShare follows symbolic links and &quot;Ignore duplicate files/directories&quot; is not checked, set a limit: links that go round in circles would otherwise keep it indexing for ever.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Limite le nombre de niveaux de sous-dossiers indexés.&lt;/p&gt;&lt;p&gt;Si RetroShare suit les liens symboliques et que « Ignorer les fichiers/répertoires doublons » n&apos;est pas coché, fixez une limite : sinon, des liens qui tournent en rond le feraient indexer sans fin.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <location line="+11"/>
@@ -24150,8 +24177,8 @@ p, li { white-space: pre-wrap; }
     </message>
     <message>
         <location line="+8"/>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;How RS manage direct download setting.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation type="unfinished"></translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Whether files can be downloaded straight from a friend who has them, instead of through anonymous tunnels only.&lt;/p&gt;&lt;p&gt;Yes: from any friend. No: from no friend. Per user: only from the friends for whom you allowed it.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Indique si un fichier peut être téléchargé directement chez un ami qui l&apos;a, au lieu de passer seulement par des tunnels anonymes.&lt;/p&gt;&lt;p&gt;Oui : chez tous les amis. Non : chez aucun. Par utilisateur : seulement chez les amis pour qui vous l&apos;avez autorisé.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <location line="+4"/>
@@ -24170,8 +24197,8 @@ p, li { white-space: pre-wrap; }
     </message>
     <message>
         <location line="+12"/>
-        <source>Trust friend nodes with banned files</source>
-        <translation type="unfinished"></translation>
+        <source>Also ban the files banned by my friends</source>
+        <translation>Bannir aussi les fichiers bannis par mes amis</translation>
     </message>
     <message>
         <location line="-153"/>
@@ -24539,8 +24566,8 @@ p, li { white-space: pre-wrap; }
     </message>
     <message>
         <location line="+7"/>
-        <source>Click OK when program terminates!</source>
-        <translation>Cliquez sur OK lorsque le programme s&apos;arrête !</translation>
+        <source>When you have closed the program that shows the file, click OK: the temporary link to the file is then deleted.</source>
+        <translation>Quand vous aurez fermé le programme qui affiche le fichier, cliquez sur OK : le lien temporaire vers le fichier sera alors supprimé.</translation>
     </message>
     <message>
         <location line="+43"/>
