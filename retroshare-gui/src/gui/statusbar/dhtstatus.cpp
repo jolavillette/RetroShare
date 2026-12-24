@@ -26,6 +26,7 @@
 #include <QPixmap>
 
 #include "retroshare/rsconfig.h"
+#include "retroshare/rsdht.h"
 #include "retroshare/rspeers.h"
 #include "gui/common/FilesDefs.h"
 
@@ -72,6 +73,77 @@ DHTStatus::DHTStatus(QWidget *parent)
     setLayout( hbox );
 }
 
+/* "180–260", one number when both ends agree */
+static QString sizeRange(uint32_t lo, uint32_t hi)
+{
+	/* userFriendlyUnit() leaves "199 " when there is no unit */
+	if (hi <= lo)
+		return misc::userFriendlyUnit(lo, 1).trimmed();
+	return misc::userFriendlyUnit(lo, 1).trimmed() + QChar(0x2013) + misc::userFriendlyUnit(hi, 1).trimmed();
+}
+
+/* label value: the range, flagged when it rests on too few lookups yet */
+static QString sizeValue(bool available, uint32_t lo, uint32_t hi, bool provisional)
+{
+	if (!available)
+		return DHTStatus::tr("n/a");
+	if (hi == 0)
+		return DHTStatus::tr("measuring");
+	QString v = sizeRange(lo, hi);
+	if (provisional)
+		v += " " + DHTStatus::tr("provisional");
+	return v;
+}
+
+static QString sizeDetails(uint32_t lo, uint32_t hi, bool provisional, uint32_t lookups,
+                           uint32_t reach, uint32_t reachErr, uint32_t heard, uint32_t heardErr)
+{
+	if (hi == 0)
+		return DHTStatus::tr("Not measured yet: the first measurements take a few minutes.");
+	QString t = DHTStatus::tr("Estimate: %1, from %2 measurements%3.")
+	        .arg(sizeRange(lo, hi)).arg(lookups)
+	        .arg(provisional ? DHTStatus::tr(" (provisional: fewer than 12 measurements, it will still change)") : QString());
+	t += "<br>" + DHTStatus::tr("Nodes that answered your node: %1 (±%2%). Adding those that did not answer but that at least two other nodes reported: %3 (±%4%).")
+	        .arg(misc::userFriendlyUnit(reach, 1)).arg(reachErr)
+	        .arg(misc::userFriendlyUnit(heard, 1)).arg(heardErr);
+	return t;
+}
+
+void DHTStatus::setSizeEstimate(const QString &prefix)
+{
+	RsDhtSizeEstimate est;
+	if (rsDht)
+		rsDht->getDhtSizeEstimate(est);
+
+	dhtnetworksizeLabel->setText(tr("RS: %1 · all: %2")
+	        .arg(sizeValue(est.lookupsAvailable, est.rsMin, est.rsMax, est.rsProvisional),
+	             sizeValue(est.lookupsAvailable, est.allMin, est.allMax, est.allProvisional)));
+
+	QString tip = prefix + "<p><b>" + tr("RetroShare nodes online now") + "</b><br>";
+	if (!est.lookupsAvailable)
+		tip += tr("This version of RetroShare cannot measure it.");
+	else
+		tip += sizeDetails(est.rsMin, est.rsMax, est.rsProvisional, est.rsLookups,
+		                   est.rsReachable, est.rsReachableErr, est.rsHeard, est.rsHeardErr);
+	tip += "<br>" + tr("For comparison: %1 seen in the DHT table of your node over the last 24 h")
+	        .arg(est.rsSeen24h);
+	if (est.rsDistinct24h)
+		tip += tr("; about %1 different nodes online at some time in the last 24 h (from this table and the measurements)")
+		        .arg(est.rsDistinct24h);
+	if (est.rsFriendCalibrated)
+		tip += tr("; about %1 online now, estimated from your %2 friends present in the DHT (probably too low: the table holds your friends more often than other nodes)")
+		        .arg(est.rsFriendCalibrated).arg(est.rsFriendsInDht);
+	tip += ".</p><p><b>" + tr("Whole DHT") + "</b><br>";
+	if (!est.lookupsAvailable)
+		tip += tr("This version of RetroShare cannot measure it.");
+	else
+		tip += sizeDetails(est.allMin, est.allMax, est.allProvisional, est.allLookups,
+		                   est.allReachable, est.allReachableErr, est.allHeard, est.allHeardErr)
+		       + "<br>" + tr("Most DHT nodes do not answer a node they do not know: the real number is closer to the upper end.");
+	tip += "</p>";
+	dhtnetworksizeLabel->setToolTip(tip);
+}
+
 void DHTStatus::getDHTStatus()
 {
 	statusDHT->setVisible(!_compactMode);
@@ -110,8 +182,7 @@ void DHTStatus::getDHTStatus()
 				dhtnetworkLabel->setVisible(true);
 				dhtnetworksizeLabel->setVisible(true);
 
-				dhtnetworksizeLabel->setText(QString("%1 (%2)").arg(misc::userFriendlyUnit(config.netDhtRsNetSize, 1)).arg(misc::userFriendlyUnit(config.netDhtNetSize, 1)));
-				dhtnetworksizeLabel->setToolTip( text + tr("RetroShare users in DHT (Total DHT users)") );
+				setSizeEstimate(text);
 			}
 			else
 			{
@@ -122,8 +193,7 @@ void DHTStatus::getDHTStatus()
 				dhtnetworkLabel->setVisible(true);
 				dhtnetworksizeLabel->setVisible(true);
 
-				dhtnetworksizeLabel->setText(QString("%1 (%2)").arg(misc::userFriendlyUnit(config.netDhtRsNetSize, 1)).arg(misc::userFriendlyUnit(config.netDhtNetSize, 1)));
-				dhtnetworksizeLabel->setToolTip( text + tr("RetroShare users in DHT (Total DHT users)") );
+				setSizeEstimate(text);
 			}
 		}
 		else
