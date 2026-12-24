@@ -21251,8 +21251,8 @@ prevents the message to be forwarded to your friends.</source>
     </message>
     <message>
         <location line="+4"/>
-        <source>Distant</source>
-        <translation>Distants</translation>
+        <source>Distant files</source>
+        <translation>Fichiers distants</translation>
     </message>
     <message>
         <location line="+16"/>
