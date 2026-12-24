@@ -1134,10 +1134,10 @@ border-image: url(:/images/closepressed.png)
     <bool>true</bool>
    </property>
    <property name="text">
-    <string>Don't stop to color after X items found (need more CPU)</string>
+    <string>Highlight every match (slower)</string>
    </property>
    <property name="toolTip">
-    <string>WARNING: Could take a long time on big history.</string>
+    <string>Can take a long time in a long conversation.</string>
    </property>
   </action>
   <action name="actionChooseColor">

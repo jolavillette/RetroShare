@@ -55,8 +55,8 @@
     </message>
     <message>
         <location line="+3"/>
-        <source>&lt;b&gt;This selects how long after a perceived stop in speech transmission should continue.&lt;/b&gt;&lt;br /&gt;Set this higher if your voice breaks up when you speak (seen by a rapidly blinking voice icon next to your name).</source>
-        <translation>&lt;b&gt;Détermine combien de temps la transmission devrait continuer après une pause.&lt;/b&gt;&lt;br /&gt;Choisissez une valeur supérieure si votre voix est coupée lorsque vous parlez (l&apos;icône située a coté de votre nom clignote alors très rapidement).&lt;br /&gt;Cela n&apos;a de sens que si vous utilisez la transmission selon l&apos;Activité Vocale.</translation>
+        <source>&lt;b&gt;How long to keep sending after you stop talking.&lt;/b&gt;&lt;br /&gt;Set this higher if your voice is cut between words.</source>
+        <translation>&lt;b&gt;Combien de temps continuer à émettre après la fin de la parole.&lt;/b&gt;&lt;br /&gt;Augmentez cette valeur si votre voix est coupée entre les mots.</translation>
     </message>
     <message>
         <location line="+16"/>

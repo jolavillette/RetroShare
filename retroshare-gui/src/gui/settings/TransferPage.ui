@@ -121,7 +121,7 @@
             <item>
              <widget class="QCheckBox" name="ignoreDuplicates_CB">
               <property name="toolTip">
-               <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;When following sybolic links, Retroshare can encounter the same directory/file more than once. If checked, this option will make tell Retroshare to silently ignore the file. This option saves Retroshare indexing against directory loops.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+               <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;When it follows symbolic links, RetroShare can meet the same file or folder more than once. Checked: only the first one is indexed. This also protects against links that go round in circles.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
               </property>
               <property name="text">
                <string>Ignore duplicate files/directories</string>
@@ -141,7 +141,7 @@
             <item>
              <widget class="QSpinBox" name="maxDepth_SB">
               <property name="toolTip">
-               <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;This value allows you to limit the depth of the directory hierarchy you are indexing, starting from the base directory. If you allow Retroshare to follow symbolic links and unchecked &amp;quot;Ignore duplicate files/directories&amp;quot;, this option will avoid that Retroshare loops indefinitely while parsing directories.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+               <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Limits how many levels of subfolders are indexed.&lt;/p&gt;&lt;p&gt;If RetroShare follows symbolic links and &quot;Ignore duplicate files/directories&quot; is not checked, set a limit: links that go round in circles would otherwise keep it indexing for ever.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
               </property>
              </widget>
             </item>
@@ -579,7 +579,7 @@ p, li { white-space: pre-wrap; }
               <item>
                <widget class="RSComboBox" name="_filePermDirectDL_CB">
                 <property name="toolTip">
-                 <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;How RS manage direct download setting.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+                 <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Whether files can be downloaded straight from a friend who has them, instead of through anonymous tunnels only.&lt;/p&gt;&lt;p&gt;Yes: from any friend. No: from no friend. Per user: only from the friends for whom you allowed it.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
                 </property>
                 <item>
                  <property name="text">
@@ -605,7 +605,7 @@ p, li { white-space: pre-wrap; }
           <item row="1" column="0">
            <widget class="QCheckBox" name="_trustFriendNodesWithBannedFiles_CB">
             <property name="text">
-             <string>Trust friend nodes with banned files</string>
+             <string>Also ban the files banned by my friends</string>
             </property>
            </widget>
           </item>
