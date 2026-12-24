@@ -24,6 +24,7 @@
 #include <QWidget>
 
 class QLabel;
+class QMenu;
 
 class RatesStatus : public QWidget
 {
@@ -35,8 +36,15 @@ public:
 	void getRatesStatus(float downKb, uint64_t down, float upKb, uint64_t upl);
     void setCompactMode(bool compact) {_compactMode = compact; }
 
+protected:
+    /// Right click: temporary download and upload limits, the ones of the network settings stay as they are.
+    void contextMenuEvent(QContextMenuEvent *event) override;
+
 private:
-    QLabel *iconLabel, *statusRates;
+    void fillLimitMenu(QMenu *menu, bool download);
+    void updateTemporaryLimitWarning();
+
+    QLabel *iconLabel, *warningLabel, *statusRates;
     bool _compactMode;
 };
 
