@@ -298,6 +298,10 @@ ServerPage::ServerPage(QWidget * parent, Qt::WindowFlags flags)
     connect(ui.hiddenpage_proxyPort_tor,    SIGNAL(editingFinished()),this,SLOT(saveAddresses()));
     connect(ui.hiddenpage_proxyAddress_i2p, SIGNAL(editingFinished()),this,SLOT(saveAddresses()));
     connect(ui.hiddenpage_proxyPort_i2p,    SIGNAL(editingFinished()),this,SLOT(saveAddresses()));
+
+    // Only for a hidden Tor node: loadHiddenNode() shows it.
+    ui.normalFriendsThroughTor_CB->hide();
+    connect(ui.normalFriendsThroughTor_CB, &QCheckBox::toggled, this, [](bool on) { rsPeers->setNormalFriendsThroughTor(on); });
     connect(ui.hiddenpage_localPort,        SIGNAL(editingFinished()),this,SLOT(saveAddresses()));
 
     connect(ui.totalDownloadRate,SIGNAL(valueChanged(int)),this,SLOT(saveRates()));
@@ -1476,6 +1480,9 @@ void ServerPage::loadHiddenNode()
     rsPeers->getProxyServer(RS_HIDDEN_TYPE_I2P, proxyaddr, proxyport, status);
     whileBlocking(ui.hiddenpage_proxyAddress_i2p) -> setText(QString::fromStdString(proxyaddr));
     whileBlocking(ui.hiddenpage_proxyPort_i2p) -> setValue(proxyport);
+
+    ui.normalFriendsThroughTor_CB->setVisible(mHiddenType == RS_HIDDEN_TYPE_TOR);
+    whileBlocking(ui.normalFriendsThroughTor_CB)->setChecked(rsPeers->getNormalFriendsThroughTor());
 
     QString expected = "";
     switch (mHiddenType) {
