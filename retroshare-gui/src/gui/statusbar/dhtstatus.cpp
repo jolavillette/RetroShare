@@ -99,11 +99,11 @@ static QString sizeDetails(uint32_t lo, uint32_t hi, bool provisional, uint32_t 
                            uint32_t reach, uint32_t reachErr, uint32_t heard, uint32_t heardErr)
 {
 	if (hi == 0)
-		return DHTStatus::tr("Not measured yet: the first random lookups take a few minutes.");
-	QString t = DHTStatus::tr("Range %1, from %2 random lookups%3.")
+		return DHTStatus::tr("Not measured yet: the first measurements take a few minutes.");
+	QString t = DHTStatus::tr("Estimate: %1, from %2 measurements%3.")
 	        .arg(sizeRange(lo, hi)).arg(lookups)
-	        .arg(provisional ? DHTStatus::tr(" (provisional: fewer than 12 lookups, it will still move)") : QString());
-	t += "<br>" + DHTStatus::tr("Nodes that answer us: %1 (±%2%). With the silent ones at least two nodes report: %3 (±%4%).")
+	        .arg(provisional ? DHTStatus::tr(" (provisional: fewer than 12 measurements, it will still change)") : QString());
+	t += "<br>" + DHTStatus::tr("Nodes that answered your node: %1 (±%2%). Adding those that did not answer but that at least two other nodes reported: %3 (±%4%).")
 	        .arg(misc::userFriendlyUnit(reach, 1)).arg(reachErr)
 	        .arg(misc::userFriendlyUnit(heard, 1)).arg(heardErr);
 	return t;
@@ -121,25 +121,25 @@ void DHTStatus::setSizeEstimate(const QString &prefix)
 
 	QString tip = prefix + "<p><b>" + tr("RetroShare nodes online now") + "</b><br>";
 	if (!est.lookupsAvailable)
-		tip += tr("This build cannot measure it (its BitDHT lacks network size lookups).");
+		tip += tr("This version of RetroShare cannot measure it.");
 	else
 		tip += sizeDetails(est.rsMin, est.rsMax, est.rsProvisional, est.rsLookups,
 		                   est.rsReachable, est.rsReachableErr, est.rsHeard, est.rsHeardErr);
-	tip += "<br>" + tr("Checks: %1 seen in our DHT routing table over the last 24 h")
+	tip += "<br>" + tr("For comparison: %1 seen in the DHT table of your node over the last 24 h")
 	        .arg(est.rsSeen24h);
 	if (est.rsDistinct24h)
-		tip += tr("; about %1 distinct ones online during the last 24 h (routing table crossed with the lookups)")
+		tip += tr("; about %1 different nodes online at some time in the last 24 h (from this table and the measurements)")
 		        .arg(est.rsDistinct24h);
 	if (est.rsFriendCalibrated)
-		tip += tr("; about %1 online now, calibrated on our %2 friends present in the DHT (a low estimate: our table favours our friends)")
+		tip += tr("; about %1 online now, estimated from your %2 friends present in the DHT (probably too low: the table holds your friends more often than other nodes)")
 		        .arg(est.rsFriendCalibrated).arg(est.rsFriendsInDht);
 	tip += ".</p><p><b>" + tr("Whole DHT") + "</b><br>";
 	if (!est.lookupsAvailable)
-		tip += tr("This build cannot measure it (its BitDHT lacks network size lookups).");
+		tip += tr("This version of RetroShare cannot measure it.");
 	else
 		tip += sizeDetails(est.allMin, est.allMax, est.allProvisional, est.allLookups,
 		                   est.allReachable, est.allReachableErr, est.allHeard, est.allHeardErr)
-		       + "<br>" + tr("Most DHT nodes do not answer a node they do not know: the truth lies towards the high end.");
+		       + "<br>" + tr("Most DHT nodes do not answer a node they do not know: the real number is closer to the upper end.");
 	tip += "</p>";
 	dhtnetworksizeLabel->setToolTip(tip);
 }
