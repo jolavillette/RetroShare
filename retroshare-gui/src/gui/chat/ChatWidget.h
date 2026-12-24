@@ -52,6 +52,7 @@ class QPushButton;
 class ChatWidget;
 class QMenu;
 class ImHistoryBrowser;
+class HistoryMsg;
 
 namespace Ui {
 class ChatWidget;
@@ -127,6 +128,9 @@ public:
 	void setTitle(const QString &title);
     RsStatusValue getPeerStatus() { return peerStatus; }
 	void setName(const QString &name);
+
+	// Author name of a history line of a chat with GXS identities (chat rooms, distant chats)
+	static QString gxsHistoryAuthorName(const HistoryMsg &msg);
 
 	bool setStyle();
 	const RSStyle *getStyle() { return &style; }
