@@ -115,7 +115,7 @@
               </font>
              </property>
              <property name="text">
-              <string>Nat Hole:</string>
+              <string>Open port:</string>
              </property>
             </widget>
            </item>
