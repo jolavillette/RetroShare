@@ -312,8 +312,6 @@ QSize ChannelPostDelegate::sizeHint(const QStyleOptionViewItem& option, const QM
     QFontMetricsF fm(option.font);
     float font_height = fm.height();
 
-    RsGxsChannelPost post = index.data(Qt::UserRole).value<RsGxsChannelPost>() ;
-
     const float THUMBNAIL_OVERSAMPLE_FACTOR = 2.0;
     const float DEFAULT_SIZE_IN_FONT_HEIGHT = 5.0; 
     const float FONT_SCALE_FACTOR = 1.5;
@@ -332,12 +330,17 @@ QSize ChannelPostDelegate::sizeHint(const QStyleOptionViewItem& option, const QM
     {
          float text_W = 10.0 * font_height; // Text is 10fh wide in internal layout
 
-         QString msg = QString::fromUtf8(post.mMeta.mMsgName.c_str());
+         // The title and the read status only: the view asks the size of
+         // every post at each layout change, and a copy of each whole post
+         // (text, files, thumbnail) made that 180 ms for 2000 posts.
+         QString msg = index.data(Qt::DisplayRole).toString();
          if(msg.length() > 30) msg = msg.left(30)+"...";
+
+         const uint32_t status = index.data(RsGxsChannelPostsModel::MsgStatusRole).toUInt();
 
          QFont font = option.font;
          font.setPointSizeF(FONT_SCALE_FACTOR * DEFAULT_SIZE_IN_FONT_HEIGHT / 5.0 * font.pointSizeF());
-         if(IS_MSG_UNREAD(post.mMeta.mMsgStatus) || IS_MSG_NEW(post.mMeta.mMsgStatus))
+         if(IS_MSG_UNREAD(status) || IS_MSG_NEW(status))
              font.setBold(true);
 
          QFontMetricsF title_fm(font);
