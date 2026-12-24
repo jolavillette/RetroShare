@@ -218,6 +218,11 @@ public:
 #ifdef DEBUG_NEW_FRIEND_LIST
         std::cerr << "Comparing index " << left << " with index " << right << std::endl;
 #endif
+        // The groups (My own identities, My contacts, All) keep the model's order whatever column and direction
+        // the list is sorted by. A descending sort reads lessThan() the other way round, hence the order test.
+        if(!left.parent().isValid() && !right.parent().isValid())
+            return (sortOrder() == Qt::AscendingOrder) ? (left.row() < right.row()) : (left.row() > right.row());
+
         return QSortFilterProxyModel::lessThan(left,right);
     }
 
