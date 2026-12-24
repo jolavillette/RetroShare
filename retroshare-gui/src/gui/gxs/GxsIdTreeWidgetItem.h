@@ -88,6 +88,7 @@ public:
 	GxsIdTreeItemDelegate(QObject *parent = nullptr)
 	    :RSElidedItemDelegate(parent), mLoading(false), mReloadPeriod(0)
 	{
+		setOnlyPlainText(true);
 		//setPaintRoudedRect(false);
 	}
 
