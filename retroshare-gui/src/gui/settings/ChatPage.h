@@ -50,9 +50,9 @@ class ChatPage : public ConfigPage
       void on_privateComboBoxVariant_currentIndexChanged(int index);
       void on_publicComboBoxVariant_currentIndexChanged(int index);
       void on_pushButtonChangeChatFont_clicked();
-      void on_publicList_currentRowChanged(int currentRow);
-      void on_privateList_currentRowChanged(int currentRow);
-      void on_historyList_currentRowChanged(int currentRow);
+      void publicStyleChanged(int currentRow);
+      void privateStyleChanged(int currentRow);
+      void historyStyleChanged(int currentRow);
 
     void on_cbSearch_WithoutLimit_toggled(bool);
     void on_btSearch_FoundColor_clicked();
