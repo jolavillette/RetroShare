@@ -34,6 +34,8 @@
 #include "GxsIdTreeWidgetItem.h"
 #include "GxsGroupDialog.h"
 
+#include "retroshare/rsevents.h"
+
 namespace Ui {
 class GxsGroupFrameDialog;
 }
@@ -173,6 +175,8 @@ private:
 
 	// New Request/Response Loading Functions.
 	void insertGroupsData(const std::list<RsGxsGenericGroupData *> &groupList);
+	void handleCircleEvent(std::shared_ptr<const RsEvent> event);
+	static QString circleWarning(const RsGxsCircleId& circleId);
 
 	//void requestGroupSummary();
 	void updateGroupSummary();
@@ -217,6 +221,11 @@ private:
 
 	bool mInitialized;
 	bool mInFill;
+
+	RsEventsHandlerId_t mCircleEventHandlerId;
+	// The subscribed groups of the list restricted to a circle: their circle and the warning they were listed with.
+	std::map<RsGxsGroupId, std::pair<RsGxsCircleId, QString> > mCircleWarnings;
+	bool mCircleRefreshPending;
 
 	RsGxsGroupId mGroupId;
 
