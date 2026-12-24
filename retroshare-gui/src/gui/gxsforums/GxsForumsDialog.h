@@ -45,7 +45,8 @@ protected:
 	virtual GroupFrameSettings::Type groupFrameSettingsType() { return GroupFrameSettings::Forum; }
 
 	UserNotify *createUserNotify(QObject *parent) override;
-	bool getGroupData(std::list<RsGxsGenericGroupData*>& groupInfo) override;
+	static bool getGroupData(std::list<RsGxsGenericGroupData*>& groupInfo);
+	GroupListLoader groupListLoader() const override { return &getGroupData; }
 	static bool getGroupStatistics(const RsGxsGroupId& groupId,GxsGroupStatistic& stat);
 	GroupStatisticsLoader groupStatisticsLoader() const override { return &getGroupStatistics; }
 	void groupInfoToGroupItemInfo(const RsGxsGenericGroupData *groupData, GroupItemInfo &groupItemInfo) override;
