@@ -146,7 +146,7 @@ void GxsGroupDialog::init()
     ui.circleComboBox->loadCircles(RsGxsCircleId());
     ui.localComboBox->loadGroups(0, RsNodeGroupId());
 	
-	ui.groupDesc->setPlaceholderText(tr("Set a descriptive description here"));
+	ui.groupDesc->setPlaceholderText(tr("Describe it in a few words"));
 	// getDescription() publishes toPlainText(): the editor inserts plain text only,
 	// so that a pasted RetroShare link keeps its retroshare:// URL.
 	ui.groupDesc->setOnlyPlainText(true);
@@ -244,7 +244,7 @@ void GxsGroupDialog::initMode()
 		case MODE_EDIT:
 		{
             ui.stackedWidget->setCurrentIndex(0);
-			ui.postButton->setText(tr("Submit Group Changes"));
+			ui.postButton->setText(tr("Save the changes"));
 		}
 		break;
 	}
@@ -272,7 +272,7 @@ void GxsGroupDialog::setupDefaults()
 		else if (mDefaultsFlags & GXS_GROUP_DEFAULTS_DISTRIB_GROUP)
 		{
 			ui.typeGroup->setChecked(true);
-			ui.distributionValueLabel->setText(tr("Restricted to circle:"));
+			ui.distributionValueLabel->setText(tr("Members of a circle only:"));
             		ui.distributionCircleComboBox->setVisible(true) ;
 		}
 		else if (mDefaultsFlags & GXS_GROUP_DEFAULTS_DISTRIB_LOCAL)
@@ -528,7 +528,7 @@ void GxsGroupDialog::updateFromExistingMeta(const QString &description)
         break;
     case GXS_CIRCLE_TYPE_EXTERNAL:
         ui.typeGroup->setChecked(true);
-        distribution_string = tr("Restricted to circle:") ;
+        distribution_string = tr("Members of a circle only:") ;
         ui.localComboBox->setVisible(false) ;
         ui.distributionCircleComboBox->setVisible(true) ;
         ui.distributionCircleComboBox->loadCircles(mGrpMeta.mCircleId);
@@ -665,7 +665,7 @@ void GxsGroupDialog::createGroup()
 	if(name.isEmpty())
 	{
 		/* error message */
-		QMessageBox::warning(this, "RetroShare", tr("Please add a Name"), QMessageBox::Ok, QMessageBox::Ok);
+		QMessageBox::warning(this, "RetroShare", tr("Please enter a name"), QMessageBox::Ok, QMessageBox::Ok);
 		return; //Don't add  a empty name!!
 	}
 

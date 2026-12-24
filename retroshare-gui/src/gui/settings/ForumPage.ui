@@ -30,7 +30,7 @@
       <item row="0" column="0">
        <widget class="QCheckBox" name="setMsgToReadOnActivate">
         <property name="text">
-         <string>Set message to read on activate</string>
+         <string>Mark a message as read when it is opened</string>
         </property>
        </widget>
       </item>

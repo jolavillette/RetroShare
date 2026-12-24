@@ -903,7 +903,7 @@ void ServerPage::addPeerToIPTable(QTableWidget *table,int row,const BanListPeer&
     switch( blp.reason )
     {
     case RSBANLIST_REASON_DHT:  table->setItem(row,COLUMN_REASON,new QTableWidgetItem(QString("Masquerading peer"))) ;
-                    table->setItem(row,COLUMN_COMMENT,new QTableWidgetItem(tr("Reported by DHT for IP masquerading"))) ;
+                    table->setItem(row,COLUMN_COMMENT,new QTableWidgetItem(tr("Reported by the DHT: poses as another address"))) ;
         break ;
     case RSBANLIST_REASON_USER:  table->setItem(row,COLUMN_REASON,new QTableWidgetItem(QString("Home-made rule"))) ;
                     table->setItem(row,COLUMN_COMMENT,new QTableWidgetItem(QString::fromStdString(blp.comment))) ;
