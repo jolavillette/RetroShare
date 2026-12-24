@@ -77,7 +77,9 @@ public:
 	// steps later, but each block whole: a weekly changelog post written as one
 	// <p> of 88 KB with 666 <br> took 300 ms to show on Windows, at every showing.
 	// The parts keep the paragraph's attributes and no margin between them, so
-	// the text looks the same. Returns the text unchanged when there is nothing to split.
+	// the text looks the same. A text that is one such paragraph alone, with no
+	// <html><body> around it, is returned inside <html><body>. Returns the text
+	// unchanged when there is nothing to split.
 	static QString splitLongParagraphs(const QString &html);
 	static bool    makeEmbeddedImage(const QString &fileName, QString &embeddedImage, const int maxPixels, const int maxBytes = -1, const QString &cssClass = QString());
 
