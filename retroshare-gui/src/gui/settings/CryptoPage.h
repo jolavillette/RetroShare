@@ -42,6 +42,7 @@ class CryptoPage : public ConfigPage
 		virtual QString helpText() const { return ""; }
 
   private slots:
+      void changeOldVersionsKey();
       void exportProfile();
       virtual void load();
       void copyPublicKey();
@@ -59,6 +60,13 @@ class CryptoPage : public ConfigPage
 
       /** Qt Designer generated object */
       Ui::CryptoPage ui;
+
+      // The profile key and RetroShare 0.6.7: a row at the end of the profile's grid, shown only when the key is
+      // concerned (rsPeers->profileKeyOldVersionsState()).
+      void updateOldVersionsKey();
+      QLabel *mOldVersionsTitle = nullptr;
+      QLabel *mOldVersionsState = nullptr;
+      QPushButton *mOldVersionsButton = nullptr;
 };
 
 #endif
