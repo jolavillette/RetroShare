@@ -62,8 +62,8 @@ inline void addResetSyncButton(QWidget *page, const QString &what, std::function
 		const QString title = QCoreApplication::translate("ResetSyncButton", "Reset sync with friends");
 		if (QMessageBox::question(page, title, QCoreApplication::translate("ResetSyncButton",
 		        "Reset the sync of the %1 with your friends?\n\n"
-		        "Your friends online send their whole lists of %1 and posts again, "
-		        "and what this node lacks comes. It uses more traffic than a usual sync.").arg(what))
+		        "Your friends online will send their whole lists of %1 and posts again, "
+		        "and your node will get what it is missing. This uses more traffic than usual.").arg(what))
 		        != QMessageBox::Yes)
 			return;
 		RsThread::async(reset);
