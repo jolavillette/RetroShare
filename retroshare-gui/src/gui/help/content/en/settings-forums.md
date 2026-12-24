@@ -19,7 +19,7 @@ The page has two groups: **Misc** at the top and **Tabs** below.
   message are drawn as pictures. Off by default: the conversion is slow on long
   messages. If long posts take a while to appear after you enable it, disable
   it again.
-- **Set message to read on activate**: when checked, a message is marked as
+- **Mark a message as read when it is opened**: when checked, a message is marked as
   read as soon as you select it in the list of threads. When unchecked, a
   message stays unread until you mark it yourself. On by default.
 - **Expand new messages**: on by default. This option is saved, but the current
