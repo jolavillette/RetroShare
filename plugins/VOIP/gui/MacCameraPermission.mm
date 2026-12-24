@@ -61,3 +61,40 @@ void requestMacCameraAccess(std::function<void(bool)> cb)
         return;
     }
 }
+
+void requestMacMicrophoneAccess(std::function<void(bool)> cb)
+{
+    AVAuthorizationStatus st =
+        [AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeAudio];
+
+    switch(st)
+    {
+    case AVAuthorizationStatusAuthorized:
+        cb(true);
+        return;
+
+    case AVAuthorizationStatusDenied:
+    case AVAuthorizationStatusRestricted:
+        std::cerr << "VOIP: [mac] microphone access refused (authorizationStatus="
+                  << (int)st << ")" << std::endl;
+        cb(false);
+        return;
+
+    case AVAuthorizationStatusNotDetermined:
+    default:
+        std::cerr << "VOIP: [mac] requesting microphone access from AVFoundation "
+                   "(system dialog should appear now)" << std::endl;
+        // as for the camera: the answer comes on an AVFoundation queue, cb runs
+        // on the main thread
+        [AVCaptureDevice requestAccessForMediaType:AVMediaTypeAudio
+                                 completionHandler:^(BOOL granted)
+        {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                std::cerr << "VOIP: [mac] AVFoundation microphone access granted="
+                        << (granted ? 1 : 0) << std::endl;
+                cb(granted ? true : false);
+            });
+        }];
+        return;
+    }
+}
