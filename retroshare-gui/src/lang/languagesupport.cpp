@@ -22,6 +22,7 @@
 #include <QTranslator>
 #include <QLocale>
 #include <QLibraryInfo>
+#include <QStringList>
 #include <rshare.h>
 #include <retroshare/rsplugin.h>
 #include <retroshare/rsinit.h>
@@ -188,27 +189,43 @@ LanguageSupport::translate(const QString &languageCode)
     removePluginTranslation();
   }
 
+  /* The translator of Qt's own texts (the buttons of the message boxes, the file dialogs...) is replaced too: the
+   * language is set twice at start, for the login window, then for the node opened, which may speak another one. */
+  static QTranslator *qtTranslator = NULL;
+  if (qtTranslator) {
+    QApplication::removeTranslator(qtTranslator);
+    delete qtTranslator;
+    qtTranslator = NULL;
+  }
+
   if (languageCode == "en")
     return true;
 
-  /* Attempt to load the translations for Qt's internal widgets from their installed Qt directory. */
-  QTranslator *systemQtTranslator = new QTranslator(rApp);
+  /* Attempt to load the translations for Qt's internal widgets from their installed Qt directory, then from the
+   * translations directory in the exe dir, then from the one in the data dir. In each directory the qt_ catalog is
+   * tried first, then qtbase_ (some packages ship only the qtbase_ files).
+   * No parent, as retroshareTranslator: the login splash has an application object of its own, destroyed before
+   * RsApplication is made; a child of it would be deleted with it and qtTranslator would be left dangling. */
+  QTranslator *systemQtTranslator = new QTranslator();
   Q_CHECK_PTR(systemQtTranslator);
 
-  if (systemQtTranslator->load("qt_" + languageCode + ".qm", QLibraryInfo::location(QLibraryInfo::TranslationsPath))) {
-    QApplication::installTranslator(systemQtTranslator);
-  } else {
-    /* Attempt to load the translations for Qt's internal widgets from the translations directory in the exe dir. */
-    if (systemQtTranslator->load("qt_" + languageCode + ".qm", QCoreApplication::applicationDirPath() + "/translations")) {
-      QApplication::installTranslator(systemQtTranslator);
-    } else {
-      /* Attempt to load the translations for Qt's internal widgets from the translations directory in the data dir. */
-      if (systemQtTranslator->load("qt_" + languageCode + ".qm", EXTERNAL_TRANSLATION_DIR + "/translations")) {
-        QApplication::installTranslator(systemQtTranslator);
-      } else {
-        delete systemQtTranslator;
-      }
+  const QStringList qtTranslationDirs = { QLibraryInfo::location(QLibraryInfo::TranslationsPath),
+                                          QCoreApplication::applicationDirPath() + "/translations",
+                                          EXTERNAL_TRANSLATION_DIR + "/translations" };
+  bool qtTranslationLoaded = false;
+  for (const QString &dir : qtTranslationDirs) {
+    if (systemQtTranslator->load("qt_" + languageCode + ".qm", dir) ||
+        systemQtTranslator->load("qtbase_" + languageCode + ".qm", dir)) {
+      qtTranslationLoaded = true;
+      break;
     }
+  }
+
+  if (qtTranslationLoaded) {
+    QApplication::installTranslator(systemQtTranslator);
+    qtTranslator = systemQtTranslator;
+  } else {
+    delete systemQtTranslator;
   }
 
   /* Install a translator for RetroShare's UI widgets */
