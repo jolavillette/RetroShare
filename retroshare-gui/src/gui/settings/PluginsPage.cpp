@@ -87,7 +87,7 @@ settings::PluginsPage::PluginsPage(QWidget * parent, Qt::WindowFlags flags)
                                                    short_status_string = tr("[loading problem]");
 															  break ;
 
-				 case PLUGIN_STATUS_LOADED:		  status_string = tr("Plugins is loaded.") ;
+				 case PLUGIN_STATUS_LOADED:		  status_string = tr("Plugin loaded.") ;
 															  break ;
 				 default:
 															status_string = tr("Unknown status.") ;
