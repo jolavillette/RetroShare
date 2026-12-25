@@ -32,6 +32,7 @@
 
 #include "HandleRichText.h"
 #include "gui/RetroShareLink.h"
+#include "util/EmojiImages.h"
 #include "util/ObjectPainter.h"
 #include "util/imageutil.h"
 #include "util/RsQtVersion.h"
@@ -1093,6 +1094,9 @@ QString RsHtml::formatText(QTextDocument *textDocument, const QString &text, ulo
 		optimizeHtml(formattedText, flag, backgroundColor, desiredContrast, desiredMinimumFontSize);
 	}
 	timing.lap("optimize");
+
+	if (flag & RSHTML_FORMATTEXT_EMBED_SMILEYS)
+		formattedText = EmojiImages::replaceMissing(formattedText);
 
 	return formattedText;
 }
