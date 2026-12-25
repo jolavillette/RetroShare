@@ -113,9 +113,11 @@ a name to insert `@name` in the input field.
 - Arrow buttons (tooltips **Find Previous**, `Ctrl+Shift+G`, and **Find
   Next**, `Ctrl+G`): jump to the previous or next occurrence. They appear
   once a search has found something.
-- Mark button (tooltip **Mark this selected text**, `Ctrl+M`): shown while the
+- Mark button (tooltip **Remember the place of the selected
+  text**, `Ctrl+M`): shown while the
   search field is open. Select some text in the conversation and click it to
-  remember the place; click it again (tooltip **Return to marked text**) to
+  remember the place; click it again (tooltip **Go back to the
+  remembered place**) to
   come back to it.
 - Notification button, in rooms only: appears when messages of this room are
   waiting in the notification list (for example messages that contain your
@@ -280,7 +282,7 @@ select all):
 - **Find Case Sensitively**: the search distinguishes upper and lower case.
 - **Find Whole Words**: the search only matches whole words.
 - **Move To Cursor**: the conversation scrolls to the occurrence found.
-- **Don't stop to color after N items found (need more CPU)**: highlights
+- **Highlight every match, even above N (slower)**: highlights
   every occurrence, however many. N is the limit set in the
   [Chats preferences](settings-chat.md).
 
