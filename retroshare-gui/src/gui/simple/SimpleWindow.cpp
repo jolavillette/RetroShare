@@ -2132,7 +2132,7 @@ void SimpleNewsPage::refresh()
 		rsGxsChannels->getChannelsSummaries(channels);
 
 		struct Ref { qint64 ts; RsGxsGroupId channel; RsGxsMessageId msg; };
-		std::vector<Ref> refs;
+		std::vector<Ref> refs, others;	// others: of the channels of series, when films are shown
 		std::map<RsGxsGroupId,std::string> names;
 
 		for(const RsGroupMetaData& g: channels)
@@ -2179,12 +2179,18 @@ void SimpleNewsPage::refresh()
 				std::sort(of_channel.begin(), of_channel.end(), [](const Ref& a, const Ref& b) { return a.ts > b.ts; });
 				of_channel.resize(NEWS_MAX_OF_CHANNEL);
 			}
-			refs.insert(refs.end(), of_channel.begin(), of_channel.end());
+			std::vector<Ref>& to = kind == "films" && category == "series"? others : refs;
+			to.insert(to.end(), of_channel.begin(), of_channel.end());
 		}
 
-		std::sort(refs.begin(), refs.end(), [](const Ref& a, const Ref& b) { return a.ts > b.ts; });
-		if(refs.size() > size_t(NEWS_MAX_POSTS))
-			refs.resize(NEWS_MAX_POSTS);
+		// Most posts of a channel of series prove to be series once read: they take no place of a film.
+		for(std::vector<Ref> *l: { &refs, &others })
+		{
+			std::sort(l->begin(), l->end(), [](const Ref& a, const Ref& b) { return a.ts > b.ts; });
+			if(l->size() > size_t(NEWS_MAX_POSTS))
+				l->resize(NEWS_MAX_POSTS);
+		}
+		refs.insert(refs.end(), others.begin(), others.end());
 
 		std::map<RsGxsGroupId,std::set<RsGxsMessageId>> wanted;
 		for(const Ref& r: refs)
