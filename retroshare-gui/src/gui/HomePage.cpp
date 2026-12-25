@@ -346,7 +346,10 @@ void HomePage::saveCert()
 
     QFile file(fileName);
     if (!file.open(QFile::WriteOnly))
+    {
+        QMessageBox::warning(this, tr("Save as..."), tr("Cannot write %1: %2").arg(QDir::toNativeSeparators(fileName), file.errorString()));
         return;
+    }
 
     //Todo: move save to file to p3Peers::SaveCertificateToFile
 
