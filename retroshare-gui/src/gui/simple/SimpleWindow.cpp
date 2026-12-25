@@ -2639,6 +2639,10 @@ static int sWebCircuit = 0;
 
 static QNetworkAccessManager *torWeb()
 {
+	// The trial asks nothing of the web: only the interface differs from the classic one.
+	if(SimpleUi::trial())
+		return nullptr;
+
 	// Through Tor only: without a Tor proxy, no web lookup, never in the clear.
 	std::string host;
 	uint16_t port = 0;
@@ -6457,7 +6461,8 @@ SimpleSettingsPage::SimpleSettingsPage(QWidget *parent): QWidget(parent)
 	l->addSpacing(8);
 	l->addWidget(infos);
 
-	l->addWidget(makeHint(tr("Language of the summaries, and of the files proposed first when their name says it:")));
+	l->addWidget(makeHint(SimpleUi::trial()? tr("Language of the files proposed first when their name says it:")
+	                                       : tr("Language of the summaries, and of the files proposed first when their name says it:")));
 	QComboBox *language = makeCombo();
 	language->addItem(tr("Automatic"), QString());
 	language->addItem(QString::fromUtf8("Français"), "fr");
@@ -6495,7 +6500,11 @@ SimpleSettingsPage::SimpleSettingsPage(QWidget *parent): QWidget(parent)
 
 	mState = makeHint(mKey->text().isEmpty()? QString() : tr("A key is saved."));
 	l->addWidget(mState);
-	l->addWidget(makeHint(tr("This product uses the TMDB API but is not endorsed or certified by TMDB.")));
+	QLabel *notice = makeHint(tr("This product uses the TMDB API but is not endorsed or certified by TMDB."));
+	l->addWidget(notice);
+	if(SimpleUi::trial())	// no web lookup: torWeb()
+		for(QWidget *w: std::initializer_list<QWidget*>{ about, mKey, mSave, mRemove, mState, notice })
+			w->hide();
 
 	QLabel *interface_title = new QLabel(tr("Interface"));
 	interface_title->setStyleSheet("font-size: 14pt; font-weight: bold;");
