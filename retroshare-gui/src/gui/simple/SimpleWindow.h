@@ -521,6 +521,7 @@ private slots:
 	void showPage(int row);
 	void showChannel(const QString& id);
 	void backToClassic();
+	void quit();
 	void countDownloads();
 
 private:
