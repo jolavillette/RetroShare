@@ -1028,6 +1028,7 @@ RESOURCES += \
   lang/lang.qrc \
 
 TRANSLATIONS +=  \
+            lang/retroshare_bg.ts \
             lang/retroshare_ca_ES.ts \
             lang/retroshare_cs.ts \
             lang/retroshare_da.ts \
@@ -1035,15 +1036,27 @@ TRANSLATIONS +=  \
             lang/retroshare_el.ts \
             lang/retroshare_en.ts \
             lang/retroshare_es.ts \
+            lang/retroshare_et.ts \
             lang/retroshare_fi.ts \
             lang/retroshare_fr.ts \
+            lang/retroshare_ga.ts \
+            lang/retroshare_hr.ts \
             lang/retroshare_hu.ts \
             lang/retroshare_it.ts \
             lang/retroshare_ja_JP.ts \
-            lang/retroshare_nl.ts \
             lang/retroshare_ko.ts \
+            lang/retroshare_lt.ts \
+            lang/retroshare_lv.ts \
+            lang/retroshare_mt.ts \
+            lang/retroshare_nb.ts \
+            lang/retroshare_nl.ts \
             lang/retroshare_pl.ts \
+            lang/retroshare_pt.ts \
+            lang/retroshare_ro.ts \
             lang/retroshare_ru.ts \
+            lang/retroshare_sk.ts \
+            lang/retroshare_sl.ts \
+            lang/retroshare_sr.ts \
             lang/retroshare_sv.ts \
             lang/retroshare_tr.ts \
             lang/retroshare_zh_CN.ts
@@ -1051,11 +1064,9 @@ TRANSLATIONS +=  \
 unfinishedtranslations {
 
        TRANSLATIONS +=  \
-            lang/retroshare_bg.ts \
-            lang/retroshare_af.ts  \
-            lang/retroshare_pt.ts  \
-            lang/retroshare_sl.ts \
-            lang/retroshare_sr.ts \
+            lang/retroshare_af.ts \
+            lang/retroshare_ar.ts \
+            lang/retroshare_cy.ts \
             lang/retroshare_zh_TW.ts
 
 }
