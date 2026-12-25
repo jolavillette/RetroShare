@@ -489,7 +489,7 @@
        </sizepolicy>
       </property>
       <property name="text">
-       <string>This peer is already on your friend list. Adding it might just set it's ip address.</string>
+       <string>This peer is already on your friend list. Adding it again may only update its IP address.</string>
       </property>
       <property name="wordWrap">
        <bool>true</bool>
