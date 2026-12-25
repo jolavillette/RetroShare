@@ -1434,7 +1434,7 @@ void MessageComposer::sendMessage()
 {
     /* check for existing title */
 
-    if (ui.titleEdit->text().isNull())
+    if (ui.titleEdit->text().trimmed().isEmpty())
         if (QMessageBox::warning(this, tr("RetroShare"), tr("Do you want to send the message without a subject ?"), QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::No) {
             ui.titleEdit->setFocus();
             return ; // Don't send with an empty subject
