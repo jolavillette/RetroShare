@@ -859,6 +859,34 @@ if(RS_FRAMECATCHER)
 		)
 endif(RS_FRAMECATCHER)
 
+# This file is included before the executable target exists: a directory-wide
+# definition, which the target created afterwards picks up.
+if(RS_SIMPLE_FIRST_START)
+	list(
+		APPEND RS_IMPLEMENTATION_HEADERS
+		src/gui/simple/SimpleUi.h
+		src/gui/simple/SimpleWindow.h
+		src/gui/simple/SimpleWelcome.h
+		src/gui/simple/SimpleArchives.h
+		)
+	list(
+		APPEND RS_GUI_SOURCES
+		src/gui/simple/SimpleUi.cpp
+		src/gui/simple/SimpleWindow.cpp
+		src/gui/simple/SimpleWelcome.cpp
+		src/gui/simple/SimpleArchives.cpp
+		)
+	add_compile_definitions(RS_SIMPLE_FIRST_START)
+endif(RS_SIMPLE_FIRST_START)
+
+# The Movie Database key (v3) of the simple interface's poster lookup, kept out of the sources; empty:
+# Wikipedia only. On one file, so that setting it recompiles that file only.
+set(RS_SIMPLE_TMDB_KEY "" CACHE STRING "TMDB API key (v3) for the posters of the simple interface")
+if(RS_SIMPLE_TMDB_KEY)
+	set_source_files_properties(src/gui/simple/SimpleWindow.cpp PROPERTIES
+		COMPILE_DEFINITIONS "RS_SIMPLE_TMDB_KEY=\"${RS_SIMPLE_TMDB_KEY}\"")
+endif(RS_SIMPLE_TMDB_KEY)
+
 # Embedded Friend Server
 
 if(RS_EFS)
