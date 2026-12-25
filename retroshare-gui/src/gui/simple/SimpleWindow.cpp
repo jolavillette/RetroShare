@@ -2130,7 +2130,7 @@ void SimpleNewsPage::refresh()
 				continue;
 
 			// Channels followed before, or from the classic interface, may still ask for one month only.
-			if(rsGxsChannels->getSyncPeriod(g.mGroupId) < SIMPLE_SYNC_PERIOD)
+			if(!SimpleUi::trial() && rsGxsChannels->getSyncPeriod(g.mGroupId) < SIMPLE_SYNC_PERIOD)
 				rsGxsChannels->setSyncPeriod(g.mGroupId, SIMPLE_SYNC_PERIOD);
 
 			names[g.mGroupId] = g.mGroupName;
@@ -2639,6 +2639,10 @@ static int sWebCircuit = 0;
 
 static QNetworkAccessManager *torWeb()
 {
+	// The trial asks nothing of the web: only the interface differs from the classic one.
+	if(SimpleUi::trial())
+		return nullptr;
+
 	// Through Tor only: without a Tor proxy, no web lookup, never in the clear.
 	std::string host;
 	uint16_t port = 0;
@@ -3685,7 +3689,7 @@ void SimpleMediaPage::removeFiles(const QStringList& paths)
 				unfinished_move = unfinished_move || info.downloadStatus == FT_STATE_FAILED;
 				listed = listed || (info.downloadStatus == FT_STATE_COMPLETE && paths.contains(QFileInfo(QString::fromUtf8(info.path.c_str())).absoluteFilePath()));
 			}
-			if(listed && !unfinished_move)
+			if(listed && !unfinished_move && !SimpleUi::trial())	// it empties the whole list, which the classic interface shows
 				rsFiles->FileClearCompleted();
 			rsFiles->ForceDirectoryCheck();
 			if(!failed.isEmpty())
@@ -6421,6 +6425,8 @@ SimpleSettingsPage::SimpleSettingsPage(QWidget *parent): QWidget(parent)
 	QPushButton *open = new QPushButton(tr("Open"));
 	folder->addWidget(mFolder, 1);
 	folder->addWidget(change);
+	if(SimpleUi::trial())
+		change->hide();	// a setting of the node
 	folder->addWidget(open);
 	l->addLayout(folder);
 	mFolderSpace = makeHint(QString());
@@ -6455,7 +6461,8 @@ SimpleSettingsPage::SimpleSettingsPage(QWidget *parent): QWidget(parent)
 	l->addSpacing(8);
 	l->addWidget(infos);
 
-	l->addWidget(makeHint(tr("Language of the summaries, and of the files proposed first when their name says it:")));
+	l->addWidget(makeHint(SimpleUi::trial()? tr("Language of the files proposed first when their name says it:")
+	                                       : tr("Language of the summaries, and of the files proposed first when their name says it:")));
 	QComboBox *language = makeCombo();
 	language->addItem(tr("Automatic"), QString());
 	language->addItem(QString::fromUtf8("Français"), "fr");
@@ -6493,14 +6500,20 @@ SimpleSettingsPage::SimpleSettingsPage(QWidget *parent): QWidget(parent)
 
 	mState = makeHint(mKey->text().isEmpty()? QString() : tr("A key is saved."));
 	l->addWidget(mState);
-	l->addWidget(makeHint(tr("This product uses the TMDB API but is not endorsed or certified by TMDB.")));
+	QLabel *notice = makeHint(tr("This product uses the TMDB API but is not endorsed or certified by TMDB."));
+	l->addWidget(notice);
+	if(SimpleUi::trial())	// no web lookup: torWeb()
+		for(QWidget *w: std::initializer_list<QWidget*>{ about, mKey, mSave, mRemove, mState, notice })
+			w->hide();
 
 	QLabel *interface_title = new QLabel(tr("Interface"));
 	interface_title->setStyleSheet("font-size: 14pt; font-weight: bold;");
 	l->addSpacing(16);
 	l->addWidget(interface_title);
 	l->addWidget(makeHint(tr("The classic interface has everything: forums, chat, mail, all the options. Your friends, channels and "
-	                         "downloads stay the same. To come back here: \"Simple interface\", in its toolbar.")));
+	                         "downloads stay the same. To come back here: Preferences, Appearance.")));
+	if(SimpleUi::trial())
+		l->addWidget(makeHint(tr("This is a trial: it changes none of your settings, and RetroShare starts in the classic interface.")));
 	QPushButton *classic = new QPushButton(tr("Classic interface"));
 	QHBoxLayout *classic_line = new QHBoxLayout;
 	classic_line->addWidget(classic);
@@ -6680,6 +6693,14 @@ SimpleWindow::SimpleWindow(QWidget *parent): QMainWindow(parent), mEvents(0)
 	mSettings->setObjectName("side");
 	mSettings->setCheckable(true);
 	sl->addWidget(mSettings);
+	if(SimpleUi::trial())
+	{
+		QPushButton *classic = new QPushButton(tr("Classic interface"));
+		classic->setObjectName("side");
+		classic->setToolTip(tr("End the trial"));
+		sl->addWidget(classic);
+		connect(classic, SIGNAL(clicked()), this, SLOT(backToClassic()));
+	}
 	QPushButton *quit = new QPushButton(tr("Quit"));
 	quit->setObjectName("side");
 	quit->setToolTip(tr("Stop RetroShare"));
@@ -6691,7 +6712,7 @@ SimpleWindow::SimpleWindow(QWidget *parent): QMainWindow(parent), mEvents(0)
 	build->setObjectName("build");
 	build->setTextInteractionFlags(Qt::TextSelectableByMouse);
 	sl->addWidget(build);
-	connect(quit, SIGNAL(clicked()), this, SLOT(close()));	// the same question as the window's close button
+	connect(quit, SIGNAL(clicked()), this, SLOT(quit()));
 	h->addWidget(side);
 
 	mPages = new QStackedWidget;
@@ -6795,10 +6816,18 @@ void SimpleWindow::backToClassic()
 
 void SimpleWindow::closeEvent(QCloseEvent *event)
 {
-	// No tray icon in the simple interface: closing the window quits RetroShare, as the user expects.
+	// No tray icon in the simple interface: closing the window quits RetroShare, as the user expects. It ends a trial.
 	// Its own question, not the classic one.
 	event->ignore();
 
+	if(SimpleUi::trial())
+		backToClassic();
+	else
+		quit();
+}
+
+void SimpleWindow::quit()
+{
 	if(QMessageBox::question(this, tr("Quit"), tr("Quit RetroShare? Your downloads stop until you start it again."))
 	        == QMessageBox::Yes)
 		QCoreApplication::quit();
