@@ -13136,6 +13136,10 @@ Veuillez libérer de l&apos;espace disque et cliquer sur Ok.</translation>
         <source>Really quit ?</source>
         <translation>Voulez-vous vraiment quitter ?</translation>
     </message>
+    <message>
+        <source>Manual</source>
+        <translation>Manuel</translation>
+    </message>
 </context>
 <context>
     <name>MessageComposer</name>
