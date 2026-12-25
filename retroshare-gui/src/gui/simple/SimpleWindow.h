@@ -261,7 +261,7 @@ private:
 	QWidget *mSeasonButtons;
 	QPushButton *mGetSeason;
 	QTreeWidget *mEpisodes;	// in place of mResults for a series
-	QString mKind;	// "all", "films", "series", "music" or "other"
+	QString mKind;	// "all", "films", "series", "music", "software", "games" or "other"
 	bool mAllFiles;	// every file with the words, whatever the kind
 	std::vector<Film> mFilms;
 	std::vector<SimpleMusic::Copy> mCopies;	// of the album shown: the files that were made together, the best first

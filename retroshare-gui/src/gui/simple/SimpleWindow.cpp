@@ -214,6 +214,9 @@ QScrollArea#scroll, QScrollArea#scroll > QWidget > QWidget { background: transpa
 QCheckBox { spacing: 10px; padding: 4px 0; }
 QCheckBox::indicator { width: 16px; height: 16px; border: 2px solid #7B8494; border-radius: 5px; background: #1A1E26; }
 QCheckBox::indicator:checked { border-color: #FF9F43; background: #FF9F43; }
+QCheckBox:disabled { color: #5B6372; }
+QCheckBox::indicator:disabled { border-color: #3A414D; }
+QCheckBox::indicator:checked:disabled { background: #3A414D; }
 QWidget { background: #0E1014; color: #ECEEF2; font-size: 11pt; }
 QStackedWidget, QScrollArea#scroll { border: none; }
 QScrollBar:vertical { background: transparent; border: none; width: 10px; margin: 0; }
@@ -226,7 +229,9 @@ QListWidget#menu::item { padding: 10px 12px; border-radius: 8px; color: #A9B0BC;
 QListWidget#menu::item:selected { background: #222833; color: #ECEEF2; }
 QLabel#title { font-size: 18pt; font-weight: bold; }
 QLabel#hint { color: #A9B0BC; }
+QLabel#hint:disabled { color: #5B6372; }
 QLineEdit { background: #1A1E26; border: 1px solid #2A303B; border-radius: 8px; padding: 8px 10px; }
+QLineEdit:disabled { background: #161920; color: #5B6372; }
 QLineEdit:focus { border-color: #FF9F43; }
 QPushButton { background: #262C36; border: none; border-radius: 8px; padding: 8px 16px; }
 QPushButton:hover { background: #2F3744; }
@@ -596,7 +601,8 @@ SimpleSearchPage::SimpleSearchPage(QWidget *parent): QWidget(parent), mKind("all
 	QHBoxLayout *kinds = new QHBoxLayout;
 	QButtonGroup *group = new QButtonGroup(this);
 	for(const auto& k: std::vector<std::pair<QString,QString>>{ { "all", tr("All") }, { "films", tr("Films") },
-	             { "series", tr("Series") }, { "music", tr("Music") }, { "other", tr("Other") } })
+	             { "series", tr("Series") }, { "music", tr("Music") }, { "software", tr("Software") }, { "games", tr("Games") },
+	             { "other", tr("Other") } })
 	{
 		QPushButton *b = new QPushButton(k.second);
 		b->setCheckable(true);
@@ -894,7 +900,7 @@ void SimpleSearchPage::search()
 		mViews->setCurrentWidget(mNews);	// nothing asked: what is new
 		return;
 	}
-	if(mKind == "other")
+	if(mKind == "software" || mKind == "games" || mKind == "other")
 	{
 		searchFiles(typedQueries());
 		return;
@@ -1156,8 +1162,27 @@ bool SimpleSearchPage::isOfKind(const QString& file) const
 	static const QStringList audio = { "mp3", "flac", "ogg", "oga", "m4a", "m4b", "aac", "wav", "wma", "opus", "ape", "alac", "aiff", "mka" };
 	if(mAllFiles)
 		return true;
-	const bool music = audio.contains(QFileInfo(file).suffix().toLower());
-	return mKind == "music"? music : mKind == "other"? !music && !isVideo(file) : true;
+	const QString suffix = QFileInfo(file).suffix().toLower();
+	if(mKind == "music")
+		return audio.contains(suffix);
+	if(mKind != "software" && mKind != "games" && mKind != "other")
+		return true;
+
+	static const QStringList programs = { "exe", "msi", "msix", "appx", "dmg", "pkg", "appimage", "apk", "xapk", "aab", "ipa", "deb", "rpm", "flatpak",
+	                                      "snap", "run", "jar", "iso", "img", "bin", "cue", "nrg", "mdf", "mds" };
+	static const QStringList archives = { "zip", "7z", "rar", "tar", "gz", "tgz", "bz2", "xz", "zst" };
+	static const QStringList consoles = { "nes", "sfc", "smc", "gb", "gbc", "gba", "nds", "3ds", "cia", "n64", "z64", "v64", "xci", "nsp", "nsz", "wbfs",
+	                                      "rvz", "gcm", "gcz", "wad", "cso", "chd", "pbp", "vpk", "gdi", "cdi", "xiso", "rom" };
+	static const QRegularExpression game("\\b(games?|jeux?|repack|fitgirl|dodi|elamigos|gog|skidrow|codex|rune|tenoke|razor1911|flt|roms?|"
+	                                     "ps[1-5x]|psp|xbox|nintendo|switch|wii|gamecube|dreamcast|megadrive)\\b", QRegularExpression::CaseInsensitiveOption);
+	const bool of_console = consoles.contains(suffix), program = programs.contains(suffix), archive = archives.contains(suffix);
+	// The name of an installer or of an archive seldom says what it holds: Games shows them too, Software leaves out
+	// those that name a game, and an archive may be anything.
+	if(mKind == "games")
+		return of_console || program || archive;
+	if(mKind == "software")
+		return (program || archive) && !game.match(QString(file).replace('_', ' ')).hasMatch();
+	return !of_console && !program && !audio.contains(suffix) && !isVideo(file);
 }
 
 void SimpleSearchPage::showEveryFile()
@@ -2183,8 +2208,7 @@ void SimpleNewsPage::refresh()
 			            choice->second : SimpleChannelsPage::guessCategory(channel_name);
 			const bool films_or_series = category == "films" || category == "series";
 			if(kind == "films" || kind == "series"? !films_or_series :
-			   kind == "music"? category != "music" :
-			   kind == "other"? films_or_series || category == "music" : false)
+			   kind != "all" && category != kind)
 				continue;
 
 			names[g.mGroupId] = g.mGroupName;
@@ -2301,8 +2325,7 @@ void SimpleNewsPage::setWords(const QString& words)
 
 bool SimpleNewsPage::isShown(const Post& p) const
 {
-	return mFilter == "all" || p.category == mFilter
-	       || (mFilter == "other" && p.category != "films" && p.category != "series" && p.category != "music");
+	return mFilter == "all" || p.category == mFilter;
 }
 
 std::vector<SimpleNewsPage::Tile> SimpleNewsPage::tiles() const
@@ -2472,6 +2495,7 @@ void SimpleNewsPage::fillGrid()
 	}
 
 	mInfo->setText(mGrid->count()? tr("Click a poster to see its files, or type a name to search everywhere.") :
+	               mFilter != "all"? tr("Nothing new of this kind. Type a name to search everywhere.") :
 	               mPosts.empty() && SimpleUi::trial()? tr("No post yet in the channels you follow. Follow some in Settings, Channels, or type a name to search everywhere.") :
 	               mPosts.empty()? tr("Nothing new yet: it comes by itself in a few minutes. Type a name to search everywhere.") :
 	                               tr("Nothing new of this kind. Type a name to search everywhere."));
@@ -6617,9 +6641,32 @@ SimpleSettingsPage::SimpleSettingsPage(QWidget *parent): QWidget(parent)
 	l->addWidget(mState);
 	QLabel *notice = makeHint(tr("This product uses the TMDB API but is not endorsed or certified by TMDB."));
 	l->addWidget(notice);
-	if(SimpleUi::trial())	// no web lookup: torWeb()
+	if(SimpleUi::trial())
+	{
+		// No web lookup in the trial (torWeb()), and the friend server is a setting of the node: both are shown, not usable.
 		for(QWidget *w: std::initializer_list<QWidget*>{ about, mKey, mSave, mRemove, mState, notice })
-			w->hide();
+			w->setEnabled(false);
+		mState->setText(tr("Not used in the trial."));
+
+		QLabel *server_title = new QLabel(tr("Friend server"));
+		server_title->setStyleSheet("font-size: 14pt; font-weight: bold;");
+		l->addSpacing(8);
+		l->addWidget(server_title);
+		QLabel *server_about = makeHint(tr("A friend server finds friends for you, through Tor."));
+		QCheckBox *server_on = new QCheckBox(tr("Find friends for me"));
+		server_on->setChecked(rsFriendServer && rsFriendServer->isEnabled());
+		QLineEdit *server_address = new QLineEdit;
+		server_address->setPlaceholderText(tr("Address of the friend server"));
+		if(rsFriendServer)
+			server_address->setText(QString::fromStdString(rsFriendServer->friendsServerAddress()));
+		server_address->setCursorPosition(0);
+		QLabel *server_state = makeHint(tr("Not changed by the trial: it is set in the classic interface."));
+		for(QWidget *w: std::initializer_list<QWidget*>{ server_about, server_on, server_address, server_state })
+		{
+			w->setEnabled(false);
+			l->addWidget(w);
+		}
+	}
 
 	QLabel *interface_title = new QLabel(tr("Interface"));
 	interface_title->setStyleSheet("font-size: 14pt; font-weight: bold;");
