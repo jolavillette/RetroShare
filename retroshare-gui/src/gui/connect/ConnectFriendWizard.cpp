@@ -334,7 +334,7 @@ void ConnectFriendWizard::setCertificate(const QString &certificate, bool friend
     else
     {
 		// error message
-		setField("errorMessage", tr("Certificate Load Failed") + ": \n\n" + getErrorString(cert_load_error_code)) ;
+		setField("errorMessage", tr("This RetroShare ID could not be read") + ": \n\n" + getErrorString(cert_load_error_code)) ;
 		setStartId(Page_ErrorMessage);
 	}
 }
@@ -501,19 +501,19 @@ void ConnectFriendWizard::initializePage(int id)
 			QString trustString;
 			switch (peerDetails.validLvl) {
 			case RS_TRUST_LVL_ULTIMATE:
-				trustString = tr("Ultimate");
+				trustString = tr("Highest");
 				break;
 			case RS_TRUST_LVL_FULL:
 				trustString = tr("Full");
 				break;
 			case RS_TRUST_LVL_MARGINAL:
-				trustString = tr("Marginal");
+				trustString = tr("Partial");
 				break;
 			case RS_TRUST_LVL_NEVER:
-				trustString = tr("None");
+				trustString = tr("No trust");
 				break;
 			default:
-				trustString = tr("No Trust");
+				trustString = tr("Not set");
 				break;
 			}
 
@@ -676,7 +676,7 @@ bool ConnectFriendWizard::validateCurrentPage()
 				break;
 			}
 			// error message
-			setField("errorMessage", tr("Certificate Load Failed") + ": \n\n" + getErrorString(cert_load_error_code)) ;
+			setField("errorMessage", tr("This RetroShare ID could not be read") + ": \n\n" + getErrorString(cert_load_error_code)) ;
 			error = true;
 			break;
 		}
