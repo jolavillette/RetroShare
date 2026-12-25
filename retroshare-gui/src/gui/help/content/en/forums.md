@@ -56,7 +56,7 @@ In the list of messages:
   reputation in a forum that requires one, or the information about the
   identity is missing.
 - The title of a message written by an identity you banned is replaced by
-  **[ ... Redacted message ... ]**.
+  **[Message hidden: its author is banned]**.
 - Click a column header to sort.
 
 ## Buttons
@@ -174,10 +174,10 @@ of its own.
     group you choose.
 - **Spam-protection**, **Posts permissions:** decides how messages from
   unknown authors travel.
-  - **All allowed**: every message is forwarded.
-  - **Defavor unsigned IDs**: a message signed by a pseudonym is forwarded
+  - **All posts treated equally**: every message is forwarded.
+  - **Hold back anonymous identities**: a message signed by a pseudonym is forwarded
     only when its author has a positive reputation.
-  - **Defavor unsigned IDs and IDs from unknown nodes**: the same rule also
+  - **Hold back anonymous identities and unknown profiles**: the same rule also
     applies to identities signed by a profile your node does not know.
 - **Create**: creates the forum. It appears under **My Forums**.
 
