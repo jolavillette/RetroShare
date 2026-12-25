@@ -127,10 +127,10 @@
              <item row="4" column="2">
               <widget class="QCheckBox" name="pgp_signed_CB">
                <property name="toolTip">
-                <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;If you check this, only PGP-signed ids can be used to join and talk in this room. This limitation prevents anonymous spamming as it becomes possible for at least some people in the room to locate the spammer's node.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+                <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Only signed identities can join and write in this room. This limits spam: a signed identity is tied to a profile, so somebody in the room may be able to tell who sent it.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
                </property>
                <property name="text">
-                <string>require PGP-signed identities</string>
+                <string>Signed identities only</string>
                </property>
               </widget>
              </item>
