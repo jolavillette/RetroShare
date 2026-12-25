@@ -34,18 +34,18 @@ The page has four tabs: **General**, **Chat rooms**, **Private chat** and
 These options set the search bar of the chat windows. They are read when a
 chat is opened.
 
-- **Show Bar by default**: this box is not saved and has no effect in this
+- **Show the search bar by default**: this box is not saved and has no effect in this
   version.
-- **Threshold for automatic search**: the number of characters you must type
+- **Start searching after this number of characters**: the number of characters you must type
   before the search starts by itself. 4 by default, 100 at most. Pressing
   Return starts the search whatever the length.
 - **Case sensitive**: the search distinguishes capital and small letters.
 - **Whole Words**: the search only finds whole words.
 - **Move to cursor**: the conversation scrolls to the text that was found. On
   by default.
-- **Color All Text Found**: every occurrence is highlighted, without limit.
+- **Highlight every match (slower)**: every occurrence is highlighted, without limit.
   This needs more processing on a long conversation.
-- **Maximum count for coloring matching text**: the number of occurrences
+- **Otherwise, highlight at most this many matches**: the number of occurrences
   that are highlighted when the previous box is not checked. 40 by default,
   1000 at most.
 - **Color of found text**: the button shows the highlight colour; click it
@@ -85,7 +85,7 @@ system. Hover them for the figures.
   newlines):** the messages that contain one of the texts typed in the box
   below are counted. Write one text per line. The box is greyed when the
   option is not checked.
-- **Case sensitive search**: the name of your identity and the texts above
+- **Match case when counting**: the name of your identity and the texts above
   must appear with the same capital and small letters to be counted.
 - **Style:**, **Variant:**: the style used to display the messages of chat
   rooms. See "Styles" below.
