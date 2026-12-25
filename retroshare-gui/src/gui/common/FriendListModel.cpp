@@ -19,6 +19,7 @@
  *******************************************************************************/
 
 #include <list>
+#include <set>
 
 #include <QApplication>
 #include <QDateTime>
@@ -1274,7 +1275,11 @@ std::map<RsPgpId,uint32_t>::const_iterator RsFriendListModel::createInvalidatedP
 
     if(it2 != pgp_indices.end())
     {
-        std::cerr << "(EE) asked to create an invalidated profile that already exists!" << std::endl;
+        // This runs at every refresh of the list: say it once per profile.
+        static std::set<RsPgpId> warned;
+        if(warned.insert(_pgp_id).second)
+            RsErr() << "Friend list: the fingerprint of a node of profile " << _pgp_id << " belongs to profile " << pgp_id;
+
         return it2;
     }
 
@@ -1282,7 +1287,11 @@ std::map<RsPgpId,uint32_t>::const_iterator RsFriendListModel::createInvalidatedP
 
     if(rsPeers->getGPGDetails(pgp_id,hprof.profile_info))
     {
-        std::cerr << "(EE) asked to create an invalidated profile that already exists: " << pgp_id << std::endl;
+        // The key is in the keyring, but the profile is not accepted as a friend, e.g. a friend added with a short invite
+        // that has not connected yet. This runs at every refresh of the list: say it once per profile.
+        static std::set<RsPgpId> told;
+        if(told.insert(pgp_id).second)
+            RsInfo() << "Friend list: profile " << pgp_id << " has a node in the friend list, its key is known but not accepted yet.";
 
         pgp_indices[pgp_id] = mProfiles.size();
         mProfiles.push_back(hprof);
