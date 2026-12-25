@@ -2990,7 +2990,7 @@ static bool samePicture(const QPixmap& a, const QPixmap& b)
 {
 	if(a.isNull() || b.isNull() || qAbs(double(a.width()) / a.height() - double(b.width()) / b.height()) > 0.08)
 		return false;
-	static const int SIDE = 16, NEAR = 14;	// of 255
+	static const int SIDE = 16, MAX_DIFFERENCE = 14;	// of 255
 	const QImage x = a.toImage().scaled(SIDE, SIDE, Qt::IgnoreAspectRatio, Qt::SmoothTransformation).convertToFormat(QImage::Format_RGB32);
 	const QImage y = b.toImage().scaled(SIDE, SIDE, Qt::IgnoreAspectRatio, Qt::SmoothTransformation).convertToFormat(QImage::Format_RGB32);
 	int difference = 0;
@@ -2999,7 +2999,7 @@ static bool samePicture(const QPixmap& a, const QPixmap& b)
 		const QRgb p = x.pixel(i % SIDE, i / SIDE), q = y.pixel(i % SIDE, i / SIDE);
 		difference += qAbs(qRed(p) - qRed(q)) + qAbs(qGreen(p) - qGreen(q)) + qAbs(qBlue(p) - qBlue(q));
 	}
-	return difference < 3 * SIDE * SIDE * NEAR;
+	return difference < 3 * SIDE * SIDE * MAX_DIFFERENCE;
 }
 
 namespace
@@ -4104,8 +4104,8 @@ void SimpleSearchPage::findPosterOnPage(size_t film)
 			const int w = info["width"].toInt(), h = info["height"].toInt();
 			if(w < 150 || w > 500 || 5 * h < 6 * w || !hasWords(v.toObject()["title"].toString(), words))
 				continue;
-			const QString small = info["thumburl"].toString();
-			mFilms[film].picture = small.isEmpty()? info["url"].toString() : small;
+			const QString thumbnail = info["thumburl"].toString();
+			mFilms[film].picture = thumbnail.isEmpty()? info["url"].toString() : thumbnail;
 			fetchPosters();
 			return;
 		}

@@ -239,8 +239,8 @@ void SimpleSteps::moveBar()
 			done += mExpected[i];
 		else if(mStates[i] == RUNNING)
 			done += mExpected[i] * partDone(i);
-		const double far = i == TOR && mTorPercent >= 0? mTorPercent / 100.0 : partDone(i);
-		mScene->setPart(SimpleScene::Part(i), mStates[i] == RUNNING, mStates[i] == DONE, far);
+		const double progress = i == TOR && mTorPercent >= 0? mTorPercent / 100.0 : partDone(i);
+		mScene->setPart(SimpleScene::Part(i), mStates[i] == RUNNING, mStates[i] == DONE, progress);
 	}
 	if(all <= 0)
 		return;

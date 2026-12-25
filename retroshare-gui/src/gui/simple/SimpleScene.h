@@ -55,14 +55,14 @@ public:
 		update();
 	}
 
-	/// far: 0 to 1, how much of the step is done. at_once: it was done before this picture was shown.
-	void setPart(Part p, bool running, bool done, double far, bool at_once = false)
+	/// progress: 0 to 1, how much of the step is done. at_once: it was done before this picture was shown.
+	void setPart(Part p, bool running, bool done, double progress, bool at_once = false)
 	{
 		if(done && !mDone[p])
 			mDoneAt[p] = at_once? mNow - 10 : mNow;
 		mRunning[p] = running;
 		mDone[p] = done;
-		mFar[p] = done? 1 : far;
+		mFar[p] = done? 1 : progress;
 		if(at_once)
 			mShown[p] = mFar[p];
 	}
