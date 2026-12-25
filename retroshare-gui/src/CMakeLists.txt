@@ -826,7 +826,7 @@ endif(RS_FRAMECATCHER)
 
 # This file is included before the executable target exists: a directory-wide
 # definition, which the target created afterwards picks up.
-if(RS_SIMPLE_FIRST_START)
+if(RS_SIMPLE_FIRST_START OR RS_SIMPLE_TRIAL)
 	list(
 		APPEND RS_IMPLEMENTATION_HEADERS
 		src/gui/simple/SimpleUi.h
@@ -841,8 +841,11 @@ if(RS_SIMPLE_FIRST_START)
 		src/gui/simple/SimpleWelcome.cpp
 		src/gui/simple/SimpleArchives.cpp
 		)
-	add_compile_definitions(RS_SIMPLE_FIRST_START)
-endif(RS_SIMPLE_FIRST_START)
+	add_compile_definitions(RS_SIMPLE_UI)
+	if(RS_SIMPLE_FIRST_START)
+		add_compile_definitions(RS_SIMPLE_FIRST_START)
+	endif(RS_SIMPLE_FIRST_START)
+endif(RS_SIMPLE_FIRST_START OR RS_SIMPLE_TRIAL)
 
 # The Movie Database key (v3) of the simple interface's poster lookup, kept out of the sources; empty:
 # Wikipedia only. On one file, so that setting it recompiles that file only.
