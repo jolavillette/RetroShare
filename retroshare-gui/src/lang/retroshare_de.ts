@@ -21202,7 +21202,7 @@ verhindert, dass die Nachricht an Ihre Freunde weitergeleitet wird.</translation
     </message>
     <message>
         <location line="+4"/>
-        <source>Distant</source>
+        <source>Distant files</source>
         <translation>Entfernt</translation>
     </message>
     <message>
