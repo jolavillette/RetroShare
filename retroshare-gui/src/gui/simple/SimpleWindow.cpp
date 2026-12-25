@@ -6652,7 +6652,8 @@ SimpleSettingsPage::SimpleSettingsPage(QWidget *parent): QWidget(parent)
 		server_title->setStyleSheet("font-size: 14pt; font-weight: bold;");
 		l->addSpacing(8);
 		l->addWidget(server_title);
-		QLabel *server_about = makeHint(tr("A friend server finds friends for you, through Tor."));
+		QLabel *server_about = makeHint(tr("A friend server finds friends for you, through Tor. Only Tor nodes can use it: "
+		                                   "the profiles created as Tor nodes, with the Tor that RetroShare starts itself."));
 		QCheckBox *server_on = new QCheckBox(tr("Find friends for me"));
 		server_on->setChecked(rsFriendServer && rsFriendServer->isEnabled());
 		QLineEdit *server_address = new QLineEdit;
@@ -6660,7 +6661,8 @@ SimpleSettingsPage::SimpleSettingsPage(QWidget *parent): QWidget(parent)
 		if(rsFriendServer)
 			server_address->setText(QString::fromStdString(rsFriendServer->friendsServerAddress()));
 		server_address->setCursorPosition(0);
-		QLabel *server_state = makeHint(tr("Not changed by the trial: it is set in the classic interface."));
+		QLabel *server_state = makeHint(rsFriendServer? tr("Not changed by the trial: it is set in the classic interface.")
+		                                                 : tr("Not available on this node."));
 		for(QWidget *w: std::initializer_list<QWidget*>{ server_about, server_on, server_address, server_state })
 		{
 			w->setEnabled(false);
