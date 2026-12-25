@@ -36,6 +36,7 @@
 #include "util/HandleRichText.h"
 #include "util/misc.h"
 #include "util/qtthreadsutils.h"
+#include "util/rsdebug.h"
 #include "util/RsQtVersion.h"
 
 #include "retroshare/rschats.h"
@@ -50,6 +51,7 @@
 #include <QTreeWidget>
 
 #include <algorithm>
+#include <memory>
 #include <time.h>
 
 //#define CHAT_LOBBY_GUI_DEBUG 1
@@ -1006,13 +1008,51 @@ void ChatLobbyWidget::createIdentityAndSubscribe()
 	    dlg.enforceNoAnonIds() ;
     
     dlg.exec();
-    // fetch new id
-    std::list<RsGxsId> own_ids;
-    if(!rsIdentity->getOwnIds(own_ids) || own_ids.empty())
+    const RsGxsId created(dlg.groupId());
+    if(created.isNull())
         return;
 
-    if(rsChats->joinVisibleChatLobby(id,own_ids.front()))
-        ChatDialog::chatFriend(ChatId(id),true) ;
+    joinWhenIdentityIsOurs(id,created);
+}
+
+/* An identity just created is not in the identity cache yet: the room refuses it ("not ours") until it is. The join
+ * waits for it, 30 s at most. */
+void ChatLobbyWidget::joinWhenIdentityIsOurs(ChatLobbyId lobby_id, const RsGxsId& gxs_id)
+{
+    auto isOurs = [gxs_id]()
+    {
+        RsIdentityDetails det;
+        return rsIdentity->getIdDetails(gxs_id,det) && (det.mFlags & RS_IDENTITY_FLAGS_IS_OWN_ID);
+    };
+    auto join = [lobby_id,gxs_id]()
+    {
+        if(rsChats->joinVisibleChatLobby(lobby_id,gxs_id))
+            ChatDialog::chatFriend(ChatId(lobby_id),true) ;
+    };
+
+    if(isOurs())
+    {
+        join();
+        return;
+    }
+
+    QTimer *timer = new QTimer(this);
+    timer->setInterval(500);
+    auto tries = std::make_shared<int>(0);
+    connect(timer, &QTimer::timeout, this, [timer,tries,isOurs,join,gxs_id]()
+    {
+        const bool ours = isOurs();
+        if(!ours && ++*tries < 60)
+            return;
+
+        timer->stop();
+        timer->deleteLater();
+        if(ours)
+            join();
+        else
+            RsErr() << "Chat room not joined: the new identity " << gxs_id << " is still not in the identity cache after 30 s";
+    });
+    timer->start();
 }
 
 void ChatLobbyWidget::subscribeChatLobbyAs()
@@ -1087,10 +1127,13 @@ void ChatLobbyWidget::subscribeChatLobbyAtItem(QTreeWidgetItem *item)
         if(flags & RS_CHAT_LOBBY_FLAGS_PGP_SIGNED) //
 		dlg.enforceNoAnonIds() ;
         dlg.exec();
-        // fetch new id
-        if(!rsIdentity->getOwnIds(own_ids) || own_ids.empty())
+        // The identity just created: the list of own identities may not hold it yet.
+        gxs_id = RsGxsId(dlg.groupId());
+        if(gxs_id.isNull())
             return;
-        gxs_id = own_ids.front();
+
+        joinWhenIdentityIsOurs(id,gxs_id);
+        return;
     }
     else
     {
