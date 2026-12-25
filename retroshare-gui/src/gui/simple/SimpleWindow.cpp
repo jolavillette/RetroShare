@@ -2130,7 +2130,7 @@ void SimpleNewsPage::refresh()
 				continue;
 
 			// Channels followed before, or from the classic interface, may still ask for one month only.
-			if(rsGxsChannels->getSyncPeriod(g.mGroupId) < SIMPLE_SYNC_PERIOD)
+			if(!SimpleUi::trial() && rsGxsChannels->getSyncPeriod(g.mGroupId) < SIMPLE_SYNC_PERIOD)
 				rsGxsChannels->setSyncPeriod(g.mGroupId, SIMPLE_SYNC_PERIOD);
 
 			names[g.mGroupId] = g.mGroupName;
@@ -6421,6 +6421,8 @@ SimpleSettingsPage::SimpleSettingsPage(QWidget *parent): QWidget(parent)
 	QPushButton *open = new QPushButton(tr("Open"));
 	folder->addWidget(mFolder, 1);
 	folder->addWidget(change);
+	if(SimpleUi::trial())
+		change->hide();	// a setting of the node
 	folder->addWidget(open);
 	l->addLayout(folder);
 	mFolderSpace = makeHint(QString());
@@ -6500,7 +6502,9 @@ SimpleSettingsPage::SimpleSettingsPage(QWidget *parent): QWidget(parent)
 	l->addSpacing(16);
 	l->addWidget(interface_title);
 	l->addWidget(makeHint(tr("The classic interface has everything: forums, chat, mail, all the options. Your friends, channels and "
-	                         "downloads stay the same. To come back here: \"Simple interface\", in its toolbar.")));
+	                         "downloads stay the same. To come back here: Preferences, Appearance.")));
+	if(SimpleUi::trial())
+		l->addWidget(makeHint(tr("This is a trial: it changes none of your settings, and RetroShare starts in the classic interface.")));
 	QPushButton *classic = new QPushButton(tr("Classic interface"));
 	QHBoxLayout *classic_line = new QHBoxLayout;
 	classic_line->addWidget(classic);
@@ -6680,6 +6684,14 @@ SimpleWindow::SimpleWindow(QWidget *parent): QMainWindow(parent), mEvents(0)
 	mSettings->setObjectName("side");
 	mSettings->setCheckable(true);
 	sl->addWidget(mSettings);
+	if(SimpleUi::trial())
+	{
+		QPushButton *classic = new QPushButton(tr("Classic interface"));
+		classic->setObjectName("side");
+		classic->setToolTip(tr("End the trial"));
+		sl->addWidget(classic);
+		connect(classic, SIGNAL(clicked()), this, SLOT(backToClassic()));
+	}
 	QPushButton *quit = new QPushButton(tr("Quit"));
 	quit->setObjectName("side");
 	quit->setToolTip(tr("Stop RetroShare"));
@@ -6691,7 +6703,7 @@ SimpleWindow::SimpleWindow(QWidget *parent): QMainWindow(parent), mEvents(0)
 	build->setObjectName("build");
 	build->setTextInteractionFlags(Qt::TextSelectableByMouse);
 	sl->addWidget(build);
-	connect(quit, SIGNAL(clicked()), this, SLOT(close()));	// the same question as the window's close button
+	connect(quit, SIGNAL(clicked()), this, SLOT(quit()));
 	h->addWidget(side);
 
 	mPages = new QStackedWidget;
@@ -6795,10 +6807,18 @@ void SimpleWindow::backToClassic()
 
 void SimpleWindow::closeEvent(QCloseEvent *event)
 {
-	// No tray icon in the simple interface: closing the window quits RetroShare, as the user expects.
+	// No tray icon in the simple interface: closing the window quits RetroShare, as the user expects. It ends a trial.
 	// Its own question, not the classic one.
 	event->ignore();
 
+	if(SimpleUi::trial())
+		backToClassic();
+	else
+		quit();
+}
+
+void SimpleWindow::quit()
+{
 	if(QMessageBox::question(this, tr("Quit"), tr("Quit RetroShare? Your downloads stop until you start it again."))
 	        == QMessageBox::Yes)
 		QCoreApplication::quit();
