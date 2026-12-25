@@ -764,6 +764,16 @@
         </layout>
        </item>
        <item>
+        <widget class="QCheckBox" name="distantChatReadReceipts">
+         <property name="toolTip">
+          <string>When you display a message of a distant chat, its author sees that you read it. Authors always see that a message was delivered.</string>
+         </property>
+         <property name="text">
+          <string>Send read receipts in distant chats</string>
+         </property>
+        </widget>
+       </item>
+       <item>
         <widget class="QCheckBox" name="chat_NewWindow">
          <property name="text">
           <string>Open Window for new chat</string>
