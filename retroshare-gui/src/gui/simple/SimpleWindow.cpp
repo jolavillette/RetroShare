@@ -6502,8 +6502,7 @@ SimpleSettingsPage::SimpleSettingsPage(QWidget *parent): QWidget(parent)
 	l->addSpacing(16);
 	l->addWidget(interface_title);
 	l->addWidget(makeHint(tr("The classic interface has everything: forums, chat, mail, all the options. Your friends, channels and "
-	                         "downloads stay the same. To come back here: \"%1\", in its toolbar.")
-	                      .arg(SimpleUi::trial()? tr("Try the simple interface") : tr("Simple interface"))));
+	                         "downloads stay the same. To come back here: Preferences, Appearance.")));
 	if(SimpleUi::trial())
 		l->addWidget(makeHint(tr("This is a trial: it changes none of your settings, and RetroShare starts in the classic interface.")));
 	QPushButton *classic = new QPushButton(tr("Classic interface"));

@@ -37,7 +37,7 @@ class QWidget;
  * and applies at the next start.
  *
  * RS_SIMPLE_UI: it is in the program. With RS_SIMPLE_FIRST_START it is as above. Without, it is a trial for a node that
- * exists already: it is opened from the classic interface, changes no setting of the node, leaves the tray icon, the
+ * exists already: it is opened from Preferences > Appearance, changes no setting of the node, leaves the tray icon, the
  * notifications and the chat windows as they are, and RetroShare starts in the classic interface again.
  */
 #ifdef RS_SIMPLE_UI
@@ -56,9 +56,6 @@ public:
 
 	/// True while the simple interface replaces the classic one. Never during a trial: nothing is turned off then.
 	static bool active();
-
-	/// Whether its window is open, trial included.
-	static bool isOpen() { return sActive; }
 
 	/// Whether the user chose the simple interface last time (read at startup).
 	static bool chosen();
