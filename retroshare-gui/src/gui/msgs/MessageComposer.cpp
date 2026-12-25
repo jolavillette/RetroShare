@@ -1295,27 +1295,48 @@ MessageComposer *MessageComposer::replyMsg(const std::string &msgId, bool all)
 
     if (all)
     {
+        // The other recipients, without our own node and our own identities. Node mail only reaches friend nodes:
+        // a node that is not a friend is left out, and the user is told once the window is shown.
+        RsPeerId ownId = rsPeers->getOwnId();
+        QStringList notFriends;
+
         for(auto m:msgInfo.destinations)
             if(m.type()==MsgAddress::MSG_ADDRESS_TYPE_RSGXSID)
-                msgComposer->addRecipient(MessageComposer::TO,m.toGxsId());
+            {
+                if(!rsIdentity->isOwnId(m.toGxsId()))
+                    msgComposer->addRecipient(MessageComposer::TO,m.toGxsId());
+            }
             else if(m.type()==MsgAddress::MSG_ADDRESS_TYPE_RSPEERID)
-                msgComposer->addRecipient(MessageComposer::TO,m.toRsPeerId());
+            {
+                RsPeerId pid = m.toRsPeerId();
 
-        // for (std::set<RsPeerId>::iterator tli = msgInfo.rspeerid_msgto.begin(); tli != msgInfo.rspeerid_msgto.end(); ++tli)
-        //     if (ownId != *tli)
-        //         msgComposer->addRecipient(MessageComposer::TO, *tli) ;
+                if(pid == ownId)
+                    continue;
 
-        // for (std::set<RsPeerId>::iterator tli = msgInfo.rspeerid_msgcc.begin(); tli != msgInfo.rspeerid_msgcc.end(); ++tli)
-        //     if (ownId != *tli)
-        //         msgComposer->addRecipient(MessageComposer::TO, *tli) ;
+                if(rsPeers->isFriend(pid))
+                    msgComposer->addRecipient(MessageComposer::TO,pid);
+                else
+                {
+                    RsPeerDetails details;
+                    notFriends << (rsPeers->getPeerDetails(pid, details) ? getRecipientEmailAddress(pid, details)
+                                                                         : QString::fromStdString(pid.toStdString()));
+                }
+            }
 
-        // for (std::set<RsGxsId>::iterator tli = msgInfo.rsgxsid_msgto.begin(); tli != msgInfo.rsgxsid_msgto.end(); ++tli)
-        //     //if (ownId != *tli)
-        //         msgComposer->addRecipient(MessageComposer::TO, *tli) ;
+        if(!notFriends.isEmpty())
+        {
+            QString title = tr("Reply all");
+            QString text = tr("This message also went to nodes that are not your friends. Mail to a node only reaches a friend node, so they are left out of the reply:")
+                    + "\n\n" + notFriends.join("\n");
 
-        // for (std::set<RsGxsId>::iterator tli = msgInfo.rsgxsid_msgcc.begin(); tli != msgInfo.rsgxsid_msgcc.end(); ++tli)
-        //     //if (ownId != *tli)
-        //         msgComposer->addRecipient(MessageComposer::TO, *tli) ;
+            QTimer::singleShot(0, msgComposer, [msgComposer, title, text]()
+            {
+                QMessageBox *box = new QMessageBox(QMessageBox::Information, title, text, QMessageBox::Ok, msgComposer);
+                box->setAttribute(Qt::WA_DeleteOnClose);
+                box->setModal(false);
+                box->show();
+            });
+        }
     }
 
     // needed to send system flags with reply
@@ -1761,8 +1782,15 @@ void MessageComposer::setRecipientToRow(int row, enumType type, destinationType 
 
             if(!rsIdentity->getIdDetails(gid, detail))
             {
-                std::cerr << "Can't get peer details from " << gid << std::endl;
-                return ;
+                if(gid.isNull())
+                {
+                    std::cerr << "Can't get peer details from " << gid << std::endl;
+                    return ;
+                }
+
+                // An identity not loaded yet stays a recipient: distant mail goes to the id.
+                name = QString("%1 <%2>").arg(tr("Unknown identity"), QString::fromStdString(gid.toStdString()));
+                break ;
             }
 
         QList<QIcon> icons ;
