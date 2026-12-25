@@ -311,13 +311,13 @@ void TurtleRouterStatisticsWidget::updateTunnelStatistics(const std::vector<std:
 	// draw...
     int ox=5*fact,oy=5*fact ;
 
-    TRHistogram<TurtleSearchRequestDisplayInfo>(search_reqs_info).draw(&painter,ox,oy,tr("Search requests repartition") + ":",fontHeight) ;
+    TRHistogram<TurtleSearchRequestDisplayInfo>(search_reqs_info).draw(&painter,ox,oy,tr("Search requests, by age and by distance") + ":",fontHeight) ;
 
 	painter.setPen(QColor::fromRgb(70,70,70)) ;
 	painter.drawLine(0,oy,maxWidth,oy) ;
 	oy += celly ;
 
-    TRHistogram<TurtleTunnelRequestDisplayInfo>(tunnel_reqs_info).draw(&painter,ox,oy,tr("Tunnel requests repartition") + ":",fontHeight) ;
+    TRHistogram<TurtleTunnelRequestDisplayInfo>(tunnel_reqs_info).draw(&painter,ox,oy,tr("Tunnel requests, by age and by distance") + ":",fontHeight) ;
 
 	// now give information about turtle traffic.
 	//
@@ -329,8 +329,8 @@ void TurtleRouterStatisticsWidget::updateTunnelStatistics(const std::vector<std:
 	oy += celly ;
 
 	painter.drawText(ox,oy+celly,tr("Turtle router traffic")+":") ; oy += celly*2 ;
-	painter.drawText(ox+2*cellx,oy+celly,tr("Tunnel requests Dn")+"\t: " + speedString(info.tr_dn_Bps) ) ; oy += celly ;
-	painter.drawText(ox+2*cellx,oy+celly,tr("Tunnel requests Up")+"\t: " + speedString(info.tr_up_Bps) ) ; oy += celly ;
+	painter.drawText(ox+2*cellx,oy+celly,tr("Tunnel requests received")+"\t: " + speedString(info.tr_dn_Bps) ) ; oy += celly ;
+	painter.drawText(ox+2*cellx,oy+celly,tr("Tunnel requests sent")+"\t: " + speedString(info.tr_up_Bps) ) ; oy += celly ;
 	painter.drawText(ox+2*cellx,oy+celly,tr("Incoming file data")+"\t: " + speedString(info.data_dn_Bps) ) ; oy += celly ;
 	painter.drawText(ox+2*cellx,oy+celly,tr("Outgoing file data")+"\t: " + speedString(info.data_up_Bps) ) ; oy += celly ;
 	painter.drawText(ox+2*cellx,oy+celly,tr("Forwarded data")+"    \t: " + speedString(info.unknown_updn_Bps) ) ; oy += celly ;
@@ -340,7 +340,7 @@ void TurtleRouterStatisticsWidget::updateTunnelStatistics(const std::vector<std:
 	for(uint i=0;i<info.forward_probabilities.size();++i)
 		prob_string += QString::number(info.forward_probabilities[i],'g',2) + " (" + QString::number(i) + ") " ;
 
-	painter.drawText(ox+2*cellx,oy+celly,tr("TR Forward probabilities")+"\t: " + prob_string ) ; 
+	painter.drawText(ox+2*cellx,oy+celly,tr("Chances that a tunnel request is passed on")+"\t: " + prob_string ) ; 
 	oy += celly ;
 	painter.drawText(ox+2*cellx,oy+celly,tr("TR relay budget")+"\t: " + tr("%1 per second").arg(info.tr_relay_budget,0,'f',0) ) ; oy += celly ;
 	painter.drawText(ox+2*cellx,oy+celly,tr("Tunnel requests received to relay")+"\t: " + tr("%1 per second").arg(info.tr_received,0,'f',2) ) ; oy += celly ;

@@ -408,28 +408,28 @@ IdDialog::IdDialog(QWidget *parent)
 	connect(idTWHAction, SIGNAL(toggled(bool)), this, SLOT(filterToggled(bool)));
 	idTWHMenu->addAction(idTWHAction);
 
-	idTWHAction = new QAction(QIcon(),tr("Owned by myself"), this);
+	idTWHAction = new QAction(QIcon(),tr("My own identities"), this);
 	idTWHAction->setActionGroup(idTWHActionGroup);
 	idTWHAction->setCheckable(true);
 	idTWHAction->setData(RSID_FILTER_OWNED_BY_YOU);
 	connect(idTWHAction, SIGNAL(toggled(bool)), this, SLOT(filterToggled(bool)));
 	idTWHMenu->addAction(idTWHAction);
 
-	idTWHAction = new QAction(QIcon(),tr("Linked to my node"), this);
+	idTWHAction = new QAction(QIcon(),tr("Linked to my profile"), this);
 	idTWHAction->setActionGroup(idTWHActionGroup);
 	idTWHAction->setCheckable(true);
 	idTWHAction->setData(RSID_FILTER_YOURSELF);
 	connect(idTWHAction, SIGNAL(toggled(bool)), this, SLOT(filterToggled(bool)));
 	idTWHMenu->addAction(idTWHAction);
 
-	idTWHAction = new QAction(QIcon(),tr("Linked to neighbor nodes"), this);
+	idTWHAction = new QAction(QIcon(),tr("Linked to a profile I know"), this);
 	idTWHAction->setActionGroup(idTWHActionGroup);
 	idTWHAction->setCheckable(true);
 	idTWHAction->setData(RSID_FILTER_FRIENDS);
 	connect(idTWHAction, SIGNAL(toggled(bool)), this, SLOT(filterToggled(bool)));
 	idTWHMenu->addAction(idTWHAction);
 
-	idTWHAction = new QAction(QIcon(),tr("Linked to distant nodes"), this);
+	idTWHAction = new QAction(QIcon(),tr("Linked to any profile"), this);
 	idTWHAction->setActionGroup(idTWHActionGroup);
 	idTWHAction->setCheckable(true);
 	idTWHAction->setData(RSID_FILTER_OTHERS);
@@ -944,28 +944,28 @@ void IdDialog::loadCircles(const std::list<RsGroupMetaData>& groupInfo)
 		tooltip += "\n"+tr("Visibility: ");
 
 		if(details.mRestrictedCircleId == details.mCircleId)
-			tooltip += tr("Private (only visible to invited members)") ;
+			tooltip += tr("Only its members see this circle") ;
 		else if(!details.mRestrictedCircleId.isNull())
-			tooltip += tr("Only visible to full members of circle ")+QString::fromStdString(details.mRestrictedCircleId.toStdString()) ;
+			tooltip += tr("Only seen by the members of the circle ")+QString::fromStdString(details.mRestrictedCircleId.toStdString()) ;
 		else
 			tooltip += tr("Public") ;
 
 		tooltip += "\n"+tr("Your role: ");
 
 		if(am_I_admin)
-			tooltip += tr("Administrator (Can edit invite list, and request membership).") ;
+			tooltip += tr("administrator, you choose who is invited") ;
 		else
-			tooltip += tr("User (Can only request membership).") ;
+			tooltip += tr("user, you can ask to join") ;
 
 		tooltip += "\n"+tr("Distribution: ");
 		if(am_I_subscribed)
-			tooltip += tr("subscribed (Receive/forward membership requests from others and invite list).") ;
+			tooltip += tr("followed. Your node receives the requests to join and passes them on.") ;
 		else
         {
             if(vit->mLastSeen>0)
-                tooltip += tr("unsubscribed (Only receive invite list). Last seen: %1 days ago.").arg( (time(nullptr)-vit->mLastSeen)/86400 );
+                tooltip += tr("not followed. Your node only receives the list of invited people. Last seen: %1 days ago.").arg( (time(nullptr)-vit->mLastSeen)/86400 );
             else
-                tooltip += tr("unsubscribed (Only receive invite list).");
+                tooltip += tr("not followed. Your node only receives the list of invited people.");
         }
 
 		tooltip += "\n"+tr("Your status: ") ;
@@ -2014,21 +2014,21 @@ void IdDialog::loadIdentity(RsGxsIdGroup data, const QString& usage_txt)
 
     if(isOwnId)
         if (isLinkedToOwnPgpId)
-            ui->lineEdit_Type->setText(tr("Identity owned by you, linked to your Retroshare node")) ;
+            ui->lineEdit_Type->setText(tr("Yours, linked to your profile")) ;
         else
             if (data.mMeta.mGroupFlags & (GXS_SERV::FLAG_PRIVACY_PRIVATE | RSGXSID_GROUPFLAG_REALID))
-                ui->lineEdit_Type->setText(tr("Identity owned by you, linked to your Retroshare node but not yet validated")) ;
+                ui->lineEdit_Type->setText(tr("Yours, linked to your profile, not checked yet")) ;
             else
                 ui->lineEdit_Type->setText(tr("Anonymous identity, owned by you")) ;
     else if (data.mMeta.mGroupFlags & RSGXSID_GROUPFLAG_REALID_kept_for_compatibility)
     {
         if (data.mPgpKnown)
             if (rsPeers->isGPGAccepted(data.mPgpId))
-                ui->lineEdit_Type->setText(tr("Linked to a friend Retroshare node")) ;
+                ui->lineEdit_Type->setText(tr("Linked to the profile of a friend")) ;
             else
-                ui->lineEdit_Type->setText(tr("Linked to a known Retroshare node")) ;
+                ui->lineEdit_Type->setText(tr("Linked to a profile you know, not a friend")) ;
         else
-            ui->lineEdit_Type->setText(tr("Linked to unknown Retroshare node")) ;
+            ui->lineEdit_Type->setText(tr("Linked to an unknown profile")) ;
     }
     else
     {
@@ -2142,7 +2142,7 @@ QString IdDialog::createUsageText(const RsGxsIdGroup& data) const
         usage_txt += QString("<b>")+ getHumanReadableDuration(now - it->first) + "</b> \t: " + createUsageString(it->second) + "<br/>" ;
 
     if(usage_txt.isNull())
-        usage_txt = tr("<b>[No record in current session]</b>") ;
+        usage_txt = tr("<b>[Nothing recorded since RetroShare started]</b>") ;
 
     return usage_txt ;
 }
@@ -2159,9 +2159,9 @@ QString IdDialog::createUsageString(const RsIdentityUsage& u) const
 	case RsServiceType::POSTED:    service_name = tr("Boards") ;  service_type = RetroShareLink::TYPE_POSTED    ; break ;
 	case RsServiceType::CHAT:      service_name = tr("Chat")   ;  service_type = RetroShareLink::TYPE_CHAT_ROOM ; break ;
 
-	case RsServiceType::GXS_TRANS: return tr("GxsMail author ");
+	case RsServiceType::GXS_TRANS: return tr("Distant mail ");
 
-	case RsServiceType::GXSCIRCLE: service_name = tr("GxsCircles");  service_type = RetroShareLink::TYPE_CIRCLES; break ;
+	case RsServiceType::GXSCIRCLE: service_name = tr("Circles");  service_type = RetroShareLink::TYPE_CIRCLES; break ;
 #ifdef RS_USE_WIRE
 	case RsServiceType::WIRE: service_name = tr("Wire");  service_type = RetroShareLink::TYPE_WIRE; break ;
 #endif
@@ -2175,17 +2175,17 @@ QString IdDialog::createUsageString(const RsIdentityUsage& u) const
 	case RsIdentityUsage::UNKNOWN_USAGE:
         	return tr("[Unknown]") ;
 	case RsIdentityUsage::GROUP_ADMIN_SIGNATURE_CREATION:       // These 2 are normally not normal GXS identities, but nothing prevents it to happen either.
-        	return tr("Admin signature in service %1").arg(service_name);
+        	return tr("Signed a change to a group, in %1").arg(service_name);
     case RsIdentityUsage::GROUP_ADMIN_SIGNATURE_VALIDATION:
-        	return tr("Admin signature verification in service %1").arg(service_name);
+        	return tr("Signed change to a group checked, in %1").arg(service_name);
     case RsIdentityUsage::GROUP_AUTHOR_SIGNATURE_CREATION:      // not typically used, since most services do not require group author signatures
-        	return tr("Creation of author signature in service %1").arg(service_name);
+        	return tr("Signed as the author of a group, in %1").arg(service_name);
     case RsIdentityUsage::MESSAGE_AUTHOR_SIGNATURE_CREATION:    // most common use case. Messages are signed by authors in e.g. forums.
 	{
 		QString label = getGroupName(service_type, u.mGrpId);
 		RetroShareLink l = RetroShareLink::createGxsGroupLink(service_type, u.mGrpId, label);
 
-		return tr("Message signature creation in group %1 of service %2").arg(l.toHtml(), service_name);
+		return tr("Wrote in %1 (%2)").arg(l.toHtml(), service_name);
 	}
     case RsIdentityUsage::GROUP_AUTHOR_KEEP_ALIVE:               // Identities are stamped regularly by crawlign the set of messages for all groups. That helps keepign the useful identities in hand.
     case RsIdentityUsage::GROUP_AUTHOR_SIGNATURE_VALIDATION:
@@ -2194,7 +2194,7 @@ QString IdDialog::createUsageString(const RsIdentityUsage& u) const
 		QString label = getGroupName(service_type, u.mGrpId);
 		RetroShareLink l = RetroShareLink::createGxsGroupLink(service_type, u.mGrpId, label);
 
-		return tr("Group author for group %1 in service %2").arg(l.toHtml(), service_name);
+		return tr("Author of %1 (%2)").arg(l.toHtml(), service_name);
 	}
     case RsIdentityUsage::MESSAGE_AUTHOR_SIGNATURE_VALIDATION:
     case RsIdentityUsage::MESSAGE_AUTHOR_KEEP_ALIVE:             // Identities are stamped regularly by crawling the set of messages for all groups. That helps keepign the useful identities in hand.
@@ -2218,7 +2218,7 @@ QString IdDialog::createUsageString(const RsIdentityUsage& u) const
                          ? tr("Vote/comment") : tr("Message");
 
         // Return formatted: "[Link] Suffix in [Service] service"
-        return tr("%2 in %3 service %1").arg(l.toHtml(), suffix, service_name);
+        return tr("%2 in %3: %1").arg(l.toHtml(), suffix, service_name);
     }
     case RsIdentityUsage::CHAT_LOBBY_MSG_VALIDATION:             // Chat lobby msgs are signed, so each time one comes, or a chat lobby event comes, a signature verificaiton happens.
     {
@@ -2230,38 +2230,38 @@ QString IdDialog::createUsageString(const RsIdentityUsage& u) const
     }
     case RsIdentityUsage::GLOBAL_ROUTER_SIGNATURE_CHECK:         // Global router message validation
     {
-		return tr("Distant message signature validation.");
+		return tr("Distant mail: signature checked.");
     }
     case RsIdentityUsage::GLOBAL_ROUTER_SIGNATURE_CREATION:      // Global router message signature
     {
-		return tr("Distant message signature creation.");
+		return tr("Distant mail: signed.");
     }
     case RsIdentityUsage::GXS_TUNNEL_DH_SIGNATURE_CHECK:         //
     {
-		return tr("Signature validation in distant tunnel system.");
+		return tr("Distant chat or other tunnel: signature checked.");
     }
     case RsIdentityUsage::GXS_TUNNEL_DH_SIGNATURE_CREATION:      //
     {
-		return tr("Signature in distant tunnel system.");
+		return tr("Distant chat or other tunnel: signed.");
     }
     case RsIdentityUsage::IDENTITY_NEW_FROM_GXS_SYNC:            // Group update on that identity data. Can be avatar, name, etc.
     {
-		return tr("Received from GXS sync.");
+		return tr("Received or updated from a friend.");
     }
     case RsIdentityUsage::IDENTITY_NEW_FROM_DISCOVERY:           // Own friend sended his own ids
     {
-		return tr("Friend node identity received through discovery.");
+		return tr("Identity of a friend, sent by this friend.");
     }
     case RsIdentityUsage::IDENTITY_GENERIC_SIGNATURE_CHECK:      // Any signature verified for that identity
     {
-		return tr("Generic signature validation.");
+		return tr("Signature checked.");
     }
     case RsIdentityUsage::IDENTITY_GENERIC_SIGNATURE_CREATION:   // Any signature made by that identity
     {
-		return tr("Generic signature creation (e.g. chat room message, global router,...).");
+		return tr("Signed something, such as a chat room message.");
     }
-	case RsIdentityUsage::IDENTITY_GENERIC_ENCRYPTION: return tr("Generic encryption.");
-	case RsIdentityUsage::IDENTITY_GENERIC_DECRYPTION: return tr("Generic decryption.");
+	case RsIdentityUsage::IDENTITY_GENERIC_ENCRYPTION: return tr("Encrypted something.");
+	case RsIdentityUsage::IDENTITY_GENERIC_DECRYPTION: return tr("Decrypted something.");
 	case RsIdentityUsage::CIRCLE_MEMBERSHIP_CHECK:
     {
         RetroShareLink l;

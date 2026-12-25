@@ -1029,7 +1029,7 @@ QString RetroShareLink::title() const
 		}
 
 		case TYPE_EXTRAFILE:
-		return QObject::tr("%1 (%2, Extra - Source included)").arg(hash()).arg(misc::friendlyUnit(size()));
+		return QObject::tr("%1 (%2, offered directly by the sender)").arg(hash()).arg(misc::friendlyUnit(size()));
 
 		//TYPE_PRIVATE_CHAT done upper (deprecated)
 
