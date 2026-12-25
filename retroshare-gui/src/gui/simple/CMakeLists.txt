@@ -40,6 +40,7 @@ target_sources(${PROJECT_NAME}
 	SimpleWindow.cpp
 )
 
+target_compile_definitions(${PROJECT_NAME} PRIVATE RS_SIMPLE_UI)
 if(RS_SIMPLE_FIRST_START)
 	target_compile_definitions(${PROJECT_NAME} PRIVATE RS_SIMPLE_FIRST_START)
 endif(RS_SIMPLE_FIRST_START)
@@ -51,7 +52,7 @@ if(RS_SIMPLE_TMDB_KEY)
 	target_compile_definitions(${PROJECT_NAME} PRIVATE RS_SIMPLE_TMDB_KEY="${RS_SIMPLE_TMDB_KEY}")
 endif(RS_SIMPLE_TMDB_KEY)
 
-# The downloaded archives (7z, zip, rar, tar) are unpacked by libarchive.
+# The downloaded archives (7z, zip, rar, tar) are unpacked by libarchive. Not in a trial: it writes files on its own.
 if(RS_SIMPLE_FIRST_START)
 	set(FETCH_PROVIDER_LibArchive_MODE FETCH_ONLY CACHE STRING
 		"control how the Fetch dependency provider handles LibArchive"

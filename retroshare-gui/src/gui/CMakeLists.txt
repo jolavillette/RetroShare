@@ -64,7 +64,7 @@ endif(RS_GXSPOSTED)
 add_subdirectory(profile)
 add_subdirectory(settings)
 # The simple interface (root feature/simple-ui): only in the builds that ask for it, and where its sources are.
-if(RS_SIMPLE_FIRST_START AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/simple/SimpleUi.cpp")
+if((RS_SIMPLE_FIRST_START OR RS_SIMPLE_TRIAL) AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/simple/SimpleUi.cpp")
 	add_subdirectory(simple)
 endif()
 add_subdirectory(statistics)
