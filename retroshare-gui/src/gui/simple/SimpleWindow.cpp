@@ -456,6 +456,25 @@ static void setRowButtons(QTreeWidgetItem *row, int column, const QList<QPushBut
 	row->setSizeHint(column, w->sizeHint() + QSize(10, 8));	// plus the padding of an item in SIMPLE_STYLE
 }
 
+// Buttons for the rows on screen only, made as they show: one in each row of a long list blocks the window.
+static void setButtonsOnScreen(QTreeWidget *list, int column, std::function<QList<QPushButton*>(QTreeWidgetItem*)> buttons)
+{
+	QTimer *soon = new QTimer(list);
+	soon->setSingleShot(true);
+	soon->setInterval(30);
+	QObject::connect(soon, &QTimer::timeout, list, [list,column,buttons]()
+	{
+		const QRect view = list->viewport()->rect();
+		for(QTreeWidgetItem *it = list->itemAt(view.topLeft() + QPoint(1, 1));
+		    it && list->visualItemRect(it).top() < view.bottom(); it = list->itemBelow(it))
+			if(!list->itemWidget(it, column))
+				setRowButtons(it, column, buttons(it));
+	});
+	QObject::connect(list->verticalScrollBar(), SIGNAL(valueChanged(int)), soon, SLOT(start()));
+	QObject::connect(list->verticalScrollBar(), SIGNAL(rangeChanged(int,int)), soon, SLOT(start()));	// a resize too
+	QObject::connect(list->model(), SIGNAL(rowsInserted(QModelIndex,int,int)), soon, SLOT(start()));
+}
+
 // The buttons of the page in a menu under the mouse; the right click has selected the row by then.
 static void addMenu(QAbstractItemView *view, const QList<QPushButton*>& buttons, std::function<void(QMenu&)> more = nullptr)
 {
@@ -1809,7 +1828,10 @@ SimpleFriendsPage::SimpleFriendsPage(QWidget *parent): QWidget(parent)
 	own->addWidget(copy);
 	l->addLayout(own);
 
-	l->addWidget(makeHint(tr("A friend sent you an invite? Paste it here. You connect once each of you has added the other. "
+	// The trial also runs on nodes that do not go through Tor: their friends do see their address.
+	l->addWidget(makeHint(SimpleUi::trial()?
+	                      tr("A friend sent you an invite? Paste it here. You connect once each of you has added the other.") :
+	                      tr("A friend sent you an invite? Paste it here. You connect once each of you has added the other. "
 	                         "A friend who does not use Tor must be reachable from the Internet; "
 	                         "they do not see your address.")));
 	QHBoxLayout *add = new QHBoxLayout;
@@ -1832,6 +1854,16 @@ SimpleFriendsPage::SimpleFriendsPage(QWidget *parent): QWidget(parent)
 	mFriends->header()->setSectionResizeMode(FR_COL_REMOVE, QHeaderView::ResizeToContents);
 	mFriends->header()->setSectionResizeMode(FR_COL_NAME, QHeaderView::Stretch);
 	mFriends->header()->setSectionResizeMode(FR_COL_STATE, QHeaderView::ResizeToContents);
+	mFriends->header()->setResizeContentsPrecision(0);	// measure the rows on screen only
+	setButtonsOnScreen(mFriends, FR_COL_REMOVE, [this](QTreeWidgetItem *it)
+	{
+		const QString id = it->data(FR_COL_NAME, Qt::UserRole).toString(), name = it->text(FR_COL_NAME);
+		QPushButton *remove = new QPushButton(tr("Remove"));
+		remove->setObjectName("row");
+		remove->setFocusPolicy(Qt::NoFocus);
+		connect(remove, &QPushButton::clicked, this, [this,id,name]() { removeFriend(id, name); });
+		return QList<QPushButton*>{ remove };
+	});
 	l->addWidget(mFriends, 1);
 
 	connect(copy, SIGNAL(clicked()), this, SLOT(copyInvite()));
@@ -1884,18 +1916,18 @@ void SimpleFriendsPage::refresh()
 		mShown = shown;
 		const int scrolled = mFriends->verticalScrollBar()->value();
 		mFriends->clear();
+		QList<QTreeWidgetItem*> items;	// added in one go: one by one, each lays the whole list out again
 		for(const Row& f: rows)
 		{
-			QTreeWidgetItem *it = new QTreeWidgetItem(mFriends);
+			QTreeWidgetItem *it = new QTreeWidgetItem;
+			it->setData(FR_COL_NAME, Qt::UserRole, f.id);
 			it->setSizeHint(FR_COL_REMOVE, QSize(110, 34));
 			it->setText(FR_COL_NAME, f.name);
 			it->setText(FR_COL_STATE, f.on? tr("Connected") : tr("Not connected"));
-			QPushButton *remove = new QPushButton(tr("Remove"));
-			remove->setObjectName("row");
-			remove->setFocusPolicy(Qt::NoFocus);
-			connect(remove, &QPushButton::clicked, this, [this,f]() { removeFriend(f.id, f.name); });
-			setRowButtons(it, FR_COL_REMOVE, { remove });
+			items << it;
 		}
+		mFriends->addTopLevelItems(items);
+		mFriends->doItemsLayout();
 		mFriends->verticalScrollBar()->setValue(scrolled);
 	}
 
