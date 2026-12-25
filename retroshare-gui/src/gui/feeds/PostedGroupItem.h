@@ -50,7 +50,7 @@ protected:
 	/* GxsGroupFeedItem */
     virtual QString groupName() override;
 	virtual void loadGroup() override;
-    virtual RetroShareLink::enumType getLinkType() override { return RetroShareLink::TYPE_UNKNOWN; }
+    virtual RetroShareLink::enumType getLinkType() override { return RetroShareLink::TYPE_POSTED; }
 
 private slots:
 	void toggle() override;
