@@ -53,9 +53,24 @@ FriendServerControl::FriendServerControl(QWidget *parent)
     mCurrentlyCheckingServerAddress = false;
     mServerReachable = -1;
 
+    mConnectionCheckTimer = nullptr;
+    mCheckingServerMovie = nullptr;
+    mEventHandlerId_fs = 0;
+    mEventHandlerId_peer = 0;
+
     if(!rsFriendServer)
     {
-        setEnabled(false);
+        // No friend server client on this node: everything is shown greyed, except the line that says why.
+        for(QWidget *w: findChildren<QWidget*>(QString(),Qt::FindDirectChildrenOnly))
+            w->setEnabled(false);
+
+        label_4->hide();
+        passphrase_LE->hide();
+
+        QLabel *notice = new QLabel(tr("The friend server finds friends for you through Tor. Only Tor nodes can use it: the profiles created "
+                                       "as Tor nodes, with the Tor that RetroShare starts itself. This node is not one of them."));
+        notice->setWordWrap(true);
+        verticalLayout->insertWidget(0,notice);
         return;
     }
 
@@ -168,8 +183,10 @@ FriendServerControl::~FriendServerControl()
     delete mCheckingServerMovie;
     delete mConnectionCheckTimer;
 
-    rsEvents->unregisterEventsHandler(mEventHandlerId_fs);
-    rsEvents->unregisterEventsHandler(mEventHandlerId_peer);
+    if(mEventHandlerId_fs)
+        rsEvents->unregisterEventsHandler(mEventHandlerId_fs);
+    if(mEventHandlerId_peer)
+        rsEvents->unregisterEventsHandler(mEventHandlerId_peer);
 }
 
 void FriendServerControl::launchStatusContextMenu(QPoint /* p */)
