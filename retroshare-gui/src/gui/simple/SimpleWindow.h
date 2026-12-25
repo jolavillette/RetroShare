@@ -446,9 +446,11 @@ public:
 
 protected:
 	void showEvent(QShowEvent *event) override;
+	bool eventFilter(QObject *object, QEvent *event) override;
 
 private slots:
 	void refresh();
+	void showButtons();
 	void toggleFollow();
 	void selectionChanged();
 	void categoryChanged(int index);
@@ -465,6 +467,7 @@ private:
 	QLabel *mInfo;
 	QTimer *mTimer;
 	QTimer *mSoon;
+	QTimer *mButtonsTimer;	// the buttons of the rows on screen, shortly after a scroll or a resize
 	RsEventsHandlerId_t mEventHandlerId;
 	bool mLoading;
 	bool mAgain;
