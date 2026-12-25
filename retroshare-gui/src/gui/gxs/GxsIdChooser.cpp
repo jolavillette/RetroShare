@@ -26,6 +26,7 @@
 #include "gui/Identity/IdEditDialog.h"
 #include "util/misc.h"
 #include "util/qtthreadsutils.h"
+#include "retroshare-gui/RsAutoUpdatePage.h"
 
 #include <retroshare/rspeers.h>
 
@@ -338,8 +339,9 @@ void GxsIdChooser::loadPrivateIds()
 		}
 	}
 
+	mLoadingIds.clear();	// the ids still ours are asked again below
 	for (std::list<RsGxsId>::iterator it = ids.begin(); it != ids.end(); ++it) {
-	    GxsIdDetails::process(*it, loadPrivateIdsCallback, this); /* add to Chooser */
+	    loadId(*it); /* add to Chooser */
 	}
 
 	if (mFirstLoad) {
@@ -460,4 +462,60 @@ void GxsIdChooser::updateDisplay(bool reset)
 
 	/* Update identity list */
     loadPrivateIds();
+}
+
+// GxsIdDetails::process() keeps one pending request per widget: called for each own id with this chooser, each call
+// dropped the one before, and the ids not loaded at once stayed on "Loading..." for good (an identity just made from
+// the chooser, or any own id not in the identity cache yet). The chooser asks again for its own ids still loading.
+
+#define LOADING_RETRY_INTERVAL_MS	500
+#define LOADING_MAX_ATTEMPTS		120
+
+void GxsIdChooser::loadId(const RsGxsId& id)
+{
+	RsIdentityDetails details;
+	if (!RsAutoUpdatePage::eventsLocked() && rsIdentity->getIdDetails(id, details)) {
+		mLoadingIds.erase(id);
+		loadPrivateIdsCallback(GXS_ID_DETAILS_TYPE_DONE, details, this, QVariant());
+		return;
+	}
+
+	details.mId = id;
+	loadPrivateIdsCallback(GXS_ID_DETAILS_TYPE_LOADING, details, this, QVariant());
+	mLoadingIds.insert(id);
+
+	if (!mLoadingTimer) {
+		mLoadingTimer = new QTimer(this);
+		mLoadingTimer->setInterval(LOADING_RETRY_INTERVAL_MS);
+		connect(mLoadingTimer, &QTimer::timeout, this, &GxsIdChooser::loadPendingIds);
+	}
+	mLoadingAttempts = 0;
+	if (!mLoadingTimer->isActive())
+		mLoadingTimer->start();
+}
+
+void GxsIdChooser::loadPendingIds()
+{
+	if (RsAutoUpdatePage::eventsLocked())
+		return;
+
+	const std::set<RsGxsId> pending(mLoadingIds);
+	for (const RsGxsId& id : pending) {
+		RsIdentityDetails details;
+		if (rsIdentity->getIdDetails(id, details)) {
+			mLoadingIds.erase(id);
+			loadPrivateIdsCallback(GXS_ID_DETAILS_TYPE_DONE, details, this, QVariant());
+		}
+	}
+
+	if (!mLoadingIds.empty() && ++mLoadingAttempts < LOADING_MAX_ATTEMPTS)
+		return;
+
+	mLoadingTimer->stop();
+	for (const RsGxsId& id : std::set<RsGxsId>(mLoadingIds)) {
+		RsIdentityDetails details;
+		details.mId = id;
+		loadPrivateIdsCallback(GXS_ID_DETAILS_TYPE_FAILED, details, this, QVariant());
+	}
+	mLoadingIds.clear();
 }
