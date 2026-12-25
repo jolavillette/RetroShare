@@ -2164,6 +2164,16 @@ void ChatWidget::setName(const QString &name)
 	updateTitle();
 }
 
+void ChatWidget::setTitle(const QString &title)
+{
+	this->title = title;
+
+	ui->titleLabel->setText(RsHtml::plainText(title));
+	updateTitle();
+
+	emit infoChanged(this);
+}
+
 bool ChatWidget::setStyle()
 {
 	if (style.showDialog(window())) {

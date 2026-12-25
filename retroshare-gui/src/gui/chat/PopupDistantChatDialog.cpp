@@ -23,6 +23,7 @@
 #include <QTimer>
 #include <QCloseEvent>
 #include <QMessageBox>
+#include <QPointer>
 
 #include <unistd.h>
 
@@ -41,9 +42,16 @@
 #define IMAGE_GRN_LED ":/icons/bullet_green_128.png"
 #define IMAGE_GRY_LED ":/icons/bullet_grey_128.png"
 
+// Peer identity not loaded yet: checkPeerIdentity() looks for it every PEER_ID_CHECK_INTERVAL_MS, at most PEER_ID_CHECK_COUNT times
+#define PEER_ID_CHECK_INTERVAL_MS 2000
+#define PEER_ID_CHECK_COUNT       30
+
 PopupDistantChatDialog::~PopupDistantChatDialog() 
 { 
     rsEvents->unregisterEventsHandler(mEventHandlerId);
+
+    if(mIdentityEventHandlerId)
+        rsEvents->unregisterEventsHandler(mIdentityEventHandlerId);
 }
 
 PopupDistantChatDialog::PopupDistantChatDialog(const DistantChatPeerId& tunnel_id,QWidget *parent, Qt::WindowFlags flags)
@@ -95,7 +103,10 @@ void PopupDistantChatDialog::init(const ChatId &chat_id, const QString &/*title*
     if(rsIdentity->getIdDetails(tinfo.to_id,iddetails))
 	    PopupChatDialog::init(chat_id, QString::fromUtf8(iddetails.mNickname.c_str())) ;
     else
+    {
 	    PopupChatDialog::init(chat_id, QString::fromStdString(tinfo.to_id.toStdString())) ;
+	    waitForPeerIdentity(tinfo.to_id) ;
+    }
 
     // Do not use setOwnId, because we don't want the user to change the GXS avatar from the chat window
     // it will not be transmitted.
@@ -373,4 +384,59 @@ QString PopupDistantChatDialog::getOwnName() const
          return QString::fromUtf8( details.mNickname.c_str() ) ;
      else
          return QString::fromStdString(tinfo.own_id.toStdString()) ;
+}
+
+void PopupDistantChatDialog::waitForPeerIdentity(const RsGxsId& id)
+{
+    mWaitedPeerId = id ;
+
+    // A node gets an identity it never met only by asking its friends for it: ask the friends online. If the
+    // identity is in the database already, it is only loaded from there.
+    rsIdentity->requestIdentity(id) ;
+
+    // An identity that comes after the last check, or that changes later, sends an event: look again then.
+    // The handler runs on a library thread and can still run while the window is being deleted: it goes through qApp
+    // and the window is reached only if it still exists.
+    QPointer<PopupDistantChatDialog> self(this) ;
+
+    if(!mIdentityEventHandlerId)
+        rsEvents->registerEventsHandler( [self,id](std::shared_ptr<const RsEvent> event)
+        {
+            auto ev = dynamic_cast<const RsGxsIdentityEvent*>(event.get());
+
+            if(ev && RsGxsId(ev->mIdentityId) == id && ev->mIdentityEventCode != RsGxsIdentityEventCode::DELETED_IDENTITY)
+                RsQThreadUtils::postToObject([self](){ if(self) self->startPeerIdentityChecks(); }, qApp );
+        }, mIdentityEventHandlerId, RsEventType::GXS_IDENTITY );
+
+    startPeerIdentityChecks() ;
+}
+
+void PopupDistantChatDialog::startPeerIdentityChecks()
+{
+    // The identity is loaded in the background: getIdDetails() answers false until it is in the cache.
+    bool checking = mPeerIdChecksLeft > 0 ;
+
+    mPeerIdChecksLeft = PEER_ID_CHECK_COUNT ;
+
+    if(!checking)
+        QTimer::singleShot(PEER_ID_CHECK_INTERVAL_MS, this, [this](){ checkPeerIdentity(); }) ;
+}
+
+void PopupDistantChatDialog::checkPeerIdentity()
+{
+    RsIdentityDetails details ;
+
+    if(!rsIdentity->getIdDetails(mWaitedPeerId,details))
+    {
+        if(--mPeerIdChecksLeft > 0)
+            QTimer::singleShot(PEER_ID_CHECK_INTERVAL_MS, this, [this](){ checkPeerIdentity(); }) ;
+        return ;
+    }
+
+    mPeerIdChecksLeft = 0 ;
+
+    // The window title and its tab show the new title; setPeerStatus() draws the chat header and the status line again.
+    getChatWidget()->setTitle(QString::fromUtf8(details.mNickname.c_str())) ;
+    setPeerStatus(getPeerStatus()) ;
+    ui.avatarWidget->setId(ChatId(_tunnel_id)) ;
 }
