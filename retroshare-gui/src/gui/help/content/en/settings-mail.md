@@ -13,7 +13,7 @@ The page holds four groups: **Reading**, **Tags**, **Distant messages:** and
 
 ### Reading
 
-- **Set message to read on activate**: a message is marked as read as soon as
+- **Mark a message as read when it is opened**: a message is marked as read as soon as
   you select it in the list. When the box is not checked, a new message stays
   unread until you mark it yourself. On by default.
 - **Load embedded images**: the images contained in a message are displayed
