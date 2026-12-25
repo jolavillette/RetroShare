@@ -205,7 +205,7 @@ The list has the columns **Filename**, **Hash**, **Size** and
 
 ## Related settings
 
-- [Files](settings-files.md): **Trust friend nodes with banned files**
+- [Files](settings-files.md): **Also ban the files banned by my friends**
   decides whether your node also applies the lists of banned files of your
   friends.
 
