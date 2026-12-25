@@ -20,10 +20,10 @@
       <item>
        <widget class="QCheckBox" name="autoPositiveOpinion_CB">
         <property name="toolTip">
-         <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Anyone in your contact list will automatically have a positive opinion if not set. This allows to automatically raise reputations of used nodes. &lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+         <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;The identities in your contacts count as rated positively by you, unless you gave them another opinion yourself.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
         </property>
         <property name="text">
-         <string>use &quot;positive&quot; as the default opinion for contacts (instead of neutral)</string>
+         <string>Give my contacts a positive opinion by default</string>
         </property>
         <property name="checked">
          <bool>true</bool>
@@ -45,7 +45,7 @@
            <enum>Qt::RightToLeft</enum>
           </property>
           <property name="text">
-           <string>Difference in votes (+/-) to rate an ID negatively:</string>
+           <string>Votes of friends needed to rate an identity negative:</string>
           </property>
           <property name="alignment">
            <set>Qt::AlignLeading|Qt::AlignLeft|Qt::AlignVCenter</set>
@@ -55,7 +55,7 @@
         <item row="1" column="2">
          <widget class="QSpinBox" name="thresholdForNegative_SB">
           <property name="toolTip">
-           <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;When an identity receives more negative votes than positive votes, it switches from &amp;quot;Neutral&amp;quot; to &amp;quot;Negative (according to your friends)&amp;quot;. By default, a one-vote difference is enough, but you can make this harder to happen by selecting a higher number here.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+           <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;An identity you have not rated becomes &quot;Negative (according to your friends)&quot; when the negative votes of your friends outnumber the positive ones by at least this number. The higher the number, the more votes it takes.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
           </property>
           <property name="minimum">
            <number>1</number>
@@ -68,7 +68,7 @@
         <item row="0" column="2">
          <widget class="QSpinBox" name="thresholdForPositive_SB">
           <property name="toolTip">
-           <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;When an identity receives more positive votes than negative votes, it switches from &amp;quot;Neutral&amp;quot; to &amp;quot;Positive (according to your friends)&amp;quot;. By default, a one-vote difference is enough, but you can make this harder to happen by selecting a higher number here.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+           <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;An identity you have not rated becomes &quot;Positive (according to your friends)&quot; when the positive votes of your friends outnumber the negative ones by at least this number. The higher the number, the more votes it takes.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
           </property>
           <property name="minimum">
            <number>1</number>
@@ -87,7 +87,7 @@
            <enum>Qt::RightToLeft</enum>
           </property>
           <property name="text">
-           <string>Difference in votes (+/-) to rate an ID positively:</string>
+           <string>Votes of friends needed to rate an identity positive:</string>
           </property>
           <property name="alignment">
            <set>Qt::AlignLeading|Qt::AlignLeft|Qt::AlignVCenter</set>
@@ -123,7 +123,7 @@
         <item row="2" column="2">
          <widget class="QSpinBox" name="deleteBannedIdentitiesAfter_SB">
           <property name="toolTip">
-           <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Banned identities are not stamped and therefore lose activity. They get deleted automatically after a finit period of time.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+           <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;A banned identity that has not been used for this number of days is deleted from your node.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
           </property>
           <property name="suffix">
            <string> days</string>
@@ -139,7 +139,7 @@
         <item row="3" column="2">
          <widget class="QSpinBox" name="preventReloadingBannedIdentitiesFor_SB">
           <property name="toolTip">
-           <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;In order to prevent deleted banned IDs to come back because they are used in e.g. forums or channels, banned identities are kept in a list for some time. After that, they are &amp;quot;cleared&amp;quot; from the banning list, and will be downloaded again as unbanned if used in forus, chat rooms, etc.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+           <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;RetroShare remembers a banned identity for this number of days, even after deleting it, so that it does not come back through forums, channels or chat rooms.&lt;/p&gt;&lt;p&gt;After that the ban is forgotten: if the identity is still in use, it is downloaded again, no longer banned.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
           </property>
           <property name="suffix">
            <string> days</string>

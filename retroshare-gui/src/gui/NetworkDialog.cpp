@@ -175,7 +175,7 @@ void NetworkDialog::removeSelectedKeys()
 	}
 	if(!friends.empty())
 	{
-		if ((QMessageBox::question(this, "RetroShare", tr("You have selected %1 accepted peers among others,\n Are you sure you want to un-friend them?").arg(friends.size()), QMessageBox::Yes|QMessageBox::No, QMessageBox::Yes)) == QMessageBox::Yes)
+		if ((QMessageBox::question(this, "RetroShare", tr("%1 of the selected keys belong to friends.\nRemove these people from your friends?").arg(friends.size()), QMessageBox::Yes|QMessageBox::No, QMessageBox::Yes)) == QMessageBox::Yes)
 		{
 			for(std::set<RsPgpId>::const_iterator it(friends.begin());it!=friends.end();++it)
 				rsPeers->removeFriend(*it);
