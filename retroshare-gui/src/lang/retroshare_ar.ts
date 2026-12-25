@@ -17508,7 +17508,7 @@ If you believe it is correct, remove the corresponding line from the file and re
     </message>
     <message>
         <location line="+4"/>
-        <source>Distant</source>
+        <source>Distant files</source>
         <translation type="unfinished"/>
     </message>
     <message>
