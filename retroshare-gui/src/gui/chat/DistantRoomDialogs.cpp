@@ -43,6 +43,7 @@
 #include "gui/common/FriendSelectionWidget.h"
 #include "gui/gxs/GxsIdChooser.h"
 #include "gui/msgs/MessageComposer.h"
+#include "retroshare/rsidentity.h"
 #include "util/rsdebug.h"
 
 namespace
@@ -442,8 +443,12 @@ void InviteDistantRoomDialog::makeInvitation()
 		d->mText->setPlainText(QString::fromStdString(r.second));
 		d->mCopy->setEnabled(true);
 		d->mMail->setEnabled(true);
-		d->mState->setText(tr("Invitation for %1. Send it to that identity.")
-		                   .arg(QString::fromStdString(r.first.toStdString())));
+
+		QString name;
+		RsIdentityDetails details;
+		if(rsIdentity->getIdDetails(r.first, details)) name = QString::fromUtf8(details.mNickname.c_str());
+		if(name.isEmpty()) name = QString::fromStdString(r.first.toStdString());
+		d->mState->setText(tr("Invitation for %1. Send it to that identity.").arg(name));
 	});
 }
 
@@ -468,6 +473,9 @@ void InviteDistantRoomDialog::mailInvitation()
 	                       "and paste this invitation:").toHtmlEscaped() + "</p>"
 	            "<p><tt>" + mText->toPlainText().toHtmlEscaped() + "</tt></p>", true);
 	composer->show();
+
+	// This dialog is modal: open, it would keep the composer from being used.
+	accept();
 }
 
 /* DistantRoomSettingsDialog */
