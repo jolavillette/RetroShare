@@ -55,8 +55,8 @@
     </message>
     <message>
         <location line="+3"/>
-        <source>&lt;b&gt;This selects how long after a perceived stop in speech transmission should continue.&lt;/b&gt;&lt;br /&gt;Set this higher if your voice breaks up when you speak (seen by a rapidly blinking voice icon next to your name).</source>
-        <translation>&lt;b&gt;Détermine combien de temps la transmission devrait continuer après une pause.&lt;/b&gt;&lt;br /&gt;Choisissez une valeur supérieure si votre voix est coupée lorsque vous parlez (l&apos;icône située a coté de votre nom clignote alors très rapidement).&lt;br /&gt;Cela n&apos;a de sens que si vous utilisez la transmission selon l&apos;Activité Vocale.</translation>
+        <source>&lt;b&gt;How long to keep sending after you stop talking.&lt;/b&gt;&lt;br /&gt;Set this higher if your voice is cut between words.</source>
+        <translation>&lt;b&gt;Combien de temps continuer à émettre après la fin de la parole.&lt;/b&gt;&lt;br /&gt;Augmentez cette valeur si votre voix est coupée entre les mots.</translation>
     </message>
     <message>
         <location line="+16"/>
@@ -106,8 +106,8 @@
     </message>
     <message>
         <location line="+3"/>
-        <source>&lt;b&gt;This sets the amount of noise suppression to apply.&lt;/b&gt;&lt;br /&gt;The higher this value, the more aggressively stationary noise will be suppressed.</source>
-        <translation>&lt;b&gt;Définit la quantité de son à supprimer à appliquer.&lt;/b&gt;&lt;br/&gt;Plus la valeur est élevée, plus les bruits seront supprimés.</translation>
+        <source>&lt;b&gt;How much background noise to remove.&lt;/b&gt;&lt;br /&gt;The higher the value, the more steady noise, such as a fan, is removed.</source>
+        <translation>&lt;b&gt;Quantité de bruit de fond à supprimer.&lt;/b&gt;&lt;br /&gt;Plus la valeur est élevée, plus le bruit régulier, comme un ventilateur, est supprimé.</translation>
     </message>
     <message>
         <location line="+32"/>
@@ -121,8 +121,8 @@
     </message>
     <message>
         <location line="+3"/>
-        <source>&lt;b&gt;Maximum amplification of input.&lt;/b&gt;&lt;br /&gt;RetroShare normalizes the input volume before compressing, and this sets how much it&apos;s allowed to amplify.&lt;br /&gt;The actual level is continually updated based on your current speech pattern, but it will never go above the level specified here.&lt;br /&gt;If the &lt;i&gt;Microphone loudness&lt;/i&gt; level of the audio statistics hover around 100%, you probably want to set this to 2.0 or so, but if, like most people, you are unable to reach 100%, set this to something much higher.&lt;br /&gt;Ideally, set it so &lt;i&gt;Microphone Loudness * Amplification Factor &gt;= 100&lt;/i&gt;, even when you&apos;re speaking really soft.&lt;br /&gt;&lt;br /&gt;Note that there is no harm in setting this to maximum, but RetroShare will start picking up other conversations if you leave it to auto-tune to that level.</source>
-        <translation>&lt;b&gt;Amplification de l&apos;entrée maximale.&lt;/b&gt;&lt;br /&gt;Retroshare normalise le son de l&apos;entrée avant de le compresser, et l&apos;amplifie aussi fort qu&apos;il en est autorisé.&lt;br /&gt;Le niveau actuel est continuellement mis à jour selon votre modèle de parole actuel, mais il ne dépassera jamais le niveau spécifié ici.&lt;br /&gt;Si le &lt;i&gt;Volume du microphone&lt;/li&gt; des statistiques audio tourne autour de 100%, vous voudrez probablement le mettre à 2.0 ou quelque chose comme ça, mais si, comme la plupart des gens, vous n&apos;arrivez pas à atteindre 100%, définissez quelque chose de beaucoup plus haut.&lt;br /&gt;Idéallement, définissez le de manière à ce que &lt;i&gt;Volume du microphone * Facteur d&apos;amplification &gt;= 100&lt;/i&gt;, même si vous parlez vraiment doucement.&lt;br /&gt;&lt;br /&gt;Notez que mettre cette option au maximum ne causera aucun dégât, mais que Retroshare risque d&apos;entendre d&apos;autres conversations, si vous le laissez à ce niveau.</translation>
+        <source>&lt;b&gt;How much RetroShare may amplify your microphone.&lt;/b&gt;&lt;br /&gt;The volume is adjusted all the time to your voice, but never amplified more than this.&lt;br /&gt;If you speak loudly into the microphone, 2.0 is enough. If you are hard to hear, set a higher value.&lt;br /&gt;&lt;br /&gt;With the maximum, the microphone also picks up other conversations around you.</source>
+        <translation>&lt;b&gt;Amplification maximale de votre microphone.&lt;/b&gt;&lt;br /&gt;Le volume est ajusté en permanence à votre voix, mais jamais amplifié plus que cela.&lt;br /&gt;Si vous parlez fort dans le microphone, 2,0 suffit. Si on vous entend mal, mettez une valeur plus élevée.&lt;br /&gt;&lt;br /&gt;Au maximum, le microphone capte aussi les autres conversations autour de vous.</translation>
     </message>
     <message>
         <location line="+32"/>
@@ -141,8 +141,8 @@
     </message>
     <message>
         <location line="+7"/>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Use this field to simulate the maximum bandwidth available so as to preview what the encoded video will look like with the corresponding compression rate.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Utilisez ce champ pour simuler la largeur de bande passante maximale disponible afin de prévisualiser ce à quoi la vidéo codée ressemblera avec le taux de compression correspondant.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Try a bandwidth here: the picture beside shows what your video would look like when it is compressed to fit.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Essayez un débit ici : l&apos;image à côté montre à quoi ressemblerait votre vidéo, compressée pour y tenir.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <location line="+3"/>
