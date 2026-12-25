@@ -465,6 +465,8 @@ void DistantRoomWidget::leave()
 	QString question = tr("You will leave the room and stop receiving its messages. Leave?");
 	if(mInfo.mClosed)
 		question = tr("The room is closed. Forget it here, with its history?");
+	else if(mInfo.mRemoved)
+		question = tr("You were expelled from this room. Forget it here, with its history?");
 	else if(mInfo.mOwnRole == RsDistantRoomRole::OWNER)
 		question = tr("You own this room: leaving closes it. Every member keeps it, read only, and nobody can post "
 		              "in it any more. Leave?");
