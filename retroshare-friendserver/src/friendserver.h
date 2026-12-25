@@ -143,6 +143,7 @@ private:
 
     void handleClientRemove(const RsFriendServerClientRemoveItem *item);
     void handleClientPublish(const RsFriendServerClientPublishItem *item);
+    void sendEndOfTransmission(const RsPeerId& connection_id);
 
     // Updates for each peer in the database, the list of closest peers w.r.t. some arbitrary distance.
     void updateClosestPeers(const RsPeerId& pid, const RsPgpFingerprint& fpr, const std::map<RsPeerId, RsFriendServer::PeerFriendshipLevel> &friended_peers);
