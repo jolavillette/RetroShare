@@ -25,6 +25,7 @@
 #include "gui/RsGUIEventManager.h"
 #include "gui/common/FilesDefs.h"
 #include "gui/settings/rsharesettings.h"
+#include "gui/simple/SimpleUi.h"
 #include "gui/statusbar/peerstatus.h"
 #include "gui/statusbar/natstatus.h"
 #include "gui/statusbar/dhtstatus.h"
@@ -45,6 +46,8 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QGroupBox>
+#include <QLabel>
+#include <QPushButton>
 #include <QStatusBar>
 #include <QStyledItemDelegate>
 #include <QStyleFactory>
@@ -134,7 +137,54 @@ AppearancePage::AppearancePage(QWidget * parent, Qt::WindowFlags flags)
 
 	connect(ui.minimumFontSize_SB, SIGNAL(valueChanged(int)), this, SLOT(updateFontSize())) ;
 
+#ifdef RS_SIMPLE_UI
+	addInterfaceGroup();
+#endif
 }
+
+#ifdef RS_SIMPLE_UI
+/** Above the other groups: the way to the simple interface. */
+void AppearancePage::addInterfaceGroup()
+{
+	QGroupBox *group = new QGroupBox(tr("Interface"), this);
+	QVBoxLayout *l = new QVBoxLayout(group);
+
+	QString text = tr("The simple interface is a window for file sharing only: search, downloads, media, friends and channels.");
+	if(SimpleUi::trial())
+		text += " " + tr("Trying it changes none of your settings, and closing it brings you back here. It works on your own node: "
+		                 "a file downloaded, a channel followed or a friend removed there is so here too.");
+	QLabel *label = new QLabel(text);
+	label->setWordWrap(true);
+	l->addWidget(label);
+
+	QPushButton *button = new QPushButton(SimpleUi::trial()? tr("Try the simple interface") : tr("Simple interface"));
+	QHBoxLayout *line = new QHBoxLayout;
+	line->addWidget(button);
+	line->addStretch(1);
+	l->addLayout(line);
+	connect(button, SIGNAL(clicked()), this, SLOT(openSimpleUi()));
+
+	// Every group of the page one row lower.
+	struct Cell { QLayoutItem *item; int row, column, rows, columns; };
+	QList<Cell> cells;
+	while(ui.AppearancePageGLayout->count())
+	{
+		Cell c;
+		ui.AppearancePageGLayout->getItemPosition(0, &c.row, &c.column, &c.rows, &c.columns);
+		c.item = ui.AppearancePageGLayout->takeAt(0);
+		cells.append(c);
+	}
+	ui.AppearancePageGLayout->addWidget(group, 0, 0, 1, 2);
+	for(const Cell& c: cells)
+		ui.AppearancePageGLayout->addItem(c.item, c.row + 1, c.column, c.rows, c.columns);
+}
+
+void AppearancePage::openSimpleUi()
+{
+	window()->close();	// the preferences
+	SimpleUi::enter();
+}
+#endif
 
 void AppearancePage::switch_status_grpStatus(bool b)        { switch_status(MainWindow::StatusGrpStatus  ,"ShowStatusBar",         b) ; }
 void AppearancePage::switch_status_compactMode(bool b)      { switch_status(MainWindow::StatusCompactMode,"CompactMode",           b) ; }
