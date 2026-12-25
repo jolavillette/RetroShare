@@ -3685,7 +3685,7 @@ void SimpleMediaPage::removeFiles(const QStringList& paths)
 				unfinished_move = unfinished_move || info.downloadStatus == FT_STATE_FAILED;
 				listed = listed || (info.downloadStatus == FT_STATE_COMPLETE && paths.contains(QFileInfo(QString::fromUtf8(info.path.c_str())).absoluteFilePath()));
 			}
-			if(listed && !unfinished_move)
+			if(listed && !unfinished_move && !SimpleUi::trial())	// it empties the whole list, which the classic interface shows
 				rsFiles->FileClearCompleted();
 			rsFiles->ForceDirectoryCheck();
 			if(!failed.isEmpty())
