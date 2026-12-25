@@ -674,7 +674,8 @@ void RshareSettings::setToasterMargin(QPoint margin)
 
 QString RshareSettings::getChatScreenFont()
 {
-	return valueFromGroup("Chat", "ChatScreenFont").toString();
+	// No chat font chosen: the default font, not an empty string that QFont::fromString() rejects
+	return valueFromGroup("Chat", "ChatScreenFont", QFont().toString()).toString();
 }
 
 void RshareSettings::setChatScreenFont(const QString &font)
