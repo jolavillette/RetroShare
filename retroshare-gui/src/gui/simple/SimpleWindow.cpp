@@ -2392,6 +2392,7 @@ void SimpleNewsPage::fillGrid()
 	}
 
 	mInfo->setText(mGrid->count()? tr("Click a poster to see its files, or type a name to search everywhere.") :
+	               mPosts.empty() && SimpleUi::trial()? tr("No post yet in the channels you follow. Follow some in Settings, Channels, or type a name to search everywhere.") :
 	               mPosts.empty()? tr("Nothing new yet: it comes by itself in a few minutes. Type a name to search everywhere.") :
 	                               tr("Nothing new of this kind. Type a name to search everywhere."));
 }
@@ -3991,7 +3992,7 @@ void SimpleSearchPage::addFilms(const QString& lang, bool series, const QByteArr
 		QTimer::singleShot(mKind == "films"? 0 : FILES_MS, this, [this,films_id]()
 		{
 			if(mFilmsCount == films_id && mFilms.empty())
-				filmsFailed(mFilmsRefused? tr("Wikipedia does not answer: here are the files with these words.") :
+				filmsFailed(SimpleUi::trial()? tr("Here are the files with these words.") : mFilmsRefused? tr("Wikipedia does not answer: here are the files with these words.") :
 				            tr("No film or series with this name: here are the files with these words."));
 		});
 	}
@@ -4867,7 +4868,7 @@ void SimpleSearchPage::albumsAnswered()
 		if(none && mMusic.isEmpty() && mFilmsSince.elapsed() < NO_FILES_MS)
 			albumsAnswered();	// just started, the friends are not there yet: their files will be
 		else if(none)
-			filmsFailed(mFilmsRefused? tr("Wikipedia does not answer: here are the songs with these words.") :
+			filmsFailed(SimpleUi::trial()? tr("Here are the songs with these words.") : mFilmsRefused? tr("Wikipedia does not answer: here are the songs with these words.") :
 			                           tr("No album with these words: here are the songs."));
 		else
 			showAlbums();
@@ -5569,7 +5570,7 @@ void SimpleSearchPage::askWikipedia(const QString& wanted)
 		mSummaryText = page["extract"].toString().trimmed();
 		mSource = "Wikipedia";
 		if(mSummaryText.isEmpty())
-			mSummaryText = data.isEmpty()? tr("No summary: Wikipedia does not answer.") : tr("No summary found.");
+			mSummaryText = data.isEmpty() && !SimpleUi::trial()? tr("No summary: Wikipedia does not answer.") : tr("No summary found.");
 		showDetails();
 		const QString item = page["pageprops"].toObject()["wikibase_item"].toString();
 		if(!item.isEmpty() && !albumView())
