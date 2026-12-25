@@ -33,11 +33,11 @@ class TurtleGraphSource: public RSGraphSource
 			TurtleTrafficStatisticsInfo info ;
 			rsTurtle->getTrafficStatistics(info) ;
 
-            values.insert(std::make_pair(QObject::tr("TR up").toStdString(),(float)info.tr_up_Bps)) ;
-            values.insert(std::make_pair(QObject::tr("TR dn").toStdString(),(float)info.tr_dn_Bps)) ;
-            values.insert(std::make_pair(QObject::tr("Data up").toStdString(),(float)info.data_up_Bps)) ;
-            values.insert(std::make_pair(QObject::tr("Data dn").toStdString(),(float)info.data_dn_Bps)) ;
-            values.insert(std::make_pair(QObject::tr("Data forward").toStdString(),(float)info.unknown_updn_Bps)) ;
+            values.insert(std::make_pair(QObject::tr("Tunnel requests sent").toStdString(),(float)info.tr_up_Bps)) ;
+            values.insert(std::make_pair(QObject::tr("Tunnel requests received").toStdString(),(float)info.tr_dn_Bps)) ;
+            values.insert(std::make_pair(QObject::tr("Data sent").toStdString(),(float)info.data_up_Bps)) ;
+            values.insert(std::make_pair(QObject::tr("Data received").toStdString(),(float)info.data_dn_Bps)) ;
+            values.insert(std::make_pair(QObject::tr("Data passed on").toStdString(),(float)info.unknown_updn_Bps)) ;
 		}
 
     virtual qreal unitBase() const { return 1024.0 ; }

@@ -129,7 +129,7 @@
         <item>
          <widget class="QLabel" name="labelPageToolBar">
           <property name="text">
-           <string>Main page items:</string>
+           <string>Main pages shown as:</string>
           </property>
          </widget>
         </item>
@@ -142,7 +142,7 @@
           </item>
           <item>
            <property name="text">
-            <string>Item list</string>
+            <string>List</string>
            </property>
           </item>
          </widget>
@@ -351,7 +351,7 @@
       <item row="4" column="1">
        <widget class="QCheckBox" name="checkBoxShowToasterDisable">
         <property name="text">
-         <string>Show Toaster Disable</string>
+         <string>Show the pop-up notifications button</string>
         </property>
        </widget>
       </item>
@@ -386,14 +386,14 @@
       <item row="1" column="1">
        <widget class="QCheckBox" name="checkBoxShowPeerStatus">
         <property name="text">
-         <string>Show Peer Status</string>
+         <string>Show the number of friends</string>
         </property>
        </widget>
       </item>
       <item row="1" column="0">
        <widget class="QCheckBox" name="checkBoxShowStatusStatus">
         <property name="text">
-         <string>Show Status ComboBox</string>
+         <string>Show my status</string>
         </property>
        </widget>
       </item>
@@ -410,7 +410,7 @@
       <item row="0" column="1">
        <widget class="QCheckBox" name="checkBoxDisableSysTrayToolTip">
         <property name="text">
-         <string>Disable SysTray ToolTip</string>
+         <string>No tooltip on the tray icon</string>
         </property>
        </widget>
       </item>
