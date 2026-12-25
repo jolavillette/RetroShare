@@ -43,6 +43,9 @@ public:
 
 private slots:
 	void loadStyleSheet(int index);
+#ifdef RS_SIMPLE_UI
+	void openSimpleUi();
+#endif
 
     void switch_status_grpStatus(bool b)   ;
     void switch_status_compactMode(bool b) ;
@@ -74,6 +77,9 @@ private slots:
 	void updateFontSize();
 
 private:
+#ifdef RS_SIMPLE_UI
+	void addInterfaceGroup();
+#endif
 	void switch_status(MainWindow::StatusElement s,const QString& key,bool b);
 
 	/** Qt Designer generated object */
