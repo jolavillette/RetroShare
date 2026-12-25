@@ -1998,7 +1998,7 @@ void MainWindow::externalLinkActivated(const QUrl &url)
 		QCheckBox *dontAsk_CB = new QCheckBox(tr("Don't ask me again"));
 		QCheckBox *neverAsk_CB = new QCheckBox(tr("Never ask me again"));
 		dontAsk_CB->setToolTip(tr("This will be saved only for this session."));
-		neverAsk_CB->setToolTip(tr("This will be saved permanently. You'll need to clean RetroShare.conf to revert."));
+		neverAsk_CB->setToolTip(tr("Your choice is kept for good: the settings have no button to undo it."));
 		QGridLayout* layout = qobject_cast<QGridLayout*>(mb.layout());
 		if (layout)
 		{

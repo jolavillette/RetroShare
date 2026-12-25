@@ -705,7 +705,7 @@
               </size>
              </property>
              <property name="toolTip">
-              <string>This password is for PGP</string>
+              <string>Password of your profile, asked at each start</string>
              </property>
              <property name="text">
               <string/>
@@ -730,7 +730,7 @@
               </size>
              </property>
              <property name="toolTip">
-              <string>This password is for PGP</string>
+              <string>Password of your profile, asked at each start</string>
              </property>
              <property name="text">
               <string/>

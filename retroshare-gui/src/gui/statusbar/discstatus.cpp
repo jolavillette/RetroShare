@@ -38,7 +38,7 @@ DiscStatus::DiscStatus(QWidget *parent)
 
 	QLabel *iconLabel = new QLabel(this);
     iconLabel->setPixmap(FilesDefs::getPixmapFromQtResourcePath(":/images/uploads.png"));
-	iconLabel->setToolTip(tr("Waiting outgoing discovery operations"));
+	iconLabel->setToolTip(tr("Discovery: messages waiting to be sent"));
 	hbox->addWidget(iconLabel);
 
 	sendLabel = new QLabel("0", this);
@@ -47,7 +47,7 @@ DiscStatus::DiscStatus(QWidget *parent)
 
 	iconLabel = new QLabel(this);
     iconLabel->setPixmap(FilesDefs::getPixmapFromQtResourcePath(":/images/download.png"));
-	iconLabel->setToolTip(tr("Waiting incoming discovery operations"));
+	iconLabel->setToolTip(tr("Discovery: messages waiting to be read"));
 	hbox->addWidget(iconLabel);
 
 	recvLabel = new QLabel("0", this);
