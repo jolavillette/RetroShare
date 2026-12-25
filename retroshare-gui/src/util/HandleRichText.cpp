@@ -1137,7 +1137,10 @@ static void styleCreate(QDomDocument& doc
 
 void RsHtml::optimizeHtml(QTextEdit *textEdit, QString &text, unsigned int flag /*= 0*/)
 {
-	if (textEdit->toHtml() == QTextDocument(textEdit->toPlainText()).toHtml()) {
+	// Plain text has no place for these two marks, which the receiver reads in the style tag.
+	const bool hasMarks = flag & (RSHTML_FORMATTEXT_NO_EMBED | RSHTML_FORMATTEXT_USE_CMARK);
+
+	if (!hasMarks && textEdit->toHtml() == QTextDocument(textEdit->toPlainText()).toHtml()) {
 		text = textEdit->toPlainText();
 		//std::cerr << "Optimized text to " << text.length() << " bytes , instead of " << textEdit->toHtml().length() << std::endl;
 		return;
