@@ -712,6 +712,48 @@ void ChatLobbyWidget::setCurrentChatPage(ChatLobbyDialog *d)
 
 void ChatLobbyWidget::updateDisplay()
 {
+	// Deleting the current row makes the tree select a neighbour row at once, and the page would follow it: the
+	// row of a room that moves between a subscribed folder and the other one is deleted and made again, the row
+	// of a room gone is deleted. So the signals of the tree wait until the end of the refresh, when this function
+	// returns. Then, if the current row was deleted, the row of the room shown is made current, or no row if the
+	// room is gone; else a current row set during the refresh shows its room.
+	struct CurrentRoomKeeper
+	{
+		ChatLobbyWidget *w;
+		QPersistentModelIndex current;	// the current row before the refresh
+		ChatLobbyId id;			// its room, 0 for a folder or no row
+		QSignalBlocker blocker;
+
+		explicit CurrentRoomKeeper(ChatLobbyWidget *widget)
+		    : w(widget), current(widget->ui.lobbyTreeWidget->currentIndex()), id(0), blocker(widget->ui.lobbyTreeWidget)
+		{
+			QTreeWidgetItem *item = w->ui.lobbyTreeWidget->currentItem();
+			if (item && item->type() == TYPE_LOBBY)
+				id = item->data(COLUMN_DATA, ROLE_ID).toULongLong();
+		}
+
+		~CurrentRoomKeeper()
+		{
+			blocker.unblock();
+			QTreeWidget *tree = w->ui.lobbyTreeWidget;
+
+			if (id == 0 || current.isValid()) {
+				if (current != tree->currentIndex())
+					w->updateCurrentLobby();
+				return;
+			}
+
+			ChatLobbyDialog *dialog = dynamic_cast<ChatLobbyDialog*>(w->ui.stackedWidget->currentWidget());
+			QTreeWidgetItem *item = w->getTreeWidgetItem(dialog ? dialog->id() : id);
+			{
+				const QSignalBlocker treeBlocker(tree);
+				tree->setCurrentItem(item);
+			}
+			if (!item && !dialog)
+				w->updateCurrentLobby();	// the room is gone: no room selected
+		}
+	} currentRoomKeeper(this);
+
 #ifdef CHAT_LOBBY_GUI_DEBUG
 	std::cerr << "updating chat room display!" << std::endl;
 #endif
