@@ -34,6 +34,7 @@
 #include "gui/chat/DistantRoomDialogs.h"
 #include "gui/chat/DistantRoomWidget.h"
 #include "gui/RetroShareLink.h"
+#include "gui/common/FilesDefs.h"
 #include "gui/common/RSTreeWidgetItem.h"
 
 namespace
@@ -246,6 +247,13 @@ void DistantRoomsPane::updateTexts()
 		QFont font = e.item->font(COLUMN_NAME);
 		font.setBold(unread > 0);
 		e.item->setFont(COLUMN_NAME, font);
+
+		// The icons of the other chat rooms: greyed in the folder of the rooms that ended.
+		const QIcon icon = FilesDefs::getIconFromQtResourcePath(
+		                       unread ? ":/images/chat.png" : e.info.mPolicy.mPublic ? ":/icons/png/chats.png"
+		                                                          : ":/icons/png/chats-private.png");
+		e.item->setIcon(COLUMN_NAME, e.item->parent() == mEndedFolder
+		                             ? QIcon(icon.pixmap(mTree->iconSize(), QIcon::Disabled)) : icon);
 
 		// Nobody has a role in a public room.
 		QStringList tip;
