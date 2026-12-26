@@ -30,7 +30,6 @@ target_sources(${PROJECT_NAME}
 	${PRIVATE_FILESET_private_HEADERS_FILES}
 	ChatDialog.h
 	ChatLobbyDialog.h
-	ChatLobbyPolicyDialog.h
 	ChatLobbyUserNotify.h
 	ChatStyle.h
 	ChatTabWidget.h
@@ -53,7 +52,6 @@ target_sources(${PROJECT_NAME}
 	ChatWidget.cpp
 	ChatDialog.cpp
 	ChatLobbyDialog.cpp
-	ChatLobbyPolicyDialog.cpp
 	CreateLobbyDialog.cpp
 	DistantRoomDialogs.cpp
 	DistantRoomWidget.cpp
