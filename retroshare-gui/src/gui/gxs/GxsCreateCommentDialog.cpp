@@ -114,10 +114,10 @@ void GxsCreateCommentDialog::checkLength(){
 	std::wstring msg = text.toStdWString();
 	int charRemains = MAX_ALLOWED_GXS_MESSAGE_SIZE - msg.length();
 	if(charRemains >= 0) {
-		text = tr("It remains %1 characters after HTML conversion.").arg(charRemains);
+		text = tr("%1 characters left.").arg(charRemains);
 		ui->info_Label->setStyleSheet("QLabel#info_Label { }");
 	}else{
-		text = tr("Warning: This message is too big of %1 characters after HTML conversion.").arg((0-charRemains));
+		text = tr("This message is too long by %1 characters.").arg((0-charRemains));
 		ui->info_Label->setStyleSheet("QLabel#info_Label {color: red; font: bold; }");
 	}
 	ui->postButton->setEnabled(charRemains>=0);

@@ -22552,7 +22552,7 @@ p, li { white-space: pre-wrap; }
     </message>
     <message>
         <location line="+1"/>
-        <source>Download time</source>
+        <source>Time left</source>
         <comment>i.e: Estimated Time of Arrival / Time left</comment>
         <translation>Restzeit</translation>
     </message>
@@ -26872,7 +26872,7 @@ p, li { white-space: pre-wrap; }
     </message>
     <message>
         <location line="+2"/>
-        <source>Download time</source>
+        <source>Time left</source>
         <translation>Restzeit</translation>
     </message>
     <message>

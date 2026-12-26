@@ -1134,10 +1134,10 @@ border-image: url(:/images/closepressed.png)
     <bool>true</bool>
    </property>
    <property name="text">
-    <string>Don't stop to color after X items found (need more CPU)</string>
+    <string>Highlight every match (slower)</string>
    </property>
    <property name="toolTip">
-    <string>WARNING: Could take a long time on big history.</string>
+    <string>Can take a long time in a long conversation.</string>
    </property>
   </action>
   <action name="actionChooseColor">
@@ -1182,7 +1182,7 @@ border-image: url(:/images/closepressed.png)
     <string>Send as PlainText</string>
    </property>
    <property name="toolTip">
-    <string>Send as plain text without font.</string>
+    <string>Send without fonts or colors</string>
    </property>
   </action>
   <action name="actionNoEmbed">
@@ -1194,10 +1194,10 @@ border-image: url(:/images/closepressed.png)
      <normaloff>:/images/SmileyText.png</normaloff>:/images/SmileyText.png</iconset>
    </property>
    <property name="text">
-    <string>Don't replace tag with Emote Icon.</string>
+    <string>Do not turn text like :) into pictures</string>
    </property>
    <property name="toolTip">
-    <string>Don't replace tag with Emote Icon.</string>
+    <string>Do not turn text like :) into pictures</string>
    </property>
   </action>
   <action name="actionShow_Hidden_Images">
@@ -1217,7 +1217,7 @@ border-image: url(:/images/closepressed.png)
     <string>Send as CommonMark</string>
    </property>
    <property name="toolTip">
-    <string>Text will be formatted using CommonMark.</string>
+    <string>Formats text written in Markdown: **bold**, *italic*, lists</string>
    </property>
   </action>
  </widget>
