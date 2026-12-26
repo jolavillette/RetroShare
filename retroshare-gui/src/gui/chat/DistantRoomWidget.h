@@ -30,14 +30,17 @@
 #include "retroshare/rsdistantrooms.h"
 #include "util/FontSizeHandler.h"
 
+class LineEditClear;
+class QAction;
 class QLabel;
 class QLineEdit;
+class QMenu;
 class QPushButton;
 class QSplitter;
 class QTextBrowser;
 class QTimer;
-class QTreeWidget;
 class QTreeWidgetItem;
+class RSTreeWidget;
 class RSTreeWidgetItemCompareRole;
 
 /**
@@ -74,11 +77,17 @@ private slots:
 	void sendMessage();
 	void fetchMessages();
 	void memberContextMenu(const QPoint& pos);
+	void memberDoubleClicked(QTreeWidgetItem* item, int column);
 	void saveLayout();
+	void sortChanged();
+	void filterMembers();
 
 private:
 	void restoreLayout();
+	void sortMembers();
 	void updateMembers();
+	bool memberOnline(const RsDistantRoomMember& m) const;
+	void addPersonActions(QMenu& menu, const QList<RsGxsId>& ids);
 	void updatePresence();
 	void updateAvatars();
 	QList<QTreeWidgetItem*> memberItems() const;
@@ -92,7 +101,8 @@ private:
 	RsDistantRoomId mRoomId;
 	RsDistantRoomInfo mInfo;
 	bool mHaveInfo;
-	QString mMemberKey;		/// members and roles last shown, to rebuild the list on change only
+	std::map<RsGxsId, std::string> mNames;	/// last seen, to draw the messages again on change only
+	std::set<RsGxsId> mMuted;	/// their messages are not shown, until this page is closed
 
 	std::vector<RsDistantRoomMessage> mMessages;	/// sorted by send time
 	std::set<std::pair<RsGxsId, uint64_t> > mHave;	/// (author, counter) of mMessages
@@ -112,10 +122,11 @@ private:
 	QPushButton* mEraseButton;
 	QPushButton* mLeaveButton;
 	QTextBrowser* mHistory;
-	QTreeWidget* mMembers;
+	LineEditClear* mFilter;
+	RSTreeWidget* mMembers;
+	QAction* mSortByName;
+	QAction* mSortByActivity;
 	QSplitter* mSplitter;
-	bool mLayoutByCode;	/// the layout changes by code, not by the user: not saved
-	bool mRoleWidthSet;	/// the role column has its width, restored or fitted once
 	RSTreeWidgetItemCompareRole* mCompareRole;
 	QLineEdit* mInput;
 	QPushButton* mSend;
