@@ -2417,8 +2417,14 @@ void MessageComposer::cursorPositionChanged()
 void MessageComposer::mergeFormatOnWordOrSelection(const QTextCharFormat &format)
 {
     QTextCursor cursor = ui.msgText->textCursor();
-    if (!cursor.hasSelection())
+    if (!cursor.hasSelection()) {
+        // A cursor inside a word formats that word. At the start or the end of a word, as right after
+        // a word just typed, the format is only for the text typed next.
+        int position = cursor.position();
         cursor.select(QTextCursor::WordUnderCursor);
+        if (cursor.selectionStart() == position || cursor.selectionEnd() == position)
+            cursor.clearSelection();
+    }
     cursor.mergeCharFormat(format);
     ui.msgText->mergeCurrentCharFormat(format);
 }
