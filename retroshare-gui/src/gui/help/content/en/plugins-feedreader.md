@@ -243,7 +243,7 @@ used by every feed that does not have its own.
   reveals which sites you read.
 - **Open all feeds in new tab**: a click on a feed opens it in its own tab
   instead of replacing the content of the main tab.
-- **Set message to read on activate**: a message is marked as read as soon as
+- **Mark a message as read when it is opened**: a message is marked as read as soon as
   you select it.
 - **Save configuration in background (for slow systems, more memory
   needed)**: writes the feeds and their messages to disk without blocking
