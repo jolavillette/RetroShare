@@ -267,6 +267,16 @@ void RsPostedPostsModel::refreshPendingPosts()
 
 			bool changed = false;
 
+			// Under "Top" and "Hot" the posts are in the order of their votes,
+			// which the board counts in a background pass: a post whose votes
+			// changed may have to move.
+			bool votes_changed = false;
+
+			auto votes_differ = [](const RsPostedPost& a, const RsPostedPost& b)
+			{
+				return a.mUpVotes != b.mUpVotes || a.mDownVotes != b.mDownVotes;
+			};
+
 			for(auto& post:*posts)
 			{
 				auto it = mPostIndex.find(post.mMeta.mMsgId);
@@ -280,6 +290,7 @@ void RsPostedPostsModel::refreshPendingPosts()
 					mPostContents[post.mMeta.mMsgId] = post;
 
 				RsPostedPost& p(mPosts[it->second]);
+				votes_changed = votes_changed || votes_differ(p, post);
 				p = post;
 				p.mImage.clear();
 				p.mLink.clear();
@@ -302,13 +313,16 @@ void RsPostedPostsModel::refreshPendingPosts()
 				if(cit != mPostContents.end())
 					setPostMetadata(cit->second, post);
 
+				votes_changed = votes_changed || votes_differ(mPosts[it->second], post);
 				mPosts[it->second] = std::move(post);
 				changed = true;
 			}
 
 			// One model refresh for the whole batch.
 
-			if(changed)
+			if(votes_changed && (mSortingStrategy == SORT_TOP_SCORE || mSortingStrategy == SORT_HOT_SCORE))
+				setSortingStrategy(mSortingStrategy);	// sorts again, keeps the search and the page shown
+			else if(changed)
 			{
 				preMods();
 				postMods();
@@ -842,13 +856,26 @@ public:
 
 	bool operator()(const RsPostedPost& p1,const RsPostedPost& p2) const
 	{
+        double s1, s2;
+
         switch(mSortingStrategy)
         {
         default:
-        case RsPostedPostsModel::SORT_NEW_SCORE   :  return p1.mNewScore > p2.mNewScore;
-        case RsPostedPostsModel::SORT_TOP_SCORE   :  return p1.mTopScore > p2.mTopScore;
-        case RsPostedPostsModel::SORT_HOT_SCORE   :  return p1.mHotScore > p2.mHotScore;
+        case RsPostedPostsModel::SORT_NEW_SCORE   :  s1 = p1.mNewScore; s2 = p2.mNewScore; break;
+        case RsPostedPostsModel::SORT_TOP_SCORE   :  s1 = p1.mTopScore; s2 = p2.mTopScore; break;
+        case RsPostedPostsModel::SORT_HOT_SCORE   :  s1 = p1.mHotScore; s2 = p2.mHotScore; break;
         }
+
+        if(s1 != s2)
+            return s1 > s2;
+
+        // Equal scores (most posts under "Top"): newest first, then by id, so
+        // that the order does not depend on the order the posts were read in,
+        // and sorting again after a vote moves the voted post only.
+        if(p1.mMeta.mPublishTs != p2.mMeta.mPublishTs)
+            return p1.mMeta.mPublishTs > p2.mMeta.mPublishTs;
+
+        return p1.mMeta.mMsgId < p2.mMeta.mMsgId;
 	}
 
 private:
