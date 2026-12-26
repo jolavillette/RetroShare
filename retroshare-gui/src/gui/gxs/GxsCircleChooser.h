@@ -37,8 +37,10 @@ public:
 
 private:
 	void loadGxsCircles();
+	void fillCircles(const std::list<RsGroupMetaData>& circles);
 
 	RsGxsCircleId mDefaultCircleId;
+	uint32_t mLoadCount;	// the last load fills the list
 };
 
 #endif
