@@ -19,6 +19,7 @@
  *******************************************************************************/
 
 #include "CURLWrapper.h"
+#include "retroshare/rsinit.h"
 #include <string.h>
 
 #define USERAGENT "Mozilla/5.0 (rv:109.0) Gecko/20100101 Firefox/112.0"
@@ -40,6 +41,7 @@ CURLWrapper::CURLWrapper(const std::string &proxy, std::function<bool()> abortCh
 
 		if (!proxy.empty()) {
 			curl_easy_setopt(mCurl, CURLOPT_PROXY, proxy.c_str());
+			mProxy = proxy;
 		}
 	}
 }
@@ -71,6 +73,10 @@ CURLcode CURLWrapper::downloadText(const std::string &link, std::string &data)
 {
 	data.clear();
 
+	if (isProxyMissing(mProxy, link)) {
+		return CURLE_COULDNT_RESOLVE_PROXY;
+	}
+
 	if (!mCurl) {
 		return CURLE_FAILED_INIT;
 	}
@@ -101,6 +107,10 @@ CURLcode CURLWrapper::downloadBinary(const std::string &link, std::vector<unsign
 {
 	data.clear();
 
+	if (isProxyMissing(mProxy, link)) {
+		return CURLE_COULDNT_RESOLVE_PROXY;
+	}
+
 	if (!mCurl) {
 		return CURLE_FAILED_INIT;
 	}
@@ -112,6 +122,11 @@ CURLcode CURLWrapper::downloadBinary(const std::string &link, std::vector<unsign
 	curl_easy_setopt(mCurl, CURLOPT_USERAGENT, USERAGENT);
 
 	return curl_easy_perform(mCurl);
+}
+
+bool CURLWrapper::isProxyMissing(const std::string &proxy, const std::string &link)
+{
+	return proxy.empty() && link.compare(0, 7, "file://") != 0 && RsAccounts::isHiddenNode();
 }
 
 long CURLWrapper::longInfo(CURLINFO info)
