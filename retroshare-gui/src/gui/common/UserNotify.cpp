@@ -23,6 +23,7 @@
 #include <QToolButton>
 
 #include "UserNotify.h"
+#include "gui/simple/SimpleUi.h"
 #include "rshare.h"
 #include "gui/chat/ChatTiming.h"
 #include "gui/settings/rsharesettings.h"
@@ -198,7 +199,8 @@ void UserNotify::update()
 		mTrayIcon->setIcon(getIcon());
 
 	if (mTrayIcon) {
-		if (count) {
+		// The simple interface shows nothing of the classic one, its notification icons included.
+		if (count && !SimpleUi::active()) {
 			mTrayIcon->setToolTip("RetroShare\n" + getTrayMessage(count > 1).arg(count));
 			mTrayIcon->show();
 		} else {
