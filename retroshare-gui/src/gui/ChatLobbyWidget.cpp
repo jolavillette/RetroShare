@@ -986,6 +986,11 @@ void ChatLobbyWidget::subscribeChatLobbyAs()
         ChatDialog::chatFriend(ChatId(id),true) ;
 }
 
+bool ChatLobbyWidget::openDistantRoomLink(const RetroShareLink& link)
+{
+	return mDistantRooms->openLink(link);
+}
+
 bool ChatLobbyWidget::showLobbyAnchor(ChatLobbyId id, QString anchor)
 {
 	QTreeWidgetItem *item = getTreeWidgetItem(id) ;
