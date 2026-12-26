@@ -59,16 +59,17 @@ public:
 
 	const RsDistantRoomId& roomId() const { return mRoomId; }
 	void setInfo(const RsDistantRoomInfo& info);
+	void fillRoomMenu(QMenu& menu);
 
 signals:
-	/// we left the room, or erased its history: the pane reads the rooms again
+	/// we left the room, or changed it: the pane reads the rooms again
 	void roomChanged();
 
 public slots:
 	void invite();
 	void leave();
 	void editSettings();
-	void eraseHistory();
+	void copyLink();
 
 protected:
 	void showEvent(QShowEvent* event) override;
@@ -117,10 +118,6 @@ private:
 
 	QLabel* mTitle;
 	QLabel* mStatus;
-	QPushButton* mInviteButton;
-	QPushButton* mSettingsButton;
-	QPushButton* mEraseButton;
-	QPushButton* mLeaveButton;
 	QTextBrowser* mHistory;
 	LineEditClear* mFilter;
 	RSTreeWidget* mMembers;

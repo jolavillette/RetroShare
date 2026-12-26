@@ -153,28 +153,6 @@ private:
 	RsDistantRoomId mRoomId;
 };
 
-/** Hands out the link of a public room. */
-class DistantRoomLinkDialog : public QDialog
-{
-	Q_OBJECT
-
-public:
-	DistantRoomLinkDialog( const RsDistantRoomId& roomId, const QString& roomName,
-	                       QWidget* parent = nullptr );
-
-private slots:
-	void copyLink();
-	void mailLink();
-
-private:
-	QString mRoomName;
-	QString mLink;
-	QPlainTextEdit* mText;
-	QLabel* mState;
-	QPushButton* mCopy;
-	QPushButton* mMail;
-};
-
 /**
  * Invites an identity: makes the invitation text, which the invitee needs to
  * join, and hands it over by copy or by mail.

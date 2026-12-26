@@ -41,6 +41,7 @@
 #include <QVBoxLayout>
 
 #include "gui/MainWindow.h"
+#include "gui/RetroShareLink.h"
 #include "gui/chat/DistantRoomDialogs.h"
 #include "gui/Identity/IdDialog.h"
 #include "gui/common/FilesDefs.h"
@@ -129,15 +130,6 @@ DistantRoomWidget::DistantRoomWidget(const RsDistantRoomId& roomId, QWidget* par
 	mStatus->setTextFormat(Qt::PlainText);
 	mStatus->setWordWrap(true);
 
-	mInviteButton = new QPushButton(tr("Invite..."), this);
-	mSettingsButton = new QPushButton(tr("Settings..."), this);
-	mEraseButton = new QPushButton(tr("Erase history"), this);
-	mLeaveButton = new QPushButton(tr("Leave"), this);
-	connect(mInviteButton, SIGNAL(clicked()), this, SLOT(invite()));
-	connect(mSettingsButton, SIGNAL(clicked()), this, SLOT(editSettings()));
-	connect(mEraseButton, SIGNAL(clicked()), this, SLOT(eraseHistory()));
-	connect(mLeaveButton, SIGNAL(clicked()), this, SLOT(leave()));
-
 	mHistory = new QTextBrowser(this);
 	mHistory->setOpenLinks(false);
 
@@ -204,19 +196,12 @@ DistantRoomWidget::DistantRoomWidget(const RsDistantRoomId& roomId, QWidget* par
 	connect(mInput, SIGNAL(returnPressed()), this, SLOT(sendMessage()));
 	connect(mSend, SIGNAL(clicked()), this, SLOT(sendMessage()));
 
-	QHBoxLayout* top = new QHBoxLayout;
-	top->addWidget(mTitle, 1);
-	top->addWidget(mInviteButton);
-	top->addWidget(mSettingsButton);
-	top->addWidget(mEraseButton);
-	top->addWidget(mLeaveButton);
-
 	QHBoxLayout* bottom = new QHBoxLayout;
 	bottom->addWidget(mInput, 1);
 	bottom->addWidget(mSend);
 
 	QVBoxLayout* layout = new QVBoxLayout(this);
-	layout->addLayout(top);
+	layout->addWidget(mTitle);
 	layout->addWidget(mStatus);
 	layout->addWidget(mSplitter, 1);
 	layout->addLayout(bottom);
@@ -346,11 +331,6 @@ void DistantRoomWidget::setInfo(const RsDistantRoomInfo& info)
 	else if(!info.mRemoved)
 		status << tr("%n member(s).", "", int(info.mMemberCount));
 	mStatus->setText(status.join(" "));
-
-	const bool admin = !info.mClosed && info.mOwnRole >= RsDistantRoomRole::ADMIN;
-	mInviteButton->setVisible(distantRoomMayInvite(info));
-	mSettingsButton->setVisible(admin);
-	mLeaveButton->setText(info.mClosed ? tr("Forget") : tr("Leave"));
 
 	const bool canPost = mayPost();
 	mInput->setEnabled(canPost);
@@ -617,38 +597,56 @@ void DistantRoomWidget::sendMessage()
 	});
 }
 
+void DistantRoomWidget::copyLink()
+{
+	const RsDistantRoomId roomId = mRoomId;
+	distantRoomsAsync(this, [roomId]()
+	{
+		std::string invitation;
+		if(!rsDistantRooms->inviteToRoom(roomId, RsGxsId(), invitation)) invitation.clear();
+		return invitation;
+	},
+	[](DistantRoomWidget* w, const std::string& invitation)
+	{
+		if(invitation.empty())
+		{
+			QMessageBox::warning(w, tr("Distant chat room"), tr("The link could not be made."));
+			return;
+		}
+		RSLinkClipboard::copyLinks(QList<RetroShareLink>() << RetroShareLink::createDistantRoom(
+		        QString::fromStdString(w->mRoomId.toStdString()), QString::fromUtf8(w->mInfo.mName.c_str()),
+		        QString::fromStdString(invitation)));
+	});
+}
+
+/// Rooms with roles: the invitation is for one identity
 void DistantRoomWidget::invite()
 {
-	const QString name = QString::fromUtf8(mInfo.mName.c_str());
-	if(mInfo.mPolicy.mPublic) DistantRoomLinkDialog(mRoomId, name, this).exec();
-	else InviteDistantRoomDialog(mRoomId, name, this).exec();
+	InviteDistantRoomDialog(mRoomId, QString::fromUtf8(mInfo.mName.c_str()), this).exec();
 	emit roomChanged();
+}
+
+/// The entries of this room in the context menu of the room list, as those of the normal chat rooms
+void DistantRoomWidget::fillRoomMenu(QMenu& menu)
+{
+	menu.addAction(FilesDefs::getIconFromQtResourcePath(":/icons/png/leave2.png"),
+	               mInfo.mClosed ? tr("Forget this room") : tr("Leave this room"), this, SLOT(leave()));
+	if(!mInfo.mPolicy.mPublic && !mInfo.mClosed && mInfo.mOwnRole >= RsDistantRoomRole::ADMIN)
+		menu.addAction(tr("Settings..."), this, SLOT(editSettings()));
+	if(!distantRoomMayInvite(mInfo)) return;
+
+	menu.addSeparator();
+	if(mInfo.mPolicy.mPublic)
+		menu.addAction(FilesDefs::getIconFromQtResourcePath(":/icons/png/copy.png"), tr("Copy RetroShare Link"),
+		               this, SLOT(copyLink()));
+	else
+		menu.addAction(tr("Invite..."), this, SLOT(invite()));
 }
 
 void DistantRoomWidget::editSettings()
 {
 	DistantRoomSettingsDialog dialog(mRoomId, mInfo.mPolicy, this);
 	if(dialog.exec() == QDialog::Accepted) emit roomChanged();
-}
-
-void DistantRoomWidget::eraseHistory()
-{
-	if(QMessageBox::question(this, tr("Erase history"),
-	                         tr("Erase the messages of this room kept on this node?"),
-	                         QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
-		return;
-
-	const RsDistantRoomId roomId = mRoomId;
-	distantRoomsAsync(this, [roomId]() { return rsDistantRooms->eraseRoomHistory(roomId); },
-	[](DistantRoomWidget* w, bool ok)
-	{
-		if(!ok) return;
-		w->mMessages.clear();
-		w->mHave.clear();
-		w->mLastRecvMs = 0;
-		w->renderMessages();
-		emit w->roomChanged();
-	});
 }
 
 void DistantRoomWidget::leave()

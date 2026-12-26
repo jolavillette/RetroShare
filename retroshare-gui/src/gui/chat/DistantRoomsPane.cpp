@@ -337,9 +337,7 @@ bool DistantRoomsPane::fillContextMenu(QTreeWidgetItem* item, QMenu& menu)
 		if(page)
 		{
 			menu.addSeparator();
-			if(distantRoomMayInvite(mRooms[id].info))
-				menu.addAction(tr("Invite..."), page, SLOT(invite()));
-			menu.addAction(tr("Leave this room"), page, SLOT(leave()));
+			page->fillRoomMenu(menu);
 		}
 	}
 	return true;
