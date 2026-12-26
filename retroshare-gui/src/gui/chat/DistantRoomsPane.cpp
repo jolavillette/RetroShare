@@ -323,24 +323,17 @@ bool DistantRoomsPane::showItem(QTreeWidgetItem* item)
 	return true;
 }
 
-bool DistantRoomsPane::fillContextMenu(QTreeWidgetItem* item, QMenu& menu)
+void DistantRoomsPane::fillContextMenu(QTreeWidgetItem* item, QMenu& menu)
 {
-	if(!mFolder || !item) return false;
-	if(item->type() != TYPE_ROOM_FOLDER && item->type() != TYPE_ROOM) return false;
+	if(!mFolder || !item) return;
 
-	addCreateActions(menu);
-
-	if(item->type() == TYPE_ROOM)
+	if(item->type() == TYPE_ROOM_FOLDER)
+		addCreateActions(menu);
+	else if(item->type() == TYPE_ROOM)
 	{
-		const RsDistantRoomId id = idOf(item);
-		DistantRoomWidget* page = pageOf(id);
-		if(page)
-		{
-			menu.addSeparator();
-			page->fillRoomMenu(menu);
-		}
+		DistantRoomWidget* page = pageOf(idOf(item));
+		if(page) page->fillRoomMenu(menu);
 	}
-	return true;
 }
 
 void DistantRoomsPane::addCreateActions(QMenu& menu)

@@ -635,7 +635,6 @@ void DistantRoomWidget::fillRoomMenu(QMenu& menu)
 		menu.addAction(tr("Settings..."), this, SLOT(editSettings()));
 	if(!distantRoomMayInvite(mInfo)) return;
 
-	menu.addSeparator();
 	if(mInfo.mPolicy.mPublic)
 		menu.addAction(FilesDefs::getIconFromQtResourcePath(":/icons/png/copy.png"), tr("Copy RetroShare Link"),
 		               this, SLOT(copyLink()));

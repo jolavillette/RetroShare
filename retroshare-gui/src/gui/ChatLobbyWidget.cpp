@@ -347,10 +347,7 @@ void ChatLobbyWidget::lobbyTreeWidgetCustomPopupMenu(QPoint)
 
 	QMenu contextMnu(this);
 
-	if (mDistantRooms->fillContextMenu(item, contextMnu)) {
-		contextMnu.exec(QCursor::pos());
-		return;
-	}
+	mDistantRooms->fillContextMenu(item, contextMnu);
 
 	if (item && item->type() == TYPE_FOLDER) {
 		QAction *action = contextMnu.addAction(FilesDefs::getIconFromQtResourcePath(IMAGE_CREATE), tr("Create chat room"), this, SLOT(createChatLobby()));

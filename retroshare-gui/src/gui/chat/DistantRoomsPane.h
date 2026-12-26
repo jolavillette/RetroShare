@@ -58,8 +58,8 @@ public:
 	bool showItem(QTreeWidgetItem* item);
 	/// Shows the room of a public room link, or asks to join it.
 	bool openLink(const RetroShareLink& link);
-	/// Fills menu for item; false if item is not one of ours.
-	bool fillContextMenu(QTreeWidgetItem* item, QMenu& menu);
+	/// Adds the actions of item to menu, nothing if item is not one of ours.
+	void fillContextMenu(QTreeWidgetItem* item, QMenu& menu);
 	/// Adds the create and join actions to menu.
 	void addCreateActions(QMenu& menu);
 	/// False when the core has no distant rooms service: the pane shows nothing.
