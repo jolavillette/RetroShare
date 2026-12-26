@@ -2738,7 +2738,7 @@ If connections through Tor fail, look in Tor's own log too.</string>
 </string>
          </property>
          <property name="text">
-          <string>&lt;p&gt;A relay helps two RetroShare users who cannot connect directly, for example because of their routers. This is not the relaying of anonymous tunnels, which is set in the first tab.&lt;/p&gt;
+          <string>&lt;p&gt;A relay helps two RetroShare users who cannot connect directly, for example because of their routers. This is not the relaying of anonymous tunnels, which has its own switch.&lt;/p&gt;
 &lt;p&gt;&lt;i&gt;Enable Relay Connections&lt;/i&gt;: your node relays others. You choose how much bandwidth to give to your friends, to the friends of your friends and to anybody else.&lt;/p&gt;
 &lt;p&gt;&lt;i&gt;Use Relay Servers&lt;/i&gt;: your node may use other nodes as relays.&lt;/p&gt;
 &lt;p&gt;A relay cannot read what it passes on: the two nodes it connects encrypt it.&lt;/p&gt;</string>
