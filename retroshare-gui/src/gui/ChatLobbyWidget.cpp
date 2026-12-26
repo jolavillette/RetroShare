@@ -474,10 +474,7 @@ void ChatLobbyWidget::lobbyTreeWidgetCustomPopupMenu(QPoint)
 
 	QMenu contextMnu(this);
 
-	if (mDistantRooms->fillContextMenu(item, contextMnu)) {
-		contextMnu.exec(QCursor::pos());
-		return;
-	}
+	mDistantRooms->fillContextMenu(item, contextMnu);
 
 	if (item && item->type() == TYPE_FOLDER) {
 		QAction *action = contextMnu.addAction(FilesDefs::getIconFromQtResourcePath(IMAGE_CREATE), tr("Create chat room"), this, SLOT(createChatLobby()));
@@ -1196,6 +1193,11 @@ void ChatLobbyWidget::subscribeChatLobbyAs()
 
     if(rsChats->joinVisibleChatLobby(id,gxs_id))
         ChatDialog::chatFriend(ChatId(id),true) ;
+}
+
+bool ChatLobbyWidget::openDistantRoomLink(const RetroShareLink& link)
+{
+	return mDistantRooms->openLink(link);
 }
 
 bool ChatLobbyWidget::showLobbyAnchor(ChatLobbyId id, QString anchor)

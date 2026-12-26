@@ -193,6 +193,7 @@ CertLinkDetails certLinkDetails(const QString& radix)
 
 #define CHAT_ROOM_NAME "name"
 #define CHAT_ROOM_ID   "id"
+#define CHAT_ROOM_INVITATION "invitation"	// public distant room only
 
 #define CIRCLE_NAME    "name"
 #define CIRCLE_ID      "id"
@@ -487,6 +488,7 @@ void RetroShareLink::fromUrl(const QUrl& url)
 		_type = TYPE_CHAT_ROOM;
 		_name = decodedQueryItemValue(urlQuery, CHAT_ROOM_NAME);
 		_hash = urlQuery.queryItemValue(CHAT_ROOM_ID);
+		_radix = decodedQueryItemValue(urlQuery, CHAT_ROOM_INVITATION);
 
 #ifdef DEBUG_RSLINK
 		std::cerr << "Got a chat room link!!" << std::endl;
@@ -792,6 +794,22 @@ RetroShareLink RetroShareLink::createChatRoom(const ChatId &chatId, const QStrin
 
 	link._name = name;
 	link._hash = QString::fromStdString(chatId.toStdString());
+
+	link._type = TYPE_CHAT_ROOM;
+
+	link.check();
+
+	return link;
+}
+
+RetroShareLink RetroShareLink::createDistantRoom(const QString& roomId, const QString& name, const QString& invitation)
+{
+	RetroShareLink link;
+	link.clear();
+
+	link._name = name;
+	link._hash = roomId;
+	link._radix = invitation;
 
 	link._type = TYPE_CHAT_ROOM;
 
@@ -1200,6 +1218,7 @@ QString RetroShareLink::toString() const
 			url.setHost(HOST_CHAT_ROOM);
 			urlQuery.addQueryItem(CHAT_ROOM_NAME, encodeItem(_name));
 			urlQuery.addQueryItem(CHAT_ROOM_ID, _hash);
+			if(!_radix.isEmpty()) urlQuery.addQueryItem(CHAT_ROOM_INVITATION, encodeItem(_radix));
 
 		break;
 
@@ -1915,6 +1934,18 @@ static void processList(const QStringList &list, const QString &textSingular, co
 #ifdef DEBUG_RSLINK
 				std::cerr << " RetroShareLink::process ChatRoom Request : name : " << link.name().toStdString() << ". id : " << link.hash().toStdString() << std::endl;
 #endif
+				if (!link.radix().isEmpty())
+				{
+					// a public distant room: shown if we are in it, else asked whether to join
+					MainWindow::showWindow(MainWindow::ChatLobby);
+					ChatLobbyWidget *chatPage = dynamic_cast<ChatLobbyWidget*>(MainWindow::getPage(MainWindow::ChatLobby));
+					if (chatPage && chatPage->openDistantRoomLink(link))
+						chatroomFound.append(link.name());
+					else
+						chatroomUnknown.append(link.name());
+					break;
+				}
+
 				ChatId chatId(link.id().toStdString());
 
 				if (chatId.isBroadcast())
