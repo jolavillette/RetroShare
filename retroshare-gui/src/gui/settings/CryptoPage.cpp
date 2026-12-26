@@ -115,7 +115,7 @@ void CryptoPage::exportProfile()
 {
     RsPgpId gpgId(rsPeers->getGPGOwnId());
 
-    QString fname = QFileDialog::getSaveFileName(this, tr("Export Identity"), "", tr("RetroShare Identity files (*.asc)"));
+    QString fname = QFileDialog::getSaveFileName(this, tr("Export profile"), "", tr("RetroShare profile files (*.asc)"));
 
     if (fname.isNull())
         return;
@@ -123,9 +123,9 @@ void CryptoPage::exportProfile()
     if (fname.right(4).toUpper() != ".ASC") fname += ".asc";
 
     if (RsAccounts::ExportIdentity(fname.toUtf8().constData(), gpgId))
-        QMessageBox::information(this, tr("Identity saved"), tr("Your identity was successfully saved\nIt is encrypted\n\nYou can now copy it to another computer\nand use the import button to load it"));
+        QMessageBox::information(this, tr("Profile saved"), tr("Your profile was successfully saved\nIt is encrypted\n\nYou can now copy it to another computer\nand use the import button to load it"));
     else
-        QMessageBox::information(this, tr("Identity not saved"), tr("Your identity was not saved. An error occurred."));
+        QMessageBox::information(this, tr("Profile not saved"), tr("Your profile was not saved. An error occurred."));
 }
 
 void CryptoPage::showEvent ( QShowEvent * /*event*/ )
