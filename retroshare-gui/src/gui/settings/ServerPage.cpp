@@ -1613,13 +1613,10 @@ void ServerPage::saveAddressesHiddenNode()
 void ServerPage::updateOutProxyIndicator()
 {
     MainWindow::getInstance()->torstatusReset();
-    QTcpSocket socket ;
 
     // Tor
-    socket.connectToHost(ui.hiddenpage_proxyAddress_tor->text(),ui.hiddenpage_proxyPort_tor->text().toInt());
-    if(socket.waitForConnected(500))
+    if(RsNetUtil::tcpServerAnswers(ui.hiddenpage_proxyAddress_tor->text(),ui.hiddenpage_proxyPort_tor->text().toInt(),500))
     {
-        socket.disconnectFromHost();
         ui.iconlabel_tor_outgoing->setPixmap(FilesDefs::getPixmapFromQtResourcePath(ICON_STATUS_OK)) ;
         ui.iconlabel_tor_outgoing->setToolTip(tr("Proxy seems to work.")) ;
         ui.label_tor_outgoing->setText(tr("Tor outgoing Okay")) ;
@@ -1639,7 +1636,6 @@ void ServerPage::updateOutProxyIndicator()
 		rsAutoProxyMonitor::taskSync(autoProxyType::I2PSAM3, autoProxyTask::status, &ss);
 		if(ss.state == samStatus::samState::online)
 		{
-			socket.disconnectFromHost();
 			ui.iconlabel_i2p_outgoing->setPixmap(FilesDefs::getPixmapFromQtResourcePath(ICON_STATUS_OK)) ;
 			ui.iconlabel_i2p_outgoing->setToolTip(tr("Proxy seems to work.")) ;
 			ui.label_i2p_outgoing->setText(tr("I2P outgoing Okay")) ;
@@ -1653,10 +1649,8 @@ void ServerPage::updateOutProxyIndicator()
 	}
 	else
 	{
-		socket.connectToHost(ui.hiddenpage_proxyAddress_i2p->text(),ui.hiddenpage_proxyPort_i2p->text().toInt());
-		if(socket.waitForConnected(500))
+		if(RsNetUtil::tcpServerAnswers(ui.hiddenpage_proxyAddress_i2p->text(),ui.hiddenpage_proxyPort_i2p->text().toInt(),500))
 		{
-			socket.disconnectFromHost();
 			ui.iconlabel_i2p_outgoing->setPixmap(FilesDefs::getPixmapFromQtResourcePath(ICON_STATUS_OK)) ;
 			ui.iconlabel_i2p_outgoing->setToolTip(tr("Proxy seems to work.")) ;
 			ui.label_i2p_outgoing->setText(tr("I2P outgoing Okay")) ;
@@ -1668,10 +1662,8 @@ void ServerPage::updateOutProxyIndicator()
 			ui.label_i2p_outgoing->setText(tr("I2P proxy is not enabled")) ;
 		}
 	}
-	socket.connectToHost(ui.hiddenpage_proxyAddress_i2p_2->text(), 7656);
-	if(true == (mSamAccessible = socket.waitForConnected(1000)))
+	if(true == (mSamAccessible = RsNetUtil::tcpServerAnswers(ui.hiddenpage_proxyAddress_i2p_2->text(), 7656, 1000)))
     {
-        socket.disconnectFromHost();
         ui.iconlabel_i2p_outgoing_2->setPixmap(FilesDefs::getPixmapFromQtResourcePath(ICON_STATUS_OK)) ;
 		ui.iconlabel_i2p_outgoing_2->setToolTip(tr("SAMv3 is running and accessible")) ;
     }
