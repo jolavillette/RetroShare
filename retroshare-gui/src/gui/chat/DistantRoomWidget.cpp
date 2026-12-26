@@ -56,8 +56,9 @@ const int COLUMN_TUNNEL = 3;	/// a tunnel links this node to the member
 const int ROLE_MEMBER_ID = Qt::UserRole + 1;
 const int ROLE_SORT      = Qt::UserRole + 2;
 
-/// as in the normal chat rooms, in seconds: online but silent for longer is inactive
-const rstime_t TIME_TO_INACTIVITY = 60 * 5;
+/// silent for longer, in seconds, as in the normal chat rooms
+const rstime_t TIME_TO_IDLE = 60 * 5;	/// yellow bullet
+const rstime_t TIME_TO_INACTIVITY = 60 * 10;	/// grey bullet
 const qint64 PRESENCE_REFRESH_MS = 10 * 1000;
 
 QString shortId(const RsGxsId& id)
@@ -181,10 +182,12 @@ void DistantRoomWidget::restoreLayout()
 	mLayoutByCode = true;
 	Settings->beginGroup(QString("DistantRoomWidget"));
 	mSplitter->restoreState(Settings->value("splitter").toByteArray());
-	if(mMembers->header()->restoreState(Settings->value("memberList").toByteArray()))
+	// A layout saved before the tunnel column existed has one column less: recent
+	// Qt versions then compute a wrong header length, and the last columns can no
+	// longer be resized with the mouse.
+	if(Settings->value("tunnelColumn", false).toBool()
+	        && mMembers->header()->restoreState(Settings->value("memberList").toByteArray()))
 		mRoleWidthSet = true;
-	// a layout saved before the tunnel column existed
-	if(!Settings->value("tunnelColumn", false).toBool()) mMembers->resizeColumnToContents(COLUMN_TUNNEL);
 	Settings->endGroup();
 	// the state may come from a page where other columns are hidden
 	if(mHaveInfo)
@@ -380,7 +383,7 @@ QList<QTreeWidgetItem*> DistantRoomWidget::memberItems() const
 }
 
 /* The bullets of the normal chat rooms: blue for us, green online, yellow online
- * but silent for a while, grey away. */
+ * but silent for a while, grey away or silent for long; the tooltip tells which. */
 void DistantRoomWidget::updatePresence()
 {
 	const bool mesh = mInfo.mPolicy.mRouting == RsDistantRoomRouting::MESH;
@@ -404,12 +407,14 @@ void DistantRoomWidget::updatePresence()
 		if(online && (was == mWasOnline.end() ? mPresenceKnown : !was->second)) mLastActive[m.mId] = now;
 		mWasOnline[m.mId] = online;
 		const auto last = mLastActive.find(m.mId);
-		const bool active = last != mLastActive.end() && last->second + TIME_TO_INACTIVITY >= now;
+		const rstime_t since = last != mLastActive.end() ? now - last->second : TIME_TO_INACTIVITY + 1;
+		const bool active = since <= TIME_TO_IDLE;
+		const bool inactive = since > TIME_TO_INACTIVITY;	// or nothing seen from it yet
 
 		item->setIcon(COLUMN_PRESENCE, FilesDefs::getIconFromQtResourcePath(
-		                  own ? ":/icons/bullet_blue_128.png" : !online ? ":/icons/bullet_grey_128.png"
+		                  own ? ":/icons/bullet_blue_128.png" : !online || inactive ? ":/icons/bullet_grey_128.png"
 		                      : active ? ":/icons/bullet_green_128.png" : ":/icons/bullet_yellow_128.png"));
-		item->setData(COLUMN_PRESENCE, ROLE_SORT, own ? 0 : !online ? 3 : active ? 1 : 2);
+		item->setData(COLUMN_PRESENCE, ROLE_SORT, own ? 0 : !online ? 4 : inactive ? 3 : active ? 1 : 2);
 		QString tip = own ? tr("You") : !online ? tr("Away") : active ? tr("Online") : tr("Online, inactive for a while");
 		if(!own && last != mLastActive.end())
 			tip += "\n" + tr("Last activity: %1").arg(
