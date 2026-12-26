@@ -35,12 +35,26 @@ class QWidget;
  * While it is on, nothing of the classic interface shows: its main window and its tray icon are hidden,
  * its notifications (toasters) are off and chat windows no longer open by themselves. The choice is saved
  * and applies at the next start.
+ *
+ * RS_SIMPLE_UI: it is in the program. With RS_SIMPLE_FIRST_START it is as above. Without, it is a trial for a node that
+ * exists already: it is opened from Preferences > Appearance, changes no setting of the node, leaves the tray icon, the
+ * notifications and the chat windows as they are, and RetroShare starts in the classic interface again.
  */
-#ifdef RS_SIMPLE_FIRST_START
+#ifdef RS_SIMPLE_UI
 class SimpleUi
 {
 public:
-	/// True while the simple interface replaces the classic one.
+	/// A trial beside the classic interface, see above.
+	static constexpr bool trial()
+	{
+#ifdef RS_SIMPLE_FIRST_START
+		return false;
+#else
+		return true;
+#endif
+	}
+
+	/// True while the simple interface replaces the classic one. Never during a trial: nothing is turned off then.
 	static bool active();
 
 	/// Whether the user chose the simple interface last time (read at startup).
@@ -98,7 +112,7 @@ public:
 	static void showStart(bool new_profile, const QWidget *place);
 	static void torReady();
 
-	/// Follows a channel and asks friends for one year of its posts. Blocking: not on the GUI thread.
+	/// Follows a channel and asks friends for one year of its posts (trial: the usual period). Blocking: not on the GUI thread.
 	static void followChannel(const RsGxsGroupId& id);
 
 private:
