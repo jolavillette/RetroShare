@@ -111,6 +111,15 @@ NewsFeed::NewsFeed(QWidget *parent) : MainPage(parent), ui(new Ui::NewsFeed),
 		instance = this;
 	}
 
+	/* Plugins keep their own news until feedItem() is called */
+	for (int i = 0; i < rsPlugins->nbPlugins(); ++i) {
+		RsPlugin *rsPlugin = rsPlugins->plugin(i);
+		FeedNotify *feedNotify = rsPlugin ? rsPlugin->qt_feedNotify() : nullptr;
+		if (feedNotify) {
+			connect(feedNotify, &FeedNotify::feedItemsPending, this, [this, feedNotify]() { addPluginFeedItems(feedNotify); });
+		}
+	}
+
 	ui->feedWidget->enableRemove(true);
 
 	ui->sortComboBox->addItem(tr("Newest on top"), Qt::DescendingOrder);
@@ -733,6 +742,17 @@ void NewsFeed::addFeedItem(FeedItem *item)
 
 	ui->feedWidget->addFeedItem(item, ROLE_RECEIVED, QDateTime::currentDateTime());
 	sendNewsFeedChanged();
+}
+
+void NewsFeed::addPluginFeedItems(FeedNotify *feedNotify)
+{
+	if (!feedNotify->notifyEnabled()) {
+		return;
+	}
+
+	while (FeedItem *item = feedNotify->feedItem(this)) {
+		addFeedItem(item);
+	}
 }
 
 void NewsFeed::addFeedItemIfUnique(FeedItem *item, bool replace)
