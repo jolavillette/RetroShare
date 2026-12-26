@@ -19,13 +19,16 @@
  *******************************************************************************/
 #pragma once
 
+#include <map>
 #include <set>
 #include <utility>
 #include <vector>
 
+#include <QList>
 #include <QWidget>
 
 #include "retroshare/rsdistantrooms.h"
+#include "util/FontSizeHandler.h"
 
 class QLabel;
 class QLineEdit;
@@ -34,6 +37,7 @@ class QSplitter;
 class QTextBrowser;
 class QTimer;
 class QTreeWidget;
+class QTreeWidgetItem;
 class RSTreeWidgetItemCompareRole;
 
 /**
@@ -75,6 +79,9 @@ private slots:
 private:
 	void restoreLayout();
 	void updateMembers();
+	void updatePresence();
+	void updateAvatars();
+	QList<QTreeWidgetItem*> memberItems() const;
 	void renderMessages();
 	QString authorName(const RsDistantRoomMessage& msg) const;
 	bool mayPost() const;
@@ -89,6 +96,10 @@ private:
 
 	std::vector<RsDistantRoomMessage> mMessages;	/// sorted by send time
 	std::set<std::pair<RsGxsId, uint64_t> > mHave;	/// (author, counter) of mMessages
+	std::map<RsGxsId, rstime_t> mLastActive;	/// last message, or return, of each member, in seconds
+	std::map<RsGxsId, bool> mWasOnline;	/// presence last shown
+	bool mPresenceKnown = false;		/// the members were shown once: a new one has just joined
+	qint64 mPresenceShownMs = 0;
 	rstime_t mLastRecvMs;
 	bool mFetching;
 	bool mFetchedOnce;
@@ -109,4 +120,5 @@ private:
 	QLineEdit* mInput;
 	QPushButton* mSend;
 	QTimer* mTimer;
+	FontSizeHandler mFontSizeHandler;
 };
