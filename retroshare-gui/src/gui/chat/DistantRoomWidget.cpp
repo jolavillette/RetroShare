@@ -433,8 +433,9 @@ void DistantRoomWidget::sendMessage()
 
 void DistantRoomWidget::invite()
 {
-	InviteDistantRoomDialog dialog(mRoomId, QString::fromUtf8(mInfo.mName.c_str()), this);
-	dialog.exec();
+	const QString name = QString::fromUtf8(mInfo.mName.c_str());
+	if(mInfo.mPolicy.mPublic) DistantRoomLinkDialog(mRoomId, name, this).exec();
+	else InviteDistantRoomDialog(mRoomId, name, this).exec();
 	emit roomChanged();
 }
 

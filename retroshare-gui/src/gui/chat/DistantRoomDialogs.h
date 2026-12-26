@@ -36,6 +36,7 @@ class QPushButton;
 class QSpinBox;
 class FriendSelectionWidget;
 class GxsIdChooser;
+class RetroShareLink;
 
 /**
  * The object the distant rooms calls run on: one thread for all of them,
@@ -120,23 +121,58 @@ private:
 	RsDistantRoomId mRoomId;
 };
 
-/** Joins a room with the invitation text made for one of our identities. */
+/**
+ * Joins a room: a public one with its link, another one with the invitation text
+ * made for one of our identities.
+ */
 class JoinDistantRoomDialog : public QDialog
 {
 	Q_OBJECT
 
 public:
-	explicit JoinDistantRoomDialog(QWidget* parent = nullptr);
+	/// link: the room to join; nullptr asks for the link or the invitation
+	explicit JoinDistantRoomDialog(QWidget* parent = nullptr, const RetroShareLink* link = nullptr);
 	const RsDistantRoomId& roomId() const { return mRoomId; }
 
 public slots:
 	void accept() override;
 
+private slots:
+	void textChanged();
+
 private:
+	/// The invitation of a public room: the one of the link opened or pasted; empty if none.
+	QString publicInvitation() const;
+
+	QString mLinkInvitation;
 	QPlainTextEdit* mText;
+	QLabel* mOwnIdLabel;
+	GxsIdChooser* mOwnId;
 	QLabel* mState;
 	QDialogButtonBox* mButtons;
 	RsDistantRoomId mRoomId;
+};
+
+/** Hands out the link of a public room. */
+class DistantRoomLinkDialog : public QDialog
+{
+	Q_OBJECT
+
+public:
+	DistantRoomLinkDialog( const RsDistantRoomId& roomId, const QString& roomName,
+	                       QWidget* parent = nullptr );
+
+private slots:
+	void copyLink();
+	void mailLink();
+
+private:
+	QString mRoomName;
+	QString mLink;
+	QPlainTextEdit* mText;
+	QLabel* mState;
+	QPushButton* mCopy;
+	QPushButton* mMail;
 };
 
 /**

@@ -33,6 +33,7 @@
 
 #include "gui/chat/DistantRoomDialogs.h"
 #include "gui/chat/DistantRoomWidget.h"
+#include "gui/RetroShareLink.h"
 #include "gui/common/RSTreeWidgetItem.h"
 
 namespace
@@ -92,13 +93,13 @@ QWidget* DistantRoomsPane::folderPage()
 	mFolderPage = new QWidget;
 	QLabel* text = new QLabel(tr(
 	        "<h3>Distant chat rooms</h3>"
-	        "<p>Group conversations that only their members read. The messages travel through encrypted "
+	        "<p>Public rooms between people who need not be friends. The messages travel through encrypted "
 	        "tunnels, so the friends who are not members only relay what they cannot read. Every message is "
 	        "signed by its author: nobody can forge or change it.</p>"
 	        "<p>A room lives among its members: each one links to a few others, they pass "
 	        "the messages on and bring them to those who were away. It lives as long as one member is online.</p>"
-	        "<p>Nobody owns a room. Every member can bring someone in, by inviting one of their identities: "
-	        "the invitation is a text to send them, by mail for instance, and they join the room with it.</p>"), mFolderPage);
+	        "<p>Nobody owns a room. Every member can invite others with the link of the room: whoever has the "
+	        "link can join. Send it to someone, or publish it in a forum or a channel.</p>"), mFolderPage);
 	text->setWordWrap(true);
 
 	QPushButton* create = new QPushButton(tr("Create distant chat room"), mFolderPage);
@@ -352,6 +353,21 @@ void DistantRoomsPane::createRoom()
 {
 	CreateDistantRoomDialog dialog(qobject_cast<QWidget*>(parent()));
 	if(dialog.exec() == QDialog::Accepted) selectWhenListed(dialog.roomId());
+}
+
+bool DistantRoomsPane::openLink(const RetroShareLink& link)
+{
+	if(!isActive()) return false;
+
+	const RsDistantRoomId id(link.hash().toStdString());
+	if(!id.isNull() && mRooms.count(id))
+	{
+		selectWhenListed(id);
+		return true;
+	}
+	JoinDistantRoomDialog dialog(qobject_cast<QWidget*>(parent()), &link);
+	if(dialog.exec() == QDialog::Accepted) selectWhenListed(dialog.roomId());
+	return true;
 }
 
 void DistantRoomsPane::joinRoom()
