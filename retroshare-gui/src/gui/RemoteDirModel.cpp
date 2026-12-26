@@ -1104,6 +1104,9 @@ Qt::ItemFlags RetroshareDirModel::flags( const QModelIndex & index ) const
 /* Callback from Core*/
 void RetroshareDirModel::preMods()
 {
+    if(mUpdating)
+        return ;	// a reset is already open: postMods() ends it
+
     mUpdating = true ;
 
 	beginResetModel();
@@ -1115,6 +1118,12 @@ void RetroshareDirModel::preMods()
 /* Callback from Core*/
 void RetroshareDirModel::postMods()
 {
+    // The library also says that our own list was updated without saying first
+    // that it was being processed (every 20 s, see p3FileDatabase::tick()): the
+    // reset begins here then, so that each end has its beginning.
+    if(!mUpdating)
+        beginResetModel();
+
     mUpdating = false ;
 #ifdef RDM_DEBUG
 	std::cerr << "RetroshareDirModel::postMods()" << std::endl;
@@ -1136,8 +1145,13 @@ void FlatStyle_RDM::postMods()
     bool transition_to_unfiltered = (was_filtered && !is_filtered);
     was_filtered = is_filtered;
 
+    // The reset opened by preMods() ends here when the list is not rebuilt now
+    // (rebuilt at most every FLAT_VIEW_MIN_DELAY_BETWEEN_UPDATES, or when the
+    // page is shown); updateRefs() ends it otherwise.
     if(!is_filtered && !transition_to_unfiltered && _last_update + FLAT_VIEW_MIN_DELAY_BETWEEN_UPDATES > now)
     {
+        if(mUpdating)
+            RetroshareDirModel::postMods() ;
         return ;
     }
 
@@ -1155,7 +1169,12 @@ void FlatStyle_RDM::postMods()
         QTimer::singleShot(100,this,SLOT(updateRefs())) ;
     }
 	else
+	{
 		_needs_update = true ;
+
+		if(mUpdating)
+			RetroshareDirModel::postMods() ;
+	}
 }
 
 bool RetroshareDirModel::requestDirDetails(void *ref, bool remote,DirDetails& d) const
