@@ -22,6 +22,7 @@
  *******************************************************************************/
 
 #include <QBuffer>
+#include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
 #include <QFileOpenEvent>
@@ -76,6 +77,7 @@ RsGUIConfigOptions RsApplication::options;
 static Log::LogLevel sGuiLogLevel = Log::Off;
 QDateTime          RsApplication::mStartupTime;
 QLocalServer*      RsApplication::localServer;
+QString            RsApplication::_localServerName;
 
 /* The answer to arguments sent by another process. */
 static const char ARGS_ACK[] = "RSOK";
@@ -270,7 +272,7 @@ RsApplication::RsApplication(const RsGUIConfigOptions& conf)
 
     // clear out any old arguments (race condition?)
     QSharedMemory newArgs;
-    newArgs.setKey(QString(TARGET) + "_newArgs");
+    newArgs.setKey(localServerName() + "_newArgs");
     if(newArgs.attach(QSharedMemory::ReadWrite))
         newArgs.detach();
 
@@ -444,7 +446,7 @@ void RsApplication::readArgs(QLocalSocket *socket)
 void RsApplication::readSharedArgs()
 {
 	QSharedMemory newArgs;
-	newArgs.setKey(QString(TARGET) + "_newArgs");
+	newArgs.setKey(localServerName() + "_newArgs");
 
 	// Nothing there: the sender only checks that this process runs.
 	if(!newArgs.attach())
@@ -1206,10 +1208,26 @@ bool RsApplication::decodeArgs(QIODevice *device, QStringList& args)
 	return in.status() == QDataStream::Ok && marker == ARGS_MARKER && readStringList(in, args);
 }
 
+void RsApplication::setLocalServerName(const std::string& baseDir)
+{
+	QString dir = QString::fromUtf8((baseDir.empty() ? RsAccounts::ConfigDirectory() : baseDir).c_str());
+	dir = QDir::cleanPath(QDir(dir).absolutePath());
+#ifdef Q_OS_WIN
+	dir = dir.toLower();	// the same folder, however its name is written
+#endif
+	_localServerName = QString(TARGET) + "-"
+	        + QString::fromLatin1(QCryptographicHash::hash(dir.toUtf8(), QCryptographicHash::Sha1).toHex().left(12));
+}
+
+QString RsApplication::localServerName()
+{
+	return _localServerName.isEmpty() ? QString(TARGET) : _localServerName;
+}
+
 RsApplication::SendResult RsApplication::sendArgs(const QStringList& args, int timeout_ms)
 {
 	QLocalSocket socket;
-	socket.connectToServer(QString(TARGET));
+	socket.connectToServer(localServerName());
 
 	if(!socket.waitForConnected(1000))
 		return SEND_NOBODY;
@@ -1286,7 +1304,7 @@ bool RsApplication::loadCertificate(const RsPeerId &accountId, bool autoLogin)
 bool RsApplication::updateLocalServer()
 {
 	if (localServer) {
-		QString serverName = QString(TARGET);
+		QString serverName = localServerName();
 		if (Settings->getUseLocalServer()) {
 			if (localServer->isListening())
 				return true;
