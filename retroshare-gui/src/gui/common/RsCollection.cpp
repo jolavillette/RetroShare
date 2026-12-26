@@ -116,7 +116,7 @@ void RsCollection::merge_in(const QString& fname,uint64_t size,const RsFileHash&
 }
 void RsCollection::merge_in(const RsFileTree& tree, RsFileTree::DirIndex parent_index)
 {
-    recursMergeTree(mFileTree->root(),tree,tree.directoryData(parent_index)) ;
+    recursMergeTree(parent_index,tree,tree.directoryData(tree.root())) ;
 }
 
 void RsCollection::recursMergeTree(RsFileTree::DirIndex parent,const RsFileTree& tree,const RsFileTree::DirData& dd)
