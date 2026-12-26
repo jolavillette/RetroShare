@@ -63,7 +63,7 @@ settings::PluginsPage::PluginsPage(QWidget * parent, Qt::WindowFlags flags)
                                                    short_status_string = tr("[disabled]");
 															  break ;
 
-				 case PLUGIN_STATUS_MISSING_API:   status_string = tr("No API number supplied. Please read plugin development manual.") ;
+				 case PLUGIN_STATUS_MISSING_API:   status_string = tr("This plugin does not say which RetroShare version it was built for, so it cannot be loaded.") ;
                                                    short_status_string = tr("[loading problem]");
 															  break ;
 
@@ -71,7 +71,7 @@ settings::PluginsPage::PluginsPage(QWidget * parent, Qt::WindowFlags flags)
                                                    short_status_string = tr("[wrong API version]");
 															  break ;
 
-				 case PLUGIN_STATUS_MISSING_SVN:   status_string = tr("No SVN number supplied. Please read plugin development manual.") ;
+				 case PLUGIN_STATUS_MISSING_SVN:   status_string = tr("This plugin does not say which RetroShare version it was built for, so it cannot be loaded.") ;
                                                    short_status_string = tr("[loading problem]");
 															  break ;
 

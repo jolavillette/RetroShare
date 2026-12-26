@@ -393,7 +393,7 @@ void TurtleRouterDialog::updateTunnelRequests(	const std::vector<std::vector<std
 	}
 
 	if (tunnel_reqs_info.size() > 50)
-		top_level_t_requests->setText(0, tr("Tunnel requests") + " (" + tr("last 50 received TRs out of %1").arg(tunnel_reqs_info.size()) + ")");
+		top_level_t_requests->setText(0, tr("Tunnel requests") + " (" + tr("last 50 tunnel requests received, out of %1").arg(tunnel_reqs_info.size()) + ")");
 	else
 		top_level_t_requests->setText(0, tr("Tunnel requests") + " (" + QString::number(tunnel_reqs_info.size()) + ")");
 
