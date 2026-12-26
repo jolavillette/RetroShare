@@ -261,7 +261,7 @@ private:
 	QWidget *mSeasonButtons;
 	QPushButton *mGetSeason;
 	QTreeWidget *mEpisodes;	// in place of mResults for a series
-	QString mKind;	// "all", "films", "series", "music" or "other"
+	QString mKind;	// "all", "films", "series", "music", "software", "games" or "other"
 	bool mAllFiles;	// every file with the words, whatever the kind
 	std::vector<Film> mFilms;
 	std::vector<SimpleMusic::Copy> mCopies;	// of the album shown: the files that were made together, the best first
@@ -446,9 +446,11 @@ public:
 
 protected:
 	void showEvent(QShowEvent *event) override;
+	bool eventFilter(QObject *object, QEvent *event) override;
 
 private slots:
 	void refresh();
+	void showButtons();
 	void toggleFollow();
 	void selectionChanged();
 	void categoryChanged(int index);
@@ -465,6 +467,7 @@ private:
 	QLabel *mInfo;
 	QTimer *mTimer;
 	QTimer *mSoon;
+	QTimer *mButtonsTimer;	// the buttons of the rows on screen, shortly after a scroll or a resize
 	RsEventsHandlerId_t mEventHandlerId;
 	bool mLoading;
 	bool mAgain;
@@ -521,6 +524,7 @@ private slots:
 	void showPage(int row);
 	void showChannel(const QString& id);
 	void backToClassic();
+	void quit();
 	void countDownloads();
 
 private:
