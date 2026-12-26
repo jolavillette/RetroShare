@@ -104,6 +104,9 @@ QString FeedReaderStringDefs::errorString(RsFeedReaderErrorState errorState, con
 	case RS_FEED_ERRORSTATE_DOWNLOAD_BLOCKED:
 		errorText = QApplication::translate("FeedReaderStringDefs", "Download blocked");
 		break;
+	case RS_FEED_ERRORSTATE_DOWNLOAD_PROXY_MISSING:
+		errorText = QApplication::translate("FeedReaderStringDefs", "Not downloaded: your node is hidden and no proxy is set, the site would see your IP address. Set a proxy in the options of the feed reader or of this feed");
+		break;
 
 	/* process */
 	case RS_FEED_ERRORSTATE_PROCESS_INTERNAL_ERROR:

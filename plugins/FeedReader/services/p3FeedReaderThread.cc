@@ -315,6 +315,10 @@ RsFeedReaderErrorState p3FeedReaderThread::download(const RsFeedReaderFeed &feed
 	content.clear();
 	errorString.clear();
 
+	if (CURLWrapper::isProxyMissing(getProxyForFeed(feed), feed.url)) {
+		return RS_FEED_ERRORSTATE_DOWNLOAD_PROXY_MISSING;
+	}
+
 	RsFeedReaderErrorState result;
 
 	std::string proxy = getProxyForFeed(feed);
@@ -1168,6 +1172,10 @@ RsFeedReaderErrorState p3FeedReaderThread::processMsg(const RsFeedReaderFeed &fe
 
 	std::string url = baseLink;
 	if (feed.flag & RS_FEED_FLAG_SAVE_COMPLETE_PAGE) {
+		if (CURLWrapper::isProxyMissing(proxy, msg->link)) {
+			return RS_FEED_ERRORSTATE_DOWNLOAD_PROXY_MISSING;
+		}
+
 #ifdef FEEDREADER_DEBUG
 		std::cerr << "p3FeedReaderThread::processMsg - feed " << feed.feedId << " (" << feed.name << ") download page " << msg->link << std::endl;
 #endif
