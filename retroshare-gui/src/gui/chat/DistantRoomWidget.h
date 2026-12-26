@@ -23,9 +23,11 @@
 #include <utility>
 #include <vector>
 
+#include <QList>
 #include <QWidget>
 
 #include "retroshare/rsdistantrooms.h"
+#include "util/FontSizeHandler.h"
 
 class QLabel;
 class QLineEdit;
@@ -34,6 +36,7 @@ class QSplitter;
 class QTextBrowser;
 class QTimer;
 class QTreeWidget;
+class QTreeWidgetItem;
 class RSTreeWidgetItemCompareRole;
 
 /**
@@ -75,6 +78,9 @@ private slots:
 private:
 	void restoreLayout();
 	void updateMembers();
+	void updatePresence();
+	void updateAvatars();
+	QList<QTreeWidgetItem*> memberItems() const;
 	void renderMessages();
 	QString authorName(const RsDistantRoomMessage& msg) const;
 	bool mayPost() const;
@@ -109,4 +115,5 @@ private:
 	QLineEdit* mInput;
 	QPushButton* mSend;
 	QTimer* mTimer;
+	FontSizeHandler mFontSizeHandler;
 };
