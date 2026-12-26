@@ -635,7 +635,7 @@ public:
 				QFileInfo file;
 
 				if (info.downloadStatus == FT_STATE_COMPLETE)
-					file = QFileInfo(QString::fromUtf8(info.path.c_str()), QString::fromUtf8(info.fname.c_str()));
+					file = QFileInfo(QString::fromUtf8(info.path.c_str()));	// the core gives the full path of a completed file
 				else
 					file = QFileInfo(partialsDir, QString::fromUtf8(info.hash.toStdString().c_str()));
 
