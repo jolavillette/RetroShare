@@ -29,6 +29,7 @@
 #include "gui/gxs/GxsIdTreeWidgetItem.h"
 #include "util/qtthreadsutils.h"
 #include "util/DateTime.h"
+#include "util/EmojiImages.h"
 
 #include <QAbstractTextDocumentLayout>
 #include <QApplication>
@@ -115,7 +116,7 @@ public:
         const QRect r = option.rect.adjusted(0,0,-option.decorationSize.width(),0);
 
         QTextDocument td ;
-        td.setHtml("<html>"+index.data(Qt::DisplayRole).toString()+"</html>");
+        td.setHtml("<html>"+EmojiImages::replaceMissing(index.data(Qt::DisplayRole).toString())+"</html>");
         td.setTextWidth(r.width());
         QSizeF s = td.documentLayout()->documentSize();
 
