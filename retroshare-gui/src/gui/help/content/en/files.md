@@ -51,7 +51,7 @@ Each shared directory has three independent permissions:
 - **Browsable**: your friends, or only the groups of friends you choose, see
   the directory and its content in their **Friends files** tab, and find it
   with the **Browsable files** search.
-- **Anonymous search**: the files of the directory answer the **Distant**
+- **Anonymous search**: the files of the directory answer the **Distant files**
   searches made by anybody in the network. The person who searches does not
   learn who you are.
 - **Anonymous download**: the files can be downloaded through anonymous
