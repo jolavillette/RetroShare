@@ -31,10 +31,16 @@
 #include "util/RsQtVersion.h"
 #include "util/DateTime.h"
 
+#include <QTextDocument>
 #include <QMenu>
+#include <QMouseEvent>
+#include <QTimer>
 #include <QToolButton>
 #include <QScreen>
+#include <QHash>
+#include <QSet>
 
+#include <algorithm>
 #include <stdint.h>
 
 Q_GUI_EXPORT int qt_defaultDpi();
@@ -51,7 +57,8 @@ Q_GUI_EXPORT int qt_defaultDpi();
 #define FILTER_DESC_INDEX  1
 
 GroupTreeWidget::GroupTreeWidget(QWidget *parent) :
-		QWidget(parent), ui(new Ui::GroupTreeWidget)
+		QWidget(parent), mNameColumnByUser(false), mHeaderMouseDown(false), mFittingNameColumn(false),
+		mFitNameColumnPending(false), ui(new Ui::GroupTreeWidget)
 {
 	ui->setupUi(this);
 
@@ -79,6 +86,7 @@ GroupTreeWidget::GroupTreeWidget(QWidget *parent) :
 	/* Add own item delegate */
 	RSElidedItemDelegate *itemDelegate = new RSElidedItemDelegate(this);
 	itemDelegate->setSpacing(QSize(W/2, H/4));
+	itemDelegate->setOnlyPlainText(true);
 	ui->treeWidget->setItemDelegate(itemDelegate);
 
 	/* Set compare role for each column */
@@ -120,24 +128,37 @@ GroupTreeWidget::GroupTreeWidget(QWidget *parent) :
 	/* Set header resize modes and initial section sizes */
 	QHeaderView *header = ui->treeWidget->header ();
 	header->setStretchLastSection(true);
-	QHeaderView_setSectionResizeModeColumn(header, GTW_COLUMN_NAME, QHeaderView::Interactive);
-	header->resizeSection(GTW_COLUMN_NAME, 40*W) ;
-	QHeaderView_setSectionResizeModeColumn(header, GTW_COLUMN_UNREAD, QHeaderView::Interactive);
-	header->resizeSection(GTW_COLUMN_UNREAD, 3*W+4) ;
-	QHeaderView_setSectionResizeModeColumn(header, GTW_COLUMN_POSTS, QHeaderView::Interactive);
-	header->resizeSection(GTW_COLUMN_POSTS, 3*W+4) ;
-	header->setSectionHidden(GTW_COLUMN_POSTS, true);
-	QHeaderView_setSectionResizeModeColumn(header, GTW_COLUMN_POPULARITY, QHeaderView::Interactive);
-	header->resizeSection(GTW_COLUMN_POPULARITY, 3*W) ;
-	QHeaderView_setSectionResizeModeColumn(header, GTW_COLUMN_LAST_POST, QHeaderView::Interactive);
-	header->resizeSection(GTW_COLUMN_LAST_POST, D+4) ;
-	header->setSectionHidden(GTW_COLUMN_LAST_POST, true);
-	QHeaderView_setSectionResizeModeColumn(header, GTW_COLUMN_SEARCH_SCORE, QHeaderView::Interactive);
-	header->resizeSection(GTW_COLUMN_SEARCH_SCORE, 3*W+4) ;
-	header->setSectionHidden(GTW_COLUMN_SEARCH_SCORE, true);
-	QHeaderView_setSectionResizeModeColumn(header, GTW_COLUMN_DESCRIPTION, QHeaderView::Interactive);
-	header->resizeSection(GTW_COLUMN_DESCRIPTION, 40*W+4) ;
-	header->setSectionHidden(GTW_COLUMN_DESCRIPTION, true);
+	auto setColumn = [this, header](int column, int width, bool hidden)
+	{
+		QHeaderView_setSectionResizeModeColumn(header, column, QHeaderView::Interactive);
+		header->resizeSection(column, width);
+		header->setSectionHidden(column, hidden);
+		mColumnWidth[column] = width;
+	};
+	setColumn(GTW_COLUMN_NAME, 40*W, false);
+	setColumn(GTW_COLUMN_UNREAD, 3*W+4, false);
+	setColumn(GTW_COLUMN_POSTS, 3*W+4, true);
+	setColumn(GTW_COLUMN_POPULARITY, 3*W, false);
+	setColumn(GTW_COLUMN_LAST_POST, D+4, true);
+	setColumn(GTW_COLUMN_SEARCH_SCORE, 3*W+4, true);
+	setColumn(GTW_COLUMN_DESCRIPTION, 40*W+4, true);
+
+	/* The pane of the list has a fixed width (GxsGroupFrameDialog), the columns a width made from the font, and the
+	 * style gives each column a minimum width (wider in the Windows style). The name column takes the width the other
+	 * visible columns leave, and follows the list's width (a vertical scroll bar, a moved splitter, a style or a font
+	 * change), as a Stretch column does: else the list gets a horizontal scroll bar for a few pixels. A width the user
+	 * gives it with the mouse is kept. */
+	connect(header, &QHeaderView::sectionResized, this, [this](int column, int, int)
+	{
+		if (column == GTW_COLUMN_NAME) {
+			if (mHeaderMouseDown && !mFittingNameColumn)
+				mNameColumnByUser = true;
+			return;
+		}
+		fitNameColumnLater();
+	});
+	ui->treeWidget->viewport()->installEventFilter(this);
+	header->viewport()->installEventFilter(this);
 
 	/* add filter actions */
 	ui->filterLineEdit->addFilter(QIcon(), tr("Title"), FILTER_NAME_INDEX , tr("Search Title"));
@@ -177,10 +198,88 @@ void GroupTreeWidget::changeEvent(QEvent *e)
 		break;
 	case QEvent::StyleChange:
 		updateColors();
+		fitNameColumnLater();
+		break;
+	case QEvent::FontChange:
+		fitNameColumnLater();
 		break;
 	default:
 		// remove compiler warnings
 		break;
+	}
+}
+
+bool GroupTreeWidget::eventFilter(QObject *object, QEvent *event)
+{
+	if (object == ui->treeWidget->header()->viewport()) {
+		// A resize of the name column made while the left mouse button is down on the header is the user's (a drag
+		// of the column's edge, a double click on it)
+		switch (event->type()) {
+		case QEvent::MouseButtonPress:
+		case QEvent::MouseButtonDblClick:
+		case QEvent::MouseButtonRelease:
+			if (static_cast<QMouseEvent *>(event)->button() == Qt::LeftButton) {
+				mHeaderMouseDown = (event->type() != QEvent::MouseButtonRelease);
+			}
+			break;
+		default:
+			break;
+		}
+	} else if (object == ui->treeWidget->viewport() && (event->type() == QEvent::Resize || event->type() == QEvent::Show)) {
+		fitNameColumnLater();
+	}
+
+	return QWidget::eventFilter(object, event);
+}
+
+void GroupTreeWidget::fitNameColumnLater()
+{
+	if (mFitNameColumnPending) {
+		return;
+	}
+	mFitNameColumnPending = true;
+
+	QTimer::singleShot(0, this, [this]()
+	{
+		mFitNameColumnPending = false;
+		fitNameColumn();
+	});
+}
+
+void GroupTreeWidget::fitNameColumn()
+{
+	QHeaderView *header = ui->treeWidget->header();
+	if (mNameColumnByUser || !ui->treeWidget->isVisible() || header->isSectionHidden(GTW_COLUMN_NAME)) {
+		return;
+	}
+
+	// The last visible column stretches to the list's edge: it counts at the width it was given, at least the
+	// style's minimum.
+	int last = -1;
+	for (int visual = header->count() - 1; visual >= 0 && last < 0; --visual) {
+		if (!header->isSectionHidden(header->logicalIndex(visual))) {
+			last = header->logicalIndex(visual);
+		}
+	}
+	if (last < 0 || last == GTW_COLUMN_NAME || last >= GTW_COLUMN_COUNT) {
+		return;
+	}
+
+	int others = 0;
+	for (int column = 0; column < header->count() && column < GTW_COLUMN_COUNT; ++column) {
+		if (column == GTW_COLUMN_NAME || header->isSectionHidden(column)) {
+			continue;
+		}
+		others += (column == last) ? std::max(header->minimumSectionSize(), mColumnWidth[column]) : header->sectionSize(column);
+	}
+
+	// Not narrower than ten times the height of a line: a narrower list gets its horizontal scroll bar
+	const int minimum = 10 * QFontMetricsF(ui->treeWidget->font()).height();
+	const int width = std::max(minimum, ui->treeWidget->viewport()->width() - others);
+	if (header->sectionSize(GTW_COLUMN_NAME) != width) {
+		mFittingNameColumn = true;
+		header->resizeSection(GTW_COLUMN_NAME, width);
+		mFittingNameColumn = false;
 	}
 }
 
@@ -214,6 +313,14 @@ void GroupTreeWidget::processSettings(bool load)
 
 	ui->treeWidget->setSettingsVersion(2);//Change it when modifing column properties
 	ui->treeWidget->processSettings(load);
+
+	// Whether the name column has a width the user gave it, or follows the list's width (see fitNameColumn())
+	if (load) {
+		mNameColumnByUser = Settings->value("NameColumnWidthByUser", false).toBool();
+		fitNameColumnLater();
+	} else {
+		Settings->setValue("NameColumnWidthByUser", mNameColumnByUser);
+	}
 }
 
 void GroupTreeWidget::updateColors()
@@ -384,23 +491,25 @@ void GroupTreeWidget::fillGroupItems(QTreeWidgetItem *categoryItem, const QList<
 
 	QString filterText = ui->filterLineEdit->text();
 
+	// Sorting is switched off while the items are updated, and done once at the end. With sorting on, every
+	// child() or takeChild() that follows a change of an item sorts the whole category again.
+	bool sortingEnabled = ui->treeWidget->isSortingEnabled();
+	ui->treeWidget->setSortingEnabled(false);
+
+	// The category's items by group id, read once: searching the category for each group, and the list for each item
+	// to remove, costs the square of the number of groups.
+	QHash<QString, QTreeWidgetItem*> itemsById;
+	for (int child = categoryItem->childCount() - 1; child >= 0; --child) {
+		QTreeWidgetItem *childItem = categoryItem->child(child);
+		itemsById.insert(childItem->data(GTW_COLUMN_DATA, ROLE_ID).toString(), childItem);	// the first one wins
+	}
+
 	/* Iterate all items */
 	QList<GroupItemInfo>::const_iterator it;
 	for (it = itemList.begin(); it != itemList.end(); ++it) {
 		const GroupItemInfo &itemInfo = *it;
 
-		QTreeWidgetItem *item = NULL;
-
-		/* Search exisiting item */
-		int childCount = categoryItem->childCount();
-		for (int child = 0; child < childCount; ++child) {
-			QTreeWidgetItem *childItem = categoryItem->child(child);
-			if (childItem->data(GTW_COLUMN_DATA, ROLE_ID).toString() == itemInfo.id) {
-				/* Found child */
-				item = childItem;
-				break;
-			}
-		}
+		QTreeWidgetItem *item = itemsById.value(itemInfo.id, nullptr);
 
 		if (item == NULL) {
 			item = new RSTreeWidgetItem(compareRole);
@@ -408,6 +517,7 @@ void GroupTreeWidget::fillGroupItems(QTreeWidgetItem *categoryItem, const QList<
 			item->setFont(GTW_COLUMN_NAME, ui->treeWidget->font());
 			//static_cast<RSTreeWidgetItem*>(item)->setNoDataAsLast(true); //Uncomment this to sort data with QVariant() always at end.
 			categoryItem->addChild(item);
+			itemsById.insert(itemInfo.id, item);
 		}
 
 		item->setText(GTW_COLUMN_NAME, itemInfo.name);
@@ -480,16 +590,29 @@ void GroupTreeWidget::fillGroupItems(QTreeWidgetItem *categoryItem, const QList<
 
 		tooltip += "\n" + tr("Id") + ": " + itemInfo.id;
 
-		item->setToolTip(GTW_COLUMN_NAME, tooltip);
-		item->setToolTip(GTW_COLUMN_UNREAD, tooltip);
-		item->setToolTip(GTW_COLUMN_POSTS, tooltip);
-		item->setToolTip(GTW_COLUMN_POPULARITY, tooltip);
+		// The description (and the circle name below) come from other people: show
+		// them as text. A tooltip that looks like HTML is otherwise rendered as such.
+		const QString tooltipHtml = Qt::convertFromPlainText(tooltip);
+
+		item->setToolTip(GTW_COLUMN_NAME, tooltipHtml);
+		item->setToolTip(GTW_COLUMN_UNREAD, tooltipHtml);
+		item->setToolTip(GTW_COLUMN_POSTS, tooltipHtml);
+		item->setToolTip(GTW_COLUMN_POPULARITY, tooltipHtml);
 
 		item->setData(GTW_COLUMN_DATA, ROLE_SUBSCRIBE_FLAGS, itemInfo.subscribeFlags);
 
 		/* Set color */
 
-        if(itemInfo.deprecated_format)
+        if(!itemInfo.circle_warning.isEmpty())
+        {
+            // Subscribed, but the circle's members do not include us: the posts are encrypted for them
+            // and will never reach this node. Say it where the user looks, on the group itself.
+            item->setText(GTW_COLUMN_NAME, itemInfo.name + " " + tr("(not in circle)"));
+            item->setData(GTW_COLUMN_DATA, ROLE_COLOR, GROUPTREEWIDGET_COLOR_WARNING);
+            item->setData(GTW_COLUMN_NAME, Qt::ForegroundRole, QBrush(textColorWarning()));
+            item->setToolTip(GTW_COLUMN_NAME, Qt::convertFromPlainText(itemInfo.circle_warning + "\n\n" + tooltip));
+        }
+        else if(itemInfo.deprecated_format)
         {
             item->setData(GTW_COLUMN_DATA, ROLE_COLOR, GROUPTREEWIDGET_COLOR_WARNING);
             item->setData(GTW_COLUMN_NAME, Qt::ForegroundRole, QBrush(textColorWarning()));
@@ -509,24 +632,24 @@ void GroupTreeWidget::fillGroupItems(QTreeWidgetItem *categoryItem, const QList<
 	}
 
 	/* Remove all items not in list */
+	QSet<QString> listedIds;
+	for (const GroupItemInfo &itemInfo : itemList)
+		listedIds.insert(itemInfo.id);
+
 	int child = 0;
 	int childCount = categoryItem->childCount();
 	while (child < childCount) {
 		QString id = categoryItem->child(child)->data(GTW_COLUMN_DATA, ROLE_ID).toString();
 
-		for (it = itemList.begin(); it != itemList.end(); ++it) {
-			if (it->id == id) {
-				break;
-			}
-		}
-
-		if (it == itemList.end()) {
+		if (!listedIds.contains(id)) {
 			delete(categoryItem->takeChild(child));
 			childCount = categoryItem->childCount();
 		} else {
 			++child;
 		}
 	}
+
+	ui->treeWidget->setSortingEnabled(sortingEnabled);
 }
 
 void GroupTreeWidget::setUnreadCount(QTreeWidgetItem *item, int unreadCount)

@@ -21,6 +21,7 @@
 #include "ServerPage.h"
 
 #include "gui/MainWindow.h"
+#include "gui/connect/WelcomeChatServer.h"
 #include "rshare.h"
 #include "rsharesettings.h"
 #include "util/i2pcommon.h"
@@ -36,16 +37,34 @@
 #include "retroshare/rsinit.h"
 #include "retroshare/rspeers.h"
 #include "retroshare/rsturtle.h"
+#include "retroshare/rstor.h"
 
 #include <QCheckBox>
+#include <QDir>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QLineEdit>
+#include <QPushButton>
 #include <QMovie>
 #include <QMenu>
+#include <QMessageBox>
 #include <QNetworkProxy>
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QNetworkAccessManager>
+#include <QHostAddress>
 #include <QTcpSocket>
 #include <QTimer>
+
+/* MobileLink (phones among the friends) exists in some libretroshare builds
+ * only: the setting shows when its header is there. */
+#if __has_include("retroshare/rsmobilelink.h")
+#include "retroshare/rsmobilelink.h"
+#include <QLabel>
+#define RS_GUI_MOBILE_LINK
+#endif
 
 #ifdef RS_USE_I2P_SAM3
 #include <libsam3.h>
@@ -79,6 +98,14 @@ const static uint32_t TAB_RELAYS                  = 3;
 
 //#define SERVER_DEBUG 1
 
+/** The external address as the core gives it, or "unknown" while the node
+ *  has not found it yet. */
+static QString extAddressText(const std::string& addr)
+{
+	QString text = QString::fromStdString(addr);
+	return QHostAddress(text).isNull() ? ServerPage::tr("unknown") : text;
+}
+
 ServerPage::ServerPage(QWidget * parent, Qt::WindowFlags flags)
     : ConfigPage(parent, flags)
     , manager(NULL), mOngoingConnectivityCheck(-1)
@@ -98,6 +125,7 @@ ServerPage::ServerPage(QWidget * parent, Qt::WindowFlags flags)
   {
       ui.tabWidget->removeTab(TAB_RELAYS) ;		// remove relays. Not useful in Tor mode.
       ui.tabWidget->removeTab(TAB_IP_FILTERS) ;	// remove IP filters. Not useful in Tor mode.
+      ui.welcomeServerBox->hide() ;				// the welcome chat servers are plain IP nodes.
 
       if(RsAccounts::isTorAuto())
 	  {
@@ -128,6 +156,8 @@ ServerPage::ServerPage(QWidget * parent, Qt::WindowFlags flags)
 		  ui.hiddenpage_inHeader->setText(tr("Tor has been automatically configured by Retroshare. You shouldn't need to change anything here.")) ;
 
 		  ui.hiddenServiceTab->removeTab(TAB_HIDDEN_SERVICE_I2P);	// warning: the order of operation here is very important.
+
+		  setUpTorExecutableElements();
       }
   }
   else
@@ -158,6 +188,44 @@ ServerPage::ServerPage(QWidget * parent, Qt::WindowFlags flags)
 
     std::list<std::string> ip_servers ;
     rsPeers->getIPServersList(ip_servers) ;
+
+#ifdef RS_GUI_MOBILE_LINK
+    /* Phones among the friends: at the end of the tab, above the spacer that
+     * closes it. */
+    if (rsMobileLink) {
+        mServePhonesCB = new QCheckBox(tr("Serve the phones of my friends"), this);
+        mServePhonesCB->setChecked(rsMobileLink->getServePhones());
+        QLabel *servePhonesHelp = new QLabel(tr(
+            "Friends who use RetroShare on a phone save battery and data when "
+            "your node is their base. If you uncheck this, your node is no "
+            "longer their base: their app shows it with a battery warning."), this);
+        servePhonesHelp->setWordWrap(true);
+
+        QGridLayout *grid = ui.tabNetConfGLayout;
+        int row = grid->rowCount();
+        QLayoutItem *spacer = nullptr;
+        for (int i = 0; i < grid->count(); ++i) {
+            int r, c, rowSpan, columnSpan;
+            grid->getItemPosition(i, &r, &c, &rowSpan, &columnSpan);
+            if (r == grid->rowCount() - 1 && grid->itemAt(i)->spacerItem()) {
+                spacer = grid->takeAt(i);
+                row = r;
+                break;
+            }
+        }
+        grid->addWidget(mServePhonesCB, row, 0);
+        grid->addWidget(servePhonesHelp, row + 1, 0);
+        if (spacer) {
+            grid->addItem(spacer, row + 2, 0);
+        }
+
+        connect(mServePhonesCB, &QCheckBox::toggled, this, [](bool serve) {
+            if (rsMobileLink) {
+                rsMobileLink->setServePhones(serve);
+            }
+        });
+    }
+#endif
 
     for(std::list<std::string>::const_iterator it(ip_servers.begin());it!=ip_servers.end();++it)
         ui.IPServersLV->addItem(QString::fromStdString(*it)) ;
@@ -207,7 +275,16 @@ ServerPage::ServerPage(QWidget * parent, Qt::WindowFlags flags)
 
     connect( ui.netModeComboBox, SIGNAL( activated(int) ), this, SLOT( toggleUPnP() ) );
     connect( ui.allowIpDeterminationCB, SIGNAL( toggled(bool) ), this, SLOT( toggleIpDetermination(bool) ) );
+    connect( ui.relayForOthersCB, SIGNAL( toggled(bool) ), this, SLOT( toggleRelayForOthers(bool) ) );
+    connect( ui.maxRelayedTRPerFriend_SB, SIGNAL( valueChanged(int) ), this, SLOT( updateMaxRelayedTRPerFriend(int) ) );
+
+    int maxTRLow, maxTRHigh;
+    rsTurtle->getMaxTRForwardRateLimits(maxTRLow, maxTRHigh);
+    ui.maxRelayedTRPerFriend_SB->setRange(maxTRLow, maxTRHigh);
     connect( ui.cleanKnownIPs_PB, SIGNAL( clicked() ), this, SLOT( clearKnownAddressList() ) );
+    connect( ui.cleanOldIPs_PB, SIGNAL( clicked() ), this, SLOT( cleanOldAddresses() ) );
+    connect( ui.ownAddressMaxAge_SB, QOverload<int>::of(&QSpinBox::valueChanged), this, &ServerPage::saveAddressMaxAges );
+    connect( ui.friendAddressMaxAge_SB, QOverload<int>::of(&QSpinBox::valueChanged), this, &ServerPage::saveAddressMaxAges );
     connect( ui.testIncoming_PB, SIGNAL( clicked() ), this, SLOT( saveAndTestInProxy() ) );
 
 #ifdef SERVER_DEBUG
@@ -226,10 +303,22 @@ ServerPage::ServerPage(QWidget * parent, Qt::WindowFlags flags)
     connect(ui.hiddenpage_proxyPort_tor,    SIGNAL(editingFinished()),this,SLOT(saveAddresses()));
     connect(ui.hiddenpage_proxyAddress_i2p, SIGNAL(editingFinished()),this,SLOT(saveAddresses()));
     connect(ui.hiddenpage_proxyPort_i2p,    SIGNAL(editingFinished()),this,SLOT(saveAddresses()));
+
+    // Only for a hidden Tor node: loadHiddenNode() shows it.
+    ui.normalFriendsThroughTor_CB->hide();
+    connect(ui.normalFriendsThroughTor_CB, &QCheckBox::toggled, this, [](bool on) { rsPeers->setNormalFriendsThroughTor(on); });
     connect(ui.hiddenpage_localPort,        SIGNAL(editingFinished()),this,SLOT(saveAddresses()));
 
     connect(ui.totalDownloadRate,SIGNAL(valueChanged(int)),this,SLOT(saveRates()));
     connect(ui.totalUploadRate,  SIGNAL(valueChanged(int)),this,SLOT(saveRates()));
+
+    // welcome chat server
+    ui.welcomeServerAddress->setText(WelcomeChatServer::serverUrl());
+    ui.welcomeServerAddress->setPlaceholderText(WelcomeChatServer::defaultServerUrl());
+    connect(ui.welcomeServerAddress, &QLineEdit::editingFinished, this, &ServerPage::saveWelcomeServer);
+    connect(ui.welcomeServerJoin_PB, &QPushButton::clicked, this, &ServerPage::joinWelcomeServer);
+    connect(WelcomeChatServer::instance(), &WelcomeChatServer::statusChanged, this, &ServerPage::updateWelcomeServerStatus);
+    updateWelcomeServerStatus();
 
 	//Relay Tab
 	QObject::connect(ui.noFriendSpinBox,SIGNAL(valueChanged(int)),this,SLOT(updateRelayOptions()));
@@ -361,10 +450,59 @@ void ServerPage::clearKnownAddressList()
     load() ;
 }
 
+void ServerPage::cleanOldAddresses()
+{
+    int removed = rsPeers->cleanAllAddressHistories();
+    ui.addressCleanResult_LB->setText(tr("%n address(es) removed", "", removed));
+
+    load() ;
+}
+
+void ServerPage::saveAddressMaxAges()
+{
+    // Applied at once by the node, which drops the entries older than the new limits
+    rsPeers->setAddressMaxAges(ui.ownAddressMaxAge_SB->value(), ui.friendAddressMaxAge_SB->value());
+
+    load() ;
+}
+
 void ServerPage::toggleIpDetermination(bool b)
 {
     rsPeers->allowServerIPDetermination(b) ;
     ui.IPServersLV->setEnabled(b) ;
+}
+
+void ServerPage::toggleRelayForOthers(bool b)
+{
+    rsTurtle->setTunnelRequestForwarding(b) ;
+    rsTurtle->setSearchRequestForwarding(b) ;
+
+    ui.maxRelayedTRPerFriend_SB->setEnabled(b) ;
+    updateTunnelRelayStats() ;
+}
+
+void ServerPage::updateMaxRelayedTRPerFriend(int perSecond)
+{
+    rsTurtle->setMaxTRForwardRate(perSecond) ;
+    updateTunnelRelayStats() ;
+}
+
+/** Live values of the relay of tunnel requests, under its setting. */
+void ServerPage::updateTunnelRelayStats()
+{
+    if(!rsTurtle->tunnelRequestForwarding())
+    {
+        ui.tunnelRelayStatsLabel->setText(tr("Your node relays no tunnel request of other nodes.")) ;
+        return ;
+    }
+
+    TurtleTrafficStatisticsInfo info ;
+    rsTurtle->getTrafficStatistics(info) ;
+
+    ui.tunnelRelayStatsLabel->setText(tr("Budget: %1 per second  |  Received: %2 per second  |  Relayed: %3 %")
+                                      .arg(info.tr_relay_budget, 0, 'f', 0)
+                                      .arg(info.tr_received, 0, 'f', 2)
+                                      .arg(100.0f * info.tr_relayed_fraction, 0, 'f', 2)) ;
 }
 
 void ServerPage::toggleTunnelConnection(bool b)
@@ -373,12 +511,85 @@ void ServerPage::toggleTunnelConnection(bool b)
         //rsPeers->allowTunnelConnection(b) ;
 }
 
+/** Auto-Tor nodes: choice of the tor executable, and its version state */
+void ServerPage::setUpTorExecutableElements()
+{
+	QHBoxLayout *exeLayout = new QHBoxLayout;
+
+	exeLayout->addWidget(new QLabel(tr("Tor executable")));
+
+	mTorExecutable_LE = new QLineEdit;
+	mTorExecutable_LE->setText(Settings->getTorExecutablePath());
+	mTorExecutable_LE->setPlaceholderText(QDir::toNativeSeparators(QString::fromStdString(RsTor::torExecutablePath())));
+	mTorExecutable_LE->setToolTip(tr("<html><p>Tor program run by this node. Leave empty to use the Tor bundled with RetroShare, or else the one installed on your system.</p>"
+	                                 "<p>Set it when the bundled Tor is too old. Takes effect at the next start.</p></html>"));
+	exeLayout->addWidget(mTorExecutable_LE);
+
+	QPushButton *browse = new QPushButton(tr("Browse..."));
+	exeLayout->addWidget(browse);
+
+	mTorVersion_LB = new QLabel;
+	mTorVersion_LB->setWordWrap(true);
+
+	// Right after the proxy address grid.
+	ui.hiddenServiceTabManualVLayout->insertLayout(2, exeLayout);
+	ui.hiddenServiceTabManualVLayout->insertWidget(3, mTorVersion_LB);
+
+	connect(mTorExecutable_LE, &QLineEdit::editingFinished, this, [this]()
+	{
+		Settings->setTorExecutablePath(QDir::fromNativeSeparators(mTorExecutable_LE->text().trimmed()));
+	});
+
+	connect(browse, &QPushButton::clicked, this, [this]()
+	{
+		QString current = mTorExecutable_LE->text().trimmed();
+		if(current.isEmpty())
+			current = mTorExecutable_LE->placeholderText();
+
+		QString path = QFileDialog::getOpenFileName(this, tr("Select the Tor executable"),
+		                                            current.isEmpty() ? QString() : QFileInfo(current).absolutePath());
+		if(path.isEmpty())
+			return;
+
+		mTorExecutable_LE->setText(QDir::toNativeSeparators(path));
+		Settings->setTorExecutablePath(path);
+	});
+
+	updateTorVersionLabel();
+}
+
+void ServerPage::updateTorVersionLabel()
+{
+	if(!mTorVersion_LB)
+		return;
+
+	std::string warning = RsTor::torVersionWarning();
+	std::string version = RsTor::torVersion();
+
+	if(!warning.empty())
+	{
+		mTorVersion_LB->setStyleSheet("QLabel { color: red; }");
+		mTorVersion_LB->setText(QString::fromStdString(warning) + " " + tr("Choose another Tor executable above, then restart RetroShare."));
+	}
+	else
+	{
+		mTorVersion_LB->setStyleSheet(QString());
+		mTorVersion_LB->setText(version.empty() ? tr("Tor version: unknown") : tr("Tor version: %1").arg(QString::fromStdString(version)));
+	}
+}
+
 /** Loads the settings for this page */
 void ServerPage::load()
 {
 #ifdef SERVER_DEBUG
     std::cerr << "ServerPage::load() called";
     std::cerr << std::endl;
+#endif
+
+#ifdef RS_GUI_MOBILE_LINK
+    if (mServePhonesCB && rsMobileLink) {
+        whileBlocking(mServePhonesCB)->setChecked(rsMobileLink->getServePhones());
+    }
 #endif
 
     /* load up configuration from rsPeers */
@@ -393,6 +604,12 @@ void ServerPage::load()
 
     loadCommon();
     updateStatus();
+
+    // One switch for both: checked only when the node relays tunnel requests and searches.
+    whileBlocking(ui.relayForOthersCB)->setChecked(rsTurtle->tunnelRequestForwarding() && rsTurtle->searchRequestForwarding());
+    whileBlocking(ui.maxRelayedTRPerFriend_SB)->setValue(rsTurtle->getMaxTRForwardRate());
+    ui.maxRelayedTRPerFriend_SB->setEnabled(rsTurtle->tunnelRequestForwarding());
+    updateTunnelRelayStats();
 
     if (mIsHiddenNode)
     {
@@ -462,6 +679,7 @@ void ServerPage::load()
         rsConfig->GetMaxDataRates(dlrate, ulrate);
         whileBlocking(ui.totalDownloadRate)->setValue(dlrate);
         whileBlocking(ui.totalUploadRate)->setValue(ulrate);
+        showTemporaryRates();
 
         toggleUPnP();
 
@@ -470,7 +688,7 @@ void ServerPage::load()
         whileBlocking(ui.localAddress)->setText(QString::fromStdString(detail.localAddr));
         whileBlocking(ui.localPort )-> setValue(detail.localPort);
         /* set the server address */
-        whileBlocking(ui.extAddress)->setText(QString::fromStdString(detail.extAddr));
+        whileBlocking(ui.extAddress)->setText(extAddressText(detail.extAddr));
         whileBlocking(ui.extPort) -> setValue(detail.extPort);
         /* set DynDNS */
         whileBlocking(ui.dynDNS) -> setText(QString::fromStdString(detail.dyndns));
@@ -480,6 +698,11 @@ void ServerPage::load()
         detail.ipAddressList.sort();
         for(std::list<std::string>::const_iterator it(detail.ipAddressList.begin());it!=detail.ipAddressList.end();++it)
             whileBlocking(ui.ipAddressList)->addItem(QString::fromStdString(*it));
+
+        uint32_t ownAddressMaxAge = 0, friendAddressMaxAge = 0;
+        rsPeers->getAddressMaxAges(ownAddressMaxAge, friendAddressMaxAge);
+        whileBlocking(ui.ownAddressMaxAge_SB)->setValue(ownAddressMaxAge);
+        whileBlocking(ui.friendAddressMaxAge_SB)->setValue(friendAddressMaxAge);
 
         /* HIDDEN PAGE SETTINGS - only Proxy (outgoing) */
         std::string proxyaddr;
@@ -885,6 +1108,8 @@ void ServerPage::updateStatus()
     if(!isVisible())
         return ;
 
+    updateTunnelRelayStats() ;
+
     loadFilteredIps() ;
 
 	updateStatusSam();
@@ -925,7 +1150,7 @@ void ServerPage::updateStatus()
     /* set local address */
     whileBlocking(ui.localAddress)->setText(QString::fromStdString(detail.localAddr));
     /* set the server address */
-    whileBlocking(ui.extAddress)->setText(QString::fromStdString(detail.extAddr));
+    whileBlocking(ui.extAddress)->setText(extAddressText(detail.extAddr));
 
 
     // Now update network bits.
@@ -1077,12 +1302,29 @@ void ServerPage::saveAddresses()
     if (saveAddr)
     {
         rsPeers->setLocalAddress(ownId, ui.localAddress->text().toStdString(), ui.localPort->value());
-        rsPeers->setExtAddress(ownId, ui.extAddress->text().toStdString(), ui.extPort->value());
+        // The external address cannot be edited: it goes back as the core
+        // gave it, which keeps the port alone while the address is unknown.
+        rsPeers->setExtAddress(ownId, detail.extAddr, ui.extPort->value());
     }
 
     rsPeers->setDynDNS(ownId, ui.dynDNS->text().toStdString());
 
     load();
+}
+
+/** The rate fields hold the saved limits; a temporary limit set from the status bar is shown after them. */
+void ServerPage::showTemporaryRates()
+{
+    int tempDownKb = 0, tempUpKb = 0;
+    rsConfig->getTemporaryMaxDataRates(tempDownKb, tempUpKb);
+
+    const auto suffix = [this](int temporaryKb)
+    {
+        return temporaryKb > 0 ? tr("kB/s  (temporary limit in use: %1 kB/s)").arg(temporaryKb) : tr("kB/s");
+    };
+
+    ui.totalDownloadRate->setSuffix(suffix(tempDownKb));
+    ui.totalUploadRate->setSuffix(suffix(tempUpKb));
 }
 
 void ServerPage::saveRates()
@@ -1146,6 +1388,12 @@ void ServerPage::loadHiddenNode()
 
 	ui.ipAddressLabel->hide();
 	ui.cleanKnownIPs_PB->hide();
+	ui.cleanOldIPs_PB->hide();
+	ui.addressCleanResult_LB->hide();
+	ui.ownAddressMaxAge_LB->hide();
+	ui.ownAddressMaxAge_SB->hide();
+	ui.friendAddressMaxAge_LB->hide();
+	ui.friendAddressMaxAge_SB->hide();
 
 	ui.ipAddressList->hide();
 	ui.allowIpDeterminationCB->hide();
@@ -1176,6 +1424,7 @@ void ServerPage::loadHiddenNode()
     rsConfig->GetMaxDataRates(dlrate, ulrate);
     whileBlocking(ui.totalDownloadRate)->setValue(dlrate);
     whileBlocking(ui.totalUploadRate)->setValue(ulrate);
+    showTemporaryRates();
 
     // Addresses.
     ui.localAddress->setEnabled(false);
@@ -1237,11 +1486,13 @@ void ServerPage::loadHiddenNode()
     whileBlocking(ui.hiddenpage_proxyAddress_i2p) -> setText(QString::fromStdString(proxyaddr));
     whileBlocking(ui.hiddenpage_proxyPort_i2p) -> setValue(proxyport);
 
+    ui.normalFriendsThroughTor_CB->setVisible(mHiddenType == RS_HIDDEN_TYPE_TOR);
+    whileBlocking(ui.normalFriendsThroughTor_CB)->setChecked(rsPeers->getNormalFriendsThroughTor());
+
     QString expected = "";
     switch (mHiddenType) {
     case RS_HIDDEN_TYPE_I2P:
         ui.l_serviceAddress->setText(tr("I2P Address"));
-        ui.l_incomingTestResult->setText(tr("I2P incoming ok"));
 
         expected += "http://127.0.0.1:7657/i2ptunnelmgr - I2P Hidden Services\n";
         expected += tr("Points at: ");
@@ -1251,7 +1502,6 @@ void ServerPage::loadHiddenNode()
         break;
     case RS_HIDDEN_TYPE_TOR:
         ui.l_serviceAddress->setText(tr("Onion Address"));
-        ui.l_incomingTestResult->setText(tr("Tor incoming ok"));
 
         expected += "HiddenServiceDir </your/path/to/hidden/directory/service>\n";
         expected += "HiddenServicePort ";
@@ -1263,7 +1513,6 @@ void ServerPage::loadHiddenNode()
         break;
     default:
         ui.l_serviceAddress->setText(tr("Service Address"));
-        ui.l_incomingTestResult->setText(tr("incoming ok"));
 
         expected += "Please fill in a service address";
 
@@ -1275,6 +1524,8 @@ void ServerPage::loadHiddenNode()
 /** Loads the settings for this page */
 void ServerPage::updateStatusHiddenNode()
 {
+	updateTorVersionLabel();	// the Tor network may condemn our tor at any new consensus
+
 #ifdef SERVER_DEBUG
     std::cerr << "ServerPage::updateStatusHiddenNode() called";
     std::cerr << std::endl;
@@ -1371,23 +1622,50 @@ void ServerPage::saveAddressesHiddenNode()
     load();
 }
 
+/** Asks the outgoing proxies and SAMv3 whether they answer. Nothing waits for
+ *  them: each answer shows the lights again when it comes. */
 void ServerPage::updateOutProxyIndicator()
 {
     MainWindow::getInstance()->torstatusReset();
-    QTcpSocket socket ;
 
-    // Tor
-    socket.connectToHost(ui.hiddenpage_proxyAddress_tor->text(),ui.hiddenpage_proxyPort_tor->text().toInt());
-    if(socket.waitForConnected(500))
+    const uint32_t check = ++mOutProxyCheck;
+
+    const auto keepAnswer = [this, check](bool *answer)
     {
-        socket.disconnectFromHost();
+        return [this, check, answer](bool answers)
+        {
+            if(check != mOutProxyCheck)	// a newer check has started since
+                return;
+
+            *answer = answers;
+            showOutProxyIndicators();
+        };
+    };
+
+    RsNetUtil::checkTcpServer(ui.hiddenpage_proxyAddress_tor->text(), ui.hiddenpage_proxyPort_tor->text().toInt(), 500, this, keepAnswer(&mTorProxyAnswers));
+
+    // With SAMv3 on, the I2P light shows the state of SAM: there is no I2P proxy port to try.
+    if (!(mHiddenType == RS_HIDDEN_TYPE_I2P && mSamSettings.enable))
+        RsNetUtil::checkTcpServer(ui.hiddenpage_proxyAddress_i2p->text(), ui.hiddenpage_proxyPort_i2p->text().toInt(), 500, this, keepAnswer(&mI2pProxyAnswers));
+
+    RsNetUtil::checkTcpServer(ui.hiddenpage_proxyAddress_i2p_2->text(), 7656, 1000, this, keepAnswer(&mSamAccessible));
+}
+
+/** The lights of the outgoing proxies and SAMv3, from the last answers. */
+void ServerPage::showOutProxyIndicators()
+{
+    // Tor
+    if(mTorProxyAnswers)
+    {
         ui.iconlabel_tor_outgoing->setPixmap(FilesDefs::getPixmapFromQtResourcePath(ICON_STATUS_OK)) ;
         ui.iconlabel_tor_outgoing->setToolTip(tr("Proxy seems to work.")) ;
+        ui.label_tor_outgoing->setText(tr("Tor outgoing Okay")) ;
     }
     else
     {
         ui.iconlabel_tor_outgoing->setPixmap(FilesDefs::getPixmapFromQtResourcePath(ICON_STATUS_UNKNOWN)) ;
         ui.iconlabel_tor_outgoing->setToolTip(tr("Tor proxy is not enabled")) ;
+        ui.label_tor_outgoing->setText(tr("Tor proxy is not enabled")) ;
     }
 
 	if (mHiddenType == RS_HIDDEN_TYPE_I2P && mSamSettings.enable)
@@ -1398,35 +1676,34 @@ void ServerPage::updateOutProxyIndicator()
 		rsAutoProxyMonitor::taskSync(autoProxyType::I2PSAM3, autoProxyTask::status, &ss);
 		if(ss.state == samStatus::samState::online)
 		{
-			socket.disconnectFromHost();
 			ui.iconlabel_i2p_outgoing->setPixmap(FilesDefs::getPixmapFromQtResourcePath(ICON_STATUS_OK)) ;
 			ui.iconlabel_i2p_outgoing->setToolTip(tr("Proxy seems to work.")) ;
+			ui.label_i2p_outgoing->setText(tr("I2P outgoing Okay")) ;
 		}
 		else
 		{
 			ui.iconlabel_i2p_outgoing->setPixmap(FilesDefs::getPixmapFromQtResourcePath(ICON_STATUS_UNKNOWN)) ;
 			ui.iconlabel_i2p_outgoing->setToolTip(tr("I2P proxy is not enabled")) ;
+			ui.label_i2p_outgoing->setText(tr("I2P proxy is not enabled")) ;
 		}
 	}
 	else
 	{
-		socket.connectToHost(ui.hiddenpage_proxyAddress_i2p->text(),ui.hiddenpage_proxyPort_i2p->text().toInt());
-		if(socket.waitForConnected(500))
+		if(mI2pProxyAnswers)
 		{
-			socket.disconnectFromHost();
 			ui.iconlabel_i2p_outgoing->setPixmap(FilesDefs::getPixmapFromQtResourcePath(ICON_STATUS_OK)) ;
 			ui.iconlabel_i2p_outgoing->setToolTip(tr("Proxy seems to work.")) ;
+			ui.label_i2p_outgoing->setText(tr("I2P outgoing Okay")) ;
 		}
 		else
 		{
 			ui.iconlabel_i2p_outgoing->setPixmap(FilesDefs::getPixmapFromQtResourcePath(ICON_STATUS_UNKNOWN)) ;
 			ui.iconlabel_i2p_outgoing->setToolTip(tr("I2P proxy is not enabled")) ;
+			ui.label_i2p_outgoing->setText(tr("I2P proxy is not enabled")) ;
 		}
 	}
-	socket.connectToHost(ui.hiddenpage_proxyAddress_i2p_2->text(), 7656);
-	if(true == (mSamAccessible = socket.waitForConnected(1000)))
+	if(mSamAccessible)
     {
-        socket.disconnectFromHost();
         ui.iconlabel_i2p_outgoing_2->setPixmap(FilesDefs::getPixmapFromQtResourcePath(ICON_STATUS_OK)) ;
 		ui.iconlabel_i2p_outgoing_2->setToolTip(tr("SAMv3 is running and accessible")) ;
     }
@@ -1449,6 +1726,7 @@ void ServerPage::updateInProxyIndicator()
     QMovie *movie = new QMovie(":/images/loader/circleball-16.gif");
     ui.iconlabel_service_incoming->setMovie(movie);
     movie->start();
+    ui.l_incomingTestResult->clear();	// the result comes with updateInProxyIndicatorResult()
 
 	if (mHiddenType == RS_HIDDEN_TYPE_I2P && mSamSettings.enable) {
 		// there is no inproxy for SAMv3, since every connection goes through sam itself
@@ -1606,7 +1884,7 @@ void ServerPage::taskFinished(taskTicket *&ticket)
 		addr = static_cast<i2p::address *>(ticket->data);
 
 		if (ticket->types.front() != autoProxyType::I2PSAM3)
-			RS_WARN("auto proxy task finished but not for SMA, not exptected! Also not a serious problem.");
+			RS_WARN("auto proxy task finished but not for SAM, not expected! Also not a serious problem.");
 		else {
 			// update settings
 			auto copy = *addr;
@@ -1633,7 +1911,7 @@ void ServerPage::taskFinished(taskTicket *&ticket)
 		secw = static_cast<samEstablishConnectionWrapper *>(ticket->data);
 
 		if (ticket->types.front() != autoProxyType::I2PSAM3)
-			RS_WARN("auto proxy task finished but not for SMA, not exptected! Also not a serious problem.");
+			RS_WARN("auto proxy task finished but not for SAM, not expected! Also not a serious problem.");
 		else {
 			bool res = ticket->result == autoProxyStatus::ok && !!secw->connection->ses;
 			// update settings
@@ -1710,13 +1988,16 @@ void ServerPage::saveCommon()
     new_proxyport = ui.hiddenpage_proxyPort_tor -> value();
 
     if ((new_proxyaddr != orig_proxyaddr) || (new_proxyport != orig_proxyport)) {
-        rsPeers->setProxyServer(RS_HIDDEN_TYPE_TOR, new_proxyaddr, new_proxyport);
+        if (!rsPeers->setProxyServer(RS_HIDDEN_TYPE_TOR, new_proxyaddr, new_proxyport))
+            warnProxyRefused(tr("Tor Socks Proxy"), ui.hiddenpage_proxyAddress_tor->text(), new_proxyport);
     }
 
-	saveSam();
+	if (!saveSam())
+		warnProxyRefused(tr("I2P Socks Proxy"), ui.hiddenpage_proxyAddress_i2p->text(), ui.hiddenpage_proxyPort_i2p->value());
 }
 
-void ServerPage::saveSam()
+/** Returns false when the core refused the I2P proxy address or port. */
+bool ServerPage::saveSam()
 {
     std::string orig_proxyaddr, new_proxyaddr;
     uint16_t orig_proxyport, new_proxyport;
@@ -1730,8 +2011,23 @@ void ServerPage::saveSam()
     // SAMv3 has no proxy port, everything goes through the SAM port.
     // Still need to check the proxyport for manual i2p
     if ((new_proxyaddr != orig_proxyaddr) || (new_proxyport != orig_proxyport)) {
-        rsPeers->setProxyServer(RS_HIDDEN_TYPE_I2P, new_proxyaddr, new_proxyport);
+        return rsPeers->setProxyServer(RS_HIDDEN_TYPE_I2P, new_proxyaddr, new_proxyport);
     }
+    return true;
+}
+
+/** The core keeps a proxy only at an IPv4 address with a port of 1024 or more.
+ *  saveAddresses() then loads the page again, which puts the values the core
+ *  kept back in the fields. The message waits for that: the focus it takes
+ *  from a field would otherwise save the refused value and warn again. */
+void ServerPage::warnProxyRefused(const QString& proxyName, const QString& address, int port)
+{
+	QString text = tr("%1:%2 was not kept: the proxy address must be an IPv4 address, such as 127.0.0.1, and its port 1024 or more.").arg(address).arg(port);
+
+	QTimer::singleShot(0, this, [this, proxyName, text]()
+	{
+		QMessageBox::warning(this, proxyName, text);
+	});
 }
 
 void ServerPage::updateStatusSam()
@@ -1748,7 +2044,7 @@ void ServerPage::updateStatusSam()
 			                       arg(QString::fromStdString(signingKeyType)).
 			                       arg(QString::fromStdString(cryptoKeyType)));
 		else
-			ui.samKeyInfo->setText(tr("unkown key type"));
+			ui.samKeyInfo->setText(tr("unknown key type"));
 
 		if (!mSamSettings.address.privateKey.empty()) {
             // we have an addr -> show fields
@@ -1780,12 +2076,13 @@ void ServerPage::updateStatusSam()
 	                         ss.sessionName.empty() ? tr("unknown") :
 	                                                  QString::fromStdString(ss.sessionName)));
 
-	// update SAM UI based on state
+	// update SAM UI based on state: the key and the SAM switch can be changed
+	// only while no SAM tunnel runs
 	QString s;
 	QString icon;
 	switch (ss.state) {
 	case samStatus::samState::offline:
-		enableSamElements(false);
+		enableSamElements(true);
 
 		ui.pbBobStart->setEnabled(true);
 		ui.pbBobRestart->setEnabled(false);
@@ -1815,13 +2112,13 @@ void ServerPage::updateStatusSam()
 		icon = ICON_STATUS_WORKING;
 		break;
 	case samStatus::samState::online:
-		enableSamElements(true);
+		enableSamElements(false);
 
 		ui.pbBobStart->setEnabled(false);
 		ui.pbBobRestart->setEnabled(true);
 		ui.pbBobStop->setEnabled(true);
 
-		s = tr("Online, SAM is working as exptected\n");
+		s = tr("Online, SAM is working as expected\n");
 		icon = ICON_STATUS_OK;
 		break;
 	}
@@ -1836,11 +2133,11 @@ void ServerPage::updateStatusSam()
     // disable elements when BOB is not accessible
 	if (!mSamAccessible) {
         ui.pbBobStart->setEnabled(false);
-		ui.pbBobStart->setToolTip("SAMv3 is not accessible");
+		ui.pbBobStart->setToolTip(tr("SAMv3 is not accessible"));
         ui.pbBobRestart->setEnabled(false);
-		ui.pbBobRestart->setToolTip("SAMv3 is not accessible");
+		ui.pbBobRestart->setToolTip(tr("SAMv3 is not accessible"));
 		// don't disable the stop button! (in case SAM is running you are otherwise unable to stop and disable it)
-		ui.pbBobStop->setToolTip("SAMv3 is not accessible");
+		ui.pbBobStop->setToolTip(tr("SAMv3 is not accessible"));
     } else {
         ui.pbBobStart->setToolTip("");
         ui.pbBobRestart->setToolTip("");
@@ -1866,7 +2163,7 @@ void ServerPage::setUpSamElements()
 			                       arg(QString::fromStdString(signingKeyType)).
 			                       arg(QString::fromStdString(cryptoKeyType)));
 		else
-			ui.samKeyInfo->setText(tr("unkown key type"));
+			ui.samKeyInfo->setText(tr("unknown key type"));
 
         // cast to int to avoid problems
         int li, lo, qi, qo, vi, vo;
@@ -1929,8 +2226,43 @@ void ServerPage::updateInProxyIndicatorResult(bool success)
         ui.iconlabel_service_incoming->setPixmap(FilesDefs::getPixmapFromQtResourcePath(ICON_STATUS_UNKNOWN)) ;
         ui.iconlabel_service_incoming->setToolTip(tr("The proxy is not enabled or broken.\nAre all services up and running fine??\nAlso check your ports!")) ;
     }
+
+    switch (mHiddenType) {
+    case RS_HIDDEN_TYPE_I2P:
+        ui.l_incomingTestResult->setText(success ? tr("I2P incoming ok") : tr("I2P incoming failed"));
+        break;
+    case RS_HIDDEN_TYPE_TOR:
+        ui.l_incomingTestResult->setText(success ? tr("Tor incoming ok") : tr("Tor incoming failed"));
+        break;
+    default:
+        ui.l_incomingTestResult->setText(success ? tr("incoming ok") : tr("incoming failed"));
+        break;
+    }
+
     // delete movie
     delete ui.iconlabel_service_incoming->movie();
+}
+
+void ServerPage::saveWelcomeServer()
+{
+    WelcomeChatServer::setServerUrl(ui.welcomeServerAddress->text());
+    ui.welcomeServerAddress->setText(WelcomeChatServer::serverUrl());
+}
+
+void ServerPage::joinWelcomeServer()
+{
+    saveWelcomeServer();
+    WelcomeChatServer::confirmAndJoin(this);
+    updateWelcomeServerStatus();
+}
+
+void ServerPage::updateWelcomeServerStatus()
+{
+    const QString status = WelcomeChatServer::instance()->status();
+
+    ui.welcomeServerStatus->setText(status);
+    ui.welcomeServerStatus->setVisible(!status.isEmpty());
+    ui.welcomeServerJoin_PB->setEnabled(!WelcomeChatServer::instance()->isBusy());
 }
 
 void ServerPage::handleNetworkReply(QNetworkReply *reply)

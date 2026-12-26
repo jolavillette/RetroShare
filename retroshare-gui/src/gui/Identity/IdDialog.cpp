@@ -19,6 +19,7 @@
  *******************************************************************************/
 
 #include <unistd.h>
+#include <functional>
 #include <memory>
 
 #include <QCheckBox>
@@ -28,6 +29,8 @@
 #include <QWidgetAction>
 #include <QStyledItemDelegate>
 #include <QPainter>
+#include <QResizeEvent>
+#include <QTimer>
 
 #include "IdDialog.h"
 #include "ui_IdDialog.h"
@@ -67,6 +70,15 @@
 #include <iostream>
 #include <algorithm>
 #include <memory>
+
+/* QString::left() counts UTF-16 units: a character outside the BMP (an emoji) cut at the limit leaves a lone high
+ * surrogate, shown as a broken character. */
+static QString withoutCutSurrogate(QString text)
+{
+	if (!text.isEmpty() && text.at(text.size() - 1).isHighSurrogate())
+		text.chop(1);
+	return text;
+}
 
 /******
  * #define ID_DEBUG 1
@@ -128,6 +140,43 @@
 
 static const uint32_t SortRole = Qt::UserRole+1 ;
 
+// The width of the identity list's name column that makes the visible columns fill a viewport this wide, not less
+// than ten lines of text.
+static int nameColumnFillWidth(QTreeView *view, int viewportWidth)
+{
+	int others = 0;
+	for(int i=0;i<RsIdentityListModel::COLUMN_THREAD_NB_COLUMNS;++i)
+		if(i != RsIdentityListModel::COLUMN_THREAD_NAME && !view->isColumnHidden(i))
+			others += view->columnWidth(i);
+
+	const int minimum = 10 * QFontMetricsF(view->font()).height();
+	return std::max(minimum, viewportWidth - others);
+}
+
+namespace {
+// Calls a function at each resize of the widget it watches; the widget handles the resize as usual.
+class ResizeWatcher : public QObject
+{
+public:
+	ResizeWatcher(QWidget *watched, std::function<void(const QResizeEvent *)> onResize)
+	    : QObject(watched), mOnResize(std::move(onResize))
+	{
+		watched->installEventFilter(this);
+	}
+
+protected:
+	bool eventFilter(QObject *, QEvent *e) override
+	{
+		if(e->type() == QEvent::Resize)
+			mOnResize(static_cast<const QResizeEvent *>(e));
+		return false;
+	}
+
+private:
+	std::function<void(const QResizeEvent *)> mOnResize;
+};
+}
+
 #ifdef TO_REMOVE
 // quick solution for RSID_COL_VOTES sorting
 class TreeWidgetItem : public QTreeWidgetItem
@@ -178,6 +227,11 @@ public:
 #ifdef DEBUG_NEW_FRIEND_LIST
         std::cerr << "Comparing index " << left << " with index " << right << std::endl;
 #endif
+        // The groups (My own identities, My contacts, All) keep the model's order whatever column and direction
+        // the list is sorted by. A descending sort reads lessThan() the other way round, hence the order test.
+        if(!left.parent().isValid() && !right.parent().isValid())
+            return (sortOrder() == Qt::AscendingOrder) ? (left.row() < right.row()) : (left.row() > right.row());
+
         return QSortFilterProxyModel::lessThan(left,right);
     }
 
@@ -215,6 +269,8 @@ IdDialog::IdDialog(QWidget *parent)
     , mMyCircleItem(NULL)
     , mLastSortColumn(RsIdentityListModel::COLUMN_THREAD_NAME)
     , mLastSortOrder(Qt::SortOrder::AscendingOrder)
+    , mColumnSizeAlreadySet(false)
+    , mShownSinceStart(false)
     , needUpdateIdsOnNextShow(true), needUpdateCirclesOnNextShow(true) // Update Ids and Circles on first show
     , ui(new Ui::IdDialog)
 {
@@ -241,6 +297,14 @@ IdDialog::IdDialog(QWidget *parent)
     QSortFilterProxyModel_setFilterRegularExpression(mProxyModel, RsIdentityListModel::FilterString);
 
     ui->idTreeWidget->setModel(mProxyModel);
+
+    // Names that arrive after a sort: sort again (the proxy sorts only when asked, see applyWhileKeepingTree())
+    connect(mIdListModel, &RsIdentityListModel::namesArrived, this, [this]()
+    {
+        mProxyModel->setSortingEnabled(true);
+        mProxyModel->sort(mLastSortColumn, mLastSortOrder);
+        mProxyModel->setSortingEnabled(false);
+    });
     //ui->idTreeWidget->setSelectionModel(new QItemSelectionModel(mProxyModel));// useless in Qt5.
 
 	ui->treeWidget_membership->clear();
@@ -248,9 +312,6 @@ IdDialog::IdDialog(QWidget *parent)
 
 	/* Setup UI helper */
     mStateHelper = new UIStateHelper(this);
-
-    connect(ui->idTreeWidget,SIGNAL(expanded(const QModelIndex&)),this,SLOT(trace_expanded(const QModelIndex&)),Qt::DirectConnection);
-    connect(ui->idTreeWidget,SIGNAL(collapsed(const QModelIndex&)),this,SLOT(trace_collapsed(const QModelIndex&)),Qt::DirectConnection);
 
 	mStateHelper->addWidget(IDDIALOG_IDDETAILS, ui->lineEdit_PublishTS);
 	mStateHelper->addWidget(IDDIALOG_IDDETAILS, ui->lineEdit_KeyId);
@@ -313,8 +374,12 @@ IdDialog::IdDialog(QWidget *parent)
 	connect(ui->inviteButton, SIGNAL(clicked()), this, SLOT(sendInvite()));
 	connect(ui->editButton, SIGNAL(clicked()), this, SLOT(editIdentity()));
 
-    connect(ui->idTreeWidget, SIGNAL(doubleClicked(const QModelIndex&)), this, SLOT(chatIdentityItem(QModelIndex&)) );
+    connect(ui->idTreeWidget, &QTreeView::doubleClicked, this, &IdDialog::chatIdentityItem);
     connect(ui->idTreeWidget->header(),SIGNAL(sortIndicatorChanged(int,Qt::SortOrder)), this, SLOT(sortColumn(int,Qt::SortOrder)));
+
+    // A to Z by name until the user sorts otherwise (a saved header state brings the user's choice back): Qt's
+    // default sort indicator is Z to A
+    ui->idTreeWidget->header()->setSortIndicator(RsIdentityListModel::COLUMN_THREAD_NAME, Qt::AscendingOrder);
 
 	ui->editButton->hide();
 
@@ -411,18 +476,54 @@ IdDialog::IdDialog(QWidget *parent)
     ui->idTreeWidget->setColumnHidden(RsIdentityListModel::COLUMN_THREAD_OWNER_NAME, true);
     ui->idTreeWidget->setColumnHidden(RsIdentityListModel::COLUMN_THREAD_ID, true);
 
-	ui->idTreeWidget->setItemDelegate(new RSElidedItemDelegate());
+	RSElidedItemDelegate *idItemDelegate = new RSElidedItemDelegate();
+	idItemDelegate->setOnlyPlainText(true);
+	ui->idTreeWidget->setItemDelegate(idItemDelegate);
+	ui->headerTextLabel_Person->setOnlyPlainText(true);
     ui->idTreeWidget->setItemDelegateForColumn( RsIdentityListModel::COLUMN_THREAD_REPUTATION, new ReputationItemDelegate(RsReputationLevel(0xff)));
 
-	/* Set header resize modes and initial section sizes */
-	QHeaderView * idheader = ui->idTreeWidget->header();
-    QHeaderView_setSectionResizeModeColumn(idheader, RsIdentityListModel::COLUMN_THREAD_NAME, QHeaderView::Stretch);
-    QHeaderView_setSectionResizeModeColumn(idheader, RsIdentityListModel::COLUMN_THREAD_ID, QHeaderView::Stretch);
-    QHeaderView_setSectionResizeModeColumn(idheader, RsIdentityListModel::COLUMN_THREAD_OWNER_ID, QHeaderView::Stretch);
-    QHeaderView_setSectionResizeModeColumn(idheader, RsIdentityListModel::COLUMN_THREAD_OWNER_NAME, QHeaderView::Stretch);
-    QHeaderView_setSectionResizeModeColumn(idheader, RsIdentityListModel::COLUMN_THREAD_REPUTATION, QHeaderView::Fixed);
-    ui->idTreeWidget->setColumnWidth(RsIdentityListModel::COLUMN_THREAD_REPUTATION,fm.height());
-    idheader->setStretchLastSection(false);
+	/* Set header resize modes. A reset of the model (the identity list reloads in full) rebuilds the header's
+	 * sections with the default mode, so the modes are set again after each reset. The text columns are
+	 * Interactive: the user resizes them, and applyWhileKeepingTree() keeps their widths across reloads. A
+	 * Stretch column cannot be resized by the user. The name column fills the list at its first showing when
+	 * no saved width exists (see showEvent()). */
+	auto setIdHeaderModes = [this]()
+	{
+		QHeaderView * idheader = ui->idTreeWidget->header();
+		// The list detaches its source model to filter (setSourceModel(nullptr)): that reset leaves the header
+		// without sections, and a mode set on a section that does not exist is written out of Qt's array: it
+		// corrupts the header's length, and then no click finds a row. The next reset sets them.
+		if(idheader->count() < RsIdentityListModel::COLUMN_THREAD_NB_COLUMNS)
+			return;
+
+		QHeaderView_setSectionResizeModeColumn(idheader, RsIdentityListModel::COLUMN_THREAD_NAME, QHeaderView::Interactive);
+		QHeaderView_setSectionResizeModeColumn(idheader, RsIdentityListModel::COLUMN_THREAD_ID, QHeaderView::Interactive);
+		QHeaderView_setSectionResizeModeColumn(idheader, RsIdentityListModel::COLUMN_THREAD_OWNER_ID, QHeaderView::Interactive);
+		QHeaderView_setSectionResizeModeColumn(idheader, RsIdentityListModel::COLUMN_THREAD_OWNER_NAME, QHeaderView::Interactive);
+		QHeaderView_setSectionResizeModeColumn(idheader, RsIdentityListModel::COLUMN_THREAD_REPUTATION, QHeaderView::Fixed);
+		ui->idTreeWidget->setColumnWidth(RsIdentityListModel::COLUMN_THREAD_REPUTATION, QFontMetricsF(ui->idTreeWidget->font()).height());
+		idheader->setStretchLastSection(false);
+	};
+	setIdHeaderModes();
+	connect(mProxyModel, &QAbstractItemModel::modelReset, this, setIdHeaderModes);
+
+	/* While the name column has the width that fills the list (set at the first showing, see showEvent()), it
+	 * follows the list's width as a Stretch column does: the vertical scroll bar that shows up once the identities
+	 * are more than the list's height shows, a moved splitter, a resized window. Else the list gets a horizontal
+	 * scroll bar and its last column is cut. A width the user gave the column is kept. The previous width is kept
+	 * here: the resize of a hidden widget reaches it when it is shown, without its old size. */
+	QTreeView *idView = ui->idTreeWidget;
+	new ResizeWatcher(idView->viewport(), [idView, lastWidth = 0](const QResizeEvent *e) mutable
+	{
+		const int oldWidth = lastWidth;
+		const int newWidth = e->size().width();
+		lastWidth = newWidth;
+		if(oldWidth <= 0 || newWidth == oldWidth || idView->isColumnHidden(RsIdentityListModel::COLUMN_THREAD_NAME))
+			return;
+
+		if(idView->columnWidth(RsIdentityListModel::COLUMN_THREAD_NAME) == nameColumnFillWidth(idView, oldWidth))
+			idView->setColumnWidth(RsIdentityListModel::COLUMN_THREAD_NAME, nameColumnFillWidth(idView, newWidth));
+	});
 
     mStateHelper->setActive(IDDIALOG_IDDETAILS, false);
     mStateHelper->setActive(IDDIALOG_REPLIST, false);
@@ -448,11 +549,14 @@ IdDialog::IdDialog(QWidget *parent)
 
 	// load settings
 	processSettings(true);
+	// A header state saved by an older version restores its Stretch modes: set the modes again.
+	setIdHeaderModes();
 
     // circles stuff
 
     //connect(ui->treeWidget_membership, SIGNAL(itemSelectionChanged()), this, SLOT(circle_selected()));
     connect(ui->treeWidget_membership, SIGNAL(customContextMenuRequested(QPoint)), this, SLOT(CircleListCustomPopupMenu(QPoint)));
+    connect(ui->treeWidget_membership, SIGNAL(itemExpanded(QTreeWidgetItem*)), this, SLOT(circleItemExpanded(QTreeWidgetItem*)));
     connect(ui->autoBanIdentities_CB, SIGNAL(toggled(bool)), this, SLOT(toggleAutoBanIdentities(bool)));
 
     updateIdTimer.setSingleShot(true);
@@ -507,6 +611,15 @@ void IdDialog::handleEvent_main_thread(std::shared_ptr<const RsEvent> event)
 		if(!e)
 			return;
 
+		// The list of a hidden page is reloaded when the page is shown next (see showEvent()). Reloading
+		// it at each identity event makes its model ask the details of every identity for its sort, even
+		// with the page hidden, and the identity service then reads from the disk all those that are not
+		// in its cache.
+		const bool reloadList = isVisible();
+
+		if(!reloadList)
+			needUpdateIdsOnNextShow = true;
+
 		switch(e->mIdentityEventCode)
 		{
 		case RsGxsIdentityEventCode::DELETED_IDENTITY:
@@ -515,11 +628,13 @@ void IdDialog::handleEvent_main_thread(std::shared_ptr<const RsEvent> event)
                 mId.clear();
                 updateIdentity();
             }
-            updateIdListRequest();
+            if(reloadList)
+                updateIdListRequest();
             break;
 
         case RsGxsIdentityEventCode::NEW_IDENTITY:
 		case RsGxsIdentityEventCode::UPDATED_IDENTITY:
+            if(reloadList)
                 updateIdListRequest(); 	// use a timer for events not generated by local changes which generally
                                         // come in large herds. Allows to group multiple changes into a single UI update.
 
@@ -607,6 +722,8 @@ void IdDialog::updateCirclesDisplay()
 
 void IdDialog::updateCircles()
 {
+	mCirclesLoading = true;
+
 	RsThread::async([this]()
 	{
 		/* Use shared_ptr to avoid memory leaks if the dialog is destroyed before the callback */
@@ -620,9 +737,22 @@ void IdDialog::updateCircles()
 
 		RsQThreadUtils::postToObject( [circle_metas, this]()
 		{
+			mCirclesLoading = false;
+
 			if (isVisible()) {
 				loadCircles(*circle_metas);
+
+				// A circle asked for while the list was being filled: the link that asked could not tell if it is there
+				if (!mCircleToNavigate.isNull()) {
+					RsGxsCircleId circleId = mCircleToNavigate;
+					mCircleToNavigate.clear();
+
+					if (!navigateToCircle(circleId))
+						QMessageBox::information(this, tr("Circle not found"), tr("This circle is not known to your node."));
+				}
 			}
+			else
+				needUpdateCirclesOnNextShow = true;	// the list was not filled: it is when the page is shown
 		}, this );
 	});
 }
@@ -687,6 +817,44 @@ static void removeChildItem(QTreeWidgetItem *item, const RsGroupMetaData& circle
 
     for(auto k:found_indices)
         delete item->takeChild(k);	// delete items in the reverse order (because of the push_front()), so that indices are preserved
+}
+
+static void setCircleMemberIcon(QTreeWidgetItem *subitem, const RsGxsId& id, const RsIdentityDetails& idd)
+{
+	QPixmap pixmap ;
+
+	if(idd.mAvatar.mSize == 0 || !GxsIdDetails::loadPixmapFromData(idd.mAvatar.mData, idd.mAvatar.mSize, pixmap,GxsIdDetails::MEDIUM))
+		pixmap = GxsIdDetails::makeDefaultIcon(id,GxsIdDetails::MEDIUM) ;
+
+	subitem->setIcon(CIRCLEGROUP_CIRCLE_COL_GROUPNAME, pixmap);
+}
+
+// The members of a circle get their icon when the circle is expanded: drawing the default icon of every member
+// of every circle in loadCircles() kept the GUI thread busy for most of a second.
+
+void IdDialog::circleItemExpanded(QTreeWidgetItem *item)
+{
+	// only a circle (second level of the tree) has identities as children
+	if(!item || !item->parent() || item->parent()->parent())
+		return;
+
+	// The members are listed first: in a sorted tree, a member whose name changes moves among the others.
+	QList<QTreeWidgetItem*> members;
+
+	for(int k=0; k < item->childCount(); ++k)
+		if(item->child(k)->icon(CIRCLEGROUP_CIRCLE_COL_GROUPNAME).isNull())
+			members.push_back(item->child(k));
+
+	for(QTreeWidgetItem *subitem : members)
+	{
+		RsGxsId id(subitem->data(CIRCLEGROUP_CIRCLE_COL_GROUPID,Qt::UserRole).toString().toStdString());
+		RsIdentityDetails idd ;
+
+		if(rsIdentity->getIdDetails(id,idd) && !idd.mNickname.empty())
+			subitem->setText(CIRCLEGROUP_CIRCLE_COL_GROUPNAME, QString::fromUtf8(idd.mNickname.c_str()));
+
+		setCircleMemberIcon(subitem,id,idd);
+	}
 }
 
 void IdDialog::loadCircles(const std::list<RsGroupMetaData>& groupInfo)
@@ -899,12 +1067,9 @@ void IdDialog::loadCircles(const std::list<RsGroupMetaData>& groupInfo)
 				//bool has_id =
 				rsIdentity->getIdDetails(it->first,idd) ;
 
-				QPixmap pixmap ;
-
-				if(idd.mAvatar.mSize == 0 || !GxsIdDetails::loadPixmapFromData(idd.mAvatar.mData, idd.mAvatar.mSize, pixmap,GxsIdDetails::MEDIUM))
-					pixmap = GxsIdDetails::makeDefaultIcon(it->first,GxsIdDetails::MEDIUM) ;
-				
-				subitem->setIcon(CIRCLEGROUP_CIRCLE_COL_GROUPNAME, pixmap);
+				// a collapsed circle gets the icons of its members in circleItemExpanded()
+				if(item->isExpanded())
+					setCircleMemberIcon(subitem,it->first,idd);
 
 				QString nickname = QString::fromUtf8(idd.mNickname.c_str());
 				subitem->setText(CIRCLEGROUP_CIRCLE_COL_GROUPNAME, nickname.isEmpty() ? tr("[Unknown]") : nickname);
@@ -939,15 +1104,19 @@ void IdDialog::loadCircles(const std::list<RsGroupMetaData>& groupInfo)
 			{
 				subitem = item->child(subitem_index);
 
-				// Update Nickname and Icon even if it already exists
-				RsIdentityDetails idd ;
-				if (rsIdentity->getIdDetails(it->first, idd))
-				{
-					QPixmap pixmap ;
-					if(idd.mAvatar.mSize == 0 || !GxsIdDetails::loadPixmapFromData(idd.mAvatar.mData, idd.mAvatar.mSize, pixmap, GxsIdDetails::MEDIUM))
-						pixmap = GxsIdDetails::makeDefaultIcon(it->first, GxsIdDetails::MEDIUM) ;
+				// Update Nickname and Icon of a member already listed when it can be seen (its circle is expanded) or
+				// when its name is not known yet: getIdDetails() for every member of every circle at each reload
+				// keeps the GUI thread busy for hundreds of ms on a node with many identities. The members of a
+				// collapsed circle lose their icon, circleItemExpanded() then sets their name and icon again.
+				if(!item->isExpanded() && !subitem->icon(CIRCLEGROUP_CIRCLE_COL_GROUPNAME).isNull())
+					subitem->setIcon(CIRCLEGROUP_CIRCLE_COL_GROUPNAME, QIcon());
 
-					subitem->setIcon(CIRCLEGROUP_CIRCLE_COL_GROUPNAME, pixmap);
+				bool name_unknown = subitem->text(CIRCLEGROUP_CIRCLE_COL_GROUPNAME) == tr("[Unknown]");
+				RsIdentityDetails idd ;
+				if ((item->isExpanded() || name_unknown) && rsIdentity->getIdDetails(it->first, idd))
+				{
+					if(item->isExpanded())
+						setCircleMemberIcon(subitem,it->first,idd);
 
 					QString nickname = QString::fromUtf8(idd.mNickname.c_str());
 					subitem->setText(CIRCLEGROUP_CIRCLE_COL_GROUPNAME, nickname.isEmpty() ? tr("[Unknown]") : nickname);
@@ -995,6 +1164,16 @@ void IdDialog::loadCircles(const std::list<RsGroupMetaData>& groupInfo)
     ui->treeWidget_membership->setSortingEnabled(true);
 
     restoreExpandedCircleItems(expanded_top_level_items,expanded_circle_items);
+
+    // the circles that are expanded show their members now (a no-op for those itemExpanded() already served)
+    for(int i=0; i < ui->treeWidget_membership->topLevelItemCount(); ++i)
+    {
+        QTreeWidgetItem *top_level_item = ui->treeWidget_membership->topLevelItem(i);
+
+        for(int row=0; row < top_level_item->childCount(); ++row)
+            if(top_level_item->child(row)->isExpanded())
+                circleItemExpanded(top_level_item->child(row));
+    }
 }
 
 //static void mark_matching_tree(QTreeWidget *w, const std::set<RsGxsId>& members, int col)
@@ -1039,6 +1218,20 @@ void IdDialog::showEvent(QShowEvent *s)
 	needUpdateCirclesOnNextShow = false;
 
 	MainPage::showEvent(s);
+
+	mShownSinceStart = true;
+
+	if(!mColumnSizeAlreadySet)
+	{
+		mColumnSizeAlreadySet = true;
+
+		// No saved width: the name column takes the width the other visible columns leave, once the page has its size.
+		QTimer::singleShot(0, this, [this]()
+		{
+			ui->idTreeWidget->setColumnWidth(RsIdentityListModel::COLUMN_THREAD_NAME,
+			                                 nameColumnFillWidth(ui->idTreeWidget, ui->idTreeWidget->viewport()->width()));
+		});
+	}
 }
 
 void IdDialog::createExternalCircle()
@@ -1047,14 +1240,38 @@ void IdDialog::createExternalCircle()
 	dlg.editNewId(true);
 	dlg.exec();
 }
+
+// The circle a context menu action was made for. The menu keeps it on each action: the circle list is filled again
+// from scratch at every circle update, which can come while the menu is open and leaves no current item behind.
+bool IdDialog::menuCircleId(RsGxsCircleId& id, uint32_t *subscribe_flags)
+{
+    QAction *action = qobject_cast<QAction*>(sender());
+
+    if(action && action->property("circleId").isValid())
+    {
+        id = RsGxsCircleId(action->property("circleId").toString().toStdString());
+        if(subscribe_flags)
+            *subscribe_flags = action->property("circleFlags").toUInt();
+        return !id.isNull();
+    }
+
+    QTreeWidgetItem *item = ui->treeWidget_membership->currentItem();
+
+    if(!getItemCircleId(item,id))
+        return false;
+
+    if(subscribe_flags)
+        *subscribe_flags = item->data(CIRCLEGROUP_CIRCLE_COL_GROUPFLAGS, Qt::UserRole).toUInt();
+    return true;
+}
+
 void IdDialog::showEditExistingCircle()
 {
     RsGxsCircleId id ;
+    uint32_t subscribe_flags = 0;
 
-    if(!getItemCircleId(ui->treeWidget_membership->currentItem(),id))
+    if(!menuCircleId(id,&subscribe_flags))
        return ;
-
-    uint32_t subscribe_flags = ui->treeWidget_membership->currentItem()->data(CIRCLEGROUP_CIRCLE_COL_GROUPFLAGS, Qt::UserRole).toUInt();
 
     CreateCircleDialog dlg;
 
@@ -1066,7 +1283,7 @@ void IdDialog::grantCircleMembership()
 {
 	RsGxsCircleId circle_id ;
 
-    if(!getItemCircleId(ui->treeWidget_membership->currentItem(),circle_id))
+    if(!menuCircleId(circle_id))
 	    return;
 
     RsGxsId gxs_id_to_grant(qobject_cast<QAction*>(sender())->data().toString().toStdString());
@@ -1083,7 +1300,7 @@ void IdDialog::revokeCircleMembership()
 {
 	RsGxsCircleId circle_id ;
 
-    if(!getItemCircleId(ui->treeWidget_membership->currentItem(),circle_id))
+    if(!menuCircleId(circle_id))
 	    return;
 
     if(circle_id.isNull())
@@ -1112,7 +1329,7 @@ void IdDialog::acceptCircleSubscription()
 {
     RsGxsCircleId circle_id ;
 
-    if(!getItemCircleId(ui->treeWidget_membership->currentItem(),circle_id))
+    if(!menuCircleId(circle_id))
         return;
 
     RsGxsId own_id(qobject_cast<QAction*>(sender())->data().toString().toStdString());
@@ -1124,7 +1341,7 @@ void IdDialog::cancelCircleSubscription()
 {
     RsGxsCircleId circle_id ;
 
-    if(!getItemCircleId(ui->treeWidget_membership->currentItem(),circle_id))
+    if(!menuCircleId(circle_id))
         return;
 
     RsGxsId own_id(qobject_cast<QAction*>(sender())->data().toString().toStdString());
@@ -1145,6 +1362,12 @@ void IdDialog::CircleListCustomPopupMenu( QPoint )
     RsGxsId current_gxs_id ;
     RsGxsId item_id(item->data(CIRCLEGROUP_CIRCLE_COL_GROUPID,Qt::UserRole).toString().toStdString());
     bool is_circle ;
+
+    // Every action keeps the circle it was made for, see menuCircleId().
+    QTreeWidgetItem *circle_item = (item_id == RsGxsId(circle_id)) ? item : item->parent();
+    const QString circle_id_str = QString::fromStdString(circle_id.toStdString());
+    const uint32_t circle_flags = circle_item ? circle_item->data(CIRCLEGROUP_CIRCLE_COL_GROUPFLAGS, Qt::UserRole).toUInt() : 0;
+    auto keepCircle = [&](QAction *action) { action->setProperty("circleId", circle_id_str); action->setProperty("circleFlags", circle_flags); };
     bool am_I_circle_admin = false ;
 
     if(item_id == RsGxsId(circle_id))	// is it a circle?
@@ -1157,11 +1380,11 @@ void IdDialog::CircleListCustomPopupMenu( QPoint )
 #endif
 		    if(group_flags & GXS_SERV::GROUP_SUBSCRIBE_ADMIN)
 		    {
-                contextMnu.addAction(FilesDefs::getIconFromQtResourcePath(IMAGE_EDIT), tr("Edit Circle"), this, SLOT(showEditExistingCircle()));
+                keepCircle(contextMnu.addAction(FilesDefs::getIconFromQtResourcePath(IMAGE_EDIT), tr("Edit Circle"), this, SLOT(showEditExistingCircle())));
 			    am_I_circle_admin = true ;
 		    }
 		    else
-                contextMnu.addAction(FilesDefs::getIconFromQtResourcePath(IMAGE_INFO), tr("See details"), this, SLOT(showEditExistingCircle()));
+                keepCircle(contextMnu.addAction(FilesDefs::getIconFromQtResourcePath(IMAGE_INFO), tr("See details"), this, SLOT(showEditExistingCircle())));
 #ifdef CIRCLE_MEMBERSHIP_CATEGORIES
 	}
 #endif
@@ -1172,7 +1395,7 @@ void IdDialog::CircleListCustomPopupMenu( QPoint )
             is_circle = true ;
 
 	    contextMnu.addSeparator() ;
-	    contextMnu.addAction(QIcon(""), tr("Copy retroshare link"), this, SLOT(copyRetroshareCircleLink()));
+	    keepCircle(contextMnu.addAction(QIcon(""), tr("Copy retroshare link"), this, SLOT(copyRetroshareCircleLink())));
 	    contextMnu.addSeparator() ;
     }
     else
@@ -1261,6 +1484,7 @@ void IdDialog::CircleListCustomPopupMenu( QPoint )
 			    QObject::connect(action,SIGNAL(triggered()), this, SLOT(cancelCircleSubscription()));
 
 		    action->setData(QString::fromStdString(ids[i][0].toStdString()));
+		    keepCircle(action);
 		    contextMnu.addAction(action) ;
 	    }
 	    else if(ids[i].size() > 1)
@@ -1284,6 +1508,7 @@ void IdDialog::CircleListCustomPopupMenu( QPoint )
 				    QObject::connect(action,SIGNAL(triggered()), this, SLOT(cancelCircleSubscription()));
 
 			    action->setData(QString::fromStdString(ids[i][j].toStdString()));
+			    keepCircle(action);
 			    menu->addAction(action) ;
 		    }
 
@@ -1303,6 +1528,7 @@ void IdDialog::CircleListCustomPopupMenu( QPoint )
 	    {
 		    QAction *action = new QAction(tr("Revoke this member"),this) ;
 		    action->setData(QString::fromStdString(current_gxs_id.toStdString()));
+		    keepCircle(action);
 		    QObject::connect(action,SIGNAL(triggered()), this, SLOT(revokeCircleMembership()));
 		    contextMnu.addAction(action) ;
 	    }
@@ -1310,6 +1536,7 @@ void IdDialog::CircleListCustomPopupMenu( QPoint )
 	    {
 		    QAction *action = new QAction(tr("Grant membership"),this) ;
 		    action->setData(QString::fromStdString(current_gxs_id.toStdString()));
+		    keepCircle(action);
 		    QObject::connect(action,SIGNAL(triggered()), this, SLOT(grantCircleMembership()));
 		    contextMnu.addAction(action) ;
 	    }
@@ -1358,7 +1585,13 @@ void IdDialog::processSettings(bool load)
     if (load) {
         // load settings
 
-        ui->idTreeWidget->header()->restoreState(Settings->value(objectName()).toByteArray());
+        QByteArray headerState = Settings->value(objectName()).toByteArray();
+        ui->idTreeWidget->header()->restoreState(headerState);
+        // A state saved by a page that was never shown holds Qt's default width, not one the user chose: the name
+        // column then fills the list at the first showing, as on a new profile.
+        mColumnSizeAlreadySet = !headerState.isEmpty() &&
+                ui->idTreeWidget->header()->sectionSize(RsIdentityListModel::COLUMN_THREAD_NAME) !=
+                ui->idTreeWidget->header()->defaultSectionSize();
         ui->idTreeWidget->header()->setHidden(Settings->value(objectName()+"HiddenHeader", false).toBool());
         
         // filterColumn
@@ -1383,14 +1616,17 @@ void IdDialog::processSettings(bool load)
     {
         // save settings
 
-        Settings->setValue(objectName(), ui->idTreeWidget->header()->saveState());
+        // A page not shown since the start has Qt's default column widths and splitter sizes, not the user's:
+        // the saved ones are kept.
+        if(mShownSinceStart)
+        {
+            Settings->setValue(objectName(), ui->idTreeWidget->header()->saveState());
+            Settings->setValue("splitter", ui->mainSplitter->saveState());
+        }
         Settings->setValue(objectName()+"HiddenHeader", ui->idTreeWidget->header()->isHidden());
         
         // filterColumn
         //Settings->setValue("filterColumn", ui->filterLineEdit->currentFilter());
-
-        // state of splitter
-        Settings->setValue("splitter", ui->mainSplitter->saveState());
 
         //save expanding
         Settings->setValue("ExpandAll",        ui->idTreeWidget->isExpanded(mProxyModel->mapFromSource(mIdListModel->getIndexOfCategory(RsIdentityListModel::CATEGORY_ALL))));
@@ -1447,7 +1683,9 @@ void IdDialog::updateSelection(const QItemSelection& /* new_sel */,const QItemSe
 
 void IdDialog::updateIdListRequest()
 {
-    updateIdTimer.start(1000);
+    // Not restarted while it runs: a steady flow of identity events must not postpone the reload for ever.
+    if(!updateIdTimer.isActive())
+        updateIdTimer.start(1000);
 }
 
 void IdDialog::updateIdList()
@@ -1461,11 +1699,24 @@ void IdDialog::updateIdList()
         if(!rsIdentity->getIdentitiesSummaries(*ids))
         {
             std::cerr << __PRETTY_FUNCTION__ << " failed to retrieve identity metadata." << std::endl;
+            delete ids;
+
+            // Another request for the identity list cancels this one (RsGxsIfaceHelper::requestGroupInfo): ask
+            // again a little later, a few times at most, so that the list ends up current.
+            RsQThreadUtils::postToObject( [this]()
+            {
+                if(updateIdListRetries < 3)
+                {
+                    ++updateIdListRetries;
+                    updateIdListRequest();
+                }
+            }, this );
             return;
         }
 
         RsQThreadUtils::postToObject( [ids,this]()
         {
+            updateIdListRetries = 0;
 
             std::cerr << "Updating identity list in widget." << std::endl;
 
@@ -1477,6 +1728,12 @@ void IdDialog::updateIdList()
 
                 ui->label_count->setText("("+QString::number(mIdListModel->count())+")");
             });
+
+            if(!mPendingNavigateId.isNull())
+            {
+                const RsGxsId id = mPendingNavigateId;	// a copy: navigate() clears mPendingNavigateId first
+                navigate(id);
+            }
         });
     });
 }
@@ -1520,7 +1777,7 @@ bool IdDialog::fillIdListItem(const RsGxsIdGroup& data, QTreeWidgetItem *&item, 
 		item = new TreeWidgetItem();
 
 
-	item->setText(RSID_COL_NICKNAME, QString::fromUtf8(data.mMeta.mGroupName.c_str()).left(RSID_MAXIMUM_NICKNAME_SIZE));
+	item->setText(RSID_COL_NICKNAME, withoutCutSurrogate(QString::fromUtf8(data.mMeta.mGroupName.c_str()).left(RSID_MAXIMUM_NICKNAME_SIZE)));
 	item->setData(RSID_COL_NICKNAME, Qt::UserRole, QString::fromStdString(data.mMeta.mGroupId.toStdString()));
 	item->setText(RSID_COL_KEYID, QString::fromStdString(data.mMeta.mGroupId.toStdString()));
 
@@ -1651,19 +1908,26 @@ void IdDialog::updateIdentity()
         }
         RsGxsIdGroup group(ids_data[0]);
 
-        RsQThreadUtils::postToObject( [group,this]()
+        /* The usage text names the group or the message of each usage record, one blocking GXS request each:
+         * built here, off the GUI thread. */
+        QString usage_txt = createUsageText(group);
+
+        RsQThreadUtils::postToObject( [group,usage_txt,this]()
 		{
 			/* Here it goes any code you want to be executed on the Qt Gui
 			 * thread, for example to update the data model with new information
 			 * after a blocking call to RetroShare API complete */
 
-            loadIdentity(group);
+            if(group.mMeta.mGroupId != mId)
+                return;	// another identity was selected meanwhile: its own request shows it
+
+            loadIdentity(group, usage_txt);
 
         }, this );
 	});
 }
 
-void IdDialog::loadIdentity(RsGxsIdGroup data)
+void IdDialog::loadIdentity(RsGxsIdGroup data, const QString& usage_txt)
 {
     mStateHelper->setLoading(IDDIALOG_IDDETAILS, false);
 
@@ -1690,7 +1954,7 @@ void IdDialog::loadIdentity(RsGxsIdGroup data)
 
     time_t now = time(NULL) ;
     ui->lineEdit_LastUsed->setText(getHumanReadableDuration(now - data.mLastUsageTS)) ;
-    ui->headerTextLabel_Person->setText(QString::fromUtf8(data.mMeta.mGroupName.c_str()).left(RSID_MAXIMUM_NICKNAME_SIZE));
+    ui->headerTextLabel_Person->setText(withoutCutSurrogate(QString::fromUtf8(data.mMeta.mGroupName.c_str()).left(RSID_MAXIMUM_NICKNAME_SIZE)));
 
     QPixmap pixmap ;
 
@@ -1857,23 +2121,30 @@ void IdDialog::loadIdentity(RsGxsIdGroup data)
 		break;
 	}
 
-    // now fill in usage cases
+    // now fill in usage cases, built off the GUI thread by createUsageText()
+
+    ui->usageStatistics_TB->setText(usage_txt) ;
+}
+
+QString IdDialog::createUsageText(const RsGxsIdGroup& data) const
+{
+	time_t now = time(NULL) ;
 
 	RsIdentityDetails det ;
 	rsIdentity->getIdDetails(RsGxsId(data.mMeta.mGroupId),det) ;
 
     QString usage_txt ;
-	std::map<rstime_t,RsIdentityUsage> rmap;
+	std::multimap<rstime_t,RsIdentityUsage> rmap;	// several usages can have the same second
 	for(auto it(det.mUseCases.begin()); it!=det.mUseCases.end(); ++it)
 		rmap.insert(std::make_pair(it->second,it->first));
 
-	for(auto it(rmap.begin()); it!=rmap.end(); ++it)
-        usage_txt += QString("<b>")+ getHumanReadableDuration(now - data.mLastUsageTS) + "</b> \t: " + createUsageString(it->second) + "<br/>" ;
+	for(auto it(rmap.begin()); it!=rmap.end(); ++it)	// it->first: when that usage happened
+        usage_txt += QString("<b>")+ getHumanReadableDuration(now - it->first) + "</b> \t: " + createUsageString(it->second) + "<br/>" ;
 
     if(usage_txt.isNull())
         usage_txt = tr("<b>[No record in current session]</b>") ;
 
-    ui->usageStatistics_TB->setText(usage_txt) ;
+    return usage_txt ;
 }
 
 QString IdDialog::createUsageString(const RsIdentityUsage& u) const
@@ -2138,36 +2409,53 @@ void IdDialog::modifyReputation()
 	std::cerr << std::endl;
 #endif
 
-	// trigger refresh when finished.
-	// basic / anstype are not needed.
-    //updateIdentity();
-    //updateIdList();
+	// The new opinion changes the overall reputation: show it in the details and in the list, as the
+	// context menu entries do.
+    updateIdentity();
+    updateIdListRequest();
 
 	return;
 }
 
 void IdDialog::navigate(const RsGxsId& gxs_id)
 {
+#ifdef ID_DEBUG
     mIdListModel->debug_dump();
-#ifndef ID_DEBUG
 	std::cerr << "IdDialog::navigate to " << gxs_id.toStdString() << std::endl;
 #endif
 
     if(gxs_id.isNull())
         return;
 
+    // Set when this identity was not in the list at the previous call (see below).
+    const bool list_reloaded_for_it = (mPendingNavigateId == gxs_id);
+    mPendingNavigateId.clear();
+
     auto indx = mIdListModel->getIndexOfIdentity(gxs_id);
 
     if(!indx.isValid())
     {
+        // The list may not have this identity yet: a hidden page reloads its list only when it is
+        // shown, and the identity may have arrived after the last reload. Reload it and try again
+        // once, when the new list is there.
+        if(!list_reloaded_for_it)
+        {
+            mPendingNavigateId = gxs_id;
+            updateIdListRequest();
+            return;
+        }
         RsErr() << "Invalid index found for identity " << gxs_id << std::endl;
         return;
     }
+#ifdef ID_DEBUG
     std::cerr << "Obtained index " << indx << ": id of that index is " << mIdListModel->getIdentity(indx) << std::endl;
+#endif
 
     QModelIndex proxy_indx = mProxyModel->mapFromSource(indx);
 
+#ifdef ID_DEBUG
     std::cerr << "Obtained proxy index " << proxy_indx << std::endl;
+#endif
 
 	// in order to do this, we just select the correct ID in the ID list
     Q_ASSERT(ui->idTreeWidget->model() == mProxyModel);
@@ -2177,17 +2465,21 @@ void IdDialog::navigate(const RsGxsId& gxs_id)
         std::cerr << "Cannot find item with ID " << gxs_id << " in ID list." << std::endl;
         return;
     }
+#ifdef ID_DEBUG
     std::cerr << "Row hidden? " << ui->idTreeWidget->isRowHidden(proxy_indx.row(),proxy_indx.parent()) << std::endl;
 
     {
         auto ii = mProxyModel->mapToSource(proxy_indx);
         std::cerr << "Remapping index to source: " << ii << std::endl;
     }
+#endif
     ui->idTreeWidget->selectionModel()->select(proxy_indx,QItemSelectionModel::Current|QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+#ifdef ID_DEBUG
     {
         auto lst = ui->idTreeWidget->selectionModel()->selectedIndexes();
         std::cerr << "Just after calling select(), the selected index list has size " << lst.size() << std::endl;
     }
+#endif
     ui->idTreeWidget->scrollTo(proxy_indx);//May change if model reloaded
     ui->idTreeWidget->setFocus();
     ui->rightTabWidget->setCurrentWidget(ui->personTab);
@@ -2272,7 +2564,10 @@ void IdDialog::removeIdentity()
         return;
 
     if ((QMessageBox::question(this, tr("Really delete?"), tr("Do you really want to delete this identity?\nThis cannot be undone."), QMessageBox::Yes|QMessageBox::No, QMessageBox::No))== QMessageBox::Yes)
+    {
         rsIdentity->deleteIdentity(id);
+        updateIdListRequest();
+    }
 }
 
 void IdDialog::editIdentity()
@@ -2340,6 +2635,9 @@ void IdDialog::toggleColumnVisible()
     bool visible = action->isChecked();
 
     ui->idTreeWidget->setColumnHidden(column, !visible);
+
+    // The search looks in the visible columns only: apply it again to the new set of columns.
+    filterIds();
 }
 void IdDialog::IdListCustomPopupMenu( QPoint )
 {
@@ -2425,7 +2723,7 @@ void IdDialog::IdListCustomPopupMenu( QPoint )
 
         widget->setLayout(hbox);
 
-        QWidgetAction *widgetAction = new QWidgetAction(this);
+        QWidgetAction *widgetAction = new QWidgetAction(&contextMenu);
         widgetAction->setDefaultWidget(widget);
         contextMenu.addAction(widgetAction);
 
@@ -2548,13 +2846,10 @@ void IdDialog::copyRetroshareLink()
 void IdDialog::copyRetroshareCircleLink()
 {
     RsGxsCircleId circle_id ;
-    QTreeWidgetItem *item = ui->treeWidget_membership->currentItem();
 
-    if(!getItemCircleId(item,circle_id))
+    // The menu offers this action on circle items only.
+    if(!menuCircleId(circle_id))
         return ;
-
-    RsGxsCircleId item_id(item->data(CIRCLEGROUP_CIRCLE_COL_GROUPID,Qt::UserRole).toString().toStdString());
-    if(item_id != RsGxsCircleId(circle_id)) return; // not holding a circle item
 
     RsGxsCircleDetails details;
     if(rsGxsCircles->getCircleDetails(circle_id, details)) {
@@ -2569,9 +2864,15 @@ void IdDialog::copyRetroshareCircleLink()
     }
 }
 
-void IdDialog::navigateToCircle(const RsGxsCircleId& circleId)
+bool IdDialog::navigateToCircle(const RsGxsCircleId& circleId)
 {
     ui->rightTabWidget->setCurrentWidget(ui->circleTab);
+
+    // The list is being filled again: the circle is looked for once it is filled, see updateCircles()
+    if (mCirclesLoading || updateCirclesTimer.isActive()) {
+        mCircleToNavigate = circleId;
+        return true;
+    }
 
     QTreeWidgetItemIterator it(ui->treeWidget_membership);
     while (*it) {
@@ -2581,22 +2882,26 @@ void IdDialog::navigateToCircle(const RsGxsCircleId& circleId)
             if (item_id == item_circle_id && item_id == RsGxsCircleId(circleId)) {
                 ui->treeWidget_membership->setCurrentItem(*it);
                 ui->treeWidget_membership->scrollToItem(*it);
-                break;
+                return true;
             }
         }
         ++it;
     }
+
+    // Not in the list: the circle selected before must not look like the one asked for
+    ui->treeWidget_membership->clearSelection();
+    return false;
 }
 
-void IdDialog::chatIdentityItem(const QModelIndex& indx)
+void IdDialog::chatIdentityItem(const QModelIndex& proxy_indx)
 {
-    auto toGxsId = mIdListModel->getIdentity(indx);
+    // The tree shows the proxy model: its index means nothing to the identity model
+    auto toGxsId = mIdListModel->getIdentity(mProxyModel->mapToSource(proxy_indx));
 
-    if(toGxsId.isNull())
-	{
-		std::cerr << __PRETTY_FUNCTION__ << " Error. Invalid item." << std::endl;
-		return;
-	}
+    // A category row, or one of our own identities: no chat, as in the context menu
+    if(toGxsId.isNull() || rsIdentity->isOwnId(toGxsId))
+        return;
+
     chatIdentity(toGxsId);
 }
 
@@ -2619,6 +2924,8 @@ void IdDialog::chatIdentity(const RsGxsId& toGxsId)
 	QAction* action = qobject_cast<QAction*>(QObject::sender());
 	if(!action)
 	{
+		// A double-click names no identity: chat as the one chosen in Preferences, Chats ("Default identity for chat
+		// rooms"). The first of the own identities is only the one whose id sorts first, whichever the user meant.
 		std::list<RsGxsId> ownIdentities;
 		rsIdentity->getOwnIds(ownIdentities);
 		if(ownIdentities.empty())
@@ -2627,7 +2934,13 @@ void IdDialog::chatIdentity(const RsGxsId& toGxsId)
 			          << " is empty!" << std::endl;
 			return;
 		}
-		else fromGxsId = ownIdentities.front();
+
+		RsGxsId defaultId;
+		rsChats->getDefaultIdentityForChatLobby(defaultId);
+		if(!defaultId.isNull() && rsIdentity->isOwnId(defaultId))
+			fromGxsId = defaultId;
+		else
+			fromGxsId = ownIdentities.front();
 	}
 	else fromGxsId = RsGxsId(action->data().toString().toStdString());
 

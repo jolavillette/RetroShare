@@ -20,7 +20,9 @@
 
 #include <QBuffer>
 #include <QMessageBox>
+#include <QPointer>
 #include <QToolTip>
+#include <QValidator>
 
 #include "IdEditDialog.h"
 #include "ui_IdEditDialog.h"
@@ -41,6 +43,35 @@
 
 #define IDEDITDIALOG_LOADID   1
 #define IDEDITDIALOG_CREATEID 2
+
+/* QLineEdit::setMaxLength() and QString::left() count UTF-16 units: a character outside the BMP (an emoji) cut at the
+ * limit leaves a lone high surrogate, which toUtf8() turns into "?". */
+static QString withoutCutSurrogate(QString text)
+{
+	if (!text.isEmpty() && text.at(text.size() - 1).isHighSurrogate())
+		text.chop(1);
+	return text;
+}
+
+/* The nickname field: its length limit cuts a typed or pasted emoji in two when the emoji ends past the limit; the
+ * half left in the field (a high surrogate not followed by its low one) is dropped, so the field shows and keeps only
+ * whole characters. */
+class NicknameValidator : public QValidator
+{
+public:
+	explicit NicknameValidator(QObject *parent) : QValidator(parent) {}
+
+	State validate(QString &input, int &pos) const override
+	{
+		for (int i = input.size() - 1; i >= 0; --i)
+			if (input.at(i).isHighSurrogate() && (i + 1 == input.size() || !input.at(i + 1).isLowSurrogate())) {
+				input.remove(i, 1);
+				if (pos > i)
+					--pos;
+			}
+		return Acceptable;
+	}
+};
 
 /** Constructor */
 IdEditDialog::IdEditDialog(QWidget *parent) :
@@ -99,6 +130,7 @@ IdEditDialog::IdEditDialog(QWidget *parent) :
 
 	/* Initialize ui */
 	ui->lineEdit_Nickname->setMaxLength(RSID_MAXIMUM_NICKNAME_SIZE);
+	ui->lineEdit_Nickname->setValidator(new NicknameValidator(ui->lineEdit_Nickname));
 
 	ui->pushButton_Tag->setEnabled(false);
 	ui->pushButton_Tag->hide(); // unfinished
@@ -252,13 +284,17 @@ void IdEditDialog::setupExistingId(const RsGxsGroupId& keyId)
 	mIsNew = false;
 	mGroupId.clear();
 
-	RsThread::async([this,keyId]()
+	// The dialog can be cancelled, and deleted, while the identity loads: the result goes back through
+	// qApp and is dropped when the dialog is gone.
+	QPointer<IdEditDialog> self(this);
+
+	RsThread::async([self,keyId]()
 	{
 		std::vector<RsGxsIdGroup> datavector;
 		bool res = rsIdentity->getIdentitiesInfo(
 		            std::set<RsGxsId>({(RsGxsId)keyId}), datavector );
 
-		RsQThreadUtils::postToObject( [this,keyId,res,datavector]()
+		RsQThreadUtils::postToObject( [self,keyId,res,datavector]()
 		{
 			/* Here it goes any code you want to be executed on the Qt Gui
 			 * thread, for example to update the data model with new information
@@ -266,7 +302,10 @@ void IdEditDialog::setupExistingId(const RsGxsGroupId& keyId)
 			 * Qt::QueuedConnection is important!
 			 */
 
-			mStateHelper->setLoading(IDEDITDIALOG_LOADID, false);
+			if(!self)
+				return;
+
+			self->mStateHelper->setLoading(IDEDITDIALOG_LOADID, false);
 
 			/* get details from libretroshare */
 
@@ -274,18 +313,18 @@ void IdEditDialog::setupExistingId(const RsGxsGroupId& keyId)
 			{
 				std::cerr << __PRETTY_FUNCTION__ << " failed to collect group info for identity " << keyId << std::endl;
 
-				ui->lineEdit_KeyId->setText(tr("Error KeyID invalid"));
-				ui->lineEdit_Nickname->setText("");
+				self->ui->lineEdit_KeyId->setText(tr("Error KeyID invalid"));
+				self->ui->lineEdit_Nickname->setText("");
 
-				ui->lineEdit_GpgHash->setText(tr("N/A"));
-				ui->lineEdit_GpgId->setText(tr("N/A"));
-				ui->lineEdit_GpgName->setText(tr("N/A"));
+				self->ui->lineEdit_GpgHash->setText(tr("N/A"));
+				self->ui->lineEdit_GpgId->setText(tr("N/A"));
+				self->ui->lineEdit_GpgName->setText(tr("N/A"));
 				return;
 			}
 
-            loadExistingId(datavector[0]);
+            self->loadExistingId(datavector[0]);
 
-		}, this );
+		}, qApp );
 	});
 
     // force resize of dialog, to hide empty space from the hidden recogn tags area
@@ -328,7 +367,7 @@ void IdEditDialog::loadExistingId(const RsGxsIdGroup& id_group)
 	// force - incase it wasn't triggered.
 	idTypeToggled(true);
 
-    ui->lineEdit_Nickname->setText(QString::fromUtf8(mEditGroup.mMeta.mGroupName.c_str()).left(RSID_MAXIMUM_NICKNAME_SIZE));
+    ui->lineEdit_Nickname->setText(withoutCutSurrogate(QString::fromUtf8(mEditGroup.mMeta.mGroupName.c_str()).left(RSID_MAXIMUM_NICKNAME_SIZE)));
 	ui->lineEdit_KeyId->setText(QString::fromStdString(mEditGroup.mMeta.mGroupId.toStdString()));
 
 	if (realid)
@@ -369,7 +408,7 @@ void IdEditDialog::checkNewTag()
 {
 	std::string tag = ui->plainTextEdit_Tag->toPlainText().toStdString();
     RsGxsId id ( ui->lineEdit_KeyId->text().toStdString());
-    std::string name = ui->lineEdit_Nickname->text().left(RSID_MAXIMUM_NICKNAME_SIZE).toUtf8().data();
+    std::string name = withoutCutSurrogate(ui->lineEdit_Nickname->text().left(RSID_MAXIMUM_NICKNAME_SIZE)).toUtf8().data();
 
 	QString desc;
 	bool ok = tagDetails(id, name, tag, desc);
@@ -548,7 +587,7 @@ void IdEditDialog::submit()
 
 void IdEditDialog::createId()
 {
-    QString groupname = ui->lineEdit_Nickname->text();
+    QString groupname = withoutCutSurrogate(ui->lineEdit_Nickname->text());
 
 	if (groupname.size() < RSID_MINIMUM_NICKNAME_SIZE)
 	{
@@ -603,7 +642,9 @@ void IdEditDialog::createId()
 		                                            false,
 		                                            gpg_password,cancelled))
 		{
-			QMessageBox::critical(NULL,tr("Identity creation failed"),tr("Cannot create an identity linked to your profile without your profile password."));
+			// Cancelled by the user: the dialog stays open, nothing to say.
+			if(!cancelled)
+				QMessageBox::critical(NULL,tr("Identity creation failed"),tr("Cannot create an identity linked to your profile without your profile password."));
 			return;
         }
 
@@ -612,10 +653,11 @@ void IdEditDialog::createId()
     if(rsIdentity->createIdentity(keyId,params.nickname,params.mImage,!params.isPgpLinked,gpg_password))
     {
 		ui->postButton->setEnabled(false);
+		mGroupId = RsGxsGroupId(keyId);	// read by the callers through groupId()
 
         if(!keyId.isNull())
         {
-            QMessageBox::information(NULL,tr("Identity creation success"),tr("Your new identity was successfuly created, its ID is %1.").arg(QString::fromStdString(keyId.toStdString())));
+            QMessageBox::information(NULL,tr("Identity creation success"),tr("Your new identity was successfully created, its ID is %1.").arg(QString::fromStdString(keyId.toStdString())));
             close();
         }
         else
@@ -628,7 +670,7 @@ void IdEditDialog::createId()
 void IdEditDialog::updateId()
 {
 	/* submit updated details */
-    QString groupname = ui->lineEdit_Nickname->text();
+    QString groupname = withoutCutSurrogate(ui->lineEdit_Nickname->text());
 
 	if (groupname.size() < 2)
 	{
@@ -677,7 +719,9 @@ void IdEditDialog::updateId()
                                                     false,
                                                     gpg_password,cancelled))
         {
-            QMessageBox::critical(NULL,tr("Identity creation failed"),tr("Cannot create an identity linked to your profile without your profile password."));
+            // Cancelled by the user: the dialog stays open, nothing to say.
+            if(!cancelled)
+                QMessageBox::critical(NULL,tr("Identity update failed"),tr("Cannot update an identity linked to your profile without your profile password."));
             return;
         }
     }

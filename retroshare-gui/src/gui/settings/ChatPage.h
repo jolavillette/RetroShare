@@ -44,15 +44,19 @@ class ChatPage : public ConfigPage
 		virtual QString pageName() const { return tr("Chats") ; }
 		virtual QString helpText() const { return ""; }
 
+  protected:
+      /** Overloaded QWidget::changeEvent(): the chat style previews follow a change of style sheet. */
+      virtual void changeEvent(QEvent *event);
+
   private slots:
       void updateChatLobbyUserNotify();
       void on_historyComboBoxVariant_currentIndexChanged(int index);
       void on_privateComboBoxVariant_currentIndexChanged(int index);
       void on_publicComboBoxVariant_currentIndexChanged(int index);
       void on_pushButtonChangeChatFont_clicked();
-      void on_publicList_currentRowChanged(int currentRow);
-      void on_privateList_currentRowChanged(int currentRow);
-      void on_historyList_currentRowChanged(int currentRow);
+      void publicStyleChanged(int currentRow);
+      void privateStyleChanged(int currentRow);
+      void historyStyleChanged(int currentRow);
 
     void on_cbSearch_WithoutLimit_toggled(bool);
     void on_btSearch_FoundColor_clicked();
@@ -91,6 +95,9 @@ class ChatPage : public ConfigPage
       Ui::ChatPage ui;
 
       ChatLobbyUserNotify* mChatLobbyUserNotify;
+
+      QString mPreviewSheet;              // the style sheet the previews were filled on
+      bool mPreviewRefillPending = false; // a refill of the previews waits for the next turn of the event loop
 };
 
 #endif

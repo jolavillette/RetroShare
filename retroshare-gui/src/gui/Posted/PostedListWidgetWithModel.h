@@ -22,6 +22,7 @@
 #define _POSTED_LISTWIDGETWITHMODEL_H
 
 #include <map>
+#include <QFont>
 
 #include <QStyledItemDelegate>
 
@@ -52,6 +53,7 @@ public:
     QSize sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const override;
     void updateEditorGeometry(QWidget *editor, const QStyleOptionViewItem &option, const QModelIndex &) const override;
     QWidget *createEditor(QWidget *parent, const QStyleOptionViewItem &option, const QModelIndex &index) const override;
+    void setEditorData(QWidget *editor, const QModelIndex &index) const override;
 
     void setCellWidth(int pix) { mCellWidthPix = pix; }
     void setDisplayMode(BoardPostDisplayWidget_compact::DisplayMode dm) { mDisplayMode = dm; }
@@ -72,6 +74,25 @@ private:
     BoardPostDisplayWidget_compact::DisplayMode mDisplayMode;
     std::set<RsGxsMessageId> mExpandedItems;
     std::set<RsGxsMessageId> mShowCommentItems;
+
+    // Size of the cells already measured. Measuring a cell means building a complete post widget, and the view
+    // asks for the size of the rows at every layout (resize, redraw, scroll). An entry is only used again as
+    // long as everything the size depends on is unchanged.
+
+    struct CellSizeEntry
+    {
+        int         mDisplayMode;
+        uint8_t     mDisplayFlags;
+        bool        mRedacted;
+        bool        mIsNew;
+        uint32_t    mComments;
+        uint32_t    mImageSize;
+        std::string mTitle;
+        std::string mNotes;
+        QSize       mSize;
+    };
+    mutable std::map<RsGxsMessageId,CellSizeEntry> mCellSizes;
+    mutable QFont mCellSizesFont;
 };
 
 class PostedListWidgetWithModel: public GxsMessageFrameWidget
@@ -146,6 +167,7 @@ private slots:
 	void subscribeGroup(bool subscribe);
 	void settingsChanged();
 	void postPostLoad();
+	void displayedPostsChanged();
 	void copyMessageLink();
     void copyHttpLink();
     void nextPosts();
@@ -160,23 +182,33 @@ public slots:
     void markCurrentPostAsRead();
 
 private:
+    void voteWhenVoterLoaded(const RsGxsGrpMsgIdPair& msg,bool up_or_down,bool retry);
+
+    std::map<RsGxsGrpMsgIdPair,rstime_t> mVotesWaitingForVoter;	// votes waiting for the identity to sign them, by time of the click
+
+private:
 	void processSettings(bool load);
+	void setDisplayMode(BoardPostDisplayWidget_compact::DisplayMode mode);
 	int viewMode();
 
 	void insertBoardDetails(const RsPostedGroup &group);
 	void handleEvent_main_thread(std::shared_ptr<const RsEvent> event);
+	void handleIdentityEvent_main_thread(std::shared_ptr<const RsEvent> event);
 
 private:
     RsPostedGroup mGroup;
     RsEventsHandlerId_t mEventHandlerId ;
+    RsEventsHandlerId_t mIdentityEventHandlerId ;
 
     RsPostedPostsModel *mPostedPostsModel;
     PostedPostDelegate *mPostedPostsDelegate;
+    RsGxsMessageId mReopenAfterResetMsgId;	// the post open when the model started a reset
 
 #ifdef TO_REMOVE
 	std::map<RsGxsGroupId,RsGxsMessageId> mLastSelectedPosts;
 #endif
 	RsGxsMessageId mNavigatePendingMsgId;
+	RsGxsMessageId mNotifiedMissingMsgId;
 
 	/* UI - from Designer */
 	Ui::PostedListWidgetWithModel *ui;

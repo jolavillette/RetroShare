@@ -55,20 +55,21 @@ public:
 	virtual QString helpText() const override { return ""; } //MainPage
 
 	void navigate(const RsGxsId& gxs_id) ; // shows the info about this particular ID
-	void navigateToCircle(const RsGxsCircleId& circleId) ; // navigates to this circle
+	bool navigateToCircle(const RsGxsCircleId& circleId) ; // navigates to this circle. false: not in the list (while the list is filled, looked for once it is)
 protected:
 	virtual void updateDisplay(bool complete);
 
 	void loadIdentities(const std::map<RsGxsGroupId, RsGxsIdGroup> &ids_set);
 
 	void updateIdentity();
-	void loadIdentity(RsGxsIdGroup id_data);
+	void loadIdentity(RsGxsIdGroup id_data, const QString& usage_txt);
 
 	void loadCircles(const std::list<RsGroupMetaData>& circle_metas);
     void updateIdListRequest();
 
 	//void requestCircleGroupData(const RsGxsCircleId& circle_id);
 	bool getItemCircleId(QTreeWidgetItem *item,RsGxsCircleId& id) ;
+	bool menuCircleId(RsGxsCircleId& id, uint32_t *subscribe_flags = nullptr) ;
 
 	virtual void showEvent(QShowEvent *) override;
 
@@ -79,6 +80,7 @@ private slots:
     void createExternalCircle();
 	void showEditExistingCircle();
 	void updateCirclesDisplay();
+	void circleItemExpanded(QTreeWidgetItem *item);
 	void toggleAutoBanIdentities(bool b);
     void sortColumn(int col,Qt::SortOrder so);
 
@@ -128,6 +130,7 @@ private slots:
 
 private:
 	void processSettings(bool load);
+	QString createUsageText(const RsGxsIdGroup& data) const;	// off the GUI thread: asks the GXS services
 	QString createUsageString(const RsIdentityUsage& u) const;
 
     void saveExpandedPathsAndSelection_idTreeView(std::set<QStringList> &expanded, std::set<QStringList> &selected);
@@ -158,6 +161,8 @@ private:
 	QTreeWidgetItem *mExternalOtherCircleItem;
 	QTreeWidgetItem *mMyCircleItem;
 	RsGxsUpdateBroadcastBase *mCirclesBroadcastBase ;
+	bool mCirclesLoading = false;		// the circle list is being filled again, see updateCircles()
+	RsGxsCircleId mCircleToNavigate;	// circle asked for while the list was being filled: selected once it is filled
 
     int mLastSortColumn;
     Qt::SortOrder mLastSortOrder;
@@ -173,7 +178,8 @@ private:
     RsGxsGroupId mId;
 	RsGxsGroupId mIdToNavigate;
 	int filter;
-    bool mColumnSizeAlreadySet; // remembers if we already did some size set. If not, automatically stretch to content.
+    bool mColumnSizeAlreadySet; // the identity list's column widths come from the saved settings or were set at the first showing
+    bool mShownSinceStart;      // the page was shown in this run: its column widths and splitter are the user's to save
 
     QStyledItemDelegate *mElidedLabelDelegate;
     QStyledItemDelegate *mReputationDelegate;
@@ -186,8 +192,10 @@ private:
 	RsEventsHandlerId_t mEventHandlerId_circles;
 
 	QTimer updateIdTimer;
+	int updateIdListRetries = 0;	// reloads asked again after failed ones, see updateIdList()
 	QTimer updateCirclesTimer;
 	bool needUpdateIdsOnNextShow;
+	RsGxsId mPendingNavigateId;	// identity to select once the list is reloaded (see navigate())
 	bool needUpdateCirclesOnNextShow;
 
 	FontSizeHandler mFontSizeHandler;

@@ -148,7 +148,8 @@ protected:
                 return false;
             }
 
-            if (!m_dirModel->hasUploads(ref)) {
+            DirDetails details;
+            if (!m_dirModel->requestDirDetails(ref, m_dirModel->isRemote(), details) || details.uploads == 0) {
                 return false;
             }
         }
@@ -195,13 +196,39 @@ public:
 
         // get pixmap
         QIcon icon = qvariant_cast<QIcon>(index.data(Qt::DecorationRole));
-        QPixmap pix = icon.pixmap(r.size());
-
-        // draw pixmap at center of item
-        const QPoint p = QPoint((r.width() - pix.width())/2, (r.height() - pix.height())/2);
-        painter->drawPixmap(r.topLeft() + p, pix);
+        // QIcon::paint() centres the icon in device-independent pixels. Centring by hand
+        // with pix.width() used device pixels and drew the icon half a row too high on HiDPI.
+        icon.paint(painter, r, Qt::AlignCenter);
     }
 };
+
+void SharedFilesDialog::setTextColorLocal(const QColor& color)
+{
+    mTextColorLocal = color;
+    if (tree_model) tree_model->setTextColorLocal(color);
+    if (flat_model) flat_model->setTextColorLocal(color);
+}
+
+void SharedFilesDialog::setTextColorDownloading(const QColor& color)
+{
+    mTextColorDownloading = color;
+    if (tree_model) tree_model->setTextColorDownloading(color);
+    if (flat_model) flat_model->setTextColorDownloading(color);
+}
+
+void SharedFilesDialog::setTextColorUploadedFolder(const QColor& color)
+{
+    mTextColorUploadedFolder = color;
+    if (tree_model) tree_model->setTextColorUploadedFolder(color);
+    if (flat_model) flat_model->setTextColorUploadedFolder(color);
+}
+
+void SharedFilesDialog::setTextColorUploadedFile(const QColor& color)
+{
+    mTextColorUploadedFile = color;
+    if (tree_model) tree_model->setTextColorUploadedFile(color);
+    if (flat_model) flat_model->setTextColorUploadedFile(color);
+}
 
 SharedFilesDialog::~SharedFilesDialog()
 {
@@ -215,7 +242,10 @@ SharedFilesDialog::~SharedFilesDialog()
  * Constructor for the base SharedFilesDialog.
  */
 SharedFilesDialog::SharedFilesDialog(bool remote_mode, QWidget *parent)
-  : RsAutoUpdatePage(1000,parent), model(NULL)
+  : RsAutoUpdatePage(1000,parent)
+  , mTextColorLocal(Qt::red), mTextColorDownloading(0, 128, 0)
+  , mTextColorUploadedFolder(Qt::blue), mTextColorUploadedFile(Qt::darkGreen)
+  , model(NULL)
 {
     /* Invoke the Qt Designer generated object setup routine */
     ui.setupUi(this);
@@ -264,6 +294,12 @@ SharedFilesDialog::SharedFilesDialog(bool remote_mode, QWidget *parent)
 
     tree_model = new TreeStyle_RDM(remote_mode);
     flat_model = new FlatStyle_RDM(remote_mode);
+
+    // The stylesheet may already have set the qproperties before the models existed.
+    setTextColorLocal(mTextColorLocal);
+    setTextColorDownloading(mTextColorDownloading);
+    setTextColorUploadedFolder(mTextColorUploadedFolder);
+    setTextColorUploadedFile(mTextColorUploadedFile);
 
     connect(flat_model, SIGNAL(layoutChanged()), this, SLOT(updateDirTreeView()) );
 
@@ -664,11 +700,12 @@ void RemoteSharedFilesDialog::spawnCustomPopupMenu( QPoint point )
 
                 contextMenu->addSeparator() ;//------------------------------------
 
-                QMenu collectionMenu(tr("Collection"), this);
-                collectionMenu.setIcon(QIcon(IMAGE_LIBRARY));
-                collectionMenu.addAction(collCreateAct);
-                collectionMenu.addAction(collOpenAct);
-                contextMenu->addMenu(&collectionMenu) ;
+                // Owned by contextMenu, so that it lives until contextMenu is shown and deleted.
+                QMenu *collectionMenu = new QMenu(tr("Collection"), contextMenu);
+                collectionMenu->setIcon(QIcon(IMAGE_LIBRARY));
+                collectionMenu->addAction(collCreateAct);
+                collectionMenu->addAction(collOpenAct);
+                contextMenu->addMenu(collectionMenu) ;
 
             }
 
@@ -737,11 +774,14 @@ void SharedFilesDialog::copyLinks(const QModelIndexList& lst, bool remote,QList<
 
         if (details.type == DIR_TYPE_DIR)
         {
-            auto ft = RsFileTree::fromDirDetails(details,remote);
-
             QString dir_name = QDir(QString::fromUtf8(details.name.c_str())).dirName();
 
-            RetroShareLink link = RetroShareLink::createFileTree(dir_name,ft->totalFileSize(),ft->numFiles(),QString::fromStdString(ft->toRadix64())) ;
+            // fromDirDetails() makes the folder the root of its tree, and the root of a tree is the destination
+            // directory of a download: the folder goes under the root, so that its files are downloaded inside it.
+            RsFileTree ft;
+            ft.addFileTree(ft.addDirectory(ft.root(),dir_name.toUtf8().constData()),*RsFileTree::fromDirDetails(details,remote));
+
+            RetroShareLink link = RetroShareLink::createFileTree(dir_name,ft.totalFileSize(),ft.numFiles(),QString::fromStdString(ft.toRadix64())) ;
 
 			if(link.valid())
 				urls.push_back(link) ;
@@ -829,21 +869,19 @@ void SharedFilesDialog::collCreate()
 
     auto RemoteMode = isRemote();
 
-    QString dir_name;
-
-    if(!RemoteMode)
-    {
-        if(!dirVec.empty())
-        {
-            const DirDetails& details = dirVec[0];
-            dir_name = QDir(QString::fromUtf8(details.name.c_str())).dirName();
-        }
-    }
-
     RsFileTree tree;
 
     for(uint32_t i=0;i<dirVec.size();++i)
-        tree.addFileTree(tree.root(),*RsFileTree::fromDirDetails(dirVec[i],RemoteMode,true));
+    {
+        RsFileTree::DirIndex parent = tree.root();
+
+        // fromDirDetails() makes a folder the root of its tree: the folder is added under the root of the
+        // collection, so that the collection keeps it, with its files inside.
+        if(dirVec[i].type == DIR_TYPE_DIR)
+            parent = tree.addDirectory(tree.root(),QDir(QString::fromUtf8(dirVec[i].name.c_str())).dirName().toUtf8().constData());
+
+        tree.addFileTree(parent,*RsFileTree::fromDirDetails(dirVec[i],RemoteMode,true));
+    }
 
     RsCollectionDialog::openNewCollection(tree);
 
@@ -928,6 +966,7 @@ void SharedFilesDialog::collOpen()
                 if (qinfo.absoluteFilePath().endsWith(RsCollection::ExtensionString)) {
 
                     RsCollectionDialog::openExistingCollection(qinfo.absoluteFilePath(),true);
+                    return;
                 }
             }
         }
@@ -944,6 +983,8 @@ void SharedFilesDialog::collOpen()
 
     if(err == RsCollection::RsCollectionErrorCode::COLLECTION_NO_ERROR)
         RsCollectionDialog::downloadFiles(collection);
+    else
+        QMessageBox::information(nullptr,tr("Error opening collection file"),RsCollection::errorString(err));
 }
 
 void LocalSharedFilesDialog::playselectedfiles()

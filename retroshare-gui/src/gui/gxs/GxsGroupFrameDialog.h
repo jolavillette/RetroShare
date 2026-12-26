@@ -31,8 +31,12 @@
 
 #include <inttypes.h>
 
+class QTimer;
+
 #include "GxsIdTreeWidgetItem.h"
 #include "GxsGroupDialog.h"
+
+#include "retroshare/rsevents.h"
 
 namespace Ui {
 class GxsGroupFrameDialog;
@@ -103,8 +107,11 @@ protected:
 
     virtual const std::set<TurtleRequestId> getSearchRequests() const { return std::set<TurtleRequestId>(); } // overload this for subclasses that provide distant search
 
-    // This needs to be overloaded by subsclasses, possibly calling the blocking API, since it is used asynchroneously.
-    virtual bool getGroupData(std::list<RsGxsGenericGroupData*>& groupInfo) =0;
+    // This needs to be overloaded by subclasses, calling the blocking API, since it is used asynchronously.
+    // It gives a function of the subclass that needs no dialog: the job runs in a worker thread,
+    // and the dialog may be deleted before the job ends (at shutdown).
+    typedef bool (*GroupListLoader)(std::list<RsGxsGenericGroupData*>& groupInfo);
+    virtual GroupListLoader groupListLoader() const = 0;
 
     void updateMessageSummaryListReal(RsGxsGroupId groupId);
 
@@ -173,10 +180,18 @@ private:
 
 	// New Request/Response Loading Functions.
 	void insertGroupsData(const std::list<RsGxsGenericGroupData *> &groupList);
+	void handleCircleEvent(std::shared_ptr<const RsEvent> event);
+	static QString circleWarning(const RsGxsCircleId& circleId);
 
 	//void requestGroupSummary();
 	void updateGroupSummary();
 	void loadGroupSummary(const std::list<RsGxsGenericGroupData *> &groupInfo);
+
+	// End of a group list load on the GUI thread, see updateGroupSummary(): retried when it failed.
+	void groupSummaryJobEnded(bool collected);
+	bool mGroupSummaryJobRunning = false;	// a load runs or waits to be retried
+	bool mGroupSummaryAskedAgain = false;	// updateGroupSummary() called meanwhile
+	int mGroupSummaryRetries = 0;		// failed loads in a row
 
 	virtual uint32_t requestGroupSummaryType() { return GXS_REQUEST_TYPE_GROUP_META; } // request only meta data
 
@@ -194,13 +209,30 @@ protected:
     virtual void updateGroupStatistics(const RsGxsGroupId &groupId);
     virtual void updateGroupStatisticsReal(const RsGxsGroupId &groupId);
 
+private:
+    /*! Re-apply the known local post/unread counts after a group tree refill. */
+    void restoreCachedGroupCounts();
+
+protected:
+
     // This needs to be overloaded by subclasses, possibly calling the blocking API, since it is used asynchronously.
-    virtual bool getGroupStatistics(const RsGxsGroupId& groupId, GxsGroupStatistic& stat) = 0;
+    // It gives a function of the subclass that needs no dialog: the job runs in a worker thread,
+    // and the dialog may be deleted before the job ends (at shutdown).
+    typedef bool (*GroupStatisticsLoader)(const RsGxsGroupId& groupId, GxsGroupStatistic& stat);
+    virtual GroupStatisticsLoader groupStatisticsLoader() const = 0;
 
     QString mSettingsName;
     RsGxsIfaceHelper *mInterface;
     bool mDistSyncAllowed;
     std::map<RsGxsGroupId,GxsGroupStatistic> mCachedGroupStats;
+
+    // Service statistics waiting to be written to the settings, which is done when the page is destroyed:
+    // getServiceStatistics() is called at every refresh, and each write to the settings ends in a save of
+    // the whole file on the GUI thread.
+    void saveServiceStatistics();
+
+    mutable GxsServiceStatistic mServiceStatsToSave;
+    mutable bool mServiceStatsSavePending;
     bool mShouldUpdateGroupStatistics;
     std::set<RsGxsGroupId> mGroupStatisticsToUpdate;
     bool mCountChildMsgs;
@@ -211,9 +243,16 @@ protected:
 private:
 	GxsMessageFrameWidget *currentWidget() const;
 	bool useTabs();
+	void scheduleMallocTrim();
 
 	bool mInitialized;
 	bool mInFill;
+	QTimer *mMallocTrimTimer;
+
+	RsEventsHandlerId_t mCircleEventHandlerId;
+	// The subscribed groups of the list restricted to a circle: their circle and the warning they were listed with.
+	std::map<RsGxsGroupId, std::pair<RsGxsCircleId, QString> > mCircleWarnings;
+	bool mCircleRefreshPending;
 
 	RsGxsGroupId mGroupId;
 
@@ -237,6 +276,11 @@ private:
 
     std::map<uint32_t,QTreeWidgetItem*> mSearchGroupsItems ;
     std::map<uint32_t,std::set<RsGxsGroupId> > mKnownGroups;
+
+    // Group statistics asked by updateGroupStatisticsReal(): one job at a time
+    void startGroupStatisticsJob();
+    std::set<RsGxsGroupId> mStatsJobPending; // asked while a job runs
+    bool mStatsJobRunning = false;
 };
 
 #endif

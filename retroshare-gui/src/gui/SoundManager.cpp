@@ -44,6 +44,7 @@
 // #endif
 
 #include "SoundManager.h"
+#include "gui/chat/ChatTiming.h"
 #include "settings/rsharesettings.h"
 #include "retroshare/rsinit.h"
 #include <retroshare/rsplugin.h>
@@ -53,6 +54,15 @@
 #define GROUP_SOUNDFILE "SoundFilePath"
 
 SoundManager *soundManager = NULL;
+
+/* The data directory, looked up once: RsAccounts::systemDataDirectory() reads
+ * the file system and writes to the log at each call, and realFilename() needs
+ * the directory at every sound played, on the GUI thread. */
+static const QString &dataDirectory()
+{
+	static const QString directory = QString::fromUtf8(RsAccounts::systemDataDirectory().c_str());
+	return directory;
+}
 
 SoundEvents::SoundEvents()
 {
@@ -75,17 +85,71 @@ void SoundEvents::addEvent(const QString &groupName, const QString &eventName, c
 void SoundManager::create()
 {
 	if (soundManager == NULL) {
+		/* The QSoundEffect of the manager starts Qt Multimedia, whose FFmpeg
+		 * backend opens every hardware video device it knows of to list them,
+		 * CUDA included: on an NVIDIA machine that loads the CUDA and GL drivers
+		 * and their threads, for sounds only, and a fault in one of these threads
+		 * crashes the program. No hardware video devices unless the user names
+		 * some: "," is a list without names (an empty value removes the variable
+		 * on Windows). */
+		if (!qEnvironmentVariableIsSet("QT_FFMPEG_DECODING_HW_DEVICE_TYPES"))
+			qputenv("QT_FFMPEG_DECODING_HW_DEVICE_TYPES", ",");
+		if (!qEnvironmentVariableIsSet("QT_FFMPEG_ENCODING_HW_DEVICE_TYPES"))
+			qputenv("QT_FFMPEG_ENCODING_HW_DEVICE_TYPES", ",");
+
 		soundManager = new SoundManager;
 	}
 }
 
 SoundManager::SoundManager() : QObject()
 {
+#if QT_VERSION >= QT_VERSION_CHECK (6, 0, 0)
+	mSoundEffectRelease.setSingleShot(true);
+	mSoundEffectRelease.setInterval(10 * 1000);
+	connect(&mSoundEffectRelease, &QTimer::timeout, this, &SoundManager::releaseIdleSoundEffect);
+
+	/* Probe (bugs.md #130): one line per audio device change notification of Qt Multimedia, to set against
+	 * the steps of registry handles on Windows. A connected QMediaDevices only forwards the notification, it
+	 * lists no devices; connecting starts Qt Multimedia's audio device tracking at startup. */
+	QMediaDevices *devices = new QMediaDevices(this);
+	connect(devices, &QMediaDevices::audioOutputsChanged, this, []() { RsInfo() << "AUDIO-DEVICES audio outputs changed"; });
+	connect(devices, &QMediaDevices::audioInputsChanged, this, []() { RsInfo() << "AUDIO-DEVICES audio inputs changed"; });
+#endif
 }
+
+#if QT_VERSION >= QT_VERSION_CHECK (6, 0, 0)
+/* The sound effect exists only while sounds play, and for ten seconds after the last one. A QSoundEffect
+ * follows the default audio output: at each change notification of the audio devices it lists the outputs
+ * again, on the GUI thread. Windows notifies a change for any property of any audio device, which remote
+ * desktop audio does many times an hour, and each listing waits for the Windows audio service and reads the
+ * registry (GUI stalls of 0.5 to 1.6 s on a busy machine, and registry and event handles that pile up). */
+QSoundEffect *SoundManager::soundEffect()
+{
+	if (!mSoundEffect)
+		mSoundEffect = new QSoundEffect(this);
+
+	mSoundEffectRelease.start();
+	return mSoundEffect;
+}
+
+void SoundManager::releaseIdleSoundEffect()
+{
+	if (!mSoundEffect)
+		return;
+
+	if (mSoundEffect->isPlaying()) {	// a long sound: look again later
+		mSoundEffectRelease.start();
+		return;
+	}
+
+	mSoundEffect->deleteLater();
+	mSoundEffect = nullptr;
+}
+#endif
 
 void SoundManager::soundEvents(SoundEvents &events)
 {
-	QDir baseDir = QDir(QString::fromUtf8(RsAccounts::systemDataDirectory().c_str()) + "/sounds");
+	QDir baseDir = QDir(dataDirectory() + "/sounds");
 
 	events.mDefaultPath = baseDir.absolutePath();
 
@@ -171,7 +235,11 @@ bool SoundManager::eventEnabled(const QString &event)
 {
 	Settings->beginGroup(GROUP_MAIN);
 	Settings->beginGroup(GROUP_ENABLE);
-	bool enabled = Settings->value(event, false).toBool();
+	/* initDefault() runs at the first start of a profile only: an event added
+	 * later, such as the sounds of a plugin loaded after that start, is on when
+	 * its default file exists, as initDefault() would have set it. */
+	bool enabled = Settings->contains(event) ? Settings->value(event, false).toBool()
+	                                         : !defaultFilename(event, true).isEmpty();
 	Settings->endGroup();
 	Settings->endGroup();
 
@@ -191,9 +259,21 @@ QString SoundManager::eventFilename(const QString &event)
 {
 	Settings->beginGroup(GROUP_MAIN);
 	Settings->beginGroup(GROUP_SOUNDFILE);
+	// No file, for an event never configured or saved without one: its default file.
 	QString filename = Settings->value(event).toString();
+	if (filename.isEmpty()) filename = defaultFilename(event, true);
 	Settings->endGroup();
 	Settings->endGroup();
+
+	/* A default sound saved with an absolute path, by an older version or from a
+	 * data directory that has moved since (an AppImage is mounted at a new place
+	 * at every start): take the same file from the current data directory. */
+	if (!filename.isEmpty() && QDir::isAbsolutePath(filename) && !QFileInfo::exists(filename)) {
+		QString defaultFile = defaultFilename(event, true);
+		if (!defaultFile.isEmpty() && QFileInfo(defaultFile).fileName() == QFileInfo(filename).fileName()) {
+			return defaultFile;
+		}
+	}
 
 	return filename;
 }
@@ -217,6 +297,17 @@ QString SoundManager::convertFilename(const QString &filename)
 			// Save only subfolders as relative path
 			return relativeFilename;
 		}
+	} else {
+		// Save a file of the data directory relative to it, as the data directory
+		// can move (an AppImage is mounted at a new place at every start). On
+		// Windows the data directory is ".", the working directory: keep the
+		// absolute path there.
+		if (QDir::isAbsolutePath(dataDirectory())) {
+			QString relativeFilename = QDir(dataDirectory()).relativeFilePath(filename);
+			if (QDir::isRelativePath(relativeFilename) && !relativeFilename.startsWith("..")) {
+				return relativeFilename;
+			}
+		}
 	}
 
 	return filename;
@@ -230,16 +321,26 @@ QString SoundManager::realFilename(const QString &filename)
 		return baseDir.absoluteFilePath(filename);
 	}
 
+	if (QDir::isRelativePath(filename)) {
+		// Path relative to the data directory, see convertFilename()
+		QDir baseDir = QDir(dataDirectory());
+		return baseDir.absoluteFilePath(filename);
+	}
+
 	return filename;
 }
 
 void SoundManager::play(const QString &event)
 {
+	// Logged with the chat timing it is made in, or alone from 100 ms on (see ChatTiming.h)
+	ChatTiming timing("sound", -1);
 	if (isMute() || !eventEnabled(event)) {
 		return;
 	}
+	timing.lap("enabled");
 
 	QString filename = eventFilename(event);
+	timing.lap("file name");
 	playFile(filename);
 }
 
@@ -249,25 +350,41 @@ void SoundManager::playFile(const QString &filename)
 		return;
 	}
 
+	ChatTiming timing("sound file", -1);
 	QString playFilename = realFilename(filename);
+	timing.lap("real name");
         bool played = false ;
 
 #if QT_VERSION >= QT_VERSION_CHECK (6, 0, 0)
-    if (!QMediaDevices::audioOutputs().isEmpty())
+    const bool hasOutput = !QMediaDevices::audioOutputs().isEmpty();
 #elif QT_VERSION >= QT_VERSION_CHECK (5, 0, 0)
-    if (!QAudioDeviceInfo::availableDevices(QAudio::AudioOutput).isEmpty())
+    const bool hasOutput = !QAudioDeviceInfo::availableDevices(QAudio::AudioOutput).isEmpty();
 #else
-    if (QSound::isAvailable())
+    const bool hasOutput = QSound::isAvailable();
 #endif
+    timing.lap("audio outputs");
+    if (hasOutput)
         {
 #if QT_VERSION >= QT_VERSION_CHECK (6, 0, 0)
         if (soundManager) {
-            soundManager->mSoundEffect.setSource(QUrl::fromLocalFile(playFilename));
-            soundManager->mSoundEffect.play();
+            const bool made = !soundManager->mSoundEffect;
+            QSoundEffect& effect = *soundManager->soundEffect();
+            timing.lap(made ? "new effect" : "kept effect");
+            const QUrl source = QUrl::fromLocalFile(playFilename);
+            static const char* const STATUS[] = { "null", "loading", "ready", "error" };
+            const int status = static_cast<int>(effect.status());
+            timing.note(std::string(effect.source() == source ? "same source" : "new source")
+                        + ", status " + (status >= 0 && status < 4 ? STATUS[status] : "?")
+                        + (effect.isPlaying() ? ", playing" : ""));
+            effect.setSource(source);
+            timing.lap("set source");
+            effect.play();
+            timing.lap("play");
             played = true;
         }
 #else
         QSound::play(playFilename);
+        timing.lap("play");
             played = true ;
 #endif
         }

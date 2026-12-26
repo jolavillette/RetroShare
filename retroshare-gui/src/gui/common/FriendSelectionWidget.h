@@ -25,6 +25,10 @@
 #include <QDialog>
 
 #include "retroshare/rsevents.h"
+#include "retroshare/rsidentity.h"
+#include <QIcon>
+#include <QImage>
+#include <map>
 #include "retroshare/rsstatus.h"
 #include <gui/gxs/RsGxsUpdateBroadcastPage.h>
 #include "util/FontSizeHandler.h"
@@ -33,6 +37,7 @@ namespace Ui {
 class FriendSelectionWidget;
 }
 
+class QTimer;
 class QTreeWidgetItem;
 class RSTreeWidgetItemCompareRole;
 
@@ -66,7 +71,8 @@ public:
         SHOW_SSL              = 4,
         SHOW_NON_FRIEND_GPG   = 8,
         SHOW_GXS              =16,
-        SHOW_CONTACTS         =32
+        SHOW_CONTACTS         =32,
+        SHOW_OWN_GPG          =64  // also list the own PGP profile among the SHOW_GPG / SHOW_NON_FRIEND_GPG entries
     };
 
     Q_DECLARE_FLAGS(ShowTypes, ShowType)
@@ -176,6 +182,18 @@ private:
 	friend class FriendSelectionDialog ;
 
 	std::vector<RsGxsGroupId> gxsIds ;
+
+	// What the list fill needs of an identity, read and decoded on the loading
+	// thread (loadIdentities()): the fill makes no core call and decodes no
+	// image on the GUI thread.
+	struct PreparedGxsId
+	{
+		RsIdentityDetails details;	// avatar data cleared once decoded
+		QImage avatar;				// scaled like GxsIdDetails::getIcons() does; null if none or unreadable
+	};
+	std::map<RsGxsId,PreparedGxsId> mPreparedGxsIds;
+
+	static QIcon avatarIcon(const PreparedGxsId& p);
 	QList<QAction*> mContextMenuActions;
 
     std::set<std::string> mPreSelectedIds; // because loading of GxsIds is asynchroneous we keep selected Ids from the client in a list here and use it to initialize after loading them.
@@ -184,6 +202,7 @@ private:
 
     RsEventsHandlerId_t mEventHandlerId_identities;
     RsEventsHandlerId_t mEventHandlerId_peers;
+    QTimer *mIdentityEventTimer;
 };
 
 Q_DECLARE_OPERATORS_FOR_FLAGS(FriendSelectionWidget::ShowTypes)

@@ -26,10 +26,12 @@
 #include "gui/Identity/IdEditDialog.h"
 #include "util/misc.h"
 #include "util/qtthreadsutils.h"
+#include "retroshare-gui/RsAutoUpdatePage.h"
 
 #include <retroshare/rspeers.h>
 
 #include <QSortFilterProxyModel>
+#include <QTimer>
 #include <QStandardItemModel>
 
 #include <algorithm>
@@ -67,24 +69,30 @@ GxsIdChooser::GxsIdChooser(QWidget *parent) :
 
 	mDefaultId.clear() ;
 
-	/* Enable sort with own role */
-	QSortFilterProxyModel *proxy = new QSortFilterProxyModel(this);
-	proxy->setSourceModel(model());
-	proxy->setDynamicSortFilter(false);
-	model()->setParent(proxy);
-	setModel(proxy);
-
-	proxy->setSortRole(ROLE_SORT);
+	/* Sort with own role. The combo box's own QStandardItemModel sorts itself: behind a
+	 * proxy model, addItem() stores rows without their text on Qt 6.4. */
+	if (QStandardItemModel *itemModel = qobject_cast<QStandardItemModel*>(model()))
+		itemModel->setSortRole(ROLE_SORT);
 
 	/* Connect signals */
 	connect(this, SIGNAL(currentIndexChanged(int)), this, SLOT(myCurrentIndexChanged(int)));
 	connect(this, SIGNAL(activated(int)), this, SLOT(indexActivated(int)));
 
+    // Identity events come in herds (a sync, or a pass of the identity cleaner, posts hundreds of them):
+    // they are grouped into one reload per second.
+
+    mIdentityEventTimer = new QTimer(this);
+    mIdentityEventTimer->setSingleShot(true);
+    mIdentityEventTimer->setInterval(1000);
+    connect(mIdentityEventTimer, &QTimer::timeout, this, [this]() { updateDisplay(true); update(); });
+
     // also capture identity creation/deletion events so as to update the UI accordingly
 
     mEventHandlerId = 0;
     rsEvents->registerEventsHandler( [this](std::shared_ptr<const RsEvent> event) {
-        RsQThreadUtils::postToObject( [this,event]() { handleEvent_main_thread(event); }) ;}, mEventHandlerId, RsEventType::GXS_IDENTITY );
+        RsQThreadUtils::postToObject( [this,event]() { handleEvent_main_thread(event); }, this) ;}, mEventHandlerId, RsEventType::GXS_IDENTITY );
+    // The calls are posted to this widget, not to qApp: Qt drops them once the chooser is gone (its post window
+    // closed while an identity event was queued, e.g. right after the identity made from that window).
 }
 
 void GxsIdChooser::handleEvent_main_thread(std::shared_ptr<const RsEvent> event)
@@ -95,8 +103,8 @@ void GxsIdChooser::handleEvent_main_thread(std::shared_ptr<const RsEvent> event)
     if(!fe)
         return;
 
-    updateDisplay(true);
-    update(); // Qt flush
+    if(!mIdentityEventTimer->isActive())
+        mIdentityEventTimer->start();
 }
 
 void GxsIdChooser::setFlags(uint32_t flags)
@@ -230,13 +238,14 @@ static void loadPrivateIdsCallback(GxsIdDetailsType type, const RsIdentityDetail
 
     	//std::cerr << "ID=" << details.mId << ", chooser->flags()=" << chooser->flags() << ", flags=" << details.mFlags ;
 
-    	if((chooser->flags() & IDCHOOSER_NON_ANONYMOUS) && !(details.mFlags & RS_IDENTITY_FLAGS_PGP_LINKED))
+    	// Removed at most once: the index would point to the next row after a removal.
+    	const bool hiddenAsAnonymous = (chooser->flags() & IDCHOOSER_NON_ANONYMOUS) && !(details.mFlags & RS_IDENTITY_FLAGS_PGP_LINKED);
+    	if(hiddenAsAnonymous)
         {
             //std::cerr << " - disabling ID - entry = " << index << std::endl;
             chooser->setEntryEnabled(index,false) ;
         }
-
-        if(!chooser->isInConstraintSet(details.mId)) {
+        else if(!chooser->isInConstraintSet(details.mId)) {
             chooser->setEntryEnabled(index,false) ;
             #ifdef IDCHOOSER_DEBUG
             std::cerr << "GxsIdChooser: ID not in constraint set: " << details.mId << std::endl;
@@ -276,6 +285,22 @@ static void loadPrivateIdsCallback(GxsIdDetailsType type, const RsIdentityDetail
     }
 
     chooser->blockSignals(false) ;
+
+	// Only once the details are loaded: while loading, the flags are not known yet.
+	if (type == GXS_ID_DETAILS_TYPE_DONE)
+		chooser->setHiddenAsAnonymous(details.mId, hiddenAsAnonymous);
+}
+
+void GxsIdChooser::setHiddenAsAnonymous(const RsGxsId& id, bool hidden)
+{
+	const size_t before = mHiddenAnonymousIds.size();
+	if (hidden)
+		mHiddenAnonymousIds.insert(id);
+	else
+		mHiddenAnonymousIds.erase(id);
+
+	if (mHiddenAnonymousIds.size() != before)
+		emit hiddenAnonymousCountChanged(hiddenAnonymousCount());
 }
 
 bool GxsIdChooser::isInConstraintSet(const RsGxsId& id) const
@@ -306,6 +331,17 @@ void GxsIdChooser::loadPrivateIds()
 
 	std::list<RsGxsId> ids;
     rsIdentity->getOwnIds(ids);
+
+	// Forget the hidden ids that are no longer ours (deleted identities).
+	const size_t hiddenBefore = mHiddenAnonymousIds.size();
+	for (auto it = mHiddenAnonymousIds.begin(); it != mHiddenAnonymousIds.end(); ) {
+		if (std::find(ids.begin(), ids.end(), *it) == ids.end())
+			it = mHiddenAnonymousIds.erase(it);
+		else
+			++it;
+	}
+	if (mHiddenAnonymousIds.size() != hiddenBefore)
+		emit hiddenAnonymousCountChanged(hiddenAnonymousCount());
 
 	//rsIdentity->getDefaultId(defId);
 	// Prefer to use an application specific default???
@@ -342,8 +378,9 @@ void GxsIdChooser::loadPrivateIds()
 		}
 	}
 
+	mLoadingIds.clear();	// the ids still ours are asked again below
 	for (std::list<RsGxsId>::iterator it = ids.begin(); it != ids.end(); ++it) {
-	    GxsIdDetails::process(*it, loadPrivateIdsCallback, this); /* add to Chooser */
+	    loadId(*it); /* add to Chooser */
 	}
 
 	if (mFirstLoad) {
@@ -451,7 +488,8 @@ void GxsIdChooser::indexActivated(int index)
 	if (type == TYPE_CREATE_ID) {
 		IdEditDialog dlg(this);
 		dlg.setupNewId(false, !(mFlags & IDCHOOSER_NON_ANONYMOUS));
-		if (dlg.exec() == QDialog::Accepted) {
+		dlg.exec();
+		if (!dlg.groupId().isNull()) {
 			setDefaultId(RsGxsId(dlg.groupId()));
 		}
 	}
@@ -464,4 +502,60 @@ void GxsIdChooser::updateDisplay(bool reset)
 
 	/* Update identity list */
     loadPrivateIds();
+}
+
+// GxsIdDetails::process() keeps one pending request per widget: called for each own id with this chooser, each call
+// dropped the one before, and the ids not loaded at once stayed on "Loading..." for good (an identity just made from
+// the chooser, or any own id not in the identity cache yet). The chooser asks again for its own ids still loading.
+
+#define LOADING_RETRY_INTERVAL_MS	500
+#define LOADING_MAX_ATTEMPTS		120
+
+void GxsIdChooser::loadId(const RsGxsId& id)
+{
+	RsIdentityDetails details;
+	if (!RsAutoUpdatePage::eventsLocked() && rsIdentity->getIdDetails(id, details)) {
+		mLoadingIds.erase(id);
+		loadPrivateIdsCallback(GXS_ID_DETAILS_TYPE_DONE, details, this, QVariant());
+		return;
+	}
+
+	details.mId = id;
+	loadPrivateIdsCallback(GXS_ID_DETAILS_TYPE_LOADING, details, this, QVariant());
+	mLoadingIds.insert(id);
+
+	if (!mLoadingTimer) {
+		mLoadingTimer = new QTimer(this);
+		mLoadingTimer->setInterval(LOADING_RETRY_INTERVAL_MS);
+		connect(mLoadingTimer, &QTimer::timeout, this, &GxsIdChooser::loadPendingIds);
+	}
+	mLoadingAttempts = 0;
+	if (!mLoadingTimer->isActive())
+		mLoadingTimer->start();
+}
+
+void GxsIdChooser::loadPendingIds()
+{
+	if (RsAutoUpdatePage::eventsLocked())
+		return;
+
+	const std::set<RsGxsId> pending(mLoadingIds);
+	for (const RsGxsId& id : pending) {
+		RsIdentityDetails details;
+		if (rsIdentity->getIdDetails(id, details)) {
+			mLoadingIds.erase(id);
+			loadPrivateIdsCallback(GXS_ID_DETAILS_TYPE_DONE, details, this, QVariant());
+		}
+	}
+
+	if (!mLoadingIds.empty() && ++mLoadingAttempts < LOADING_MAX_ATTEMPTS)
+		return;
+
+	mLoadingTimer->stop();
+	for (const RsGxsId& id : std::set<RsGxsId>(mLoadingIds)) {
+		RsIdentityDetails details;
+		details.mId = id;
+		loadPrivateIdsCallback(GXS_ID_DETAILS_TYPE_FAILED, details, this, QVariant());
+	}
+	mLoadingIds.clear();
 }

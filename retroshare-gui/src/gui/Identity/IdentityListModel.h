@@ -88,6 +88,7 @@ public:
     struct HierarchicalIdentityInformation
     {
         rstime_t last_update_TS;
+        rstime_t last_request_TS = 0;	// last getIdDetails() that failed (identity not in the cache yet)
         RsGxsId id;
         RsPgpId owner;
         uint32_t flags;
@@ -134,9 +135,6 @@ public:
     QModelIndex getIndexOfIdentity(const RsGxsId& id) const;
     QModelIndex getIndexOfCategory(Category id) const;
 
-    void updateIdentityList();
-    void refreshIdentityDetails(const RsGxsId& id);
-
     int count() const { return mIdentities.size() ; }	// total number of identities
 
     static const QString FilterString ;
@@ -166,7 +164,6 @@ public:
     QVariant headerData(int section, Qt::Orientation orientation, int role = Qt::DisplayRole) const override;
     QVariant data(const QModelIndex &index, int role = Qt::DisplayRole) const override;
 
-	void clear() ;
     QString indexIdentifier(QModelIndex i);
 
 	/* Color definitions (for standard see default.qss) */
@@ -199,7 +196,6 @@ private:
      */
 
 public slots:
-	void checkInternalData(bool force);
     void debug_dump() const;
     void timerUpdate();
 
@@ -207,10 +203,12 @@ signals:
     void dataLoaded();	// emitted after the messages have been set. Can be used to updated the UI.
     void friendListChanged();	// emitted after the messages have been set. Can be used to updated the UI.
     void dataAboutToLoad();
+    void namesArrived();	// names of identities became known: a sort run before them may have put them out of order
 
 private:
     bool passesFilter(const EntryIndex &e, int column) const;
 
+	void initCategories() ;
 	void preMods() ;
 	void postMods() ;
 
@@ -222,12 +220,12 @@ private:
     static bool convertInternalIdToIndex(quintptr ref, EntryIndex& e);
 
 	uint32_t updateFilterStatus(ForumModelIndex i,int column,const QStringList& strings);
+    void restoreLoadedDetails(HierarchicalIdentityInformation& idinfo,rstime_t publish_ts) const;
 
     QStringList mFilterStrings;
     uint8_t  mFilterType;
     int mFontSize;
 
-    rstime_t mLastInternalDataUpdate;
     rstime_t mLastNodeUpdate;;
 
     // The 3 vectors below store thehierarchical information for groups, profiles and locations,
@@ -236,6 +234,12 @@ private:
 
     mutable std::vector<HierarchicalCategoryInformation>   mCategories;
     mutable std::vector<HierarchicalIdentityInformation>   mIdentities;
+
+    // Details of every identity loaded so far, kept across reloads of the list.
+    mutable std::map<RsGxsId,HierarchicalIdentityInformation> mLoadedDetails;
+
+    // Set by data() for the sort and filter roles: getIdentityInfo() then does not refresh loaded identities.
+    mutable bool mReadLoadedDetailsOnly = false;
 
     // The top level list contains all nodes to display, which type depends on the option to display groups or not.
     // Idices in the list may be profile indices or group indices. In the former case the profile child index refers to
@@ -248,15 +252,10 @@ private:
 
     std::vector<bool> mExpandedCategories;
 
+    mutable QTimer *mNamesArrivedTimer = nullptr;	// coalesces namesArrived(), made when first needed
+
     // List of identities for which getIdDetails() failed, to be requested again.
     mutable QTimer *mIdentityUpdateTimer;
-    mutable QTimer *mThrottlingTimer;
-
-public:
-    void handleIdentityEvent(std::shared_ptr<const RsEvent> event);
-
-private:
-   RsEventsHandlerId_t mEventHandlerId = 0;
 };
 
 

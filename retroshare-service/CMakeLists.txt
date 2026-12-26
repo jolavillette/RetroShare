@@ -59,25 +59,34 @@ cmake_dependent_option(
 
 ################################################################################
 
+################################################################################
+## Offline build guard. Several dependencies fall back to FetchContent (network
+## download at configure time) when their local sources are absent. For
+## offline/distribution builds (e.g. a Debian source package) that fallback must
+## be a hard error: it would silently build against an unpinned upstream tip.
+option(
+	RS_FETCH_MISSING_DEPS
+	"Allow downloading missing dependencies at configure time via FetchContent. Turn OFF for offline/distribution builds: a missing dependency then stops the configure with an explicit error instead of a silent network download." ON )
+
+macro(rs_fetch_fallback_guard RS_FFG_DEP_NAME)
+	if(RS_FETCH_MISSING_DEPS)
+		message(STATUS "${RS_FFG_DEP_NAME} not found locally, downloading it via FetchContent (pass -DRS_FETCH_MISSING_DEPS=OFF to make this an error)")
+	else()
+		message(FATAL_ERROR "${RS_FFG_DEP_NAME} not found locally and RS_FETCH_MISSING_DEPS is OFF: refusing to download it at configure time. Provide its sources (git submodule / complete source tarball) or the system library." )
+	endif()
+endmacro()
+################################################################################
+
 set(FETCHCONTENT_QUIET OFF)
 include(FetchContent)
 
 # Find required dependencies
 # find_package for Botan and json-c failed to populate variables, remove them.
 # find_package(Botan 3 REQUIRED)
-# message(STATUS "Botan_FOUND=${Botan_FOUND}")
-# message(STATUS "BOTAN_LIBRARIES=${BOTAN_LIBRARIES}")
-# message(STATUS "BOTAN_INCLUDE_DIRS=${BOTAN_INCLUDE_DIRS}")
-# 
-# find_package(json-c REQUIRED)
-# message(STATUS "json-c_FOUND=${json-c_FOUND}")
-# message(STATUS "JSON-C_LIBRARIES=${JSON-C_LIBRARIES}")
-# message(STATUS "JSON-C_INCLUDE_DIRS=${JSON-C_INCLUDE_DIRS}")
-
-find_package(ZLIB REQUIRED)
-find_package(BZip2 REQUIRED)
-
-find_package(Git REQUIRED)
+# Git is optional: it is only used to stamp versions (git describe, with a
+# Source_Version file fallback for source tarballs) and by the FetchContent
+# network fallbacks, which are guarded by RS_FETCH_MISSING_DEPS.
+find_package(Git)
 
 ################################################################################
 
@@ -90,9 +99,43 @@ endif(RS_DEVELOPMENT_BUILD)
 
 list(
 	APPEND RS_SERVICE_SOURCES
-	src/retroshare-service.cc )
+	src/retroshare-service.cc
+	src/util/retroshare-service_path.cpp )
 
 add_executable(${PROJECT_NAME} ${RS_SERVICE_SOURCES})
+
+# The version sent to friends: the commit of the super-project. It changes at
+# every commit, so it is not a compile definition (that would only be refreshed
+# when CMake runs again): cmake/RsServiceVersionStamp.cmake writes it at build
+# time into rsserviceversion_build.h, that only retroshare-service.cc includes.
+set(RS_SERVICE_VERSION_BUILD_DIR
+	"${CMAKE_CURRENT_BINARY_DIR}/rsserviceversion_build" )
+set(
+	RS_SERVICE_VERSION_STAMP_COMMAND
+	"${CMAKE_COMMAND}"
+	"-DRS_STAMP_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}"
+	"-DRS_STAMP_TEMPLATE=${CMAKE_CURRENT_SOURCE_DIR}/cmake/rsserviceversion_build.h.in"
+	"-DRS_STAMP_OUTPUT=${RS_SERVICE_VERSION_BUILD_DIR}/rsserviceversion_build.h"
+	"-DGIT_EXECUTABLE=${GIT_EXECUTABLE}"
+	-P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/RsServiceVersionStamp.cmake" )
+
+# Once now, so that the header exists whatever the generator does first
+execute_process(COMMAND ${RS_SERVICE_VERSION_STAMP_COMMAND})
+
+# Then at every build: a target without output is always out of date
+add_custom_target(
+	${PROJECT_NAME}_version_stamp
+	COMMAND ${RS_SERVICE_VERSION_STAMP_COMMAND}
+	BYPRODUCTS "${RS_SERVICE_VERSION_BUILD_DIR}/rsserviceversion_build.h"
+	COMMENT "Checking RetroShare service version"
+	VERBATIM )
+add_dependencies(${PROJECT_NAME} ${PROJECT_NAME}_version_stamp)
+
+target_include_directories(
+	${PROJECT_NAME} PRIVATE "${RS_SERVICE_VERSION_BUILD_DIR}" )
+set_property(
+	SOURCE src/retroshare-service.cc
+	APPEND PROPERTY COMPILE_DEFINITIONS RS_SERVICE_VERSION_BUILD_HEADER )
 
 if(APPLE)
 	target_include_directories(${PROJECT_NAME} PRIVATE "/usr/local/include")
@@ -120,6 +163,7 @@ if(NOT TARGET retroshare)
 		add_subdirectory(
 			"${LIBRETROSHARE_DEVEL_DIR}" "${CMAKE_BINARY_DIR}/libretroshare" )
 	else()
+		rs_fetch_fallback_guard(libretroshare)
 		FetchContent_Declare(
 			libretroshare
 			GIT_REPOSITORY "https://github.com/RetroShare/libretroshare.git"
@@ -145,7 +189,7 @@ if(RS_SERVICE_DESKTOP)
 	if(UNIX AND NOT APPLE)
 		install(
 			FILES data/retroshare-service.svg
-			DESTINATION ${CMAKE_INSTALL_PREFIX}/share/icons/hicolor/scalable/ )
+			DESTINATION ${CMAKE_INSTALL_PREFIX}/share/icons/hicolor/scalable/apps )
 
 		install(
 			FILES data/retroshare-service_48x48.png
@@ -159,7 +203,7 @@ if(RS_SERVICE_DESKTOP)
 
 		install(
 			FILES data/retroshare-service.desktop
-			DESTINATION ${CMAKE_INSTALL_PREFIX}/data/ )
+			DESTINATION ${CMAKE_INSTALL_PREFIX}/share/applications )
 	endif(UNIX AND NOT APPLE)
 endif(RS_SERVICE_DESKTOP)
 
@@ -173,7 +217,9 @@ if(RS_SERVICE_TERMINAL_LOGIN)
 	target_compile_definitions(${PROJECT_NAME} PUBLIC RS_SERVICE_TERMINAL_LOGIN)
 endif(RS_SERVICE_TERMINAL_LOGIN)
 
-if(RS_WEBUI)
+if(RS_WEBUI AND NOT TARGET retroshare-webui)
+	# Reached when retroshare-service is built standalone, or when the root
+	# CMakeLists found no retroshare-webui checkout and created no target.
 	set(RS_WEBUI_DEVEL_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../retroshare-webui/")
 	get_filename_component(RS_WEBUI_DEVEL_DIR "${RS_WEBUI_DEVEL_DIR}" ABSOLUTE)
 	if(EXISTS "${RS_WEBUI_DEVEL_DIR}/CMakeLists.txt" )
@@ -183,6 +229,7 @@ if(RS_WEBUI)
 		add_subdirectory(
 			"${RS_WEBUI_DEVEL_DIR}" "${CMAKE_BINARY_DIR}/webui" )
 	else()
+		rs_fetch_fallback_guard(webui)
 		FetchContent_Declare(
 			webui
 			GIT_REPOSITORY "https://github.com/RetroShare/RSNewWebUI.git"
@@ -206,7 +253,9 @@ if(RS_WEBUI)
 			SOURCES "${RS_WEBUI_DEVEL_DIR}/webui-src"
 		)
 	endif()
+endif()
 
+if(RS_WEBUI)
 	add_dependencies(${PROJECT_NAME} retroshare-webui)
 	target_compile_definitions(${PROJECT_NAME} PUBLIC RS_WEBUI)
 endif(RS_WEBUI)
