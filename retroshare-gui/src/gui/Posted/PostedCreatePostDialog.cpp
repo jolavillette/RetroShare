@@ -45,6 +45,7 @@
 #include <gui/RetroShareLink.h>
 #include <util/imageutil.h>
 #include "gui/common/FilesDefs.h"
+#include "util/GxsMessageSize.h"
 
 /* View Page */
 #define VIEW_POST   0
@@ -68,6 +69,11 @@ PostedCreatePostDialog::PostedCreatePostDialog(RsPosted *posted, const RsGxsGrou
 	connect(ui->addPicButton, SIGNAL(clicked() ), this , SLOT(addPicture()));
 	connect(ui->pasteButton, SIGNAL(clicked() ), this , SLOT(pastePicture()));
 	connect(ui->RichTextEditWidget, SIGNAL(textSizeOk(bool)),ui->postButton, SLOT(setEnabled(bool)));
+	ui->RichTextEditWidget->setEmptyTextNotSent();
+	ui->RichTextEditWidget->setOtherSizeFunction([this]()
+	{
+		return GxsMessageSize::textSize(ui->linkEdit->text()) + int(imagebytes.size());
+	});
 
 	ui->headerFrame->setHeaderImage(FilesDefs::getPixmapFromQtResourcePath(":/icons/png/postedlinks.png"));
 	ui->headerFrame->setHeaderText(tr("Create a new Post"));
@@ -189,6 +195,7 @@ void PostedCreatePostDialog::createPost()
 
     // The worker does not use the dialog; `self` is checked on the GUI thread.
     QPointer<PostedCreatePostDialog> self(this);
+    ui->postButton->setEnabled(false);
 
     RsThread::async([self,post]()
     {
@@ -201,8 +208,14 @@ void PostedCreatePostDialog::createPost()
             if(!res)
                 QMessageBox::information(nullptr,tr("Error while creating post"),tr("An error occurred while creating the post."));
 
-            if(self)
+            if(!self)
+                return;
+
+            // On an error, the window stays open with what was written
+            if(res)
                 self->accept();
+            else
+                self->ui->postButton->setEnabled(self->ui->RichTextEditWidget->isSizeOk());
         }, qApp );
     });
 }
@@ -215,7 +228,7 @@ void PostedCreatePostDialog::fileHashingFinished(QList<HashedFile> hashedFiles)
 		link = RetroShareLink::createFile(hashedFile.filename, hashedFile.size, QString::fromStdString(hashedFile.hash.toStdString()));
 		ui->linkEdit->setText(link.toString());
 	}
-	ui->postButton->setEnabled(true);
+	ui->postButton->setEnabled(ui->RichTextEditWidget->isSizeOk());
 	ui->addPicButton->setEnabled(true);
 }
 

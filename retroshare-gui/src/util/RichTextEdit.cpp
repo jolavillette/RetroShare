@@ -40,7 +40,9 @@
 #include "util/misc.h"
 #include "util/HandleRichText.h"
 
-static const uint32_t MAX_ALLOWED_GXS_MESSAGE_SIZE = 199000;
+#include "util/GxsMessageSize.h"
+
+#include <QTimer>
 
 RichTextEdit::RichTextEdit(QWidget *parent) : QWidget(parent) {
     setupUi(this);
@@ -196,8 +198,17 @@ RichTextEdit::RichTextEdit(QWidget *parent) : QWidget(parent) {
     // images
     connect(f_image, SIGNAL(clicked()), this, SLOT(insertImage()));
 
-	// check message length
-	connect(f_textedit, SIGNAL(textChanged()), this, SLOT(checkLength()));
+	// check message length, once the typing pauses: the whole text is converted each time
+	QTimer *textTimer = new QTimer(this);
+	textTimer->setSingleShot(true);
+	textTimer->setInterval(300);
+	connect(f_textedit, SIGNAL(textChanged()), textTimer, SLOT(start()));
+	connect(textTimer, SIGNAL(timeout()), this, SLOT(checkLength()));
+
+	// the other parts of the message (picture, link, files) change outside of this editor
+	QTimer *otherTimer = new QTimer(this);
+	connect(otherTimer, SIGNAL(timeout()), this, SLOT(checkOtherSize()));
+	otherTimer->start(1000);
 
     mMessageFontSizeHandler.registerFontSize(f_textedit, [this] (QWidget*, int fontSize) {
         f_fontsize->setCurrentIndex(f_fontsize->findData(fontSize));
@@ -594,28 +605,44 @@ void RichTextEdit::insertImage() {
 	QString file;
 	if (misc::getOpenFileName(window(), RshareSettings::LASTDIR_IMAGES, tr("Load Picture File"), "Pictures (*.png *.xpm *.jpg *.jpeg *.gif *.webp)", file)) {
 		QString encodedImage;
-		if (RsHtml::makeEmbeddedImage(file, encodedImage, 640*480, MAX_ALLOWED_GXS_MESSAGE_SIZE - 200)) {
+		if (RsHtml::makeEmbeddedImage(file, encodedImage, 640*480, GxsMessageSize::MAX_SIZE - 200)) {
 			QTextDocumentFragment fragment = QTextDocumentFragment::fromHtml(encodedImage);
 			f_textedit->textCursor().insertFragment(fragment);
 		}
 	}
 }
 
-void RichTextEdit::checkLength(){
-	QString text;
-	RsHtml::optimizeHtml(f_textedit, text);
-	std::wstring msg = text.toStdWString();
-	int charRemains = MAX_ALLOWED_GXS_MESSAGE_SIZE - msg.length();
-	if(charRemains >= 0) {
-		text = tr("%1 characters left.").arg(charRemains);
-		f_info->setStyleSheet("QLabel#f_info { }");
-		emit textSizeOk(true);
-	}else{
-		text = tr("This message is too long by %1 characters.").arg((0-charRemains));
-		f_info->setStyleSheet("QLabel#f_info {color: red; font: bold; }");
-		emit textSizeOk(false);
-	}
-	f_info->setText(text);
+void RichTextEdit::checkLength()
+{
+	const bool noText = m_emptyTextNotSent && toPlainText().trimmed().isEmpty();
+
+	m_textSize = noText ? 0 : GxsMessageSize::textSize(toHtml());
+	showSize();
+}
+
+void RichTextEdit::checkOtherSize()
+{
+	if(!m_otherSizeFunction || !isVisible())
+		return;
+
+	const int size = m_otherSizeFunction();
+
+	if(size == m_otherSize)
+		return;
+
+	m_otherSize = size;
+	showSize();
+}
+
+void RichTextEdit::showSize()
+{
+	const bool ok = GxsMessageSize::showRoomLeft(m_textSize + m_otherSize, f_info);
+
+	if(ok == m_sizeOk)
+		return;
+
+	m_sizeOk = ok;
+	emit textSizeOk(ok);
 }
 
 void RichTextEdit::setPlaceHolderTextPosted() {
