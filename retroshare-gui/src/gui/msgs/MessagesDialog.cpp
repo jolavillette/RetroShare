@@ -24,6 +24,7 @@
 #include <QPointer>
 #include <QStandardItemModel>
 #include <QShortcut>
+#include <QScrollBar>
 #include <QTimer>
 
 #include "MessagesDialog.h"
@@ -330,6 +331,13 @@ MessagesDialog::MessagesDialog(QWidget *parent)
     mFontSizeHandler.registerFontSize(ui.messageTreeWidget, 1.5f, [this] (QAbstractItemView *view, int) {
         mMessageModel->setFont(view->font());
     });
+
+    // The splitter gives the left pane only its minimum width when the translated texts of the right pane are long:
+    // the folder and quick view lists keep room for their entries, up to 30 characters.
+    for (QListWidget *list : { ui.listWidget, ui.quickViewWidget }) {
+        int entriesWidth = qMin(list->sizeHintForColumn(0), list->fontMetrics().averageCharWidth() * 30);
+        list->setMinimumWidth(entriesWidth + 2 * list->frameWidth() + list->verticalScrollBar()->sizeHint().width());
+    }
 }
 
 void MessagesDialog::handleEvent_main_thread(std::shared_ptr<const RsEvent> event)
