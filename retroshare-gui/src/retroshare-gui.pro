@@ -623,6 +623,7 @@ HEADERS +=  rshare.h \
             gui/statistics/BWGraph.h \
             util/RsSyntaxHighlighter.h \
             util/imageutil.h \
+            util/EmojiImages.h \
             util/RichTextEdit.h \
             gui/NetworkDialog/pgpid_item_model.h \
             gui/NetworkDialog/pgpid_item_proxy.h \
@@ -994,6 +995,7 @@ SOURCES +=  main.cpp \
             gui/statistics/BWGraph.cpp \
     util/RsSyntaxHighlighter.cpp \
     util/imageutil.cpp \
+    util/EmojiImages.cpp \
     gui/NetworkDialog/pgpid_item_model.cpp \
     gui/NetworkDialog/pgpid_item_proxy.cpp \
     gui/common/RsCollection.cpp \
