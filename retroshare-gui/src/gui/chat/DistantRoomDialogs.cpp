@@ -92,10 +92,17 @@ QString distantRoomRoleName(RsDistantRoomRole role)
 	return QCoreApplication::translate("DistantRooms", "Not a member");
 }
 
+bool distantRoomMayInvite(const RsDistantRoomInfo& info)
+{
+	return !info.mClosed && info.mOwnRole != RsDistantRoomRole::NONE
+	        && ( info.mOwnRole >= RsDistantRoomRole::ADMIN || info.mOwnRole >= info.mPolicy.mInviteRole );
+}
+
 /* DistantRoomPolicyBox */
 
 DistantRoomPolicyBox::DistantRoomPolicyBox(QWidget* parent) :
-    QWidget(parent), mRouting(RsDistantRoomRouting::HOSTED), mChords(1)
+    QWidget(parent), mRouting(RsDistantRoomRouting::HOSTED), mChords(1),
+    mInviteRole(RsDistantRoomRole::ADMIN)
 {
 	mOneWay = new QCheckBox(tr("Only the owner and the admins may post"), this);
 
@@ -147,6 +154,16 @@ void DistantRoomPolicyBox::setMesh(bool mesh)
 	                              : tr("How long each member keeps the messages on its disk. Not kept: only while RetroShare runs."));
 }
 
+void DistantRoomPolicyBox::setPublic(bool isPublic)
+{
+	mOneWay->setVisible(!isPublic);
+	for(QWidget* field : {mJoinRole, mListVisibility})
+	{
+		field->setVisible(!isPublic);
+		if(QWidget* label = mForm->labelForField(field)) label->setVisible(!isPublic);
+	}
+}
+
 void DistantRoomPolicyBox::setPolicy(const RsDistantRoomPolicy& policy)
 {
 	mOneWay->setChecked(policy.mPostRole >= RsDistantRoomRole::ADMIN);
@@ -157,6 +174,8 @@ void DistantRoomPolicyBox::setPolicy(const RsDistantRoomPolicy& policy)
 	mRetentionDays->setValue(std::max<uint32_t>(1, toDays(policy.mRetentionSecs)));
 	mHistoryDays->setValue(int(toDays(policy.mHistorySecs)));
 	mChords = policy.mMeshChords;
+	mInviteRole = policy.mInviteRole;
+	setPublic(mInviteRole < RsDistantRoomRole::ADMIN);
 	setMesh(policy.mRouting == RsDistantRoomRouting::MESH);
 }
 
@@ -170,6 +189,7 @@ RsDistantRoomPolicy DistantRoomPolicyBox::policy() const
 	p.mHistorySecs = uint32_t(mHistoryDays->value()) * DAY_SECS;
 	p.mRouting = mRouting;	// fixed at creation: the core keeps it anyway
 	p.mMeshChords = mChords;
+	p.mInviteRole = mInviteRole;
 	return p;
 }
 
@@ -179,18 +199,21 @@ CreateDistantRoomDialog::CreateDistantRoomDialog(QWidget* parent) : QDialog(pare
 {
 	setWindowTitle(tr("Create Distant Chat Room"));
 
-	mIntro = new QLabel(this);
-	mIntro->setWordWrap(true);
-
-	mKind = new QComboBox(this);
-	mKind->addItem(tr("Without a host"), int(RsDistantRoomRouting::MESH));
-	mKind->addItem(tr("Hosted by this node"), int(RsDistantRoomRouting::HOSTED));
-	connect(mKind, SIGNAL(currentIndexChanged(int)), this, SLOT(kindChanged()));
+	QLabel* intro = new QLabel(
+	        tr("A public room: every member can invite others. The members pass the messages to each other through "
+	           "encrypted tunnels: the room lives as long as one member is online. Friends who are not members "
+	           "only relay what they cannot read."), this);
+	intro->setWordWrap(true);
 
 	mName = new QLineEdit(this);
 	mOwner = new GxsIdChooser(this);
 	mOwner->loadIds(IDCHOOSER_ID_REQUIRED, RsGxsId());
 	mPolicy = new DistantRoomPolicyBox(this);
+	RsDistantRoomPolicy policy;
+	policy.mRouting = RsDistantRoomRouting::MESH;
+	policy.mInviteRole = RsDistantRoomRole::READER;
+	mPolicy->setPolicy(policy);
+
 	mState = new QLabel(this);
 	mState->setWordWrap(true);
 
@@ -202,33 +225,13 @@ CreateDistantRoomDialog::CreateDistantRoomDialog(QWidget* parent) : QDialog(pare
 	QFormLayout* form = new QFormLayout;
 	form->addRow(tr("Room name:"), mName);
 	form->addRow(tr("Owner:"), mOwner);
-	form->addRow(tr("Kind of room:"), mKind);
 
 	QVBoxLayout* layout = new QVBoxLayout(this);
-	layout->addWidget(mIntro);
+	layout->addWidget(intro);
 	layout->addLayout(form);
 	layout->addWidget(mPolicy);
 	layout->addWidget(mState);
 	layout->addWidget(mButtons);
-
-	kindChanged();
-}
-
-bool CreateDistantRoomDialog::mesh() const
-{
-	return mKind->currentData().toInt() == int(RsDistantRoomRouting::MESH);
-}
-
-void CreateDistantRoomDialog::kindChanged()
-{
-	mIntro->setText(mesh()
-	        ? tr("The members pass the messages to each other through encrypted tunnels: the room lives as long "
-	             "as one member is online, and nobody has to stay connected for it. Friends who are not members "
-	             "only relay what they cannot read.")
-	        : tr("This node hosts the room: it must stay online for the members to talk. "
-	             "Members reach it through encrypted tunnels; friends who are not members "
-	             "only relay what they cannot read."));
-	mPolicy->setMesh(mesh());
 }
 
 void CreateDistantRoomDialog::accept()
@@ -249,7 +252,7 @@ void CreateDistantRoomDialog::accept()
 
 	const RsDistantRoomPolicy policy = mPolicy->policy();
 	mButtons->setEnabled(false);
-	mState->setText(mesh() ? tr("Creating the room...") : tr("Creating the room and its identity..."));
+	mState->setText(tr("Creating the room..."));
 
 	distantRoomsAsync(this, [name, owner, policy]()
 	{
@@ -262,7 +265,7 @@ void CreateDistantRoomDialog::accept()
 		d->mButtons->setEnabled(true);
 		if(id.isNull())
 		{
-			d->mState->setText(tr("The room could not be created: the identity of the owner or of the room is not available."));
+			d->mState->setText(tr("The room could not be created: the identity of the owner is not available."));
 			return;
 		}
 		d->mRoomId = id;
@@ -435,7 +438,8 @@ void InviteDistantRoomDialog::makeInvitation()
 		if(r.second.empty())
 		{
 			d->mState->setText(tr("The invitation could not be made: you may not invite in this room, "
-			                      "or this identity is already a member."));
+			                      "this identity is already a member, or it was expelled (then the owner or "
+			                      "an admin invites it back)."));
 			return;
 		}
 		d->mInvitee = r.first;

@@ -240,7 +240,7 @@ void DistantRoomWidget::setInfo(const RsDistantRoomInfo& info)
 	mStatus->setText(status.join(" "));
 
 	const bool admin = !info.mClosed && info.mOwnRole >= RsDistantRoomRole::ADMIN;
-	mInviteButton->setVisible(admin);
+	mInviteButton->setVisible(distantRoomMayInvite(info));
 	mSettingsButton->setVisible(admin);
 	mLeaveButton->setText(info.mClosed ? tr("Forget") : tr("Leave"));
 

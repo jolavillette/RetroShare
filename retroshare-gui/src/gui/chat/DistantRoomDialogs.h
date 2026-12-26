@@ -66,6 +66,9 @@ void distantRoomsAsync(Obj* obj, Work work, Done done)
 
 QString distantRoomRoleName(RsDistantRoomRole role);
 
+/// This node may invite to that room.
+bool distantRoomMayInvite(const RsDistantRoomInfo& info);
+
 /** Room rules, as the create and settings dialogs show them. */
 class DistantRoomPolicyBox : public QWidget
 {
@@ -82,6 +85,9 @@ public:
 	void setMesh(bool mesh);
 
 private:
+	/// A public room, where every member may invite: only its history is set.
+	void setPublic(bool isPublic);
+
 	QFormLayout* mForm;
 	QCheckBox* mOneWay;
 	QComboBox* mJoinRole;
@@ -90,9 +96,10 @@ private:
 	QSpinBox* mHistoryDays;
 	RsDistantRoomRouting mRouting;
 	uint8_t mChords;
+	RsDistantRoomRole mInviteRole;
 };
 
-/** Creates a room: without a host, or hosted by this node. */
+/** Creates a public room: without a host, every member may invite. */
 class CreateDistantRoomDialog : public QDialog
 {
 	Q_OBJECT
@@ -104,14 +111,7 @@ public:
 public slots:
 	void accept() override;
 
-private slots:
-	void kindChanged();
-
 private:
-	bool mesh() const;
-
-	QLabel* mIntro;
-	QComboBox* mKind;
 	QLineEdit* mName;
 	GxsIdChooser* mOwner;
 	DistantRoomPolicyBox* mPolicy;

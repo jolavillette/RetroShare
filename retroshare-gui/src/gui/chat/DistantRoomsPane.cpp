@@ -95,12 +95,10 @@ QWidget* DistantRoomsPane::folderPage()
 	        "<p>Group conversations that only their members read. The messages travel through encrypted "
 	        "tunnels, so the friends who are not members only relay what they cannot read. Every message is "
 	        "signed by its author: nobody can forge or change it.</p>"
-	        "<p>A room <b>without a host</b> lives among its members: each one links to a few others, they pass "
+	        "<p>A room lives among its members: each one links to a few others, they pass "
 	        "the messages on and bring them to those who were away. It lives as long as one member is online.</p>"
-	        "<p>A <b>hosted</b> room depends on the node that created it: that node must stay online, and it "
-	        "keeps the messages for the members who are away. It can delay a message, not forge one.</p>"
-	        "<p>To bring someone in, invite one of their identities: the invitation is a text you send them, "
-	        "by mail for instance, and they join the room with it.</p>"), mFolderPage);
+	        "<p>Every member of a room can bring someone in, by inviting one of their identities: "
+	        "the invitation is a text to send them, by mail for instance, and they join the room with it.</p>"), mFolderPage);
 	text->setWordWrap(true);
 
 	QPushButton* create = new QPushButton(tr("Create distant chat room"), mFolderPage);
@@ -328,7 +326,7 @@ bool DistantRoomsPane::fillContextMenu(QTreeWidgetItem* item, QMenu& menu)
 		if(page)
 		{
 			menu.addSeparator();
-			if(mRooms[id].info.mOwnRole >= RsDistantRoomRole::ADMIN)
+			if(distantRoomMayInvite(mRooms[id].info))
 				menu.addAction(tr("Invite..."), page, SLOT(invite()));
 			menu.addAction(tr("Leave this room"), page, SLOT(leave()));
 		}
