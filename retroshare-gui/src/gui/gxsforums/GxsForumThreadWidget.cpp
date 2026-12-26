@@ -709,7 +709,7 @@ void GxsForumThreadWidget::threadListCustomPopupMenu(QPoint /*point*/)
     connect(flagaspositiveAct, SIGNAL(triggered()), this, SLOT(flagperson()));
 
     QAction *flagasneutralAct = new QAction(FilesDefs::getIconFromQtResourcePath(IMAGE_NEUTRAL_OPINION), tr("Give neutral opinion"), &contextMnu);
-    flagasneutralAct->setToolTip(tr("Doing this, you trust your friends to decide to forward this message or not.")) ;
+    flagasneutralAct->setToolTip(tr("The votes of your friends decide whether the messages of this person are shown and passed on.")) ;
     flagasneutralAct->setData(static_cast<uint32_t>(RsOpinion::NEUTRAL));
     connect(flagasneutralAct, SIGNAL(triggered()), this, SLOT(flagperson()));
 
@@ -1120,8 +1120,8 @@ void GxsForumThreadWidget::updateForumDescription(bool success)
     QString anti_spam_features1 ;
     QString forum_description;
 
-    if(IS_GROUP_PGP_KNOWN_AUTHED(mForumGroup.mMeta.mSignFlags)) anti_spam_features1 = tr("Anonymous/unknown posts forwarded if reputation is positive");
-    else if(IS_GROUP_PGP_AUTHED(mForumGroup.mMeta.mSignFlags)) anti_spam_features1 = tr("Anonymous posts forwarded if reputation is positive");
+    if(IS_GROUP_PGP_KNOWN_AUTHED(mForumGroup.mMeta.mSignFlags)) anti_spam_features1 = tr("Posts by anonymous identities and by unknown profiles are passed on only if their author has a positive reputation");
+    else if(IS_GROUP_PGP_AUTHED(mForumGroup.mMeta.mSignFlags)) anti_spam_features1 = tr("Posts by anonymous identities are passed on only if their author has a positive reputation");
 
     forum_description = QString("<b>%1: \t</b>%2<br/>").arg(tr("Forum name"), QString::fromUtf8( group.mMeta.mGroupName.c_str()).toHtmlEscaped());
     forum_description += QString("<b>%1: </b>%2<br/>").arg(tr("Description"), group.mDescription.empty()? tr("[None]<br/>") :(QString::fromUtf8(group.mDescription.c_str())+"<br/>"));
@@ -1380,8 +1380,8 @@ void GxsForumThreadWidget::insertMessageData(const RsGxsForumMsg &msg)
         if (!mDisplayBannedText) {
             QString extraTxt = tr( "<p><font color=\"#ff0000\"><b>The author of this message (with ID %1) is banned.</b>").arg(QString::fromStdString(msg.mMeta.mAuthorId.toStdString())) ;
             extraTxt +=        tr( "<UL><li><b><font color=\"#ff0000\">Messages from this author are not forwarded. </font></b></li>") ;
-            extraTxt +=        tr( "<li><b><font color=\"#ff0000\">Messages from this author are replaced by this text. </font></b></li></ul>") ;
-            extraTxt +=        tr( "<p><b><font color=\"#ff0000\">You can force the visibility and forwarding of messages by setting a different opinion for that Id in People's tab.</font></b></p>") ;
+            extraTxt +=        tr( "<li><b><font color=\"#ff0000\">Messages from this author are hidden. </font></b></li></ul>") ;
+            extraTxt +=        tr( "<p><b><font color=\"#ff0000\">To see these messages and pass them on, give this person another opinion in the People page.</font></b></p>") ;
 
             ui->postText->setHtml(extraTxt) ;
             return;
@@ -1391,9 +1391,9 @@ void GxsForumThreadWidget::insertMessageData(const RsGxsForumMsg &msg)
             rsIdentity->getIdDetails(msg.mMeta.mAuthorId, details);
             QString name = GxsIdDetails::getName(details);
 
-            banned_text_info += "<p><font color=\"#e00000\"><b>" + tr( "The author of this message (with ID %1) is banned. And named by name ( %2 )").arg(QString::fromStdString(msg.mMeta.mAuthorId.toStdString()), name) + "</b>";
+            banned_text_info += "<p><font color=\"#e00000\"><b>" + tr( "The author of this message is banned: %2 (ID %1)").arg(QString::fromStdString(msg.mMeta.mAuthorId.toStdString()), name) + "</b>";
             banned_text_info += "<ul><li><b><font color=\"#e00000\">" + tr( "Messages from this author are not forwarded.") + "</font></b></li></ul>";
-            banned_text_info += "<p><b><font color=\"#e00000\">" + tr( "You can force the visibility and forwarding of messages by setting a different opinion for that Id in People's tab.") + "</font></b></p><hr>";
+            banned_text_info += "<p><b><font color=\"#e00000\">" + tr( "To see these messages and pass them on, give this person another opinion in the People page.") + "</font></b></p><hr>";
         }
     }
 
@@ -2409,13 +2409,13 @@ void GxsForumThreadWidget::updateMessageData(const RsGxsMessageId& msgId)
         if(!rsGxsForums->getForumContent(forumId,msgs_to_request,msgs))
         {
             std::cerr << __PRETTY_FUNCTION__ << " failed to retrieve message info for forum " << forumId << " and MsgId " << msgId << std::endl;
-            error_string = tr("Failed to retrieve this message. Is the database currently overloaded?");
+            error_string = tr("This message could not be read. Try again in a moment.");
         }
 
         if(msgs.empty())
         {
             std::cerr << __PRETTY_FUNCTION__ << " no posts for msgId " << msgId << ". Database corruption?" << std::endl;
-            error_string = tr("No data for this message. Is the database corrupted?");
+            error_string = tr("This message is empty or damaged on this computer.");
         }
         if(msgs.size() > 1)
         {
@@ -2424,7 +2424,7 @@ void GxsForumThreadWidget::updateMessageData(const RsGxsMessageId& msgId)
             for(auto it(msgs.begin());it!=msgs.end();++it)
                 std::cerr << (*it).mMeta << std::endl;
 
-            error_string = tr("More than one entry for this message. Is the database corrupted?");
+            error_string = tr("This message is stored more than once on this computer: its data may be damaged.");
         }
 
         if(error_string.isNull())
