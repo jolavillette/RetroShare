@@ -185,6 +185,9 @@ private:
 
     std::vector<ForumModelPostEntry> mPosts ; // store the list of posts updated from rsForums.
 	std::map<RsGxsMessageId,std::vector<std::pair<rstime_t,RsGxsMessageId> > > mPostVersions;
+	// Number of the latest update_posts() request. Loads run in worker threads and can come back in any order
+	// (the user clicks one forum, then another): only the result of the latest request is shown.
+	uint32_t mLoadRequest = 0;
 
     QColor mTextColorRead          ;
     QColor mTextColorUnread        ;
