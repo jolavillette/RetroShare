@@ -43,6 +43,7 @@ public:
 
 	void newMsg(); /* cleanup */
 	void insertPastedText(const QString& msg) ;
+	void insertQuotedText(const QString& quote) ;
 	void setSubject(const QString& msg);
 
 private slots:
