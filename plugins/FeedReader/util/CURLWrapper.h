@@ -42,6 +42,10 @@ public:
 	CURLcode downloadText(const std::string &link, std::string &data);
 	CURLcode downloadBinary(const std::string &link, std::vector<unsigned char> &data);
 
+	/// A hidden node (Tor, I2P) contacts no web site without a proxy: the site would see its IP address.
+	/// The downloads then answer CURLE_COULDNT_RESOLVE_PROXY and contact nobody.
+	static bool isProxyMissing(const std::string &proxy, const std::string &link);
+
 	long responseCode() { return longInfo(CURLINFO_RESPONSE_CODE); }
 	std::string contentType() { return stringInfo(CURLINFO_CONTENT_TYPE); }
 	std::string effectiveUrl() { return stringInfo(CURLINFO_EFFECTIVE_URL); }
@@ -49,6 +53,8 @@ public:
 protected:
 	long longInfo(CURLINFO info);
 	std::string stringInfo(CURLINFO info);
+
+	std::string mProxy;
 
 private:
 	static int xferInfoCallback(void *clientp, curl_off_t dltotal, curl_off_t dlnow, curl_off_t ultotal, curl_off_t ulnow);
