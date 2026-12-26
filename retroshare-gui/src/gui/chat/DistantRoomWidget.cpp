@@ -51,9 +51,14 @@ namespace
 {
 const int COLUMN_MEMBER = 0;
 const int COLUMN_ROLE   = 1;
-const int COLUMN_LINK   = 2;
+const int COLUMN_PRESENCE = 2;
+const int COLUMN_TUNNEL = 3;	/// a tunnel links this node to the member
 const int ROLE_MEMBER_ID = Qt::UserRole + 1;
 const int ROLE_SORT      = Qt::UserRole + 2;
+
+/// as in the normal chat rooms, in seconds: online but silent for longer is inactive
+const rstime_t TIME_TO_INACTIVITY = 60 * 5;
+const qint64 PRESENCE_REFRESH_MS = 10 * 1000;
 
 QString shortId(const RsGxsId& id)
 {
@@ -111,11 +116,14 @@ DistantRoomWidget::DistantRoomWidget(const RsDistantRoomId& roomId, QWidget* par
 
 	mCompareRole = new RSTreeWidgetItemCompareRole;
 	mCompareRole->setRole(COLUMN_MEMBER, ROLE_SORT);
-	mCompareRole->setRole(COLUMN_LINK, ROLE_SORT);
+	mCompareRole->setRole(COLUMN_PRESENCE, ROLE_SORT);
+	mCompareRole->setRole(COLUMN_TUNNEL, ROLE_SORT);
 
 	mMembers = new QTreeWidget(this);
-	mMembers->setColumnCount(3);
-	mMembers->setHeaderLabels(QStringList() << tr("Member") << tr("Role") << tr("Link"));
+	mMembers->setColumnCount(4);
+	mMembers->setHeaderLabels(QStringList() << tr("Member") << tr("Role") << tr("Link") << QString());
+	mMembers->headerItem()->setIcon(COLUMN_TUNNEL, FilesDefs::getIconFromQtResourcePath(":/icons/textedit/link.png"));
+	mMembers->headerItem()->setToolTip(COLUMN_TUNNEL, tr("Members your node has a direct tunnel to"));
 	mMembers->setRootIsDecorated(false);
 	mMembers->setSortingEnabled(true);
 	mMembers->sortItems(COLUMN_MEMBER, Qt::AscendingOrder);
@@ -175,12 +183,15 @@ void DistantRoomWidget::restoreLayout()
 	mSplitter->restoreState(Settings->value("splitter").toByteArray());
 	if(mMembers->header()->restoreState(Settings->value("memberList").toByteArray()))
 		mRoleWidthSet = true;
+	// a layout saved before the tunnel column existed
+	if(!Settings->value("tunnelColumn", false).toBool()) mMembers->resizeColumnToContents(COLUMN_TUNNEL);
 	Settings->endGroup();
 	// the state may come from a page where other columns are hidden
 	if(mHaveInfo)
 	{
-		mMembers->setColumnHidden(COLUMN_LINK, !linkColumnShown());
+		mMembers->setColumnHidden(COLUMN_PRESENCE, !linkColumnShown());
 		mMembers->setColumnHidden(COLUMN_ROLE, mInfo.mPolicy.mPublic);
+		mMembers->setColumnHidden(COLUMN_TUNNEL, mInfo.mPolicy.mRouting != RsDistantRoomRouting::MESH);
 	}
 	mLayoutByCode = false;
 }
@@ -191,6 +202,7 @@ void DistantRoomWidget::saveLayout()
 	Settings->beginGroup(QString("DistantRoomWidget"));
 	Settings->setValue("splitter", mSplitter->saveState());
 	Settings->setValue("memberList", mMembers->header()->saveState());
+	Settings->setValue("tunnelColumn", true);
 	Settings->endGroup();
 }
 
@@ -255,7 +267,7 @@ void DistantRoomWidget::setInfo(const RsDistantRoomInfo& info)
 		link.clear();
 	else if(mesh)
 	{
-		// Which members we have a tunnel to is no matter to the user, only that there is none.
+		// The member list shows the tunnels: only their absence is worth a sentence.
 		if(!info.mLinks) link = tr("Not connected to any member: your messages wait and go when one is back.");
 	}
 	else if(info.mConductorReachable)
@@ -295,10 +307,11 @@ void DistantRoomWidget::setInfo(const RsDistantRoomInfo& info)
 		mInput->setPlaceholderText(tr("Only the owner and the admins post in this room."));
 
 	mLayoutByCode = true;
-	mMembers->setColumnHidden(COLUMN_LINK, !linkColumnShown());
+	mMembers->setColumnHidden(COLUMN_PRESENCE, !linkColumnShown());
 	mMembers->setColumnHidden(COLUMN_ROLE, info.mPolicy.mPublic);
+	mMembers->setColumnHidden(COLUMN_TUNNEL, !mesh);
 	mLayoutByCode = false;
-	mMembers->headerItem()->setText(COLUMN_LINK, mesh ? tr("Presence") : tr("Link"));
+	mMembers->headerItem()->setText(COLUMN_PRESENCE, mesh ? tr("Presence") : tr("Link"));
 	updateMembers();
 }
 
@@ -347,7 +360,8 @@ void DistantRoomWidget::updateMembers()
 		mLayoutByCode = true;
 		mMembers->resizeColumnToContents(COLUMN_MEMBER);
 		mMembers->resizeColumnToContents(COLUMN_ROLE);
-		mMembers->resizeColumnToContents(COLUMN_LINK);
+		mMembers->resizeColumnToContents(COLUMN_PRESENCE);
+		mMembers->resizeColumnToContents(COLUMN_TUNNEL);
 		mLayoutByCode = false;
 		mRoleWidthSet = true;
 	}
@@ -365,28 +379,50 @@ QList<QTreeWidgetItem*> DistantRoomWidget::memberItems() const
 	return items;
 }
 
-/* The bullets of the normal chat rooms: blue for us, green online, grey away. */
+/* The bullets of the normal chat rooms: blue for us, green online, yellow online
+ * but silent for a while, grey away. */
 void DistantRoomWidget::updatePresence()
 {
 	const bool mesh = mInfo.mPolicy.mRouting == RsDistantRoomRouting::MESH;
+	const rstime_t now = QDateTime::currentSecsSinceEpoch();
+	mPresenceShownMs = QDateTime::currentMSecsSinceEpoch();
+
+	std::map<RsGxsId, const RsDistantRoomMember*> members;
+	for(const RsDistantRoomMember& m : mInfo.mMembers) members[m.mId] = &m;
+
 	for(QTreeWidgetItem* item : memberItems())
 	{
-		const std::string id = item->data(COLUMN_MEMBER, ROLE_MEMBER_ID).toString().toStdString();
-		for(const RsDistantRoomMember& m : mInfo.mMembers)
-		{
-			if(m.mId.toStdString() != id) continue;
-			const bool own = m.mId == mInfo.mOwnId;
-			// Mesh: online as the presence announces say, or a tunnel to it is up.
-			const bool online = own || m.mReachable || (mesh && m.mOnline);
-			item->setIcon(COLUMN_LINK, FilesDefs::getIconFromQtResourcePath(
-			                  own ? ":/icons/bullet_blue_128.png" : online ? ":/icons/bullet_green_128.png"
-			                      : ":/icons/bullet_grey_128.png"));
-			item->setData(COLUMN_LINK, ROLE_SORT, own ? 0 : online ? 1 : 2);
-			item->setToolTip(COLUMN_LINK, own ? tr("You") : !online ? tr("Away")
-			                 : mesh ? tr("Online") : tr("Connected"));
-			break;
-		}
+		const auto it = members.find(RsGxsId(item->data(COLUMN_MEMBER, ROLE_MEMBER_ID).toString().toStdString()));
+		if(it == members.end()) continue;
+		const RsDistantRoomMember& m = *it->second;
+		const bool own = m.mId == mInfo.mOwnId;
+		// Mesh: online as the presence announces say, or a tunnel to it is up.
+		const bool online = own || m.mReachable || (mesh && m.mOnline);
+
+		// Coming back, or joining, while the page exists is an activity too.
+		const auto was = mWasOnline.find(m.mId);
+		if(online && (was == mWasOnline.end() ? mPresenceKnown : !was->second)) mLastActive[m.mId] = now;
+		mWasOnline[m.mId] = online;
+		const auto last = mLastActive.find(m.mId);
+		const bool active = last != mLastActive.end() && last->second + TIME_TO_INACTIVITY >= now;
+
+		item->setIcon(COLUMN_PRESENCE, FilesDefs::getIconFromQtResourcePath(
+		                  own ? ":/icons/bullet_blue_128.png" : !online ? ":/icons/bullet_grey_128.png"
+		                      : active ? ":/icons/bullet_green_128.png" : ":/icons/bullet_yellow_128.png"));
+		item->setData(COLUMN_PRESENCE, ROLE_SORT, own ? 0 : !online ? 3 : active ? 1 : 2);
+		QString tip = own ? tr("You") : !online ? tr("Away") : active ? tr("Online") : tr("Online, inactive for a while");
+		if(!own && last != mLastActive.end())
+			tip += "\n" + tr("Last activity: %1").arg(
+			            QDateTime::fromSecsSinceEpoch(qint64(last->second)).toString("yyyy-MM-dd hh:mm"));
+		item->setToolTip(COLUMN_PRESENCE, tip);
+
+		const bool tunnel = mesh && !own && m.mReachable;
+		item->setIcon(COLUMN_TUNNEL, tunnel ? FilesDefs::getIconFromQtResourcePath(":/icons/textedit/link.png") : QIcon());
+		item->setData(COLUMN_TUNNEL, ROLE_SORT, tunnel ? 0 : 1);
+		item->setToolTip(COLUMN_TUNNEL, tunnel ? tr("Direct tunnel between this member and you")
+		                 : own || !online ? QString() : tr("Reached through other members"));
 	}
+	if(!mInfo.mMembers.empty()) mPresenceKnown = true;
 }
 
 void DistantRoomWidget::updateAvatars()
@@ -431,7 +467,10 @@ void DistantRoomWidget::renderMessages()
 
 void DistantRoomWidget::fetchMessages()
 {
-	if(mFetching || !isVisible()) return;
+	if(!isVisible()) return;
+	// A member turns inactive by the time alone.
+	if(QDateTime::currentMSecsSinceEpoch() - mPresenceShownMs >= PRESENCE_REFRESH_MS) updatePresence();
+	if(mFetching) return;
 
 	// The rooms revision moves with every message stored: nothing new while it stays.
 	uint64_t revision = 0;
@@ -462,6 +501,9 @@ void DistantRoomWidget::fetchMessages()
 			w->mLastRecvMs = std::max(w->mLastRecvMs, m.mRecvTime);
 			if(!w->mHave.insert(std::make_pair(m.mAuthor, m.mCounter)).second) continue;
 			w->mMessages.push_back(m);
+			// The earlier of both clocks: a message caught up late is old, the author's clock may be ahead.
+			rstime_t& last = w->mLastActive[m.mAuthor];
+			last = std::max(last, std::min(m.mSendTime, m.mRecvTime / 1000));
 			added = true;
 		}
 		if(!added) return;
@@ -470,6 +512,7 @@ void DistantRoomWidget::fetchMessages()
 		                 [](const RsDistantRoomMessage& a, const RsDistantRoomMessage& b)
 		{ return a.mSendTime < b.mSendTime; });
 		w->renderMessages();
+		w->updatePresence();
 	});
 }
 
