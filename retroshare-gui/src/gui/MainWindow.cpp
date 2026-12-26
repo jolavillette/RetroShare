@@ -18,8 +18,10 @@
  *                                                                             *
  *******************************************************************************/
 
+#include <QClipboard>
 #include <QColorDialog>
 #include <QDesktopServices>
+#include <QHostAddress>
 #include <QIcon>
 #include <QInputDialog>
 #include <QMessageBox>
@@ -27,6 +29,7 @@
 #include <QPixmap>
 #include <QStatusBar>
 #include <QString>
+#include <QPushButton>
 #include <QUrl>
 #include <QtDebug>
 #include <QApplication>
@@ -1770,12 +1773,50 @@ void MainWindow::settingsChanged()
 	ui->listWidget->setIconSize(QSize(itemSize,itemSize));
 }
 
+/// On a Tor or I2P node the browser of the system goes to the site directly and shows it the IP
+/// address that the node hides. Asked at every link: there is no "don't ask again" here.
+/// @return true when the user wants the link opened anyway
+static bool confirmWebLinkFromHiddenNode(QWidget *parent, const QUrl& url)
+{
+	const QString address = url.toString();
+
+	QMessageBox mb(parent);
+	mb.setIcon(QMessageBox::Warning);
+	mb.setWindowTitle(MainWindow::tr("This link can reveal your IP address"));
+	mb.setTextFormat(Qt::PlainText);
+	mb.setText(MainWindow::tr("Your node is hidden, but your web browser may not be: the site would see your real IP address.")
+	           + "\n\n" + (address.size() > 300 ? address.left(300) + "..." : address));
+	mb.setInformativeText(MainWindow::tr("To stay hidden, copy the link and open it in Tor Browser."));
+
+	QPushButton *copy = mb.addButton(MainWindow::tr("Copy link"), QMessageBox::AcceptRole);
+	QPushButton *open = mb.addButton(MainWindow::tr("Open anyway"), QMessageBox::DestructiveRole);
+	mb.addButton(QMessageBox::Cancel);
+	mb.setDefaultButton(copy);
+	mb.exec();
+
+	if(mb.clickedButton() == copy)
+		QApplication::clipboard()->setText(url.toString(QUrl::FullyEncoded));
+
+	return mb.clickedButton() == open;
+}
+
+/// The web interface of this node, for one: no site sees anything.
+static bool isOnThisMachine(const QUrl& url)
+{
+	return url.host() == "localhost" || QHostAddress(url.host()).isLoopback();
+}
+
 void MainWindow::externalLinkActivated(const QUrl &url)
 {
 	static bool already_warned = false ;
 	bool never_ask_me = Settings->value("NeverAskMeForExternalLinkActivated",false).toBool();
 
-	if(!already_warned && !never_ask_me)
+	if(RsAccounts::isHiddenNode() && !isOnThisMachine(url))
+	{
+		if(!confirmWebLinkFromHiddenNode(this, url))
+			return;
+	}
+	else if(!already_warned && !never_ask_me)
 	{
 		QMessageBox mb(QObject::tr("Confirmation"), QObject::tr("Do you want this link to be handled by your system?")+"<br/><br/>"+ url.toString()+"<br/><br/>"+tr("Make sure this link has not been forged to drag you to a malicious website."), QMessageBox::Question, QMessageBox::Yes,QMessageBox::No, 0);
 
