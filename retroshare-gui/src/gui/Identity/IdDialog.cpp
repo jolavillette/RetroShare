@@ -467,7 +467,10 @@ IdDialog::IdDialog(QWidget *parent)
     ui->idTreeWidget->setColumnHidden(RsIdentityListModel::COLUMN_THREAD_OWNER_NAME, true);
     ui->idTreeWidget->setColumnHidden(RsIdentityListModel::COLUMN_THREAD_ID, true);
 
-	ui->idTreeWidget->setItemDelegate(new RSElidedItemDelegate());
+	RSElidedItemDelegate *idItemDelegate = new RSElidedItemDelegate();
+	idItemDelegate->setOnlyPlainText(true);
+	ui->idTreeWidget->setItemDelegate(idItemDelegate);
+	ui->headerTextLabel_Person->setOnlyPlainText(true);
     ui->idTreeWidget->setItemDelegateForColumn( RsIdentityListModel::COLUMN_THREAD_REPUTATION, new ReputationItemDelegate(RsReputationLevel(0xff)));
 
 	/* Set header resize modes. A reset of the model (the identity list reloads in full) rebuilds the header's
