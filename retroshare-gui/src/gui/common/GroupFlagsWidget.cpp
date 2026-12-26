@@ -42,7 +42,7 @@
 };
 QString GroupFlagsWidget::_tooltips_off[4] = {
     QObject::tr("Directory is not visible to friends"),
-    QObject::tr("Directory cannot be searched anonymously"),
+    QObject::tr("Only your friends can find these files by searching"),
     QObject::tr("Directory is NOT accessible by anonymous tunnels")
 };
 */
@@ -118,20 +118,20 @@ void GroupFlagsWidget::update_button_state(bool b,int button_id)
   QString tip_on, tip_off;
   switch (button_id) {
     case INDEX_BROWSABLE:
-      tip_on = tr("Directory content is visible to friend nodes (see list at right)");
-      tip_off = tr("Directory content is NOT visible to friend nodes");
+      tip_on = tr("Your friends can see this folder");
+      tip_off = tr("Your friends cannot see this folder");
       break;
     case INDEX_ANON_SEARCH:
-      tip_on = tr("Directory can be searched anonymously");
-      tip_off = tr("Directory cannot be searched anonymously");
+      tip_on = tr("People who are not your friends can find these files by searching, without knowing they come from you");
+      tip_off = tr("Only your friends can find these files by searching");
       break;
     case INDEX_ANON_DL:
       if(_buttons[INDEX_ANON_SEARCH]->isChecked())
-          tip_on = tr("Files can be accessed using anonymous tunnels");
+          tip_on = tr("People who are not your friends can download these files, without knowing they come from you");
       else
-          tip_on = tr("Files can be accessed using anonymous & end-to-end encrypted tunnels");
+          tip_on = tr("Anybody who has a link to these files can download them, without knowing they come from you");
 
-      tip_off = tr("Files cannot be downloaded anonymously");
+      tip_off = tr("Only your friends can download these files");
       break;
     default:
       tip_on = "";
@@ -158,21 +158,21 @@ QString GroupFlagsWidget::groupInfoString(FileStorageFlags flags, const QList<QS
     if(flags & DIR_FLAGS_BROWSABLE)
     {
         if(groupNames.empty())
-            res += tr("All friend nodes can see this directory") + "\n" ;
+            res += tr("All your friends can see this folder") + "\n" ;
         else
-            res += tr("Only visible to friend nodes in groups: %1").arg(groups_string) + "\n" ;
+            res += tr("Only the friends of these groups can see it: %1").arg(groups_string) + "\n" ;
     }
     else
-        res += tr("Not visible to friend nodes") + "\n" ;
+        res += tr("Your friends cannot see it") + "\n" ;
 
     if((flags & DIR_FLAGS_ANONYMOUS_DOWNLOAD) && !(flags & DIR_FLAGS_ANONYMOUS_SEARCH))
-        res += tr("Files can be downloaded (but not searched) anonymously") ;
+        res += tr("Other people can download these files if they have a link, but cannot find them by searching") ;
     else if((flags & DIR_FLAGS_ANONYMOUS_DOWNLOAD) && (flags & DIR_FLAGS_ANONYMOUS_SEARCH))
-        res += tr("Files can be downloaded and searched anonymously") ;
+        res += tr("Other people can find and download these files, without knowing they come from you") ;
     else if(!(flags & DIR_FLAGS_ANONYMOUS_DOWNLOAD) && (flags & DIR_FLAGS_ANONYMOUS_SEARCH))
-        res += tr("Files can be searched (but not downloaded) anonymously") ;
+        res += tr("Other people can find these files by searching, but cannot download them") ;
     else
-        res += tr("No one can anonymously access/search these files.") ;
+        res += tr("Other people can neither find nor download these files.") ;
 
     return res ;
 }
