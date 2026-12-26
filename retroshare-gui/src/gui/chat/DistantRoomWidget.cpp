@@ -149,8 +149,12 @@ void DistantRoomWidget::restoreLayout()
 	if(mMembers->header()->restoreState(Settings->value("memberList").toByteArray()))
 		mRoleWidthSet = true;
 	Settings->endGroup();
-	// the state may come from a page where the link column is hidden
-	if(mHaveInfo) mMembers->setColumnHidden(COLUMN_LINK, !linkColumnShown());
+	// the state may come from a page where other columns are hidden
+	if(mHaveInfo)
+	{
+		mMembers->setColumnHidden(COLUMN_LINK, !linkColumnShown());
+		mMembers->setColumnHidden(COLUMN_ROLE, mInfo.mPolicy.mPublic);
+	}
 	mLayoutByCode = false;
 }
 
@@ -205,7 +209,8 @@ void DistantRoomWidget::setInfo(const RsDistantRoomInfo& info)
 	const bool joining = !info.mIsConductor && !info.mRemoved && info.mOwnRole == RsDistantRoomRole::NONE;
 	const bool mesh = info.mPolicy.mRouting == RsDistantRoomRouting::MESH;
 
-	QString who = tr("You take part as %1 (%2).").arg(ownName, distantRoomRoleName(info.mOwnRole));
+	QString who = info.mPolicy.mPublic ? tr("You take part as %1.").arg(ownName)
+	        : tr("You take part as %1 (%2).").arg(ownName, distantRoomRoleName(info.mOwnRole));
 	if(info.mClosed)
 		who = tr("The owner closed this room: you keep its history, read only, until you forget it.");
 	else if(info.mRemoved)
@@ -240,7 +245,7 @@ void DistantRoomWidget::setInfo(const RsDistantRoomInfo& info)
 	mStatus->setText(status.join(" "));
 
 	const bool admin = !info.mClosed && info.mOwnRole >= RsDistantRoomRole::ADMIN;
-	mInviteButton->setVisible(admin);
+	mInviteButton->setVisible(distantRoomMayInvite(info));
 	mSettingsButton->setVisible(admin);
 	mLeaveButton->setText(info.mClosed ? tr("Forget") : tr("Leave"));
 
@@ -264,6 +269,7 @@ void DistantRoomWidget::setInfo(const RsDistantRoomInfo& info)
 
 	mLayoutByCode = true;
 	mMembers->setColumnHidden(COLUMN_LINK, !linkColumnShown());
+	mMembers->setColumnHidden(COLUMN_ROLE, info.mPolicy.mPublic);
 	mLayoutByCode = false;
 	mMembers->headerItem()->setText(COLUMN_LINK, mesh ? tr("Presence") : tr("Link"));
 	updateMembers();
@@ -429,8 +435,9 @@ void DistantRoomWidget::sendMessage()
 
 void DistantRoomWidget::invite()
 {
-	InviteDistantRoomDialog dialog(mRoomId, QString::fromUtf8(mInfo.mName.c_str()), this);
-	dialog.exec();
+	const QString name = QString::fromUtf8(mInfo.mName.c_str());
+	if(mInfo.mPolicy.mPublic) DistantRoomLinkDialog(mRoomId, name, this).exec();
+	else InviteDistantRoomDialog(mRoomId, name, this).exec();
 	emit roomChanged();
 }
 
