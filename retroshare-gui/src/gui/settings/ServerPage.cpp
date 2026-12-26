@@ -41,6 +41,7 @@
 #include "retroshare/rsturtle.h"
 
 #include <QCheckBox>
+#include <QGroupBox>
 #include <QMovie>
 #include <QMenu>
 #include <QNetworkProxy>
@@ -49,6 +50,9 @@
 #include <QNetworkAccessManager>
 #include <QTcpSocket>
 #include <QTimer>
+
+#include <initializer_list>
+#include <vector>
 
 #ifdef RS_USE_I2P_SAM3
 #include <libsam3.h>
@@ -76,7 +80,7 @@ const static uint32_t TAB_HIDDEN_SERVICE_INCOMING = 1;
 const static uint32_t TAB_HIDDEN_SERVICE_I2P	  = 2;
 
 //nst static uint32_t TAB_NETWORK                 = 0;
-const static uint32_t TAB_HIDDEN_SERVICE          = 1;
+//nst static uint32_t TAB_HIDDEN_SERVICE          = 1;
 const static uint32_t TAB_IP_FILTERS              = 2;
 const static uint32_t TAB_RELAYS                  = 3;
 
@@ -259,18 +263,182 @@ ServerPage::ServerPage(QWidget * parent, Qt::WindowFlags flags)
 	QObject::connect(ui.enableCheckBox,SIGNAL(toggled(bool)),this,SLOT(updateRelayMode()));
 	QObject::connect(ui.serverCheckBox,SIGNAL(toggled(bool)),this,SLOT(updateRelayMode()));
 
-#ifdef RS_EMBEDED_FRIEND_SERVER
-	// Last, so that the TAB_* numbers stay right. On a node that is not an automatic Tor one, the tab is greyed and says why.
-	ui.tabWidget->addTab(new FriendServerControl(), tr("Friend Server"));
-#endif
+	arrangeZones();	// last, once every widget of the page exists
 
 	// when the network menu is opened and the hidden service tab is already selected updateOutProxyIndicator() won't be called and thus resulting in wrong proxy indicators.
-	if (ui.tabWidget->currentIndex() == TAB_HIDDEN_SERVICE)
+	if (ui.tabWidget->currentWidget() == ui.tabHiddenConf)
 		updateOutProxyIndicator();
 
     mEventHandlerId = 0;
 	rsEvents->registerEventsHandler( [this](std::shared_ptr<const RsEvent> event) { handleEvent(event); }, mEventHandlerId, RsEventType::NETWORK );
 
+}
+
+/// A titled zone, last of the page.
+static QVBoxLayout *addZone(QWidget *page, const QString& title)
+{
+	QGroupBox *box = new QGroupBox(title);
+	QVBoxLayout *layout = new QVBoxLayout(box);
+	page->layout()->addWidget(box);
+	return layout;
+}
+
+/// Takes the layout of this name out of the one that holds it; null when the page has none.
+static QLayout *detachLayout(QWidget *page, const char *name)
+{
+	QLayout *layout = page->findChild<QLayout*>(name);
+	if(QLayout *holder = layout ? qobject_cast<QLayout*>(layout->parent()) : nullptr)
+	{
+		holder->removeItem(layout);
+		layout->setParent(nullptr);
+	}
+	return layout;
+}
+
+static bool holdsWidget(QLayoutItem *item)
+{
+	if(item->widget()) return true;
+	if(QLayout *layout = item->layout())
+		for(int i = 0; i < layout->count(); ++i)
+			if(holdsWidget(layout->itemAt(i))) return true;
+	return false;
+}
+
+/* The settings by subject: one tab each, with titled zones. The widgets are
+ * those of ServerPage.ui, only their place changes. */
+void ServerPage::arrangeZones()
+{
+	const bool hidden = RsAccounts::isHiddenNode();
+
+	QWidget *connection = ui.tabNetConf;
+	QWidget *known = new QWidget(this);
+	QWidget *relays = new QWidget(this);
+	QWidget *friends = new QWidget(this);
+	for(QWidget *page : { known, relays, friends }) new QVBoxLayout(page);
+
+	QWidget *zones = new QWidget();
+	QVBoxLayout *zonesLayout = new QVBoxLayout(zones);
+	zonesLayout->setContentsMargins(0, 0, 0, 0);
+
+	const auto line = [](QGridLayout *grid, int row, std::initializer_list<QWidget*> widgets)
+	{
+		int column = 0;
+		for(QWidget *w : widgets)
+		{
+			if(w) grid->addWidget(w, row, column);
+			++column;
+		}
+	};
+
+	// Connection
+	QGridLayout *mode = new QGridLayout();
+	line(mode, 0, { ui.label_netmode, ui.discComboBox, ui.iconlabel_hiddenMode, ui.textlabel_hiddenMode });
+	line(mode, 1, { ui.label_nat, ui.netModeComboBox, ui.iconlabel_upnp, ui.textlabel_upnp });
+	mode->setColumnStretch(1, 1);
+	addZone(zones, tr("Mode"))->addLayout(mode);
+
+	QGridLayout *addresses = new QGridLayout();
+	line(addresses, 0, { ui.label_localAddress, ui.localAddress, ui.localPortLabel, ui.localPort, ui.iconlabel_netLimited, ui.textlabel_netLimited });
+	line(addresses, 1, { ui.label_extAddress, ui.extAddress, ui.extPortLabel, ui.extPort, ui.iconlabel_ext, ui.textlabel_ext });
+	line(addresses, 2, { ui.label_dynDNS, ui.dynDNS });
+	addresses->setColumnStretch(1, 1);
+	QVBoxLayout *zone = addZone(zones, tr("My addresses"));
+	zone->addLayout(addresses);
+	zone->addWidget(ui.allowIpDeterminationCB);
+	zone->addWidget(ui.IPServersLV);
+	ui.IPServersLV->setMaximumHeight(5 * ui.IPServersLV->fontMetrics().height());
+
+	QGridLayout *rates = new QGridLayout();
+	line(rates, 0, { ui.label_totalDownloadRate, ui.totalDownloadRate });
+	line(rates, 1, { ui.label_totalUploadRate, ui.totalUploadRate });
+	rates->addWidget(ui.info_warningBandwidth, 0, 2, 2, 1);
+	rates->setColumnStretch(2, 1);
+	addZone(zones, tr("Bandwidth"))->addLayout(rates);
+
+	// Known addresses
+	if(QLayout *title = detachLayout(this, "ipAddressHLayout"))
+	{
+		zone = addZone(known, tr("My previous addresses"));
+		zone->addLayout(title);
+		zone->addWidget(ui.ipAddressList);
+	}
+	QLayout *clean = detachLayout(this, "cleanAddressesHLayout");
+	QLayout *ages = detachLayout(this, "addressMaxAgesGLayout");
+	if(clean || ages)
+	{
+		zone = addZone(known, tr("Cleaning"));
+		if(clean) zone->addLayout(clean);
+		if(ages) zone->addLayout(ages);
+	}
+
+	// Relays
+	if(QWidget *tunnels = findChild<QWidget*>("tunnelRelayGBox")) relays->layout()->addWidget(tunnels);
+	if(!hidden)	// not useful in Tor mode
+	{
+		zone = addZone(relays, tr("Connections through a relay"));
+		if(QLayout *switches = detachLayout(this, "relayTopHLayout")) zone->addLayout(switches);
+		zone->addWidget(ui.info_Relay);
+		ui.info_Relay->setMinimumHeight(11 * ui.info_Relay->fontMetrics().lineSpacing());	// wrapped text: its last lines were cut
+		relays->layout()->addWidget(ui.relayOptionGBox);
+		relays->layout()->addWidget(ui.serverGroupBox);
+	}
+
+	// Find friends
+	if(QWidget *welcome = findChild<QWidget*>("welcomeServerBox"))
+	{
+		if(hidden) welcome->hide();	// these servers are plain IP nodes
+		friends->layout()->addWidget(welcome);
+	}
+#ifdef RS_EMBEDED_FRIEND_SERVER
+	// On a node that is not an automatic Tor one, it is greyed and says why.
+	addZone(friends, tr("Friend server"))->addWidget(new FriendServerControl());
+#endif
+
+	// What the first tab still holds goes below its zones.
+	QGridLayout *grid = ui.tabNetConfGLayout;
+	std::vector<QLayoutItem*> others;
+	while(QLayoutItem *item = grid->takeAt(0))
+	{
+		if(holdsWidget(item)) others.push_back(item);
+		else delete item;
+	}
+	grid->addWidget(zones, 0, 0);
+	if(!others.empty())
+	{
+		QString title = tr("Other settings");
+#ifdef RS_GUI_MOBILE_LINK
+		if(mServePhonesCB) title = tr("Phones of my friends");
+#endif
+		zone = addZone(zones, title);
+		for(QLayoutItem *item : others)
+		{
+			if(QLayout *layout = item->layout())
+			{
+				layout->setParent(nullptr);
+				zone->addLayout(layout);
+			}
+			else
+			{
+				zone->addWidget(item->widget());
+				delete item;
+			}
+		}
+	}
+
+	for(QWidget *page : { zones, known, relays, friends }) static_cast<QVBoxLayout*>(page->layout())->addStretch();
+
+	ui.bobAdvServKeyLabel->setWordWrap(true);	// on one line, it made every tab 900 pixels wide
+
+	ui.tabWidget->setTabText(ui.tabWidget->indexOf(connection), tr("Connection"));
+	ui.tabWidget->setTabText(ui.tabWidget->indexOf(ui.tabHiddenConf), tr("Tor / I2P"));
+	ui.tabWidget->removeTab(ui.tabWidget->indexOf(ui.tabRelay));
+	if(hidden) known->hide();	// its addresses are not IP ones
+	else ui.tabWidget->insertTab(ui.tabWidget->indexOf(ui.tabHiddenConf), known, tr("Known addresses"));
+	if(relays->findChild<QGroupBox*>()) ui.tabWidget->addTab(relays, tr("Relays"));
+	else relays->hide();
+	if(friends->findChild<QGroupBox*>()) ui.tabWidget->addTab(friends, tr("Find friends"));
+	else friends->hide();
+	ui.tabWidget->setCurrentIndex(0);
 }
 
 ServerPage::~ServerPage()
@@ -1014,7 +1182,7 @@ void ServerPage::saveAddresses()
 
     saveCommon();
 
-	if(ui.tabWidget->currentIndex() == TAB_HIDDEN_SERVICE) // hidden services tab
+	if(ui.tabWidget->currentWidget() == ui.tabHiddenConf) // hidden services tab
 		updateOutProxyIndicator();
 
     if (mIsHiddenNode) {
@@ -1100,7 +1268,7 @@ void ServerPage::saveRates()
 
 void ServerPage::tabChanged(int page)
 {
-	if(page == TAB_HIDDEN_SERVICE)
+	if(ui.tabWidget->widget(page) == ui.tabHiddenConf)
 		updateOutProxyIndicator();
 }
 
