@@ -12,18 +12,18 @@ not shown or forwarded. See [People](people.md).
 
 All the options are in the **Reputation** group.
 
-- **use "positive" as the default opinion for contacts (instead of neutral)**:
+- **Give my contacts a positive opinion by default**:
   an identity that is in your contacts and to which you gave no opinion gets
   a positive opinion automatically. This raises the reputation of the
   identities you actually use. On by default.
 - **Automatically add identities owned by friend nodes to my contacts**: the
   identities signed by the profile of one of your friends are added to your
   contacts without your doing anything. On by default.
-- **Difference in votes (+/-) to rate an ID positively:** the number of
+- **Votes of friends needed to rate an identity positive:** the number of
   positive votes of your friends that an identity needs above its negative
   votes to go from "Neutral" to "Positive (according to your friends)". From
   1 to 100, 1 by default. A higher number makes it harder.
-- **Difference in votes (+/-) to rate an ID negatively:** the number of
+- **Votes of friends needed to rate an identity negative:** the number of
   negative votes of your friends that an identity needs above its positive
   votes to go from "Neutral" to "Negative (according to your friends)". From
   1 to 100, 1 by default.
