@@ -95,14 +95,14 @@ QString distantRoomRoleName(RsDistantRoomRole role)
 bool distantRoomMayInvite(const RsDistantRoomInfo& info)
 {
 	return !info.mClosed && info.mOwnRole != RsDistantRoomRole::NONE
-	        && ( info.mOwnRole >= RsDistantRoomRole::ADMIN || info.mOwnRole >= info.mPolicy.mInviteRole );
+	        && ( info.mOwnRole >= RsDistantRoomRole::ADMIN || info.mPolicy.mPublic );
 }
 
 /* DistantRoomPolicyBox */
 
 DistantRoomPolicyBox::DistantRoomPolicyBox(QWidget* parent) :
     QWidget(parent), mRouting(RsDistantRoomRouting::HOSTED), mChords(1),
-    mInviteRole(RsDistantRoomRole::ADMIN)
+    mPublic(false)
 {
 	mOneWay = new QCheckBox(tr("Only the owner and the admins may post"), this);
 
@@ -174,8 +174,8 @@ void DistantRoomPolicyBox::setPolicy(const RsDistantRoomPolicy& policy)
 	mRetentionDays->setValue(std::max<uint32_t>(1, toDays(policy.mRetentionSecs)));
 	mHistoryDays->setValue(int(toDays(policy.mHistorySecs)));
 	mChords = policy.mMeshChords;
-	mInviteRole = policy.mInviteRole;
-	setPublic(mInviteRole < RsDistantRoomRole::ADMIN);
+	mPublic = policy.mPublic;
+	setPublic(mPublic);
 	setMesh(policy.mRouting == RsDistantRoomRouting::MESH);
 }
 
@@ -189,7 +189,7 @@ RsDistantRoomPolicy DistantRoomPolicyBox::policy() const
 	p.mHistorySecs = uint32_t(mHistoryDays->value()) * DAY_SECS;
 	p.mRouting = mRouting;	// fixed at creation: the core keeps it anyway
 	p.mMeshChords = mChords;
-	p.mInviteRole = mInviteRole;
+	p.mPublic = mPublic;
 	return p;
 }
 
@@ -200,7 +200,7 @@ CreateDistantRoomDialog::CreateDistantRoomDialog(QWidget* parent) : QDialog(pare
 	setWindowTitle(tr("Create Distant Chat Room"));
 
 	QLabel* intro = new QLabel(
-	        tr("A public room: every member can invite others. The members pass the messages to each other through "
+	        tr("A public room: every member can invite others, and nobody owns it. The members pass the messages to each other through "
 	           "encrypted tunnels: the room lives as long as one member is online. Friends who are not members "
 	           "only relay what they cannot read."), this);
 	intro->setWordWrap(true);
@@ -211,7 +211,7 @@ CreateDistantRoomDialog::CreateDistantRoomDialog(QWidget* parent) : QDialog(pare
 	mPolicy = new DistantRoomPolicyBox(this);
 	RsDistantRoomPolicy policy;
 	policy.mRouting = RsDistantRoomRouting::MESH;
-	policy.mInviteRole = RsDistantRoomRole::READER;
+	policy.mPublic = true;
 	mPolicy->setPolicy(policy);
 
 	mState = new QLabel(this);
@@ -224,7 +224,7 @@ CreateDistantRoomDialog::CreateDistantRoomDialog(QWidget* parent) : QDialog(pare
 
 	QFormLayout* form = new QFormLayout;
 	form->addRow(tr("Room name:"), mName);
-	form->addRow(tr("Owner:"), mOwner);
+	form->addRow(tr("Your identity:"), mOwner);
 
 	QVBoxLayout* layout = new QVBoxLayout(this);
 	layout->addWidget(intro);
@@ -246,7 +246,7 @@ void CreateDistantRoomDialog::accept()
 	}
 	if(owner.isNull() || (chosen != GxsIdChooser::KnowId && chosen != GxsIdChooser::UnKnowId))
 	{
-		mState->setText(tr("Choose the identity that owns the room."));
+		mState->setText(tr("Choose the identity you use in the room."));
 		return;
 	}
 
@@ -265,7 +265,7 @@ void CreateDistantRoomDialog::accept()
 		d->mButtons->setEnabled(true);
 		if(id.isNull())
 		{
-			d->mState->setText(tr("The room could not be created: the identity of the owner is not available."));
+			d->mState->setText(tr("The room could not be created: your identity is not available."));
 			return;
 		}
 		d->mRoomId = id;
@@ -438,8 +438,7 @@ void InviteDistantRoomDialog::makeInvitation()
 		if(r.second.empty())
 		{
 			d->mState->setText(tr("The invitation could not be made: you may not invite in this room, "
-			                      "this identity is already a member, or it was expelled (then the owner or "
-			                      "an admin invites it back)."));
+			                      "or this identity is already a member."));
 			return;
 		}
 		d->mInvitee = r.first;

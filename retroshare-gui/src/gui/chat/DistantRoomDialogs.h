@@ -85,7 +85,7 @@ public:
 	void setMesh(bool mesh);
 
 private:
-	/// A public room, where every member may invite: only its history is set.
+	/// A public room has no owner nor roles: only its history is set.
 	void setPublic(bool isPublic);
 
 	QFormLayout* mForm;
@@ -96,10 +96,10 @@ private:
 	QSpinBox* mHistoryDays;
 	RsDistantRoomRouting mRouting;
 	uint8_t mChords;
-	RsDistantRoomRole mInviteRole;
+	bool mPublic;
 };
 
-/** Creates a public room: without a host, every member may invite. */
+/** Creates a public room: no host, no owner, every member may invite. */
 class CreateDistantRoomDialog : public QDialog
 {
 	Q_OBJECT

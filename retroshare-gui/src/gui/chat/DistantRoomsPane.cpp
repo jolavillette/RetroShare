@@ -97,7 +97,7 @@ QWidget* DistantRoomsPane::folderPage()
 	        "signed by its author: nobody can forge or change it.</p>"
 	        "<p>A room lives among its members: each one links to a few others, they pass "
 	        "the messages on and bring them to those who were away. It lives as long as one member is online.</p>"
-	        "<p>Every member of a room can bring someone in, by inviting one of their identities: "
+	        "<p>Nobody owns a room. Every member can bring someone in, by inviting one of their identities: "
 	        "the invitation is a text to send them, by mail for instance, and they join the room with it.</p>"), mFolderPage);
 	text->setWordWrap(true);
 
@@ -246,15 +246,17 @@ void DistantRoomsPane::updateTexts()
 		font.setBold(unread > 0);
 		e.item->setFont(COLUMN_NAME, font);
 
-		QString tip = distantRoomRoleName(e.info.mOwnRole);
+		// Nobody has a role in a public room.
+		QStringList tip;
+		if(!e.info.mPolicy.mPublic) tip << distantRoomRoleName(e.info.mOwnRole);
 		const bool mesh = e.info.mPolicy.mRouting == RsDistantRoomRouting::MESH;
-		if(e.info.mIsConductor) tip += " - " + tr("hosted here");
-		else if(e.info.mRemoved) tip = tr("Expelled");
-		else if(e.info.mClosed) tip = tr("Closed by its owner");
-		else if(mesh && !e.info.mConductorReachable) tip += " - " + tr("no member connected");
-		else if(mesh && e.info.mPresent) tip += " - " + tr("%1 of %2 members online").arg(e.info.mPresent).arg(e.info.mMemberCount);
-		else if(!e.info.mConductorReachable) tip += " - " + tr("host not connected");
-		e.item->setToolTip(COLUMN_NAME, tip);
+		if(e.info.mIsConductor) tip << tr("hosted here");
+		else if(e.info.mRemoved) tip = QStringList(tr("Expelled"));
+		else if(e.info.mClosed) tip = QStringList(tr("Closed by its owner"));
+		else if(mesh && !e.info.mConductorReachable) tip << tr("no member connected");
+		else if(mesh && e.info.mPresent) tip << tr("%1 of %2 members online").arg(e.info.mPresent).arg(e.info.mMemberCount);
+		else if(!e.info.mConductorReachable) tip << tr("host not connected");
+		e.item->setToolTip(COLUMN_NAME, tip.join(" - "));
 	}
 
 	const std::pair<QTreeWidgetItem*, std::pair<QString, uint32_t>> folders[] = {
