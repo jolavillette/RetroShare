@@ -22,9 +22,7 @@
 
 #include <algorithm>
 
-#include <QApplication>
 #include <QCheckBox>
-#include <QClipboard>
 #include <QComboBox>
 #include <QCoreApplication>
 #include <QDialogButtonBox>
@@ -41,9 +39,7 @@
 #include <QVBoxLayout>
 
 #include "gui/RetroShareLink.h"
-#include "gui/common/FriendSelectionWidget.h"
 #include "gui/gxs/GxsIdChooser.h"
-#include "gui/msgs/MessageComposer.h"
 #include "util/rsdebug.h"
 
 namespace
@@ -91,12 +87,6 @@ QString distantRoomRoleName(RsDistantRoomRole role)
 	case RsDistantRoomRole::NONE:   break;
 	}
 	return QCoreApplication::translate("DistantRooms", "Not a member");
-}
-
-bool distantRoomMayInvite(const RsDistantRoomInfo& info)
-{
-	return !info.mClosed && info.mOwnRole != RsDistantRoomRole::NONE
-	        && ( info.mOwnRole >= RsDistantRoomRole::ADMIN || info.mPolicy.mPublic );
 }
 
 /* DistantRoomPolicyBox */
@@ -380,186 +370,6 @@ void JoinDistantRoomDialog::accept()
 			return;
 		}
 		d->mRoomId = id;
-		d->QDialog::accept();
-	});
-}
-
-/* InviteDistantRoomDialog */
-
-InviteDistantRoomDialog::InviteDistantRoomDialog(
-        const RsDistantRoomId& roomId, const QString& roomName, QWidget* parent )
-    : QDialog(parent), mRoomId(roomId), mRoomName(roomName)
-{
-	setWindowTitle(tr("Invite to %1").arg(roomName));
-
-	QLabel* intro = new QLabel(tr(
-	        "Choose the identity to invite, or paste its id. The invitation is a text "
-	        "that only this identity can use: send it by mail, or copy it."), this);
-	intro->setWordWrap(true);
-
-	mIds = new FriendSelectionWidget(this);
-	mIds->setModus(FriendSelectionWidget::MODUS_SINGLE);
-	mIds->setShowType(FriendSelectionWidget::SHOW_GXS);
-	mIds->start();
-
-	mIdEdit = new QLineEdit(this);
-	mIdEdit->setPlaceholderText(tr("or the id of the identity"));
-
-	mMake = new QPushButton(tr("Make the invitation"), this);
-	connect(mMake, SIGNAL(clicked()), this, SLOT(makeInvitation()));
-
-	mState = new QLabel(this);
-	mState->setWordWrap(true);
-
-	mText = new QPlainTextEdit(this);
-	mText->setReadOnly(true);
-	mText->setMaximumHeight(100);
-
-	mCopy = new QPushButton(tr("Copy"), this);
-	mMail = new QPushButton(tr("Send by mail"), this);
-	mCopy->setEnabled(false);
-	mMail->setEnabled(false);
-	connect(mCopy, SIGNAL(clicked()), this, SLOT(copyInvitation()));
-	connect(mMail, SIGNAL(clicked()), this, SLOT(mailInvitation()));
-
-	QDialogButtonBox* buttons = new QDialogButtonBox(QDialogButtonBox::Close, this);
-	connect(buttons, SIGNAL(rejected()), this, SLOT(reject()));
-
-	QHBoxLayout* idRow = new QHBoxLayout;
-	idRow->addWidget(mIdEdit);
-	idRow->addWidget(mMake);
-
-	QHBoxLayout* textButtons = new QHBoxLayout;
-	textButtons->addStretch();
-	textButtons->addWidget(mCopy);
-	textButtons->addWidget(mMail);
-
-	QVBoxLayout* layout = new QVBoxLayout(this);
-	layout->addWidget(intro);
-	layout->addWidget(mIds);
-	layout->addLayout(idRow);
-	layout->addWidget(mState);
-	layout->addWidget(mText);
-	layout->addLayout(textButtons);
-	layout->addWidget(buttons);
-
-	resize(500, 550);
-}
-
-void InviteDistantRoomDialog::makeInvitation()
-{
-	RsGxsId invitee;
-	const QString typed = mIdEdit->text().trimmed();
-	if(!typed.isEmpty())
-	{
-		invitee = RsGxsId(typed.toStdString());
-		if(invitee.isNull())
-		{
-			mState->setText(tr("This is not an identity id."));
-			return;
-		}
-	}
-	else
-	{
-		std::set<RsGxsId> ids;
-		mIds->selectedIds<RsGxsId, FriendSelectionWidget::IDTYPE_GXS>(ids, true);
-		if(ids.empty())
-		{
-			mState->setText(tr("Choose an identity first."));
-			return;
-		}
-		invitee = *ids.begin();
-	}
-
-	const RsDistantRoomId roomId = mRoomId;
-	mMake->setEnabled(false);
-	mState->setText(tr("Making the invitation..."));
-
-	distantRoomsAsync(this, [roomId, invitee]()
-	{
-		std::string invitation;
-		if(!rsDistantRooms->inviteToRoom(roomId, invitee, invitation)) invitation.clear();
-		return std::make_pair(invitee, invitation);
-	},
-	[](InviteDistantRoomDialog* d, const std::pair<RsGxsId, std::string>& r)
-	{
-		d->mMake->setEnabled(true);
-		if(r.second.empty())
-		{
-			d->mState->setText(tr("The invitation could not be made: you may not invite in this room, "
-			                      "or this identity is already a member."));
-			return;
-		}
-		d->mInvitee = r.first;
-		d->mText->setPlainText(QString::fromStdString(r.second));
-		d->mCopy->setEnabled(true);
-		d->mMail->setEnabled(true);
-		d->mState->setText(tr("Invitation for %1. Send it to that identity.")
-		                   .arg(QString::fromStdString(r.first.toStdString())));
-	});
-}
-
-void InviteDistantRoomDialog::copyInvitation()
-{
-	QApplication::clipboard()->setText(mText->toPlainText());
-	mState->setText(tr("Invitation copied."));
-}
-
-void InviteDistantRoomDialog::mailInvitation()
-{
-	if(mInvitee.isNull() || mText->toPlainText().isEmpty()) return;
-
-	MessageComposer* composer = MessageComposer::newMsg();
-	if(!composer) return;
-
-	composer->addRecipient(MessageComposer::TO, mInvitee);
-	composer->setTitleText(tr("Invitation to the distant chat room %1").arg(mRoomName));
-	composer->setMsgText(
-	            "<p>" + tr("You are invited to the distant chat room %1.").arg(mRoomName.toHtmlEscaped()) + "</p>"
-	            "<p>" + tr("To join it: in Chats, click the + button beside the room filter, choose \"Join distant chat room\" "
-	                       "and paste this invitation:").toHtmlEscaped() + "</p>"
-	            "<p><tt>" + mText->toPlainText().toHtmlEscaped() + "</tt></p>", true);
-	composer->show();
-}
-
-/* DistantRoomSettingsDialog */
-
-DistantRoomSettingsDialog::DistantRoomSettingsDialog(
-        const RsDistantRoomId& roomId, const RsDistantRoomPolicy& policy, QWidget* parent )
-    : QDialog(parent), mRoomId(roomId)
-{
-	setWindowTitle(tr("Room settings"));
-
-	mPolicy = new DistantRoomPolicyBox(this);
-	mPolicy->setPolicy(policy);
-
-	mButtons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
-	connect(mButtons, SIGNAL(accepted()), this, SLOT(accept()));
-	connect(mButtons, SIGNAL(rejected()), this, SLOT(reject()));
-
-	QVBoxLayout* layout = new QVBoxLayout(this);
-	layout->addWidget(mPolicy);
-	layout->addWidget(mButtons);
-}
-
-void DistantRoomSettingsDialog::accept()
-{
-	const RsDistantRoomId roomId = mRoomId;
-	const RsDistantRoomPolicy policy = mPolicy->policy();
-	mButtons->setEnabled(false);
-
-	distantRoomsAsync(this, [roomId, policy]()
-	{
-		return rsDistantRooms->setRoomPolicy(roomId, policy);
-	},
-	[](DistantRoomSettingsDialog* d, bool ok)
-	{
-		d->mButtons->setEnabled(true);
-		if(!ok)
-		{
-			QMessageBox::warning(d, tr("Room settings"), tr("The settings could not be changed."));
-			return;
-		}
 		d->QDialog::accept();
 	});
 }

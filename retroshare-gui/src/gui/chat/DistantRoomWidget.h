@@ -66,9 +66,7 @@ signals:
 	void roomChanged();
 
 public slots:
-	void invite();
 	void leave();
-	void editSettings();
 	void copyLink();
 
 protected:
@@ -96,8 +94,6 @@ private:
 	QString authorName(const RsDistantRoomMessage& msg) const;
 	bool mayPost() const;
 	bool linkColumnShown() const;
-	void setMemberRole(const RsGxsId& id, RsDistantRoomRole role);
-	void expelMember(const RsGxsId& id);
 
 	RsDistantRoomId mRoomId;
 	RsDistantRoomInfo mInfo;

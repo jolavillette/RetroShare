@@ -620,32 +620,13 @@ void DistantRoomWidget::copyLink()
 }
 
 /// Rooms with roles: the invitation is for one identity
-void DistantRoomWidget::invite()
-{
-	InviteDistantRoomDialog(mRoomId, QString::fromUtf8(mInfo.mName.c_str()), this).exec();
-	emit roomChanged();
-}
-
-/// The entries of this room in the context menu of the room list, as those of the normal chat rooms
 void DistantRoomWidget::fillRoomMenu(QMenu& menu)
 {
 	menu.addAction(FilesDefs::getIconFromQtResourcePath(":/icons/png/leave2.png"),
 	               mInfo.mClosed ? tr("Forget this room") : tr("Leave this room"), this, SLOT(leave()));
-	if(!mInfo.mPolicy.mPublic && !mInfo.mClosed && mInfo.mOwnRole >= RsDistantRoomRole::ADMIN)
-		menu.addAction(tr("Settings..."), this, SLOT(editSettings()));
-	if(!distantRoomMayInvite(mInfo)) return;
-
-	if(mInfo.mPolicy.mPublic)
+	if(mInfo.mPolicy.mPublic && !mInfo.mClosed)
 		menu.addAction(FilesDefs::getIconFromQtResourcePath(":/icons/png/copy.png"), tr("Copy RetroShare Link"),
 		               this, SLOT(copyLink()));
-	else
-		menu.addAction(tr("Invite..."), this, SLOT(invite()));
-}
-
-void DistantRoomWidget::editSettings()
-{
-	DistantRoomSettingsDialog dialog(mRoomId, mInfo.mPolicy, this);
-	if(dialog.exec() == QDialog::Accepted) emit roomChanged();
 }
 
 void DistantRoomWidget::leave()
@@ -758,10 +739,6 @@ void DistantRoomWidget::memberContextMenu(const QPoint& pos)
 	}
 	const RsGxsId id(idText.toStdString());
 
-	RsDistantRoomRole role = RsDistantRoomRole::NONE;
-	for(const RsDistantRoomMember& m : mInfo.mMembers)
-		if(m.mId == id) role = m.mRole;
-
 	QList<RsGxsId> ids;
 	ids << id;
 	if(item->isSelected())
@@ -769,52 +746,5 @@ void DistantRoomWidget::memberContextMenu(const QPoint& pos)
 			if(i != item) ids << RsGxsId(i->data(COLUMN_MEMBER, ROLE_MEMBER_ID).toString().toStdString());
 	menu.addSeparator();
 	addPersonActions(menu, ids);
-
-	// Owner: anyone but itself. Admins: readers and writers.
-	const bool mayManage = id != mInfo.mOwnId && role != RsDistantRoomRole::OWNER
-	        && ( mInfo.mOwnRole == RsDistantRoomRole::OWNER
-	             || (mInfo.mOwnRole == RsDistantRoomRole::ADMIN && role < RsDistantRoomRole::ADMIN) );
-	if(mayManage)
-	{
-		menu.addSeparator();
-		QList<RsDistantRoomRole> roles;
-		roles << RsDistantRoomRole::READER << RsDistantRoomRole::WRITER;
-		if(mInfo.mOwnRole == RsDistantRoomRole::OWNER) roles << RsDistantRoomRole::ADMIN;
-		for(RsDistantRoomRole r : roles)
-		{
-			QAction* a = menu.addAction(tr("Make %1").arg(distantRoomRoleName(r).toLower()),
-			                            [this, id, r]() { setMemberRole(id, r); });
-			a->setEnabled(r != role);
-		}
-		menu.addSeparator();
-		menu.addAction(tr("Expel"), [this, id]() { expelMember(id); });
-	}
 	menu.exec(mMembers->viewport()->mapToGlobal(pos));
-}
-
-void DistantRoomWidget::setMemberRole(const RsGxsId& id, RsDistantRoomRole role)
-{
-	const RsDistantRoomId roomId = mRoomId;
-	distantRoomsAsync(this, [roomId, id, role]() { return rsDistantRooms->setMemberRole(roomId, id, role); },
-	[](DistantRoomWidget* w, bool ok)
-	{
-		if(!ok) QMessageBox::warning(w, tr("Distant chat room"), tr("The role could not be changed."));
-		emit w->roomChanged();
-	});
-}
-
-void DistantRoomWidget::expelMember(const RsGxsId& id)
-{
-	if(QMessageBox::question(this, tr("Expel"),
-	                         tr("Expel this member? It will no longer receive the messages of the room."),
-	                         QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
-		return;
-
-	const RsDistantRoomId roomId = mRoomId;
-	distantRoomsAsync(this, [roomId, id]() { return rsDistantRooms->expelMember(roomId, id); },
-	[](DistantRoomWidget* w, bool ok)
-	{
-		if(!ok) QMessageBox::warning(w, tr("Expel"), tr("The member could not be expelled."));
-		emit w->roomChanged();
-	});
 }
