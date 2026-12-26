@@ -89,6 +89,8 @@ void FeedReaderFeedNotify::msgChanged(uint32_t feedId, const QString &msgId, int
 	mPendingNewsFeed.push_back(feedItemData);
 
 	mMutex->unlock();
+
+	emit feedItemsPending();
 }
 
 FeedItem *FeedReaderFeedNotify::feedItem(FeedHolder */*parent*/)
