@@ -31,7 +31,9 @@
 #include "util/qtthreadsutils.h"
 #include "util/RsNetUtil.h"
 
+#include <initializer_list>
 #include <iostream>
+#include <vector>
 
 #include "retroshare/rsbanlist.h"
 #include "retroshare/rsconfig.h"
@@ -41,7 +43,6 @@
 #include "retroshare/rsturtle.h"
 
 #include <QCheckBox>
-#include <QGroupBox>
 #include <QMovie>
 #include <QMenu>
 #include <QNetworkProxy>
@@ -50,9 +51,6 @@
 #include <QNetworkAccessManager>
 #include <QTcpSocket>
 #include <QTimer>
-
-#include <initializer_list>
-#include <vector>
 
 #ifdef RS_USE_I2P_SAM3
 #include <libsam3.h>
@@ -314,6 +312,9 @@ void ServerPage::arrangeZones()
 	QWidget *known = new QWidget(this);
 	QWidget *relays = new QWidget(this);
 	QWidget *friends = new QWidget(this);
+	known->setObjectName("tabKnownAddresses");
+	relays->setObjectName("tabRelays");
+	friends->setObjectName("tabFindFriends");
 	for(QWidget *page : { known, relays, friends }) new QVBoxLayout(page);
 
 	QWidget *zones = new QWidget();
