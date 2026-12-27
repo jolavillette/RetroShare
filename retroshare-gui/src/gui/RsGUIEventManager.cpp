@@ -43,6 +43,7 @@
 #include "toaster/ToasterItem.h"
 #include "common/ToasterNotify.h"
 #include "RsGUIEventManager.h"
+#include "gui/simple/SimpleUi.h"
 
 #include "chat/ChatDialog.h"
 #include "chat/ChatLobbyDialog.h"
@@ -154,6 +155,13 @@ void RsGUIEventManager::releaseEvents()
 
 bool RsGUIEventManager::GUI_askForPassword(const std::string& title, const std::string& key_details, bool prev_is_bad)
 {
+	// The simple password window opens the profile itself and says there when the password is wrong.
+	if(SimpleUi::loggingIn())
+	{
+		RsLoginHelper::clearPgpPassphrase();
+		return true;
+	}
+
 	RsAutoUpdatePage::lockAllEvents() ;
 
 	QString windowTitle;
