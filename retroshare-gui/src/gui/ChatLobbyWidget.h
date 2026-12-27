@@ -40,6 +40,7 @@
 
 class RSTreeWidgetItemCompareRole;
 class DistantRoomsPane;
+class RetroShareLink;
 class ChatTabWidget ;
 class ChatDialog ;
 class ChatLobbyDialog ;
@@ -75,6 +76,8 @@ public:
 	void addChatPage(ChatLobbyDialog *) ;
 	void removeChatPage(ChatLobbyDialog *) ;
 	bool showLobbyAnchor(ChatLobbyId id, QString anchor) ;
+	/// Shows the distant room of the link, or asks to join it; false without the distant rooms.
+	bool openDistantRoomLink(const RetroShareLink& link);
 
 	uint unreadCount();
 

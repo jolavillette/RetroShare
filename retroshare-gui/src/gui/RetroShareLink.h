@@ -99,6 +99,9 @@ class RetroShareLink
 		static RetroShareLink createIdentity(const RsGxsId& gxs_id,const QString& name,const QString& radix_data) ;
 		static RetroShareLink createFileTree(const QString& name, uint64_t size,uint32_t count,const QString& radix_data);
 		static RetroShareLink createChatRoom(const ChatId &chatId, const QString& name);
+		/// Link of a public distant chat room: whoever opens it can join.
+		/// invitation: text of RsDistantRooms::inviteToRoom(), in radix().
+		static RetroShareLink createDistantRoom(const QString& roomId, const QString& name, const QString& invitation);
 		static RetroShareLink createCircle(const RsGxsCircleId& circleId, const QString& name);
 
 		bool valid() const { return _valid; }
