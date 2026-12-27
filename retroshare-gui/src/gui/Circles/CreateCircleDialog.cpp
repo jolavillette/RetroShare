@@ -538,13 +538,13 @@ void CreateCircleDialog::createCircle()
                 std::cerr << std::endl;
 #endif
 
-                QMessageBox::warning(this, tr("RetroShare"),tr("No Restriction Circle Selected"), QMessageBox::Ok, QMessageBox::Ok);
+                QMessageBox::warning(this, tr("RetroShare"),tr("Choose the circle that may see this one."), QMessageBox::Ok, QMessageBox::Ok);
                 return;
             }//else (ui.circleComboBox->getChosenCircle(chosenId))
         }
         else
         {
-            QMessageBox::warning(this, tr("RetroShare"),tr("No Circle Limitations Selected"), QMessageBox::Ok, QMessageBox::Ok);
+            QMessageBox::warning(this, tr("RetroShare"),tr("Choose who can see this circle."), QMessageBox::Ok, QMessageBox::Ok);
             return;
         }
     }
