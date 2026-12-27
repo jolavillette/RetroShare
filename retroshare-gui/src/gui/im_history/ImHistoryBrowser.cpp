@@ -159,6 +159,8 @@ ImHistoryBrowser::ImHistoryBrowser(const ChatId &chatId, QTextEdit *edit,const Q
 
 ImHistoryBrowser::~ImHistoryBrowser()
 {
+    rsEvents->unregisterEventsHandler(mEventHandlerId);
+
     Settings->setValueToGroup("HistorieBrowser", "Geometry", saveGeometry());
 
     if (m_createThread) {
