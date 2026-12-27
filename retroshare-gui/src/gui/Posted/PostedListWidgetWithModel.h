@@ -182,6 +182,11 @@ public slots:
     void markCurrentPostAsRead();
 
 private:
+    void voteWhenVoterLoaded(const RsGxsGrpMsgIdPair& msg,bool up_or_down,bool retry);
+
+    std::map<RsGxsGrpMsgIdPair,rstime_t> mVotesWaitingForVoter;	// votes waiting for the identity to sign them, by time of the click
+
+private:
 	void processSettings(bool load);
 	void setDisplayMode(BoardPostDisplayWidget_compact::DisplayMode mode);
 	int viewMode();
