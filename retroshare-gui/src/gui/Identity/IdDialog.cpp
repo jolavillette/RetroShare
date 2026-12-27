@@ -45,6 +45,7 @@
 #include "gui/common/UserNotify.h"
 #include "gui/gxs/GxsIdDetails.h"
 #include "gui/gxs/GxsIdTreeWidgetItem.h"
+#include "gui/Identity/IdLinkFetch.h"
 //#include "gui/gxs/RsGxsUpdateBroadcastBase.h"
 #include "gui/msgs/MessageComposer.h"
 #include "gui/settings/rsharesettings.h"
@@ -2343,7 +2344,30 @@ void IdDialog::navigate(const RsGxsId& gxs_id)
             updateIdListRequest();
             return;
         }
-        RsErr() << "Invalid index found for identity " << gxs_id << std::endl;
+        // This node does not have it: say so, and ask the friends online for it.
+        RsIdentityDetails details;
+        if(!rsIdentity->getIdDetails(gxs_id, details))
+        {
+            IdLinkFetch::open(gxs_id, QString(), QString());
+            return;
+        }
+
+        RsErr() << "Identity " << gxs_id << " is known but not in the list of People" << std::endl;
+
+        // One box at a time: IdLinkFetch calls this function again a little later.
+        static QPointer<QMessageBox> box;
+        if(!box)
+        {
+            box = new QMessageBox(QMessageBox::Information, tr("People"),
+                                  tr("The identity \"%1\" is not in the list yet. Try again in a moment.")
+                                      .arg(details.mNickname.empty() ? QString::fromStdString(gxs_id.toStdString())
+                                                                     : QString::fromUtf8(details.mNickname.c_str())),
+                                  QMessageBox::Ok, this);
+            box->setTextFormat(Qt::PlainText);
+            box->setAttribute(Qt::WA_DeleteOnClose);
+            box->setModal(false);
+            box->show();
+        }
         return;
     }
 #ifdef ID_DEBUG
@@ -2361,7 +2385,14 @@ void IdDialog::navigate(const RsGxsId& gxs_id)
 
     if(!proxy_indx.isValid())
     {
-        std::cerr << "Cannot find item with ID " << gxs_id << " in ID list." << std::endl;
+        // The text searched for in the list hides it: this identity is what the user wants to see now.
+        if(!ui->filterLineEdit->text().isEmpty())
+        {
+            ui->filterLineEdit->clear();
+            navigate(gxs_id);
+            return;
+        }
+        RsErr() << "Cannot find item with ID " << gxs_id << " in ID list." << std::endl;
         return;
     }
 #ifdef ID_DEBUG
