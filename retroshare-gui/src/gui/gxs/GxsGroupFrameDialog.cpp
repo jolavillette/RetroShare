@@ -717,6 +717,11 @@ void GxsGroupFrameDialog::sharePublishKey()
     shareUi.exec();
 }
 
+void GxsGroupFrameDialog::showComments(const RsGxsGroupId &groupId, const QVector<RsGxsMessageId>& msgVersions, const RsGxsMessageId& msgId, const QString &title)
+{
+	loadComment(groupId, msgVersions, msgId, title);
+}
+
 void GxsGroupFrameDialog::loadComment(const RsGxsGroupId &grpId, const QVector<RsGxsMessageId>& msg_versions, const RsGxsMessageId &most_recent_msgId, const QString &title)
 {
 	RsGxsCommentService *commentService = getCommentService();

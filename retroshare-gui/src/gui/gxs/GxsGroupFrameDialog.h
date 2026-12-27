@@ -77,6 +77,9 @@ public:
 
     virtual bool navigate(const RsGxsGroupId &groupId, const RsGxsMessageId& msgId);
 
+    /** Opens the comments of a post in a tab, or shows the tab if they are open already. */
+    void showComments(const RsGxsGroupId &groupId, const QVector<RsGxsMessageId>& msgVersions, const RsGxsMessageId& msgId, const QString &title);
+
 	virtual QString getHelpString() const =0;
 
 	virtual void getGroupList(std::map<RsGxsGroupId,RsGroupMetaData> &groups) ;
