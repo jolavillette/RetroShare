@@ -93,6 +93,30 @@ Lower part of the tab (not shown on a hidden node):
   your node is no longer their base and their app shows it with a battery
   warning. Shown only by the versions of RetroShare that support phones.
 
+**Anonymous tunnels of other nodes** group:
+
+- **Relay tunnels and searches for other nodes:** checked by default. Uncheck
+  it and your node no longer passes on the tunnel requests and the searches
+  of other nodes, and so carries no tunnel traffic for them. Your own tunnels
+  keep working: you still upload your shared files, download, search, and use
+  distant chat, distant rooms and distant calls. Two things to know: the
+  anonymous network only works through the nodes that relay, and a node that
+  relays nothing is the end of every tunnel it carries, which your friends
+  can notice. This is not the **Relay** tab, which is about reaching a friend
+  through a third node.
+- **Tunnel requests relayed to each friend, at most:** tunnel requests are
+  the small messages by which a node looks for an anonymous route. This is
+  how many requests of other nodes your node passes on to each of your
+  friends per second, 20 by default: the more friends, the more your node
+  relays in total. When more requests come in than this allows, the ones that
+  already travelled the furthest are the first not to be relayed. Your own
+  requests are never limited. The field is greyed while your node does not
+  relay.
+- The line under it is refreshed every second. **Budget** is what your node
+  may send per second: the limit times the friends that get relayed requests.
+  **Received** is the tunnel requests of other nodes that come in to be
+  relayed, per second. **Relayed** is the share of them your node passes on.
+
 ### Hidden Service Configuration tab, Outgoing Manual Tor/I2P
 
 This sub-tab sets the proxies RetroShare uses to reach hidden nodes. A
