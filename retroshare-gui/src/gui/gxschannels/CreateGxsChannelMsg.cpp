@@ -86,8 +86,13 @@ CreateGxsChannelMsg::CreateGxsChannelMsg(const RsGxsGroupId &cId, RsGxsMessageId
 	connect(generateCheckBox, SIGNAL(toggled(bool)), generateSpinBox, SLOT(setEnabled(bool)));
 	connect(aspectRatio_CB,SIGNAL(currentIndexChanged(int)),this,SLOT(changeAspectRatio(int)));
 
-	// Post is enabled again by checkAttachmentReady(), which runs once a second
-	connect(RichTextEditWidget, &RichTextEdit::textSizeOk, this, [this](bool ok) { if(!ok) postButton->setEnabled(false); });
+	// checkAttachmentReady() runs only once a file was attached: Post follows the text size here too.
+	connect(RichTextEditWidget, &RichTextEdit::textSizeOk, this, [this](bool ok)
+	{
+		for(SubFileItem* file : mAttachments)
+			if(!file->ready()) ok = false;
+		postButton->setEnabled(ok && !mPosting);
+	});
 	RichTextEditWidget->setOtherSizeFunction([this]() { return otherSize(); });
 
 	channelpostButton->setIcon(FilesDefs::getIconFromQtResourcePath(":/icons/png/comment.png"));
