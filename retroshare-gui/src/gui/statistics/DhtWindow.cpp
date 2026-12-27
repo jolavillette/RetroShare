@@ -130,7 +130,8 @@ void DhtWindow::updateNetStatus()
 	}
 #endif
 
-		status = QString::fromStdString(rsDht->getUdpAddressString());
+		// the library pads the address with spaces: a wrapped label would indent its first line
+		status = QString::fromStdString(rsDht->getUdpAddressString()).simplified();
 	oldstatus = ui.peerAddressLabel->text();
 	if (oldstatus != status)
 	{
