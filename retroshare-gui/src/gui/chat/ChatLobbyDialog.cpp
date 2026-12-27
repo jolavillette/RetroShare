@@ -1474,11 +1474,13 @@ void ChatLobbyDialog::setWindowed(bool windowed)
 	QIcon icon ;
 	// chatLobbyPage could be NULL for first autosubscribe lobby as Dialog is created before main widget
 	ChatLobbyWidget *chatLobbyPage = dynamic_cast<ChatLobbyWidget*>(MainWindow::getPage(MainWindow::ChatLobby));
-	if (!mPCWindow)
-		mPCWindow = PopupChatWindow::getWindow(true);
-
 	if (windowed)
 	{
+		// Only a windowed lobby needs a popup window: creating one when docking
+		// left a hidden PopupChatWindow behind for every lobby at startup.
+		if (!mPCWindow)
+			mPCWindow = PopupChatWindow::getWindow(true);
+
 		if (chatLobbyPage)
 			chatLobbyPage->removeChatPage(this);
 		if (mPCWindow)
@@ -1504,7 +1506,16 @@ void ChatLobbyDialog::setWindowed(bool windowed)
 		undockButton->setIcon(icon) ;
 		undockButton->setIconSize(icon_size);
 	}
-	show();
+	// A parentless widget that gets show() becomes a top-level window. That is
+	// the case for auto-subscribed lobbies at startup: they are created before
+	// the lobby page exists, so they briefly appeared as windows (and taskbar
+	// buttons on Windows) until ChatLobbyWidget::addChatPage() reparented them.
+	// A docked lobby is a page of a stack (the chat rooms page, or the tabs of a
+	// popup window), which shows its current page only, and showDialog() below
+	// makes it current when asked: show() would lay out a page that nobody sees,
+	// its whole history included (the lobbies created in the background at startup).
+	if (parentWidget() && !parentWidget()->inherits("QStackedWidget"))
+		show();
 	if (chatLobbyPage)// If not defined, we are on autosubscribe loop of lobby widget constructor. So don't recall it.
         showDialog(RsChatFlags::RS_CHAT_FOCUS);
 }
