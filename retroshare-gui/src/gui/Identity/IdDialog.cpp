@@ -249,9 +249,6 @@ IdDialog::IdDialog(QWidget *parent)
 	/* Setup UI helper */
     mStateHelper = new UIStateHelper(this);
 
-    connect(ui->idTreeWidget,SIGNAL(expanded(const QModelIndex&)),this,SLOT(trace_expanded(const QModelIndex&)),Qt::DirectConnection);
-    connect(ui->idTreeWidget,SIGNAL(collapsed(const QModelIndex&)),this,SLOT(trace_collapsed(const QModelIndex&)),Qt::DirectConnection);
-
 	mStateHelper->addWidget(IDDIALOG_IDDETAILS, ui->lineEdit_PublishTS);
 	mStateHelper->addWidget(IDDIALOG_IDDETAILS, ui->lineEdit_KeyId);
 	mStateHelper->addWidget(IDDIALOG_IDDETAILS, ui->lineEdit_Type);
@@ -313,7 +310,7 @@ IdDialog::IdDialog(QWidget *parent)
 	connect(ui->inviteButton, SIGNAL(clicked()), this, SLOT(sendInvite()));
 	connect(ui->editButton, SIGNAL(clicked()), this, SLOT(editIdentity()));
 
-    connect(ui->idTreeWidget, SIGNAL(doubleClicked(const QModelIndex&)), this, SLOT(chatIdentityItem(QModelIndex&)) );
+    connect(ui->idTreeWidget, &QTreeView::doubleClicked, this, &IdDialog::chatIdentityItem);
     connect(ui->idTreeWidget->header(),SIGNAL(sortIndicatorChanged(int,Qt::SortOrder)), this, SLOT(sortColumn(int,Qt::SortOrder)));
 
 	ui->editButton->hide();
@@ -2593,15 +2590,15 @@ void IdDialog::navigateToCircle(const RsGxsCircleId& circleId)
     }
 }
 
-void IdDialog::chatIdentityItem(const QModelIndex& indx)
+void IdDialog::chatIdentityItem(const QModelIndex& proxy_indx)
 {
-    auto toGxsId = mIdListModel->getIdentity(indx);
+    // The tree shows the proxy model: its index means nothing to the identity model
+    auto toGxsId = mIdListModel->getIdentity(mProxyModel->mapToSource(proxy_indx));
 
-    if(toGxsId.isNull())
-	{
-		std::cerr << __PRETTY_FUNCTION__ << " Error. Invalid item." << std::endl;
-		return;
-	}
+    // A category row, or one of our own identities: no chat, as in the context menu
+    if(toGxsId.isNull() || rsIdentity->isOwnId(toGxsId))
+        return;
+
     chatIdentity(toGxsId);
 }
 
@@ -2624,6 +2621,8 @@ void IdDialog::chatIdentity(const RsGxsId& toGxsId)
 	QAction* action = qobject_cast<QAction*>(QObject::sender());
 	if(!action)
 	{
+		// A double-click names no identity: chat as the one chosen in Preferences, Chats ("Default identity for chat
+		// rooms"). The first of the own identities is only the one whose id sorts first, whichever the user meant.
 		std::list<RsGxsId> ownIdentities;
 		rsIdentity->getOwnIds(ownIdentities);
 		if(ownIdentities.empty())
@@ -2632,7 +2631,13 @@ void IdDialog::chatIdentity(const RsGxsId& toGxsId)
 			          << " is empty!" << std::endl;
 			return;
 		}
-		else fromGxsId = ownIdentities.front();
+
+		RsGxsId defaultId;
+		rsChats->getDefaultIdentityForChatLobby(defaultId);
+		if(!defaultId.isNull() && rsIdentity->isOwnId(defaultId))
+			fromGxsId = defaultId;
+		else
+			fromGxsId = ownIdentities.front();
 	}
 	else fromGxsId = RsGxsId(action->data().toString().toStdString());
 
