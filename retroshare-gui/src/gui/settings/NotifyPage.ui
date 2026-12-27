@@ -345,7 +345,7 @@
                 </sizepolicy>
                </property>
                <property name="text">
-                <string>X Margin</string>
+                <string>Distance from the side</string>
                </property>
               </widget>
              </item>
@@ -358,7 +358,7 @@
                 </sizepolicy>
                </property>
                <property name="text">
-                <string>Y Margin</string>
+                <string>Distance from the top or bottom</string>
                </property>
               </widget>
              </item>
