@@ -397,7 +397,7 @@ void ShareManager::removeShareDirectory()
 
     if (qdir)
     {
-        if ((QMessageBox::question(this, tr("Warning!"),tr("Do you really want to stop sharing this directory ?"),QMessageBox::Yes|QMessageBox::No, QMessageBox::Yes))== QMessageBox::Yes)
+        if ((QMessageBox::question(this, tr("Warning!"),tr("Do you really want to stop sharing this directory?"),QMessageBox::Yes|QMessageBox::No, QMessageBox::Yes))== QMessageBox::Yes)
         {
             for(uint32_t i=row;i+1<mDirInfos.size();++i)
                 mDirInfos[i] = mDirInfos[i+1] ;
