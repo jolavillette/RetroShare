@@ -43,7 +43,8 @@
  * pending until its signature is checked. A link without the data names the
  * identity only: when this node does not have it, the friends online are asked
  * for it. In both cases the node looks again every second until it has it. A
- * box tells the user what is going on; closing it stops the wait. The window
+ * box tells the user what is going on; once it is closed nothing more is shown,
+ * and an identity that still comes is simply added to the list. The window
  * never changes page by itself when the identity comes: the box then has a
  * button for that.
  */
@@ -61,7 +62,7 @@ inline void inform(const QString& text)
 {
 	QMessageBox *box = new QMessageBox(QMessageBox::Information,
 	                                   QCoreApplication::translate("IdLinkFetch", "Identity link"), text,
-	                                   QMessageBox::Ok, MainWindow::getInstance());
+	                                   QMessageBox::Close, MainWindow::getInstance());
 	box->setTextFormat(Qt::PlainText);
 	box->setAttribute(Qt::WA_DeleteOnClose);
 	box->setModal(false);
@@ -129,7 +130,7 @@ inline void look(const RsGxsId& id, const QString& name, bool imported, QPointer
 		                       : QCoreApplication::translate("IdLinkFetch",
 		                             "No friend online has sent the identity \"%1\" yet."))
 		             .arg(label(id, name)));
-		box->setStandardButtons(QMessageBox::Ok);
+		box->setStandardButtons(QMessageBox::Close);
 		return;
 	}
 
@@ -148,6 +149,11 @@ inline void open(const RsGxsId& id, const QString& name, const QString& groupDat
 		showInPeople(id);
 		return;
 	}
+
+	// One box per identity: the new one replaces that of a former click.
+	const QString box_name = "IdLinkFetch_" + QString::fromStdString(id.toStdString());
+	for (QMessageBox *former : MainWindow::getInstance()->findChildren<QMessageBox*>(box_name))
+		former->close();
 
 	const bool imported = !groupData.isEmpty();
 	QString text;
@@ -170,8 +176,9 @@ inline void open(const RsGxsId& id, const QString& name, const QString& groupDat
 
 	QPointer<QMessageBox> box = new QMessageBox(QMessageBox::Information,
 	                                            QCoreApplication::translate("IdLinkFetch", "Identity link"),
-	                                            text.arg(label(id, name)), QMessageBox::Cancel,
+	                                            text.arg(label(id, name)), QMessageBox::Close,
 	                                            MainWindow::getInstance());
+	box->setObjectName(box_name);
 	box->setTextFormat(Qt::PlainText);
 	box->setAttribute(Qt::WA_DeleteOnClose);
 	box->setModal(false);
@@ -195,7 +202,7 @@ inline void open(const RsGxsId& id, const QString& name, const QString& groupDat
 			                       : QCoreApplication::translate("IdLinkFetch",
 			                             "The identity \"%1\" could not be asked for: no friend is online."))
 			             .arg(label(id, name)));
-			box->setStandardButtons(QMessageBox::Ok);
+			box->setStandardButtons(QMessageBox::Close);
 			box->setProperty("IdLinkFetchFailed", true);
 		});
 	});
