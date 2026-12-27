@@ -23035,12 +23035,12 @@ Selecteer de vrienden waarmee u uw kanaal wilt delen.</translation>
     <name>SplashScreen</name>
     <message>
         <location filename="../main.cpp" line="+313"/>
-        <source>Load configuration</source>
+        <source>Loading the configuration</source>
         <translation>Laad configuratie</translation>
     </message>
     <message>
         <location line="+42"/>
-        <source>Create interface</source>
+        <source>Creating the interface</source>
         <translation>Maak interface</translation>
     </message>
 </context>
