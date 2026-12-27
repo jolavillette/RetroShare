@@ -178,6 +178,11 @@ private:
 #endif
 	RsGxsMessageId mNavigatePendingMsgId;
 
+	// "Mark all as read/unread" asked while the posts of the group are still loading: applied once they are there.
+	RsGxsGroupId mPendingReadStatusGroupId;
+	bool mPendingReadStatus = false;
+	void applyPendingReadStatus();
+
 	/* UI - from Designer */
 	Ui::PostedListWidgetWithModel *ui;
 };

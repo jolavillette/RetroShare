@@ -1192,6 +1192,8 @@ void GxsChannelPostsWidgetWithModel::postChannelPostLoad()
 
     ui->infoPosts->setText(QString::number(mChannelPostsModel->getNumberOfPosts()) + " / " + QString::number(mGroup.mMeta.mVisibleMsgCount));
 
+    applyPendingReadStatus();
+
     // now compute aspect ratio for posts. We do that by looking at the 5 latest posts and compute the best aspect ratio for them.
 
     std::vector<uint32_t> ar_votes(4,0);
@@ -1705,9 +1707,33 @@ public:
     bool mRead;
 };
 
+void GxsChannelPostsWidgetWithModel::applyPendingReadStatus()
+{
+    // The posts of another group may arrive first, when the group was changed during a load.
+    if (mPendingReadStatusGroupId.isNull() || mChannelPostsModel->getChannelGroup().mMeta.mGroupId != groupId())
+        return;
+
+    const bool asked_here = (mPendingReadStatusGroupId == groupId());
+    mPendingReadStatusGroupId.clear();
+
+    if (asked_here)
+        setAllMessagesReadDo(mPendingReadStatus);
+}
+
 void GxsChannelPostsWidgetWithModel::setAllMessagesReadDo(bool read)
 {
-    if (groupId().isNull() || !IS_GROUP_SUBSCRIBED(mGroup.mMeta.mSubscribeFlags))
+    if (groupId().isNull())
+        return;
+
+    // Until the posts of this group are loaded, the model is empty or holds the posts of the previous group.
+    if (mChannelPostsModel->getChannelGroup().mMeta.mGroupId != groupId())
+    {
+        mPendingReadStatusGroupId = groupId();
+        mPendingReadStatus = read;
+        return;
+    }
+
+    if (!IS_GROUP_SUBSCRIBED(mGroup.mMeta.mSubscribeFlags))
         return;
 
     //QModelIndex src_index;
