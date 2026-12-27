@@ -24,7 +24,6 @@
 #include <QPointer>
 #include <QByteArray>
 #include <QStringList>
-#include <QSignalMapper>
 #include <QImageReader>
 #include <QFileInfo>
 
@@ -84,15 +83,10 @@ PostedCreatePostDialog::PostedCreatePostDialog(RsPosted *posted, const RsGxsGrou
 	/* fill in the available OwnIds for signing */
     ui->idChooser->loadIds(IDCHOOSER_ID_REQUIRED, default_author);
 
-	QSignalMapper *signalMapper = new QSignalMapper(this);
-	connect(ui->viewPostButton, SIGNAL(clicked()), signalMapper, SLOT(map()));
-	connect(ui->viewImageButton, SIGNAL(clicked()), signalMapper, SLOT(map()));
-	connect(ui->viewLinkButton, SIGNAL(clicked()), signalMapper, SLOT(map()));
-
-	signalMapper->setMapping(ui->viewPostButton, VIEW_POST);
-	signalMapper->setMapping(ui->viewImageButton, VIEW_IMAGE);
-	signalMapper->setMapping(ui->viewLinkButton, VIEW_LINK);
-	connect(signalMapper, SIGNAL(mapped(int)), this, SLOT(setPage(int)));
+	// One lambda per button: QSignalMapper::mapped(int) no longer exists in Qt 6.
+	connect(ui->viewPostButton, &QAbstractButton::clicked, this, [this]() { setPage(VIEW_POST); });
+	connect(ui->viewImageButton, &QAbstractButton::clicked, this, [this]() { setPage(VIEW_IMAGE); });
+	connect(ui->viewLinkButton, &QAbstractButton::clicked, this, [this]() { setPage(VIEW_LINK); });
 	
 	ui->removeButton->hide();
 	ui->stackedWidgetPicture->setCurrentIndex(IMG_ATTACH);
