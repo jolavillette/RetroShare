@@ -119,6 +119,9 @@ __declspec(dllexport) __cdecl BOOL _OPENSSL_isservice(void)
 #endif
 
 #include <util/stringutil.h>
+#ifdef __APPLE__
+#include "util/MacAppNap.h"
+#endif
 #include <retroshare/rsinit.h>
 #include <retroshare/rsiface.h>
 #include "gui/RsGUIEventManager.h"
@@ -675,6 +678,10 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
 
     if(!setLanguage(language))
         return 1;
+
+#ifdef __APPLE__
+    macDisableAppNap();
+#endif
 
     /* Start RetroShare */
     QString sDefaultGXSIdToCreate = "";
