@@ -36,6 +36,7 @@
 #include <QColorDialog>
 #include <QMenu>
 #include <QMessageBox>
+#include <QTimer>
 
 #include <time.h>
 
@@ -550,6 +551,7 @@ void ChatPage::setPreviewMessages(QString &stylePath, QString styleVariant, QTex
 {
     ChatStyle style;
     style.setStylePath(stylePath, styleVariant);
+    mPreviewSheet = Settings->getSheetName();
 
     textBrowser->clear();
 
@@ -726,4 +728,26 @@ void ChatPage::distantChatComboBoxChanged(int i)
 		break ;
 	}
 
+}
+
+void ChatPage::changeEvent(QEvent *event)
+{
+	ConfigPage::changeEvent(event);
+
+	// The previews are filled when the page is first shown. A style sheet chosen afterwards (Preferences > Appearance)
+	// brings its own background and its own colours for the chat styles (a style's dark.css on Standard_Dark): the
+	// previews are filled again once every widget has the new sheet, each one gets its StyleChange in turn.
+	if (event->type() != QEvent::StyleChange || !wasLoaded() || mPreviewRefillPending)
+		return;
+
+	mPreviewRefillPending = true;
+	QTimer::singleShot(0, this, [this]() {
+		mPreviewRefillPending = false;
+		if (Settings->getSheetName() == mPreviewSheet)
+			return;
+
+		fillPreview(ui.publicStyle, ui.publicComboBoxVariant, ui.publicPreview);
+		fillPreview(ui.privateStyle, ui.privateComboBoxVariant, ui.privatePreview);
+		fillPreview(ui.historyStyle, ui.historyComboBoxVariant, ui.historyPreview);
+	});
 }
