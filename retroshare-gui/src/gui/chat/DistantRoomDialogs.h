@@ -32,10 +32,9 @@ class QFormLayout;
 class QLabel;
 class QLineEdit;
 class QPlainTextEdit;
-class QPushButton;
 class QSpinBox;
-class FriendSelectionWidget;
 class GxsIdChooser;
+class RetroShareLink;
 
 /**
  * The object the distant rooms calls run on: one thread for all of them,
@@ -66,7 +65,7 @@ void distantRoomsAsync(Obj* obj, Work work, Done done)
 
 QString distantRoomRoleName(RsDistantRoomRole role);
 
-/** Room rules, as the create and settings dialogs show them. */
+/** Room rules, as the create dialog shows them. */
 class DistantRoomPolicyBox : public QWidget
 {
 	Q_OBJECT
@@ -82,6 +81,9 @@ public:
 	void setMesh(bool mesh);
 
 private:
+	/// A public room has no owner nor roles: only its history is set.
+	void setPublic(bool isPublic);
+
 	QFormLayout* mForm;
 	QCheckBox* mOneWay;
 	QComboBox* mJoinRole;
@@ -90,9 +92,10 @@ private:
 	QSpinBox* mHistoryDays;
 	RsDistantRoomRouting mRouting;
 	uint8_t mChords;
+	bool mPublic;
 };
 
-/** Creates a room: without a host, or hosted by this node. */
+/** Creates a public room: no host, no owner, every member may invite. */
 class CreateDistantRoomDialog : public QDialog
 {
 	Q_OBJECT
@@ -104,14 +107,7 @@ public:
 public slots:
 	void accept() override;
 
-private slots:
-	void kindChanged();
-
 private:
-	bool mesh() const;
-
-	QLabel* mIntro;
-	QComboBox* mKind;
 	QLineEdit* mName;
 	GxsIdChooser* mOwner;
 	DistantRoomPolicyBox* mPolicy;
@@ -120,69 +116,34 @@ private:
 	RsDistantRoomId mRoomId;
 };
 
-/** Joins a room with the invitation text made for one of our identities. */
+/**
+ * Joins a room: a public one with its link, another one with the invitation text
+ * made for one of our identities.
+ */
 class JoinDistantRoomDialog : public QDialog
 {
 	Q_OBJECT
 
 public:
-	explicit JoinDistantRoomDialog(QWidget* parent = nullptr);
+	/// link: the room to join; nullptr asks for the link or the invitation
+	explicit JoinDistantRoomDialog(QWidget* parent = nullptr, const RetroShareLink* link = nullptr);
 	const RsDistantRoomId& roomId() const { return mRoomId; }
 
 public slots:
 	void accept() override;
 
-private:
-	QPlainTextEdit* mText;
-	QLabel* mState;
-	QDialogButtonBox* mButtons;
-	RsDistantRoomId mRoomId;
-};
-
-/**
- * Invites an identity: makes the invitation text, which the invitee needs to
- * join, and hands it over by copy or by mail.
- */
-class InviteDistantRoomDialog : public QDialog
-{
-	Q_OBJECT
-
-public:
-	InviteDistantRoomDialog( const RsDistantRoomId& roomId, const QString& roomName,
-	                         QWidget* parent = nullptr );
-
 private slots:
-	void makeInvitation();
-	void copyInvitation();
-	void mailInvitation();
+	void textChanged();
 
 private:
-	RsDistantRoomId mRoomId;
-	QString mRoomName;
-	FriendSelectionWidget* mIds;
-	QLineEdit* mIdEdit;
-	QPushButton* mMake;
-	QLabel* mState;
+	/// The invitation of a public room: the one of the link opened or pasted; empty if none.
+	QString publicInvitation() const;
+
+	QString mLinkInvitation;
 	QPlainTextEdit* mText;
-	QPushButton* mCopy;
-	QPushButton* mMail;
-	RsGxsId mInvitee;
-};
-
-/** Changes the rules of a room (owner and admins). */
-class DistantRoomSettingsDialog : public QDialog
-{
-	Q_OBJECT
-
-public:
-	DistantRoomSettingsDialog( const RsDistantRoomId& roomId,
-	                           const RsDistantRoomPolicy& policy, QWidget* parent = nullptr );
-
-public slots:
-	void accept() override;
-
-private:
-	RsDistantRoomId mRoomId;
-	DistantRoomPolicyBox* mPolicy;
+	QLabel* mOwnIdLabel;
+	GxsIdChooser* mOwnId;
+	QLabel* mState;
 	QDialogButtonBox* mButtons;
+	RsDistantRoomId mRoomId;
 };
