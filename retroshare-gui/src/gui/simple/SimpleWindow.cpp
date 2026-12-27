@@ -214,6 +214,9 @@ QScrollArea#scroll, QScrollArea#scroll > QWidget > QWidget { background: transpa
 QCheckBox { spacing: 10px; padding: 4px 0; }
 QCheckBox::indicator { width: 16px; height: 16px; border: 2px solid #7B8494; border-radius: 5px; background: #1A1E26; }
 QCheckBox::indicator:checked { border-color: #FF9F43; background: #FF9F43; }
+QCheckBox:disabled { color: #5B6372; }
+QCheckBox::indicator:disabled { border-color: #3A414D; }
+QCheckBox::indicator:checked:disabled { background: #3A414D; }
 QWidget { background: #0E1014; color: #ECEEF2; font-size: 11pt; }
 QStackedWidget, QScrollArea#scroll { border: none; }
 QScrollBar:vertical { background: transparent; border: none; width: 10px; margin: 0; }
@@ -226,7 +229,9 @@ QListWidget#menu::item { padding: 10px 12px; border-radius: 8px; color: #A9B0BC;
 QListWidget#menu::item:selected { background: #222833; color: #ECEEF2; }
 QLabel#title { font-size: 18pt; font-weight: bold; }
 QLabel#hint { color: #A9B0BC; }
+QLabel#hint:disabled { color: #5B6372; }
 QLineEdit { background: #1A1E26; border: 1px solid #2A303B; border-radius: 8px; padding: 8px 10px; }
+QLineEdit:disabled { background: #161920; color: #5B6372; }
 QLineEdit:focus { border-color: #FF9F43; }
 QPushButton { background: #262C36; border: none; border-radius: 8px; padding: 8px 16px; }
 QPushButton:hover { background: #2F3744; }
@@ -456,6 +461,25 @@ static void setRowButtons(QTreeWidgetItem *row, int column, const QList<QPushBut
 	row->setSizeHint(column, w->sizeHint() + QSize(10, 8));	// plus the padding of an item in SIMPLE_STYLE
 }
 
+// Buttons for the rows on screen only, made as they show: one in each row of a long list blocks the window.
+static void setButtonsOnScreen(QTreeWidget *list, int column, std::function<QList<QPushButton*>(QTreeWidgetItem*)> buttons)
+{
+	QTimer *soon = new QTimer(list);
+	soon->setSingleShot(true);
+	soon->setInterval(30);
+	QObject::connect(soon, &QTimer::timeout, list, [list,column,buttons]()
+	{
+		const QRect view = list->viewport()->rect();
+		for(QTreeWidgetItem *it = list->itemAt(view.topLeft() + QPoint(1, 1));
+		    it && list->visualItemRect(it).top() < view.bottom(); it = list->itemBelow(it))
+			if(!list->itemWidget(it, column))
+				setRowButtons(it, column, buttons(it));
+	});
+	QObject::connect(list->verticalScrollBar(), SIGNAL(valueChanged(int)), soon, SLOT(start()));
+	QObject::connect(list->verticalScrollBar(), SIGNAL(rangeChanged(int,int)), soon, SLOT(start()));	// a resize too
+	QObject::connect(list->model(), SIGNAL(rowsInserted(QModelIndex,int,int)), soon, SLOT(start()));
+}
+
 // The buttons of the page in a menu under the mouse; the right click has selected the row by then.
 static void addMenu(QAbstractItemView *view, const QList<QPushButton*>& buttons, std::function<void(QMenu&)> more = nullptr)
 {
@@ -577,7 +601,8 @@ SimpleSearchPage::SimpleSearchPage(QWidget *parent): QWidget(parent), mKind("all
 	QHBoxLayout *kinds = new QHBoxLayout;
 	QButtonGroup *group = new QButtonGroup(this);
 	for(const auto& k: std::vector<std::pair<QString,QString>>{ { "all", tr("All") }, { "films", tr("Films") },
-	             { "series", tr("Series") }, { "music", tr("Music") }, { "other", tr("Other") } })
+	             { "series", tr("Series") }, { "music", tr("Music") }, { "software", tr("Software") }, { "games", tr("Games") },
+	             { "other", tr("Other") } })
 	{
 		QPushButton *b = new QPushButton(k.second);
 		b->setCheckable(true);
@@ -875,7 +900,7 @@ void SimpleSearchPage::search()
 		mViews->setCurrentWidget(mNews);	// nothing asked: what is new
 		return;
 	}
-	if(mKind == "other")
+	if(mKind == "software" || mKind == "games" || mKind == "other")
 	{
 		searchFiles(typedQueries());
 		return;
@@ -1137,8 +1162,27 @@ bool SimpleSearchPage::isOfKind(const QString& file) const
 	static const QStringList audio = { "mp3", "flac", "ogg", "oga", "m4a", "m4b", "aac", "wav", "wma", "opus", "ape", "alac", "aiff", "mka" };
 	if(mAllFiles)
 		return true;
-	const bool music = audio.contains(QFileInfo(file).suffix().toLower());
-	return mKind == "music"? music : mKind == "other"? !music && !isVideo(file) : true;
+	const QString suffix = QFileInfo(file).suffix().toLower();
+	if(mKind == "music")
+		return audio.contains(suffix);
+	if(mKind != "software" && mKind != "games" && mKind != "other")
+		return true;
+
+	static const QStringList programs = { "exe", "msi", "msix", "appx", "dmg", "pkg", "appimage", "apk", "xapk", "aab", "ipa", "deb", "rpm", "flatpak",
+	                                      "snap", "run", "jar", "iso", "img", "bin", "cue", "nrg", "mdf", "mds" };
+	static const QStringList archives = { "zip", "7z", "rar", "tar", "gz", "tgz", "bz2", "xz", "zst" };
+	static const QStringList consoles = { "nes", "sfc", "smc", "gb", "gbc", "gba", "nds", "3ds", "cia", "n64", "z64", "v64", "xci", "nsp", "nsz", "wbfs",
+	                                      "rvz", "gcm", "gcz", "wad", "cso", "chd", "pbp", "vpk", "gdi", "cdi", "xiso", "rom" };
+	static const QRegularExpression game("\\b(games?|jeux?|repack|fitgirl|dodi|elamigos|gog|skidrow|codex|rune|tenoke|razor1911|flt|roms?|"
+	                                     "ps[1-5x]|psp|xbox|nintendo|switch|wii|gamecube|dreamcast|megadrive)\\b", QRegularExpression::CaseInsensitiveOption);
+	const bool of_console = consoles.contains(suffix), program = programs.contains(suffix), archive = archives.contains(suffix);
+	// The name of an installer or of an archive seldom says what it holds: Games shows them too, Software leaves out
+	// those that name a game, and an archive may be anything.
+	if(mKind == "games")
+		return of_console || program || archive;
+	if(mKind == "software")
+		return (program || archive) && !game.match(QString(file).replace('_', ' ')).hasMatch();
+	return !of_console && !program && !audio.contains(suffix) && !isVideo(file);
 }
 
 void SimpleSearchPage::showEveryFile()
@@ -1809,7 +1853,10 @@ SimpleFriendsPage::SimpleFriendsPage(QWidget *parent): QWidget(parent)
 	own->addWidget(copy);
 	l->addLayout(own);
 
-	l->addWidget(makeHint(tr("A friend sent you an invite? Paste it here. You connect once each of you has added the other. "
+	// The trial also runs on nodes that do not go through Tor: their friends do see their address.
+	l->addWidget(makeHint(SimpleUi::trial()?
+	                      tr("A friend sent you an invite? Paste it here. You connect once each of you has added the other.") :
+	                      tr("A friend sent you an invite? Paste it here. You connect once each of you has added the other. "
 	                         "A friend who does not use Tor must be reachable from the Internet; "
 	                         "they do not see your address.")));
 	QHBoxLayout *add = new QHBoxLayout;
@@ -1832,6 +1879,16 @@ SimpleFriendsPage::SimpleFriendsPage(QWidget *parent): QWidget(parent)
 	mFriends->header()->setSectionResizeMode(FR_COL_REMOVE, QHeaderView::ResizeToContents);
 	mFriends->header()->setSectionResizeMode(FR_COL_NAME, QHeaderView::Stretch);
 	mFriends->header()->setSectionResizeMode(FR_COL_STATE, QHeaderView::ResizeToContents);
+	mFriends->header()->setResizeContentsPrecision(0);	// measure the rows on screen only
+	setButtonsOnScreen(mFriends, FR_COL_REMOVE, [this](QTreeWidgetItem *it)
+	{
+		const QString id = it->data(FR_COL_NAME, Qt::UserRole).toString(), name = it->text(FR_COL_NAME);
+		QPushButton *remove = new QPushButton(tr("Remove"));
+		remove->setObjectName("row");
+		remove->setFocusPolicy(Qt::NoFocus);
+		connect(remove, &QPushButton::clicked, this, [this,id,name]() { removeFriend(id, name); });
+		return QList<QPushButton*>{ remove };
+	});
 	l->addWidget(mFriends, 1);
 
 	connect(copy, SIGNAL(clicked()), this, SLOT(copyInvite()));
@@ -1884,18 +1941,18 @@ void SimpleFriendsPage::refresh()
 		mShown = shown;
 		const int scrolled = mFriends->verticalScrollBar()->value();
 		mFriends->clear();
+		QList<QTreeWidgetItem*> items;	// added in one go: one by one, each lays the whole list out again
 		for(const Row& f: rows)
 		{
-			QTreeWidgetItem *it = new QTreeWidgetItem(mFriends);
+			QTreeWidgetItem *it = new QTreeWidgetItem;
+			it->setData(FR_COL_NAME, Qt::UserRole, f.id);
 			it->setSizeHint(FR_COL_REMOVE, QSize(110, 34));
 			it->setText(FR_COL_NAME, f.name);
 			it->setText(FR_COL_STATE, f.on? tr("Connected") : tr("Not connected"));
-			QPushButton *remove = new QPushButton(tr("Remove"));
-			remove->setObjectName("row");
-			remove->setFocusPolicy(Qt::NoFocus);
-			connect(remove, &QPushButton::clicked, this, [this,f]() { removeFriend(f.id, f.name); });
-			setRowButtons(it, FR_COL_REMOVE, { remove });
+			items << it;
 		}
+		mFriends->addTopLevelItems(items);
+		mFriends->doItemsLayout();
 		mFriends->verticalScrollBar()->setValue(scrolled);
 	}
 
@@ -2022,6 +2079,7 @@ static QString postCategory(const QString& title, const QString& text, const QSt
 }
 
 static const int NEWS_MAX_POSTS = 200;	// enough for the seasons of a series to meet
+static const int NEWS_MAX_OF_CHANNEL = 30;	// with every kind shown: a channel that posts a lot does not hide the others
 
 // A poster for a post without a thumbnail: a colour from its title, and the title.
 static QPixmap drawnPoster(const QString& title)
@@ -2112,16 +2170,26 @@ void SimpleNewsPage::refresh()
 
 	mLoading = true;
 	QPointer<SimpleNewsPage> self(this);
+	const QString kind = mFilter;
+
+	// The categories the user chose: settings are read on the GUI thread only.
+	std::map<QString,QString> chosen;
+	Settings->beginGroup("SimpleUi");
+	Settings->beginGroup("ChannelCategory");
+	for(const QString& id: Settings->childKeys())
+		chosen[id] = Settings->value(id).toString();
+	Settings->endGroup();
+	Settings->endGroup();
 
 	// Blocking channel calls: not on the GUI thread.
-	RsThread::async([self,words]()
+	RsThread::async([self,words,kind,chosen]()
 	{
 		std::vector<Post> posts;
 		std::list<RsGroupMetaData> channels;
 		rsGxsChannels->getChannelsSummaries(channels);
 
 		struct Ref { qint64 ts; RsGxsGroupId channel; RsGxsMessageId msg; };
-		std::vector<Ref> refs;
+		std::vector<Ref> refs, others;	// others: of the channels of series, when films are shown
 		std::map<RsGxsGroupId,std::string> names;
 
 		for(const RsGroupMetaData& g: channels)
@@ -2130,8 +2198,18 @@ void SimpleNewsPage::refresh()
 				continue;
 
 			// Channels followed before, or from the classic interface, may still ask for one month only.
-			if(rsGxsChannels->getSyncPeriod(g.mGroupId) < SIMPLE_SYNC_PERIOD)
+			if(!SimpleUi::trial() && rsGxsChannels->getSyncPeriod(g.mGroupId) < SIMPLE_SYNC_PERIOD)
 				rsGxsChannels->setSyncPeriod(g.mGroupId, SIMPLE_SYNC_PERIOD);
+
+			// Only the posts that may be of the kind shown: the latest ones of all the channels may hold none.
+			const QString channel_name = QString::fromUtf8(g.mGroupName.c_str());
+			const auto choice = chosen.find(QString::fromStdString(g.mGroupId.toStdString()));
+			const QString category = choice != chosen.end() && CATEGORY_KEYS.contains(choice->second)?
+			            choice->second : SimpleChannelsPage::guessCategory(channel_name);
+			const bool films_or_series = category == "films" || category == "series";
+			if(kind == "films" || kind == "series"? !films_or_series :
+			   kind != "all" && category != kind)
+				continue;
 
 			names[g.mGroupId] = g.mGroupName;
 			std::vector<RsMsgMetaData> summaries;
@@ -2139,15 +2217,36 @@ void SimpleNewsPage::refresh()
 			if(!rsGxsChannels->getContentSummaries(g.mGroupId, summaries))
 				continue;
 
+			std::vector<Ref> of_channel;
 			for(const RsMsgMetaData& m: summaries)
-				if(m.mParentId.isNull()	// posts, not comments
-				   && (words.isEmpty() || hasWords(QString::fromUtf8(m.mMsgName.c_str()), words)))
-					refs.push_back({ qint64(m.mPublishTs), g.mGroupId, m.mMsgId });
+			{
+				const QString title = QString::fromUtf8(m.mMsgName.c_str());
+				if(!m.mParentId.isNull()	// a comment
+				   || (!words.isEmpty() && !hasWords(title, words)))
+					continue;
+				// The title is enough for most series; the text, read later, tells the others.
+				const bool series_title = films_or_series && postCategory(title, QString(), category) == "series";
+				if((kind == "films" && series_title) || (kind == "series" && !series_title && category != "series"))
+					continue;
+				of_channel.push_back({ qint64(m.mPublishTs), g.mGroupId, m.mMsgId });
+			}
+			if(kind == "all" && words.isEmpty() && of_channel.size() > size_t(NEWS_MAX_OF_CHANNEL))
+			{
+				std::sort(of_channel.begin(), of_channel.end(), [](const Ref& a, const Ref& b) { return a.ts > b.ts; });
+				of_channel.resize(NEWS_MAX_OF_CHANNEL);
+			}
+			std::vector<Ref>& to = kind == "films" && category == "series"? others : refs;
+			to.insert(to.end(), of_channel.begin(), of_channel.end());
 		}
 
-		std::sort(refs.begin(), refs.end(), [](const Ref& a, const Ref& b) { return a.ts > b.ts; });
-		if(refs.size() > size_t(NEWS_MAX_POSTS))
-			refs.resize(NEWS_MAX_POSTS);
+		// Most posts of a channel of series prove to be series once read: they take no place of a film.
+		for(std::vector<Ref> *l: { &refs, &others })
+		{
+			std::sort(l->begin(), l->end(), [](const Ref& a, const Ref& b) { return a.ts > b.ts; });
+			if(l->size() > size_t(NEWS_MAX_POSTS))
+				l->resize(NEWS_MAX_POSTS);
+		}
+		refs.insert(refs.end(), others.begin(), others.end());
 
 		std::map<RsGxsGroupId,std::set<RsGxsMessageId>> wanted;
 		for(const Ref& r: refs)
@@ -2181,15 +2280,15 @@ void SimpleNewsPage::refresh()
 
 		std::sort(posts.begin(), posts.end(), [](const Post& a, const Post& b) { return a.publishTs > b.publishTs; });
 
-		RsQThreadUtils::postToObject([self,posts,words]()
+		RsQThreadUtils::postToObject([self,posts,words,kind]()
 		{
 			if(!self)
 				return;
 			self->mLoading = false;
-			if(words != plainWords(self->mWords))
+			if(words != plainWords(self->mWords) || kind != self->mFilter)
 			{
 				self->mAgain = false;
-				self->refresh();	// other words were typed meanwhile
+				self->refresh();	// other words were typed, or another kind chosen, meanwhile
 				return;
 			}
 			if(self->mAgain)
@@ -2204,8 +2303,13 @@ void SimpleNewsPage::refresh()
 
 void SimpleNewsPage::setKind(const QString& kind)
 {
+	if(kind == mFilter)
+		return;
 	mFilter = kind;
-	fillGrid();
+	fillGrid();	// the ones already here
+	if(mGrid->count() == 0)
+		mInfo->setText(tr("Loading what is new..."));
+	refresh();
 }
 
 void SimpleNewsPage::setWords(const QString& words)
@@ -2221,8 +2325,7 @@ void SimpleNewsPage::setWords(const QString& words)
 
 bool SimpleNewsPage::isShown(const Post& p) const
 {
-	return mFilter == "all" || p.category == mFilter
-	       || (mFilter == "other" && p.category != "films" && p.category != "series" && p.category != "music");
+	return mFilter == "all" || p.category == mFilter;
 }
 
 std::vector<SimpleNewsPage::Tile> SimpleNewsPage::tiles() const
@@ -2392,6 +2495,8 @@ void SimpleNewsPage::fillGrid()
 	}
 
 	mInfo->setText(mGrid->count()? tr("Click a poster to see its files, or type a name to search everywhere.") :
+	               mFilter != "all"? tr("Nothing new of this kind. Type a name to search everywhere.") :
+	               mPosts.empty() && SimpleUi::trial()? tr("No post yet in the channels you follow. Follow some in Settings, Channels, or type a name to search everywhere.") :
 	               mPosts.empty()? tr("Nothing new yet: it comes by itself in a few minutes. Type a name to search everywhere.") :
 	                               tr("Nothing new of this kind. Type a name to search everywhere."));
 }
@@ -2639,6 +2744,10 @@ static int sWebCircuit = 0;
 
 static QNetworkAccessManager *torWeb()
 {
+	// The trial asks nothing of the web: only the interface differs from the classic one.
+	if(SimpleUi::trial())
+		return nullptr;
+
 	// Through Tor only: without a Tor proxy, no web lookup, never in the clear.
 	std::string host;
 	uint16_t port = 0;
@@ -3685,7 +3794,7 @@ void SimpleMediaPage::removeFiles(const QStringList& paths)
 				unfinished_move = unfinished_move || info.downloadStatus == FT_STATE_FAILED;
 				listed = listed || (info.downloadStatus == FT_STATE_COMPLETE && paths.contains(QFileInfo(QString::fromUtf8(info.path.c_str())).absoluteFilePath()));
 			}
-			if(listed && !unfinished_move)
+			if(listed && !unfinished_move && !SimpleUi::trial())	// it empties the whole list, which the classic interface shows
 				rsFiles->FileClearCompleted();
 			rsFiles->ForceDirectoryCheck();
 			if(!failed.isEmpty())
@@ -3987,7 +4096,7 @@ void SimpleSearchPage::addFilms(const QString& lang, bool series, const QByteArr
 		QTimer::singleShot(mKind == "films"? 0 : FILES_MS, this, [this,films_id]()
 		{
 			if(mFilmsCount == films_id && mFilms.empty())
-				filmsFailed(mFilmsRefused? tr("Wikipedia does not answer: here are the files with these words.") :
+				filmsFailed(SimpleUi::trial()? tr("Here are the files with these words.") : mFilmsRefused? tr("Wikipedia does not answer: here are the files with these words.") :
 				            tr("No film or series with this name: here are the files with these words."));
 		});
 	}
@@ -4863,7 +4972,7 @@ void SimpleSearchPage::albumsAnswered()
 		if(none && mMusic.isEmpty() && mFilmsSince.elapsed() < NO_FILES_MS)
 			albumsAnswered();	// just started, the friends are not there yet: their files will be
 		else if(none)
-			filmsFailed(mFilmsRefused? tr("Wikipedia does not answer: here are the songs with these words.") :
+			filmsFailed(SimpleUi::trial()? tr("Here are the songs with these words.") : mFilmsRefused? tr("Wikipedia does not answer: here are the songs with these words.") :
 			                           tr("No album with these words: here are the songs."));
 		else
 			showAlbums();
@@ -5565,7 +5674,7 @@ void SimpleSearchPage::askWikipedia(const QString& wanted)
 		mSummaryText = page["extract"].toString().trimmed();
 		mSource = "Wikipedia";
 		if(mSummaryText.isEmpty())
-			mSummaryText = data.isEmpty()? tr("No summary: Wikipedia does not answer.") : tr("No summary found.");
+			mSummaryText = data.isEmpty() && !SimpleUi::trial()? tr("No summary: Wikipedia does not answer.") : tr("No summary found.");
 		showDetails();
 		const QString item = page["pageprops"].toObject()["wikibase_item"].toString();
 		if(!item.isEmpty() && !albumView())
@@ -6135,6 +6244,7 @@ SimpleChannelsPage::SimpleChannelsPage(QWidget *parent): QWidget(parent), mEvent
 	mList->header()->setStretchLastSection(false);
 	mList->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
 	mList->header()->setSectionResizeMode(1, QHeaderView::Stretch);
+	mList->header()->setResizeContentsPrecision(0);	// hundreds of rows: measure the ones on screen only
 	// Click a column title to sort by it; the order is kept.
 	mList->setSortingEnabled(true);
 	mList->sortByColumn(Settings->valueFromGroup("SimpleUi", "ChannelSortColumn", 0).toInt(),
@@ -6175,6 +6285,14 @@ SimpleChannelsPage::SimpleChannelsPage(QWidget *parent): QWidget(parent), mEvent
 	mTimer = new QTimer(this);
 	connect(mTimer, SIGNAL(timeout()), this, SLOT(refresh()));
 	mTimer->start(30000);
+
+	mButtonsTimer = new QTimer(this);
+	mButtonsTimer->setSingleShot(true);
+	mButtonsTimer->setInterval(30);
+	connect(mButtonsTimer, SIGNAL(timeout()), this, SLOT(showButtons()));
+	connect(mList->verticalScrollBar(), SIGNAL(valueChanged(int)), mButtonsTimer, SLOT(start()));
+	connect(mList->header(), SIGNAL(sortIndicatorChanged(int,Qt::SortOrder)), mButtonsTimer, SLOT(start()));
+	mList->viewport()->installEventFilter(this);
 
 	mSoon = new QTimer(this);
 	mSoon->setSingleShot(true);
@@ -6229,6 +6347,28 @@ void SimpleChannelsPage::refresh()
 	});
 }
 
+bool SimpleChannelsPage::eventFilter(QObject *object, QEvent *event)
+{
+	if(object == mList->viewport() && (event->type() == QEvent::Resize || event->type() == QEvent::Show))
+		mButtonsTimer->start();
+	return QWidget::eventFilter(object, event);
+}
+
+// The Follow buttons of the rows on screen: a widget in each of hundreds of rows blocks the window for seconds.
+void SimpleChannelsPage::showButtons()
+{
+	const QRect view = mList->viewport()->rect();
+	for(QTreeWidgetItem *it = mList->itemAt(view.topLeft() + QPoint(1, 1));
+	    it && mList->visualItemRect(it).top() < view.bottom(); it = mList->itemBelow(it))
+		if(!mList->itemWidget(it, 0))
+		{
+			const bool f = it->data(0, ROLE_FOLLOWED).toBool();
+			QPushButton *follow = rowButton(it, mFollow, f? QString::fromUtf8("\u2713 ") + tr("Followed") : tr("Follow"));
+			follow->setToolTip(f? tr("Stop following") : tr("Its posts show in Search"));
+			setRowButtons(it, 0, { follow });
+		}
+}
+
 void SimpleChannelsPage::sortChanged(int column, Qt::SortOrder order)
 {
 	Settings->setValueToGroup("SimpleUi", "ChannelSortColumn", column);
@@ -6270,6 +6410,8 @@ void SimpleChannelsPage::fill()
 	mList->setSortingEnabled(false);
 	mList->clear();
 
+	QList<QTreeWidgetItem*> rows;	// added in one go: one by one, each lays the whole list out again
+	QTreeWidgetItem *current = nullptr;
 	for(const RsGroupMetaData& g: mChannels)
 	{
 		const bool f = IS_GROUP_SUBSCRIBED(g.mSubscribeFlags);
@@ -6294,14 +6436,14 @@ void SimpleChannelsPage::fill()
 		it->setData(0, ROLE_CHANNEL_ID, id);
 		it->setData(0, ROLE_CHANNEL_NAME, name);
 		it->setData(0, ROLE_FOLLOWED, f);
-		mList->addTopLevelItem(it);
-		QPushButton *follow = rowButton(it, mFollow, f? QString::fromUtf8("\u2713 ") + tr("Followed") : tr("Follow"));
-		follow->setToolTip(f? tr("Stop following") : tr("Its posts show in Search"));
-		setRowButtons(it, 0, { follow });
-
+		it->setSizeHint(0, QSize(110, 34));	// its button comes when the row shows
+		rows << it;
 		if(id == selected)
-			mList->setCurrentItem(it);
+			current = it;
 	}
+	mList->addTopLevelItems(rows);
+	if(current)
+		mList->setCurrentItem(current);
 	mList->setSortingEnabled(true);
 	// The list stays where it was, to follow several channels in a row.
 	mList->doItemsLayout();
@@ -6312,6 +6454,7 @@ void SimpleChannelsPage::fill()
 			mList->scrollToItem(mList->currentItem(), QAbstractItemView::PositionAtCenter);
 		mWanted.clear();
 	}
+	showButtons();
 
 	mInfo->setText(mChannels.empty()?
 	                   tr("No channel yet: channels come through your friends, wait a few minutes.") :
@@ -6421,6 +6564,8 @@ SimpleSettingsPage::SimpleSettingsPage(QWidget *parent): QWidget(parent)
 	QPushButton *open = new QPushButton(tr("Open"));
 	folder->addWidget(mFolder, 1);
 	folder->addWidget(change);
+	if(SimpleUi::trial())
+		change->hide();	// a setting of the node
 	folder->addWidget(open);
 	l->addLayout(folder);
 	mFolderSpace = makeHint(QString());
@@ -6455,7 +6600,8 @@ SimpleSettingsPage::SimpleSettingsPage(QWidget *parent): QWidget(parent)
 	l->addSpacing(8);
 	l->addWidget(infos);
 
-	l->addWidget(makeHint(tr("Language of the summaries, and of the files proposed first when their name says it:")));
+	l->addWidget(makeHint(SimpleUi::trial()? tr("Language of the files proposed first when their name says it:")
+	                                       : tr("Language of the summaries, and of the files proposed first when their name says it:")));
 	QComboBox *language = makeCombo();
 	language->addItem(tr("Automatic"), QString());
 	language->addItem(QString::fromUtf8("Français"), "fr");
@@ -6493,14 +6639,45 @@ SimpleSettingsPage::SimpleSettingsPage(QWidget *parent): QWidget(parent)
 
 	mState = makeHint(mKey->text().isEmpty()? QString() : tr("A key is saved."));
 	l->addWidget(mState);
-	l->addWidget(makeHint(tr("This product uses the TMDB API but is not endorsed or certified by TMDB.")));
+	QLabel *notice = makeHint(tr("This product uses the TMDB API but is not endorsed or certified by TMDB."));
+	l->addWidget(notice);
+	if(SimpleUi::trial())
+	{
+		// No web lookup in the trial (torWeb()), and the friend server is a setting of the node: both are shown, not usable.
+		for(QWidget *w: std::initializer_list<QWidget*>{ about, mKey, mSave, mRemove, mState, notice })
+			w->setEnabled(false);
+		mState->setText(tr("Not used in the trial."));
+
+		QLabel *server_title = new QLabel(tr("Friend server"));
+		server_title->setStyleSheet("font-size: 14pt; font-weight: bold;");
+		l->addSpacing(8);
+		l->addWidget(server_title);
+		QLabel *server_about = makeHint(tr("A friend server finds friends for you, through Tor. Only Tor nodes can use it: "
+		                                   "the profiles created as Tor nodes, with the Tor that RetroShare starts itself."));
+		QCheckBox *server_on = new QCheckBox(tr("Find friends for me"));
+		server_on->setChecked(rsFriendServer && rsFriendServer->isEnabled());
+		QLineEdit *server_address = new QLineEdit;
+		server_address->setPlaceholderText(tr("Address of the friend server"));
+		if(rsFriendServer)
+			server_address->setText(QString::fromStdString(rsFriendServer->friendsServerAddress()));
+		server_address->setCursorPosition(0);
+		QLabel *server_state = makeHint(rsFriendServer? tr("Not changed by the trial: it is set in the classic interface.")
+		                                                 : tr("Not available on this node."));
+		for(QWidget *w: std::initializer_list<QWidget*>{ server_about, server_on, server_address, server_state })
+		{
+			w->setEnabled(false);
+			l->addWidget(w);
+		}
+	}
 
 	QLabel *interface_title = new QLabel(tr("Interface"));
 	interface_title->setStyleSheet("font-size: 14pt; font-weight: bold;");
 	l->addSpacing(16);
 	l->addWidget(interface_title);
 	l->addWidget(makeHint(tr("The classic interface has everything: forums, chat, mail, all the options. Your friends, channels and "
-	                         "downloads stay the same. To come back here: \"Simple interface\", in its toolbar.")));
+	                         "downloads stay the same. To come back here: Preferences, Appearance.")));
+	if(SimpleUi::trial())
+		l->addWidget(makeHint(tr("This is a trial: it changes none of your settings, and RetroShare starts in the classic interface.")));
 	QPushButton *classic = new QPushButton(tr("Classic interface"));
 	QHBoxLayout *classic_line = new QHBoxLayout;
 	classic_line->addWidget(classic);
@@ -6680,6 +6857,14 @@ SimpleWindow::SimpleWindow(QWidget *parent): QMainWindow(parent), mEvents(0)
 	mSettings->setObjectName("side");
 	mSettings->setCheckable(true);
 	sl->addWidget(mSettings);
+	if(SimpleUi::trial())
+	{
+		QPushButton *classic = new QPushButton(tr("Classic interface"));
+		classic->setObjectName("side");
+		classic->setToolTip(tr("End the trial"));
+		sl->addWidget(classic);
+		connect(classic, SIGNAL(clicked()), this, SLOT(backToClassic()));
+	}
 	QPushButton *quit = new QPushButton(tr("Quit"));
 	quit->setObjectName("side");
 	quit->setToolTip(tr("Stop RetroShare"));
@@ -6691,7 +6876,7 @@ SimpleWindow::SimpleWindow(QWidget *parent): QMainWindow(parent), mEvents(0)
 	build->setObjectName("build");
 	build->setTextInteractionFlags(Qt::TextSelectableByMouse);
 	sl->addWidget(build);
-	connect(quit, SIGNAL(clicked()), this, SLOT(close()));	// the same question as the window's close button
+	connect(quit, SIGNAL(clicked()), this, SLOT(quit()));
 	h->addWidget(side);
 
 	mPages = new QStackedWidget;
@@ -6795,10 +6980,18 @@ void SimpleWindow::backToClassic()
 
 void SimpleWindow::closeEvent(QCloseEvent *event)
 {
-	// No tray icon in the simple interface: closing the window quits RetroShare, as the user expects.
+	// No tray icon in the simple interface: closing the window quits RetroShare, as the user expects. It ends a trial.
 	// Its own question, not the classic one.
 	event->ignore();
 
+	if(SimpleUi::trial())
+		backToClassic();
+	else
+		quit();
+}
+
+void SimpleWindow::quit()
+{
 	if(QMessageBox::question(this, tr("Quit"), tr("Quit RetroShare? Your downloads stop until you start it again."))
 	        == QMessageBox::Yes)
 		QCoreApplication::quit();
