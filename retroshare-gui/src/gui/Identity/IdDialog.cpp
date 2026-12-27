@@ -24,12 +24,12 @@
 #include <QCheckBox>
 #include <QMessageBox>
 #include <QDateTime>
+#include <QElapsedTimer>
+#include <QHash>
 #include <QMenu>
 #include <QWidgetAction>
 #include <QStyledItemDelegate>
 #include <QPainter>
-#include <QElapsedTimer>
-#include <QHash>
 
 #include "IdDialog.h"
 #include "ui_IdDialog.h"
@@ -455,6 +455,11 @@ IdDialog::IdDialog(QWidget *parent)
     ui->treeWidget_membership->setColumnWidth(CIRCLEGROUP_CIRCLE_COL_GROUPNAME, 600);
 
 	/* Setup tree */
+    IdListItemDelegate *idListItemDelegate = new IdListItemDelegate(ui->idTreeWidget);
+    for(int col : { RsIdentityListModel::COLUMN_THREAD_NAME, RsIdentityListModel::COLUMN_THREAD_ID,
+                    RsIdentityListModel::COLUMN_THREAD_OWNER_NAME, RsIdentityListModel::COLUMN_THREAD_OWNER_ID })
+        ui->idTreeWidget->setItemDelegateForColumn(col, idListItemDelegate);
+
     //ui->idTreeWidget->sortByColumn(RsIdentityListModel::COLUMN_THREAD_NAME, Qt::AscendingOrder);
 
     ui->idTreeWidget->setColumnHidden(RsIdentityListModel::COLUMN_THREAD_OWNER_ID, true);
@@ -463,11 +468,6 @@ IdDialog::IdDialog(QWidget *parent)
 
 	ui->idTreeWidget->setItemDelegate(new RSElidedItemDelegate());
     ui->idTreeWidget->setItemDelegateForColumn( RsIdentityListModel::COLUMN_THREAD_REPUTATION, new ReputationItemDelegate(RsReputationLevel(0xff)));
-
-    IdListItemDelegate *idListItemDelegate = new IdListItemDelegate(ui->idTreeWidget);
-    for(int col : { RsIdentityListModel::COLUMN_THREAD_NAME, RsIdentityListModel::COLUMN_THREAD_ID,
-                    RsIdentityListModel::COLUMN_THREAD_OWNER_NAME, RsIdentityListModel::COLUMN_THREAD_OWNER_ID })
-        ui->idTreeWidget->setItemDelegateForColumn(col, idListItemDelegate);
 
 	/* Set header resize modes and initial section sizes */
 	QHeaderView * idheader = ui->idTreeWidget->header();
