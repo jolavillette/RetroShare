@@ -21,6 +21,7 @@
 #include <QCoreApplication>
 #include <QMessageBox>
 #include <QPointer>
+#include <QPushButton>
 #include <QTimer>
 #include <QTreeView>
 
@@ -41,9 +42,10 @@
  * A link may carry the identity itself (its group data): this node adds it,
  * pending until its signature is checked. A link without the data names the
  * identity only: when this node does not have it, the friends online are asked
- * for it. In both cases the node looks again every second and shows the
- * identity in People as soon as it has it. A box tells the user what is going
- * on; closing it stops the wait.
+ * for it. In both cases the node looks again every second until it has it. A
+ * box tells the user what is going on; closing it stops the wait. The window
+ * never changes page by itself when the identity comes: the box then has a
+ * button for that.
  */
 namespace IdLinkFetch
 {
@@ -89,7 +91,25 @@ inline void showInPeople(const RsGxsId& id)
 		});
 }
 
-/// GUI thread: shows the identity once this node has it, or gives up.
+/// The identity came: selects it if the user is in People, else offers to go there.
+inline void arrived(const RsGxsId& id, const QString& name, QMessageBox *box)
+{
+	QWidget *people = MainWindow::getPage(MainWindow::People);
+	if (people && people->isVisible())
+	{
+		box->close();
+		showInPeople(id);
+		return;
+	}
+
+	box->setText(QCoreApplication::translate("IdLinkFetch", "The identity \"%1\" is now in People.").arg(name));
+	box->setStandardButtons(QMessageBox::Close);
+	box->setDefaultButton(QMessageBox::Close);
+	QPushButton *show = box->addButton(QCoreApplication::translate("IdLinkFetch", "Show in People"), QMessageBox::ActionRole);
+	QObject::connect(show, &QPushButton::clicked, MainWindow::getInstance(), [id]() { showInPeople(id); });
+}
+
+/// GUI thread: tells the user once this node has the identity, or gives up.
 inline void look(const RsGxsId& id, const QString& name, bool imported, QPointer<QMessageBox> box, int n)
 {
 	if (box.isNull() || box->property("IdLinkFetchFailed").toBool())
@@ -98,8 +118,7 @@ inline void look(const RsGxsId& id, const QString& name, bool imported, QPointer
 	RsIdentityDetails details;
 	if (rsIdentity->getIdDetails(id, details))
 	{
-		box->close();
-		showInPeople(id);
+		arrived(id, label(id, QString::fromUtf8(details.mNickname.c_str())), box);
 		return;
 	}
 
