@@ -72,6 +72,7 @@ CrashStackTrace gCrashStackTrace;
 #include "util/rstime.h"
 #include "util/rsdebug.h"
 #include "retroshare/rsinit.h"
+#include "util/QuitTimeLimit.h"
 #include "util/RsQtVersion.h"
 #include "util/qtthreadsutils.h"
 
@@ -1334,6 +1335,9 @@ feenableexcept(FE_INVALID | FE_DIVBYZERO);
     }
 
     MainWindow *w = MainWindow::Create ();
+
+    // The longest shutdowns seen take 80 s.
+    QObject::connect(&rshare, &QCoreApplication::aboutToQuit, []() { limitQuitTime(std::chrono::seconds(120)); });
 
     if (!sDefaultGXSIdToCreate.isEmpty()) {
         RsIdentityParameters params;

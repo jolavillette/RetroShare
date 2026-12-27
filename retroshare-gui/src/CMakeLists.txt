@@ -537,6 +537,7 @@ list(
 	src/util/FontSizeHandler.h 
 	src/util/ObjectPainter.h 
 	src/util/RsQtVersion.h 
+	src/util/QuitTimeLimit.h 
 	src/util/RsFile.h 
 	src/util/qtthreadsutils.h 
 	src/util/ClickableLabel.h 
