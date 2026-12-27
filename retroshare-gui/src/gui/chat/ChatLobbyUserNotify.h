@@ -64,6 +64,8 @@ public:
 	QString textToNotify() { return _textToNotify.join("\n");}
 	void setTextCaseSensitive(bool value);
 	bool isTextCaseSensitive() {return _bTextCaseSensitive;}
+	/// Unread lines of the distant chat rooms, counted with those of the chat rooms when unread lines are counted.
+	void setDistantRoomsUnread(unsigned int count);
 
 signals:
 	void countChanged(ChatLobbyId id, unsigned int count);
@@ -94,6 +96,7 @@ private:
 	bool _bCountSpecificText;
 	QStringList _textToNotify;
 	bool _bTextCaseSensitive;
+	unsigned int _distantRoomsUnread = 0;
 };
 
 #endif // CHATLOBBYUSERNOTIFY_H
