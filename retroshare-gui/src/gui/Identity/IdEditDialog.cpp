@@ -615,7 +615,7 @@ void IdEditDialog::createId()
 
         if(!keyId.isNull())
         {
-            QMessageBox::information(NULL,tr("Identity creation success"),tr("Your new identity was successfuly created, its ID is %1.").arg(QString::fromStdString(keyId.toStdString())));
+            QMessageBox::information(NULL,tr("Identity creation success"),tr("Your new identity was successfully created, its ID is %1.").arg(QString::fromStdString(keyId.toStdString())));
             close();
         }
         else
