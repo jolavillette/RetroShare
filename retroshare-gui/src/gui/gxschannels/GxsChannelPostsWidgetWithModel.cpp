@@ -101,14 +101,14 @@ int ChannelPostDelegate::cellSize(int col,const QFont& font,uint32_t parent_widt
 void ChannelPostDelegate::zoom(bool zoom_or_unzoom)
 {
     if(zoom_or_unzoom)
-        mZoom *= 1.02;
+        setZoom(mZoom * 1.02);
     else
-        mZoom /= 1.02;
+        setZoom(mZoom / 1.02);
+}
 
-    if(mZoom < 0.5)
-        mZoom = 0.5;
-    if(mZoom > 2.0)
-        mZoom = 2.0;
+void ChannelPostDelegate::setZoom(float zoom)
+{
+    mZoom = std::min(2.0f,std::max(0.5f,zoom));
 }
 
 void ChannelPostDelegate::setAspectRatio(ChannelPostThumbnailView::AspectRatio r)
@@ -636,7 +636,12 @@ void GxsChannelPostsWidgetWithModel::onUpdateZoomFactor(bool zoom_or_unzoom)
 void GxsChannelPostsWidgetWithModel::updateZoomFactor(int what_to_do)
 {
     if(what_to_do != 0)
+    {
         mChannelPostsDelegate->zoom(what_to_do > 0);
+
+        // Saved at each change: with several channels open, the last zoom chosen is the one to keep.
+        Settings->setValueToGroup("ChannelPostsWidget","PostsZoom",mChannelPostsDelegate->zoom());
+    }
 
     QSize s = ui->postsTree->size();
     int n_columns = std::max(1,(int)floor(s.width() / (float)(mChannelPostsDelegate->cellSize(0,font(),s.width()))));
@@ -1266,6 +1271,9 @@ void GxsChannelPostsWidgetWithModel::processSettings(bool load)
 
         // state of splitter
         ui->splitter->restoreState(Settings->value("SplitterChannelPosts").toByteArray());
+
+        // zoom of the posts
+        mChannelPostsDelegate->setZoom(Settings->value("PostsZoom",mChannelPostsDelegate->zoom()).toFloat());
     } else {
         // state of files tree
         Settings->setValue("PostFilesTree", channelpostfilesheader->saveState());
