@@ -19,6 +19,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
+#include <sstream>
 #include "util/stacktrace.h"
 #include "util/rsdir.h"
 #include "util/argstream.h"
@@ -59,12 +60,14 @@ int main(int argc, char* argv[])
 
     std::string base_directory = "FSData";
     std::string tor_executable_path ;
+    std::string bridge_invites ;
     bool verbose = false;
 
 	argstream as(argc,argv);
 
     as >> parameter( 'c',"base-dir", base_directory, "set base directory to store data files (keys, etc)", false )
        >> parameter( 't',"tor-executable", tor_executable_path, "set absolute path for tor executable", false )
+       >> parameter( 'b',"bridge", bridge_invites, "short invites, separated by commas, of the Tor nodes handed to every client, and handed every client", false )
        >> option( 'v',"verbose", verbose, "display additional debug information")
        >> help( 'h', "help", "Display this Help" );
 
@@ -132,6 +135,12 @@ int main(int argc, char* argv[])
     // Now start the real thing.
 
     FriendServer fs(base_directory,service_target_address,target_port);
+
+    std::istringstream invites(bridge_invites);
+
+    for(std::string invite; std::getline(invites,invite,',');)
+        if(!fs.addBridge(invite))
+            return 1;
     fs.start();
 
     RsInfo() << "";
