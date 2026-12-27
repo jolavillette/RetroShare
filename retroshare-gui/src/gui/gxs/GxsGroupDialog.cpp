@@ -147,6 +147,9 @@ void GxsGroupDialog::init()
     ui.localComboBox->loadGroups(0, RsNodeGroupId());
 	
 	ui.groupDesc->setPlaceholderText(tr("Set a descriptive description here"));
+	// getDescription() publishes toPlainText(): the editor inserts plain text only,
+	// so that a pasted RetroShare link keeps its retroshare:// URL.
+	ui.groupDesc->setOnlyPlainText(true);
 
     	ui.personal_ifnopub->hide() ;
     	ui.personal_required->hide() ;
