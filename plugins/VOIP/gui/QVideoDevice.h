@@ -25,7 +25,9 @@
 #include <QLabel>
 #include <QCamera>
 #include <QVideoFrame>
+#include <QImage>
 #include <QPair>
+#include <QPointer>
 #include "interface/rsVOIP.h"
 
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
@@ -85,15 +87,55 @@ class VideoFrameGrabber: public QAbstractVideoSurface
 };
 #endif
 
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+// Qt6 camera of a QVideoInputDevice. On Windows it runs on the camera thread
+// (VOIPDeviceThread): opening and closing a camera blocks for up to two
+// seconds there (Camera Frame Server), and the first frame converted to a
+// QImage creates a D3D11 device. One frame per grab period is converted here
+// and passed on with the number of the start() it belongs to. Not used on
+// macOS (see MacCameraCapture).
+class CameraCaptureWorker: public QObject
+{
+	Q_OBJECT
+
+	public:
+		CameraCaptureWorker() ;
+		~CameraCaptureWorker() override ;
+
+		// description: camera to open (null: default camera). prefer_wide: pick a
+		// 16:9 format (RsVOIP::VideoWideNative).
+		void start(const QString& description, bool prefer_wide, quint32 generation) ;
+		void stop() ;
+
+	signals:
+		void cameraStarted(const QString& camera_name, quint32 generation) ;
+		// The camera exists but could not be opened (QCamera::Error).
+		void cameraFailed(int qt_error, quint32 generation) ;
+		// camera_open: false when there was no camera to open.
+		void cameraProblem(const QString& message, bool camera_open, quint32 generation) ;
+		void frameReady(const QImage& image, quint32 generation) ;
+
+	private:
+		void handleSinkFrame(const QVideoFrame& frame) ;
+
+		QCamera *_camera ;
+		QMediaCaptureSession *_session ;
+		QVideoSink *_sink ;
+		QElapsedTimer _frame_throttle ;
+		quint32 _generation ;
+};
+#endif
+
 // Responsible for grabbing the video from the webcam and sending it to the 
 // VideoEncoder object.
 //
 // Qt5 grabs the frames of the camera viewfinder (VideoFrameGrabber).
 // Qt6 removed QAbstractVideoSurface, so there the camera feeds a
 // QVideoSink through a QMediaCaptureSession and we sample its frames at the
-// same period as the Qt5 timer. On macOS with Qt6 that pipeline delivers no
-// frames at all, so the camera is driven straight from AVFoundation instead
-// (see MacCameraCapture).
+// same period as the Qt5 timer (CameraCaptureWorker, on a thread of its own on
+// Windows); the frames are encoded and shown here. On macOS with
+// Qt6 that pipeline delivers no frames at all, so the camera is driven straight
+// from AVFoundation instead (see MacCameraCapture).
 //
 class QVideoInputDevice: public QObject
 {
@@ -157,9 +199,7 @@ class QVideoInputDevice: public QObject
         QString currentCameraDescriptionString() const { return _capture_device_info.deviceName(); }
 #endif
 protected slots:
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
-        void handleSinkFrame(const QVideoFrame& f) ;
-#else
+#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
         void grabImage(const QImage& image) ;
         void cameraError(QCamera::Error error) ;
 #endif
@@ -184,29 +224,35 @@ protected slots:
         void startNoFrameWatch() ;
 
 		VideoProcessor *_video_processor ;
-        QCamera *_capture_device;
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
-        // Qt6 (and macOS AVFoundation) deliver frames at the camera's native rate;
-        // this keeps only one frame per grab period. Returns true when the frame
-        // is to be used.
-        bool passFrameThrottle() ;
-
-        QMediaCaptureSession *_capture_session;
-        QVideoSink *_video_sink;
         QString _current_camera_description;
-        QElapsedTimer _frame_throttle;
 
         // Once the camera authorization has been granted we stop re-requesting it,
         // otherwise every start() would fire another request.
         bool _camera_permission_granted ;
 #  if defined(Q_OS_MACOS)
+        // AVFoundation delivers frames at the camera's native rate; this keeps
+        // only one frame per grab period. Returns true when the frame is to be used.
+        bool passFrameThrottle() ;
+        QElapsedTimer _frame_throttle;
+
         // Frames from the AVFoundation capture (already QImage, on the GUI thread).
         void handleMacFrame(const QImage& image) ;
 
         // Owns the AVCaptureSession. NULL until the first start().
         MacCameraCapture *_mac_capture ;
+#  else
+        // The camera, on the camera thread (Windows) or on this one. Created by
+        // the first start().
+        QPointer<CameraCaptureWorker> _worker ;
+        bool _worker_adopted ;
+        // Counts the stop() calls (each start() begins with one): frames and
+        // reports of an earlier start are dropped.
+        quint32 _generation ;
+        bool _running ;
 #  endif
 #else
+        QCamera *_capture_device;
         VideoFrameGrabber *_grabber;
         QCameraInfo _capture_device_info;
 #endif
