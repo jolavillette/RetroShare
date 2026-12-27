@@ -650,7 +650,7 @@ void RsCollectionDialog::remove()
  */
 void RsCollectionDialog::makeDir()
 {
-    QModelIndexList selected_indices = ui._fileEntriesTW->selectionModel()->selectedIndexes();
+    QModelIndexList selected_indices = ui._fileEntriesTW->selectionModel()->selectedRows();
 
     if(selected_indices.size() > 1)
     {
@@ -670,7 +670,11 @@ void RsCollectionDialog::makeDir()
         QMessageBox::information(nullptr,tr("Selected place cannot be a file"),tr("Please select at most one directory where to create the new folder"));
         return;
     }
-    QString childName = QInputDialog::getText(this, tr("New Directory"), tr("Enter the new directory's name"), QLineEdit::Normal);
+    bool ok = false;
+    QString childName = QInputDialog::getText(this, tr("New Directory"), tr("Enter the new directory's name"), QLineEdit::Normal, QString(), &ok);
+
+    if(!ok || childName.trimmed().isEmpty())
+        return;
 
     mCollectionModel->preMods();
     mCollection->merge_in(*RsFileTree::fromDirectory(childName.toUtf8().constData()),e.index);
