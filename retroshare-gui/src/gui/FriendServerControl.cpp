@@ -18,6 +18,7 @@
  *                                                                             *
  *******************************************************************************/
 
+#include <QPointer>
 #include <QTimer>
 #include <QMovie>
 #include <QMessageBox>
@@ -136,6 +137,8 @@ FriendServerControl::FriendServerControl(QWidget *parent)
     {
         RsQThreadUtils::postToObject([=](){ handleEvent_main_thread(event); }, this );
     }, mEventHandlerId_peer, RsEventType::FRIEND_LIST );
+
+    updateContactsStatus();	// the nodes received before this panel was opened
 }
 
 void FriendServerControl::onAutoAddFriends(bool b)
@@ -306,21 +309,28 @@ void FriendServerControl::checkServerAddress()
     const auto port = torServerPort_SB->value();
     const auto addr = torServerAddress_LE->text().trimmed().toStdString();
 
-    RsThread::async( [addr,port,this]()
+    // The Preferences window may be closed before the answer: the answer goes to the application, which then
+    // looks whether the panel still exists.
+    QPointer<FriendServerControl> panel(this);
+
+    RsThread::async( [addr,port,panel]()
     {
         // Through Tor the first circuit to a hidden service may take long.
         bool succeed = rsFriendServer->checkServerAddress(addr,port,30000);
 
-        RsQThreadUtils::postToObject( [addr,port,succeed,this]()
+        RsQThreadUtils::postToObject( [addr,port,succeed,panel]()
         {
             if(succeed)
                 rsFriendServer->setServerAddress(addr,port);
 
-            mCheckingServerMovie->stop();
-            updateFriendServerStatusIcon(succeed);
-            mCurrentlyCheckingServerAddress = false;
+            if(!panel)
+                return;
 
-        },this);
+            panel->mCheckingServerMovie->stop();
+            panel->updateFriendServerStatusIcon(succeed);
+            panel->mCurrentlyCheckingServerAddress = false;
+
+        });
     });
 }
 
