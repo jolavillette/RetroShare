@@ -933,6 +933,7 @@ void PostedListWidgetWithModel::postPostLoad()
 #endif
 
 	updateShowLabel();
+	applyPendingReadStatus();
 }
 
 void PostedListWidgetWithModel::forceRedraw()
@@ -1040,9 +1041,33 @@ QIcon PostedListWidgetWithModel::groupIcon()
 	return QIcon(postedImage);
 }
 
+void PostedListWidgetWithModel::applyPendingReadStatus()
+{
+    // The posts of another group may arrive first, when the group was changed during a load.
+    if (mPendingReadStatusGroupId.isNull() || mPostedPostsModel->currentGroupId() != groupId())
+        return;
+
+    const bool asked_here = (mPendingReadStatusGroupId == groupId());
+    mPendingReadStatusGroupId.clear();
+
+    if (asked_here)
+        setAllMessagesReadDo(mPendingReadStatus);
+}
+
 void PostedListWidgetWithModel::setAllMessagesReadDo(bool read)
 {
-    if (groupId().isNull() || !IS_GROUP_SUBSCRIBED(mGroup.mMeta.mSubscribeFlags))
+    if (groupId().isNull())
+        return;
+
+    // Until the posts of this group are loaded, the model is empty or holds the posts of the previous group.
+    if (mPostedPostsModel->currentGroupId() != groupId())
+    {
+        mPendingReadStatusGroupId = groupId();
+        mPendingReadStatus = read;
+        return;
+    }
+
+    if (!IS_GROUP_SUBSCRIBED(mGroup.mMeta.mSubscribeFlags))
         return;
 
     //QModelIndex src_index;
