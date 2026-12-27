@@ -33,6 +33,8 @@
 
 #include "gui/chat/DistantRoomDialogs.h"
 #include "gui/chat/DistantRoomWidget.h"
+#include "gui/RetroShareLink.h"
+#include "gui/common/FilesDefs.h"
 #include "gui/common/RSTreeWidgetItem.h"
 
 namespace
@@ -92,15 +94,13 @@ QWidget* DistantRoomsPane::folderPage()
 	mFolderPage = new QWidget;
 	QLabel* text = new QLabel(tr(
 	        "<h3>Distant chat rooms</h3>"
-	        "<p>Group conversations that only their members read. The messages travel through encrypted "
+	        "<p>Public rooms between people who need not be friends. The messages travel through encrypted "
 	        "tunnels, so the friends who are not members only relay what they cannot read. Every message is "
 	        "signed by its author: nobody can forge or change it.</p>"
-	        "<p>A room <b>without a host</b> lives among its members: each one links to a few others, they pass "
+	        "<p>A room lives among its members: each one links to a few others, they pass "
 	        "the messages on and bring them to those who were away. It lives as long as one member is online.</p>"
-	        "<p>A <b>hosted</b> room depends on the node that created it: that node must stay online, and it "
-	        "keeps the messages for the members who are away. It can delay a message, not forge one.</p>"
-	        "<p>To bring someone in, invite one of their identities: the invitation is a text you send them, "
-	        "by mail for instance, and they join the room with it.</p>"), mFolderPage);
+	        "<p>Nobody owns a room. Every member can invite others with the link of the room: whoever has the "
+	        "link can join. Send it to someone, or publish it in a forum or a channel.</p>"), mFolderPage);
 	text->setWordWrap(true);
 
 	QPushButton* create = new QPushButton(tr("Create distant chat room"), mFolderPage);
@@ -248,15 +248,24 @@ void DistantRoomsPane::updateTexts()
 		font.setBold(unread > 0);
 		e.item->setFont(COLUMN_NAME, font);
 
-		QString tip = distantRoomRoleName(e.info.mOwnRole);
+		// The icons of the other chat rooms: greyed in the folder of the rooms that ended.
+		const QIcon icon = FilesDefs::getIconFromQtResourcePath(
+		                       unread ? ":/images/chat.png" : e.info.mPolicy.mPublic ? ":/icons/png/chats.png"
+		                                                          : ":/icons/png/chats-private.png");
+		e.item->setIcon(COLUMN_NAME, e.item->parent() == mEndedFolder
+		                             ? QIcon(icon.pixmap(mTree->iconSize(), QIcon::Disabled)) : icon);
+
+		// Nobody has a role in a public room.
+		QStringList tip;
+		if(!e.info.mPolicy.mPublic) tip << distantRoomRoleName(e.info.mOwnRole);
 		const bool mesh = e.info.mPolicy.mRouting == RsDistantRoomRouting::MESH;
-		if(e.info.mIsConductor) tip += " - " + tr("hosted here");
-		else if(e.info.mRemoved) tip = tr("Expelled");
-		else if(e.info.mClosed) tip = tr("Closed by its owner");
-		else if(mesh && !e.info.mConductorReachable) tip += " - " + tr("no member connected");
-		else if(mesh && e.info.mPresent) tip += " - " + tr("%1 of %2 members online").arg(e.info.mPresent).arg(e.info.mMemberCount);
-		else if(!e.info.mConductorReachable) tip += " - " + tr("host not connected");
-		e.item->setToolTip(COLUMN_NAME, tip);
+		if(e.info.mIsConductor) tip << tr("hosted here");
+		else if(e.info.mRemoved) tip = QStringList(tr("Expelled"));
+		else if(e.info.mClosed) tip = QStringList(tr("Closed by its owner"));
+		else if(mesh && !e.info.mConductorReachable) tip << tr("no member connected");
+		else if(mesh && e.info.mPresent) tip << tr("%1 of %2 members online").arg(e.info.mPresent).arg(e.info.mMemberCount);
+		else if(!e.info.mConductorReachable) tip << tr("host not connected");
+		e.item->setToolTip(COLUMN_NAME, tip.join(" - "));
 	}
 
 	const std::pair<QTreeWidgetItem*, std::pair<QString, uint32_t>> folders[] = {
@@ -320,26 +329,17 @@ bool DistantRoomsPane::showItem(QTreeWidgetItem* item)
 	return true;
 }
 
-bool DistantRoomsPane::fillContextMenu(QTreeWidgetItem* item, QMenu& menu)
+void DistantRoomsPane::fillContextMenu(QTreeWidgetItem* item, QMenu& menu)
 {
-	if(!mFolder || !item) return false;
-	if(item->type() != TYPE_ROOM_FOLDER && item->type() != TYPE_ROOM) return false;
+	if(!mFolder || !item) return;
 
-	addCreateActions(menu);
-
-	if(item->type() == TYPE_ROOM)
+	if(item->type() == TYPE_ROOM_FOLDER)
+		addCreateActions(menu);
+	else if(item->type() == TYPE_ROOM)
 	{
-		const RsDistantRoomId id = idOf(item);
-		DistantRoomWidget* page = pageOf(id);
-		if(page)
-		{
-			menu.addSeparator();
-			if(mRooms[id].info.mOwnRole >= RsDistantRoomRole::ADMIN)
-				menu.addAction(tr("Invite..."), page, SLOT(invite()));
-			menu.addAction(tr("Leave this room"), page, SLOT(leave()));
-		}
+		DistantRoomWidget* page = pageOf(idOf(item));
+		if(page) page->fillRoomMenu(menu);
 	}
-	return true;
 }
 
 void DistantRoomsPane::addCreateActions(QMenu& menu)
@@ -358,6 +358,21 @@ void DistantRoomsPane::createRoom()
 {
 	CreateDistantRoomDialog dialog(qobject_cast<QWidget*>(parent()));
 	if(dialog.exec() == QDialog::Accepted) selectWhenListed(dialog.roomId());
+}
+
+bool DistantRoomsPane::openLink(const RetroShareLink& link)
+{
+	if(!isActive()) return false;
+
+	const RsDistantRoomId id(link.hash().toStdString());
+	if(!id.isNull() && mRooms.count(id))
+	{
+		selectWhenListed(id);
+		return true;
+	}
+	JoinDistantRoomDialog dialog(qobject_cast<QWidget*>(parent()), &link);
+	if(dialog.exec() == QDialog::Accepted) selectWhenListed(dialog.roomId());
+	return true;
 }
 
 void DistantRoomsPane::joinRoom()
