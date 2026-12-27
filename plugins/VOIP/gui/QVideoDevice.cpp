@@ -46,6 +46,7 @@
 #include <cstdlib>
 #include "QVideoDevice.h"
 #include "VideoProcessor.h"
+#include "audiodevicehelper.h"
 
 // #define DEBUG_QVIDEODEVICE 1
 
@@ -60,7 +61,6 @@ static const int CAMERA_NO_FRAME_DELAY_MS = 10000 ;
 QVideoInputDevice::QVideoInputDevice(QWidget *parent)
   :QObject(parent)
 {
-	_capture_device = NULL ;
 	_video_processor = NULL ;
 	_echo_output_device = NULL ;
 	_frames_received = 0 ;
@@ -78,13 +78,16 @@ QVideoInputDevice::QVideoInputDevice(QWidget *parent)
 			reportCameraError(tr("The camera sends no picture. Another application may be using it.")) ;
 	});
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
-	_capture_session = NULL ;
-	_video_sink = NULL ;
 	_camera_permission_granted = false ;
 #  if defined(Q_OS_MACOS)
 	_mac_capture = NULL ;
+#  else
+	_generation = 0 ;
+	_worker_adopted = false ;
+	_running = false ;
 #  endif
 #else
+	_capture_device = NULL ;
 	_grabber = NULL ;
 #endif
 }
@@ -92,9 +95,13 @@ QVideoInputDevice::QVideoInputDevice(QWidget *parent)
 QVideoInputDevice::~QVideoInputDevice()
 {
     stop() ;	// releases the camera and the capture pipeline
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0) && defined(Q_OS_MACOS)
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+#  if defined(Q_OS_MACOS)
     delete _mac_capture ;
     _mac_capture = NULL ;
+#  else
+    VOIPDeviceThread::release(_worker.data(), _worker_adopted) ;	// closes the camera
+#  endif
 #endif
     _video_processor = NULL ;
 }
@@ -106,34 +113,32 @@ bool QVideoInputDevice::stopped() const
 #if defined(Q_OS_MACOS)
     return _mac_capture == NULL || !_mac_capture->isRunning() ;
 #else
-    return _capture_device == NULL ;
+    return !_running ;
 #endif
 }
 
 void QVideoInputDevice::stop()
 {
     _current_camera_description.clear();
-    _frame_throttle.invalidate() ;
     _frames_received = 0 ;
     _no_frame_timer->stop() ;
 
 #if defined(Q_OS_MACOS)
+    _frame_throttle.invalidate() ;
+
     // Keep the AVFoundation object around (cheap) so it can be restarted.
     if(_mac_capture != NULL)
         _mac_capture->stop() ;
-#endif
+#else
+    ++_generation ;
+    _running = false ;
 
-    if(_capture_device != NULL)
+    if(!_worker.isNull() && !(_worker_adopted && VOIPDeviceThread::quitting()))
     {
-        _capture_device->stop() ;
-        delete _capture_device ;
-        _capture_device = NULL ;
+        CameraCaptureWorker *w = _worker ;
+        QMetaObject::invokeMethod(w, [w]() { w->stop() ; }, Qt::QueuedConnection) ;
     }
-    // The capture session wires camera -> sink; tear it down after the camera.
-    delete _capture_session ;
-    _capture_session = NULL ;
-    delete _video_sink ;
-    _video_sink = NULL ;
+#endif
 
     if(_echo_output_device != NULL)
         _echo_output_device->showFrameOff() ;
@@ -238,6 +243,98 @@ void QVideoInputDevice::start(const QString& description)
     }
 #endif
 
+    if(_worker_adopted && VOIPDeviceThread::quitting())
+        return ;
+
+    if(_worker.isNull())
+    {
+        CameraCaptureWorker *w = new CameraCaptureWorker ;
+
+        _worker_adopted = VOIPDeviceThread::adopt(w, VOIPDeviceThread::CAMERA) ;
+        _worker = w ;
+
+        // Sent from the worker's thread (the camera thread on Windows), received
+        // here on the GUI thread.
+        QObject::connect(w, &CameraCaptureWorker::cameraStarted, this, [this](const QString& camera_name, quint32 generation)
+        {
+            if(generation != _generation)
+                return ;
+
+            _current_camera_description = camera_name ;
+            emit cameraCaptureInfo(CAMERA_IS_READY, QCamera::NoError) ;
+        });
+        QObject::connect(w, &CameraCaptureWorker::cameraFailed, this, [this](int qt_error, quint32 generation)
+        {
+            if(generation != _generation)
+                return ;
+
+            _running = false ;
+            emit cameraCaptureInfo(CANNOT_INITIALIZE_CAMERA, (QCamera::Error)qt_error) ;
+        });
+        QObject::connect(w, &CameraCaptureWorker::cameraProblem, this, [this](const QString& message, bool camera_open, quint32 generation)
+        {
+            if(generation != _generation)
+                return ;
+
+            if(!camera_open)
+                _running = false ;
+
+            reportCameraError(message) ;
+        });
+        QObject::connect(w, &CameraCaptureWorker::frameReady, this, [this](const QImage& image, quint32 generation)
+        {
+            if(generation == _generation && _running)
+                processImage(image) ;
+        });
+    }
+
+    const bool prefer_wide = rsVOIP != NULL && rsVOIP->getVoipVideoWideMode() == RsVOIP::VideoWideNative ;
+    const quint32 generation = _generation ;
+    CameraCaptureWorker *w = _worker ;
+
+    _running = true ;
+    QMetaObject::invokeMethod(w, [w, description, prefer_wide, generation]() { w->start(description, prefer_wide, generation) ; }, Qt::QueuedConnection) ;
+
+    startNoFrameWatch() ;
+#endif // Q_OS_MACOS
+}
+
+// =====================================================================================
+//                              CameraCaptureWorker (Qt6)
+// =====================================================================================
+
+CameraCaptureWorker::CameraCaptureWorker()
+    : _camera(NULL), _session(NULL), _sink(NULL), _generation(0)
+{
+}
+
+CameraCaptureWorker::~CameraCaptureWorker()
+{
+    stop() ;
+}
+
+void CameraCaptureWorker::stop()
+{
+    _frame_throttle.invalidate() ;
+
+    if(_camera != NULL)
+    {
+        _camera->stop() ;
+        delete _camera ;
+        _camera = NULL ;
+    }
+    // The capture session wires camera -> sink; tear it down after the camera.
+    delete _session ;
+    _session = NULL ;
+    delete _sink ;
+    _sink = NULL ;
+}
+
+void CameraCaptureWorker::start(const QString& description, bool prefer_wide, quint32 generation)
+{
+    stop() ;
+    _generation = generation ;
+
     QCameraDevice caminfo ;
 
     if(description.isNull())
@@ -254,16 +351,16 @@ void QVideoInputDevice::start(const QString& description)
     if(caminfo.isNull())
     {
         std::cerr << "No video camera available in this system!" << std::endl;
-        reportCameraError(tr("No camera found on this system."));
+        emit cameraProblem(QVideoInputDevice::tr("No camera found on this system."), false, generation) ;
         return ;
     }
-    _current_camera_description = caminfo.description();
-    _capture_device = new QCamera(caminfo);
+    _camera = new QCamera(caminfo);
 
-    if(_capture_device->error() != QCamera::NoError)
+    if(_camera->error() != QCamera::NoError)
     {
-        emit cameraCaptureInfo(CANNOT_INITIALIZE_CAMERA,_capture_device->error());
         std::cerr << "Cannot initialise camera. Something's wrong." << std::endl;
+        emit cameraFailed((int)_camera->error(), generation) ;
+        stop() ;
         return;
     }
 
@@ -279,8 +376,6 @@ void QVideoInputDevice::start(const QString& description)
 
         if(!formats.isEmpty())
         {
-            const bool prefer_wide = rsVOIP != NULL && rsVOIP->getVoipVideoWideMode() == RsVOIP::VideoWideNative ;
-
             auto inRange = [](const QCameraFormat& f) {
                 return f.resolution().width() >= 640 && f.resolution().width() <= 1280; };
             auto is4by3 = [](const QCameraFormat& f) {
@@ -319,51 +414,49 @@ void QVideoInputDevice::start(const QString& description)
                       << chosen.resolution().height() << " @ " << chosen.maxFrameRate()
                       << " fps" << std::endl;
 
-            _capture_device->setCameraFormat(chosen);
+            _camera->setCameraFormat(chosen);
         }
     }
 
     // Qt6 has no capture-to-buffer still-image API: the camera feeds a
     // QVideoSink through a QMediaCaptureSession and videoFrameChanged() delivers
-    // every frame on the GUI thread; handleSinkFrame() samples them.
-    _video_sink = new QVideoSink(this);
-    _capture_session = new QMediaCaptureSession(this);
-    _capture_session->setCamera(_capture_device);
-    _capture_session->setVideoSink(_video_sink);
+    // every frame, from a thread of the backend or from this one;
+    // handleSinkFrame() samples them here. A frame of a sink already deleted by
+    // stop() is dropped.
+    _sink = new QVideoSink(this);
+    _session = new QMediaCaptureSession(this);
+    _session->setCamera(_camera);
+    _session->setVideoSink(_sink);
 
-    QObject::connect(_video_sink, &QVideoSink::videoFrameChanged, this, &QVideoInputDevice::handleSinkFrame);
+    QVideoSink *sink = _sink ;
+    QObject::connect(_sink, &QVideoSink::videoFrameChanged, this, [this, sink](const QVideoFrame& frame)
+        {
+            if(sink == _sink)
+                handleSinkFrame(frame) ;
+        });
 
     // QCamera reports start failures asynchronously through errorOccurred(), not
     // through error() right after construction.
-    QObject::connect(_capture_device, &QCamera::errorOccurred, this,
+    QObject::connect(_camera, &QCamera::errorOccurred, this,
         [this](QCamera::Error err, const QString& msg)
         {
             std::cerr << "VOIP: camera error " << (int)err << ": " << msg.toStdString() << std::endl;
-            reportCameraError(msg.isEmpty() ? tr("Camera error %1").arg((int)err) : msg);
+            emit cameraProblem(msg.isEmpty() ? QVideoInputDevice::tr("Camera error %1").arg((int)err) : msg, true, _generation) ;
         });
 
-    emit cameraCaptureInfo(CAMERA_IS_READY,QCamera::NoError);
+    emit cameraStarted(caminfo.description(), generation) ;
 
-    _capture_device->start();
-    startNoFrameWatch() ;
-#endif // Q_OS_MACOS
+    _camera->start();
 }
 
-bool QVideoInputDevice::passFrameThrottle()
+void CameraCaptureWorker::handleSinkFrame(const QVideoFrame& f)
 {
     // The camera runs at its native rate; keep the grab period of the Qt5 timer
     // so the encoder sees the same frame rate on both Qt versions.
     if(_frame_throttle.isValid() && _frame_throttle.elapsed() < VIDEO_GRAB_PERIOD_MS)
-        return false;
+        return;
 
     _frame_throttle.start();
-    return true;
-}
-
-void QVideoInputDevice::handleSinkFrame(const QVideoFrame& f)
-{
-    if(!passFrameThrottle())
-        return;
 
     if(!f.isValid() || f.size().isEmpty())
     {
@@ -411,10 +504,21 @@ void QVideoInputDevice::handleSinkFrame(const QVideoFrame& f)
     std::cerr << "Frame. Pixel format: " << (int)f.pixelFormat() << ". Size: " << image.size().width() << " x " << image.size().height() << std::endl;
 #endif
 
-    processImage(image) ;
+    emit frameReady(image, _generation) ;
 }
 
 #if defined(Q_OS_MACOS)
+bool QVideoInputDevice::passFrameThrottle()
+{
+    // The camera runs at its native rate; keep the grab period of the Qt5 timer
+    // so the encoder sees the same frame rate on both Qt versions.
+    if(_frame_throttle.isValid() && _frame_throttle.elapsed() < VIDEO_GRAB_PERIOD_MS)
+        return false;
+
+    _frame_throttle.start();
+    return true;
+}
+
 void QVideoInputDevice::handleMacFrame(const QImage& image)
 {
     if(!passFrameThrottle() || image.isNull())
