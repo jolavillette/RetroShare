@@ -82,6 +82,7 @@ GroupTreeWidget::GroupTreeWidget(QWidget *parent) :
 	/* Add own item delegate */
 	RSElidedItemDelegate *itemDelegate = new RSElidedItemDelegate(this);
 	itemDelegate->setSpacing(QSize(W/2, H/4));
+	itemDelegate->setOnlyPlainText(true);
 	ui->treeWidget->setItemDelegate(itemDelegate);
 
 	/* Set compare role for each column */
