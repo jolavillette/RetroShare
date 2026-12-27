@@ -211,6 +211,8 @@ RsCollection::RsCollection(const QString& fileName, RsCollectionErrorCode& error
         return;
     }
 
+    mHashes.clear();
+
     if(!recursParseXml(xml_doc,root,0))
         error = RsCollectionErrorCode::XML_PARSING_ERROR;
     else
@@ -325,7 +327,6 @@ bool RsCollection::save(const QString& fileName) const
 
 bool RsCollection::recursParseXml(QDomDocument& doc,const QDomNode& e,const RsFileTree::DirIndex parent)
 {
-    mHashes.clear();
     QDomNode n = e.firstChild() ;
 #ifdef COLLECTION_DEBUG
     std::cerr << "Parsing element " << e.tagName().toStdString() << std::endl;
