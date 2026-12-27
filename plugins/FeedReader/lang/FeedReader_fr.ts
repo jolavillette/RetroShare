@@ -255,8 +255,8 @@
     </message>
     <message>
         <location line="+13"/>
-        <source>Set message to read on activate</source>
-        <translation>Signaler les messages non lus</translation>
+        <source>Mark a message as read when it is opened</source>
+        <translation>Marquer un message comme lu quand il est ouvert</translation>
     </message>
     <message>
         <location line="+7"/>
