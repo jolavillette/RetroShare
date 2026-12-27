@@ -534,3 +534,115 @@ QSizeF misc::getFontSizeFactor(const QString &group, const qreal defaultFactor /
 	return QSizeF(appFontWidth*factor,appFontHeight*factor);
 }
 
+#include <QEvent>
+#include <QFileIconProvider>
+#include <QFileInfo>
+#include <QHash>
+#include <QIcon>
+#include <QMimeDatabase>
+#include <QMimeType>
+#include <QMutex>
+
+/* Type and icon of a file in a file dialog, from its name only. Qt's own provider reads the start of each file to match
+ * its content (QMimeDatabase::MatchDefault); a non-native dialog does that on the GUI thread for each file its directory
+ * watcher reports changed, one disk read per file: a second at a time in a directory where downloads are written.
+ * A directory picker does not show its files, so it does not look up their icons or types either: the first lookup of
+ * each icon name in the theme costs thousands of file checks, about 2 s on the GUI thread when the dialog opens, and the
+ * description of each file type is read from its own file of the system's MIME database. */
+namespace {
+
+class FileTypeByNameProvider : public QFileIconProvider
+{
+public:
+	explicit FileTypeByNameProvider(bool fileIcons) : mFileIcons(fileIcons) {}
+
+	QIcon icon(const QFileInfo& info) const override
+	{
+		if(!mFileIcons && info.isFile())
+			return QFileIconProvider::icon(QFileIconProvider::File);
+
+#if !defined(Q_OS_WIN) && !defined(Q_OS_MACOS)
+		// Windows and macOS give the system's icon for the name; here Qt would match the content
+		if(info.isFile())
+		{
+			const QMimeType mime = mMimeDb.mimeTypeForFile(info.fileName(), QMimeDatabase::MatchExtension);
+			return themeIcon(mime);
+		}
+#endif
+		return QFileIconProvider::icon(info);
+	}
+
+	QString type(const QFileInfo& info) const override
+	{
+		if(!info.isFile())
+			return QFileIconProvider::type(info);
+
+		if(!mFileIcons)
+			return QString();	// not shown
+
+		const QMimeType mime = mMimeDb.mimeTypeForFile(info.fileName(), QMimeDatabase::MatchExtension);
+		return mime.comment().isEmpty() ? mime.name() : mime.comment();
+	}
+
+private:
+#if !defined(Q_OS_WIN) && !defined(Q_OS_MACOS)
+	/* The theme's icon for a type, looked up once: a name the theme does not have costs thousands of file checks at each
+	 * lookup, and a dialog asks for one icon per file, again at each change of its directory. */
+	QIcon themeIcon(const QMimeType& mime) const
+	{
+		const QString key = QIcon::themeName() + '/' + mime.name();
+		{
+			QMutexLocker lock(&mIconsMtx);	// asked by the dialog and by the thread that reads the directory
+			const auto it = mIcons.constFind(key);
+			if(it != mIcons.constEnd())
+				return *it;
+		}
+
+		QIcon icon = QIcon::fromTheme(mime.iconName());
+		if(icon.isNull())
+			icon = QIcon::fromTheme(mime.genericIconName());
+		if(icon.isNull())
+			icon = QFileIconProvider::icon(QFileIconProvider::File);
+
+		QMutexLocker lock(&mIconsMtx);
+		mIcons.insert(key, icon);
+		return icon;
+	}
+
+	mutable QMutex mIconsMtx;
+	mutable QHash<QString, QIcon> mIcons;	// by theme and type, the icon of any file included
+#endif
+
+	const bool mFileIcons;	// false in a directory picker
+	QMimeDatabase mMimeDb;
+};
+
+// Gives a provider above to each file dialog when it is polished, before it is shown, and again when it is shown in case
+// its options were set after the polish
+class FileDialogIconHook : public QObject
+{
+public:
+	explicit FileDialogIconHook(QObject* parent) : QObject(parent) {}
+
+	bool eventFilter(QObject* watched, QEvent* event) override
+	{
+		if(event->type() == QEvent::Polish || event->type() == QEvent::Show)
+			if(QFileDialog* dialog = qobject_cast<QFileDialog*>(watched))
+			{
+				static FileTypeByNameProvider withFileIcons(true);
+				static FileTypeByNameProvider directoryPicker(false);
+
+				QFileIconProvider* provider = dialog->testOption(QFileDialog::ShowDirsOnly) ? &directoryPicker : &withFileIcons;
+				if(dialog->iconProvider() != provider)
+					dialog->setIconProvider(provider);
+			}
+		return false;
+	}
+};
+
+} // namespace
+
+void misc::useFileTypesFromNames(QCoreApplication* app)
+{
+	app->installEventFilter(new FileDialogIconHook(app));
+}
