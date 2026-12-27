@@ -2183,13 +2183,14 @@ void IdDialog::navigate(const RsGxsId& gxs_id)
         auto ii = mProxyModel->mapToSource(proxy_indx);
         std::cerr << "Remapping index to source: " << ii << std::endl;
     }
-    // setCurrentIndex(), not select(): the keyboard moves from the current row, which select() leaves where it was
-    ui->idTreeWidget->selectionModel()->setCurrentIndex(proxy_indx,QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+    ui->idTreeWidget->selectionModel()->select(proxy_indx,QItemSelectionModel::Current|QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
     {
         auto lst = ui->idTreeWidget->selectionModel()->selectedIndexes();
         std::cerr << "Just after calling select(), the selected index list has size " << lst.size() << std::endl;
     }
     ui->idTreeWidget->scrollTo(proxy_indx);//May change if model reloaded
+    // The keyboard moves from the current row, which select() leaves where it was
+    ui->idTreeWidget->selectionModel()->setCurrentIndex(proxy_indx, QItemSelectionModel::NoUpdate);
     ui->idTreeWidget->setFocus();
     ui->rightTabWidget->setCurrentWidget(ui->personTab);
 
