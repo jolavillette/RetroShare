@@ -20,6 +20,8 @@
 !insertmacro LANG_STRING Section_Plugin_VOIP_Desc "Installe le plug-in VOIP."
 !insertmacro LANG_STRING Section_AutoStart "Démarrage automatique"
 !insertmacro LANG_STRING Section_AutoStart_Desc "Démarrage automatique au démarrage."
+!insertmacro LANG_STRING Section_Firewall "Autoriser ${APPNAME} dans le pare-feu Windows"
+!insertmacro LANG_STRING Section_Firewall_Desc "Connexions des amis et découverte sur le réseau local, sur les réseaux privés et de domaine (pas les réseaux publics). La désinstallation retire la règle."
 !insertmacro LANG_STRING Page_InstallMode "Mode d'installation"
 !insertmacro LANG_STRING Page_InstallMode_Desc "Choisissez comment vous voulez installer ${APPNAME}."
 !insertmacro LANG_STRING Page_InstallMode_Standard "&Installation standard"
