@@ -60,7 +60,8 @@ TorStatus::TorStatus(QWidget *parent)
 void TorStatus::getTorStatus()
 {
 	statusTor->setVisible(!_compactMode);
-	QString text = _compactMode?statusTor->text():"";
+	// compact mode: the light's tooltip starts with the hidden label, then a space and the state
+	QString text = _compactMode ? statusTor->text() + " " : QString();
 
 	/* check local network state. We cannot make sure that Tor is running yet. */
 	RsNetState netState = rsConfig -> getNetState();
