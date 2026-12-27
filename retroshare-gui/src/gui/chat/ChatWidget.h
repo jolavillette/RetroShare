@@ -225,6 +225,20 @@ private slots:
 	void saveSticker();
 	void checkVisibleAnchors();
 
+	// Formatting of the chat input (formatting toolbar, shortcuts, input menu)
+	void textBold();
+	void textItalic();
+	void textUnderline();
+	void textStrike();
+	void textCode();
+	void textCodeBlock();
+	void textBulletList();
+	void markdownToFormatting();
+	void showFormatBar(bool show);
+	void updateFormatActions();
+	void inputContentsChange(int position, int removed, int added);
+	void insertedTextAsTyped();
+
 private:
 	bool findText(const QString& qsStringToFind);
 	bool findText(const QString& qsStringToFind, bool bBackWard, bool bForceMove);
@@ -234,6 +248,8 @@ private:
 
 	void colorChanged();
 	void setColorAndFont(bool both);
+	void setupFormatBar(const QSize &iconSize);
+	void mergeFormatOnWordOrSelection(const QTextCharFormat &format);
 	void processSettings(bool load);
 
 	uint32_t maxMessageSize();
@@ -317,6 +333,15 @@ private:
 
 //    RsEventsHandlerId_t mEventHandlerId_chat ;
     RsEventsHandlerId_t mEventHandlerId_friends ;
+
+	// The formatting toolbar and the button that shows or hides it (at the end: plugins built against the class
+	// before them keep its other members at the same place)
+	QWidget *mFormatBar = nullptr;
+	QToolButton *mFormatButton = nullptr;
+	// The part of the input inserted other than by typing (a paste), made as if typed (insertedTextAsTyped())
+	int mInsertedFrom = -1;
+	int mInsertedTo = -1;
+	bool mInsertedCode = false;
 };
 
 #endif // CHATWIDGET_H
