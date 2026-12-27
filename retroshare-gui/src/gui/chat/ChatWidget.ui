@@ -909,23 +909,135 @@ border-image: url(:/images/closepressed.png)
    </item>
   </layout>
   <action name="actionBold">
+   <property name="checkable">
+    <bool>true</bool>
+   </property>
+   <property name="icon">
+    <iconset resource="../icons.qrc">
+     <normaloff>:/icons/textedit/bold.png</normaloff>:/icons/textedit/bold.png</iconset>
+   </property>
    <property name="text">
+    <string>Bold</string>
+   </property>
+   <property name="toolTip">
     <string>Bold</string>
    </property>
   </action>
   <action name="actionItalic">
+   <property name="checkable">
+    <bool>true</bool>
+   </property>
+   <property name="icon">
+    <iconset resource="../icons.qrc">
+     <normaloff>:/icons/textedit/italic.png</normaloff>:/icons/textedit/italic.png</iconset>
+   </property>
    <property name="text">
+    <string>Italic</string>
+   </property>
+   <property name="toolTip">
     <string>Italic</string>
    </property>
   </action>
   <action name="actionUnderline">
+   <property name="checkable">
+    <bool>true</bool>
+   </property>
+   <property name="icon">
+    <iconset resource="../icons.qrc">
+     <normaloff>:/icons/textedit/underline.png</normaloff>:/icons/textedit/underline.png</iconset>
+   </property>
    <property name="text">
+    <string>Underline</string>
+   </property>
+   <property name="toolTip">
     <string>Underline</string>
    </property>
   </action>
   <action name="actionStrike">
+   <property name="checkable">
+    <bool>true</bool>
+   </property>
+   <property name="icon">
+    <iconset resource="../icons.qrc">
+     <normaloff>:/icons/textedit/strikethrough.png</normaloff>:/icons/textedit/strikethrough.png</iconset>
+   </property>
    <property name="text">
     <string>Strike</string>
+   </property>
+   <property name="toolTip">
+    <string>Strikethrough</string>
+   </property>
+  </action>
+  <action name="actionCode">
+   <property name="checkable">
+    <bool>true</bool>
+   </property>
+   <property name="icon">
+    <iconset resource="../icons.qrc">
+     <normaloff>:/icons/textedit/code.png</normaloff>:/icons/textedit/code.png</iconset>
+   </property>
+   <property name="text">
+    <string>Code</string>
+   </property>
+   <property name="toolTip">
+    <string>Code: the selection in a fixed-width font</string>
+   </property>
+  </action>
+  <action name="actionCodeBlock">
+   <property name="checkable">
+    <bool>true</bool>
+   </property>
+   <property name="icon">
+    <iconset resource="../icons.qrc">
+     <normaloff>:/icons/textedit/code.png</normaloff>:/icons/textedit/code.png</iconset>
+   </property>
+   <property name="text">
+    <string>Code block</string>
+   </property>
+   <property name="toolTip">
+    <string>Code block: whole lines in a fixed-width font, spaces kept, not wrapped (tables, commands, source code)</string>
+   </property>
+  </action>
+  <action name="actionBulletList">
+   <property name="checkable">
+    <bool>true</bool>
+   </property>
+   <property name="icon">
+    <iconset resource="../icons.qrc">
+     <normaloff>:/icons/textedit/bullet-list.png</normaloff>:/icons/textedit/bullet-list.png</iconset>
+   </property>
+   <property name="text">
+    <string>Bullet list</string>
+   </property>
+   <property name="toolTip">
+    <string>Bullet list</string>
+   </property>
+  </action>
+  <action name="actionMarkdownToFormatting">
+   <property name="icon">
+    <iconset resource="../icons.qrc">
+     <normaloff>:/icons/png/markdown-mark.png</normaloff>:/icons/png/markdown-mark.png</iconset>
+   </property>
+   <property name="text">
+    <string>Markdown to formatting</string>
+   </property>
+   <property name="toolTip">
+    <string>Formats the selected text written in Markdown: **bold**, *italic*, `code`, ``` code blocks ```, lists</string>
+   </property>
+  </action>
+  <action name="actionShowFormatBar">
+   <property name="checkable">
+    <bool>true</bool>
+   </property>
+   <property name="icon">
+    <iconset resource="../icons.qrc">
+     <normaloff>:/icons/textedit/font-increase.png</normaloff>:/icons/textedit/font-increase.png</iconset>
+   </property>
+   <property name="text">
+    <string>Formatting toolbar</string>
+   </property>
+   <property name="toolTip">
+    <string>Shows or hides the formatting toolbar</string>
    </property>
   </action>
   <action name="actionClearChatHistory">
