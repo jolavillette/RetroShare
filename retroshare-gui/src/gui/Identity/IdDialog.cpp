@@ -28,6 +28,8 @@
 #include <QWidgetAction>
 #include <QStyledItemDelegate>
 #include <QPainter>
+#include <QElapsedTimer>
+#include <QHash>
 
 #include "IdDialog.h"
 #include "ui_IdDialog.h"
@@ -155,6 +157,54 @@ class TreeWidgetItem : public QTreeWidgetItem
 #endif
 
 std::ostream& operator<<(std::ostream& o, const QModelIndex& i);// defined elsewhere
+
+/// The text columns of the list of identities. The view asks the size of every row, thousands of them, each time the list
+/// is laid out. Taking it from the row itself reads the details of its identity and decodes its avatar. All the
+/// identities have the same height, and so have the categories: each one is measured once, then given for the other rows.
+class IdListItemDelegate: public RSElidedItemDelegate
+{
+public:
+    explicit IdListItemDelegate(QObject *parent = nullptr) : RSElidedItemDelegate(parent) { setOnlyPlainText(true); }
+
+    QSize sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const override
+    {
+        // Measured again after a while: the font of the list and the style can change.
+        if(!mAge.isValid() || mAge.elapsed() > 1000 || mIconSize != option.decorationSize)
+        {
+            mSizes.clear();
+            mIconSize = option.decorationSize;
+            mAge.start();
+        }
+
+        const bool isIdentity = index.parent().isValid();
+        const int key = 2 * index.column() + (isIdentity ? 1 : 0);
+        auto it = mSizes.constFind(key);
+
+        if(it == mSizes.constEnd())
+        {
+            // The avatar of this identity may not be loaded yet: its place counts all the same.
+            mAddIcon = isIdentity && index.column() == RsIdentityListModel::COLUMN_THREAD_NAME;
+            it = mSizes.insert(key, RSElidedItemDelegate::sizeHint(option, index));
+            mAddIcon = false;
+        }
+        return *it;
+    }
+
+protected:
+    void initStyleOption(QStyleOptionViewItem *option, const QModelIndex& index) const override
+    {
+        RSElidedItemDelegate::initStyleOption(option, index);
+
+        if(mAddIcon)
+            option->features |= QStyleOptionViewItem::HasDecoration;
+    }
+
+private:
+    mutable QHash<int,QSize> mSizes;
+    mutable QElapsedTimer mAge;
+    mutable QSize mIconSize;
+    mutable bool mAddIcon = false;
+};
 
 class IdListSortFilterProxyModel: public QSortFilterProxyModel
 {
@@ -413,6 +463,11 @@ IdDialog::IdDialog(QWidget *parent)
 
 	ui->idTreeWidget->setItemDelegate(new RSElidedItemDelegate());
     ui->idTreeWidget->setItemDelegateForColumn( RsIdentityListModel::COLUMN_THREAD_REPUTATION, new ReputationItemDelegate(RsReputationLevel(0xff)));
+
+    IdListItemDelegate *idListItemDelegate = new IdListItemDelegate(ui->idTreeWidget);
+    for(int col : { RsIdentityListModel::COLUMN_THREAD_NAME, RsIdentityListModel::COLUMN_THREAD_ID,
+                    RsIdentityListModel::COLUMN_THREAD_OWNER_NAME, RsIdentityListModel::COLUMN_THREAD_OWNER_ID })
+        ui->idTreeWidget->setItemDelegateForColumn(col, idListItemDelegate);
 
 	/* Set header resize modes and initial section sizes */
 	QHeaderView * idheader = ui->idTreeWidget->header();
