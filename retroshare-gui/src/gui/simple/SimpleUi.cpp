@@ -57,7 +57,7 @@ bool SimpleUi::sWasAsked = false;
 SimpleWindow *SimpleUi::sWindow = nullptr;
 SimpleStart *SimpleUi::sStart = nullptr;
 
-bool SimpleUi::active() { return sActive; }
+bool SimpleUi::active() { return sActive && !trial(); }
 
 // Not in the profile's settings: they can be read only after login, and the passphrase is needed for it.
 static QString passphraseFile()
@@ -79,6 +79,9 @@ std::string SimpleUi::storedPassphrase(const RsPeerId& ssl_id)
 
 bool SimpleUi::loginWithKeptPassphrase()
 {
+	if(trial())
+		return false;
+
 	RsPeerId preferred_id;
 
 	if(!RsAccounts::GetPreferredAccountId(preferred_id))
@@ -108,6 +111,8 @@ bool SimpleUi::remember(const RsPeerId& ssl_id)
 SimpleUi::Remember SimpleUi::remembered()
 {
 #ifdef RS_AUTOLOGIN
+	if(trial())
+		return NOT_POSSIBLE;
 	RsPeerId id;
 	if(!RsAccounts::GetPreferredAccountId(id) || !storedPassphrase(id).empty())
 		return NOT_POSSIBLE;
@@ -141,6 +146,9 @@ void SimpleUi::setRemember(bool on)
 
 int SimpleUi::loginWithPassword()
 {
+	if(trial())
+		return 0;
+
 	RsPeerId preferred_id;
 	if(!RsAccounts::GetPreferredAccountId(preferred_id))
 		return 0;
@@ -252,13 +260,16 @@ void SimpleUi::followChannel(const RsGxsGroupId& id)
 {
 	// One year of posts, not RetroShare's default month: the channels that post less often would stay empty.
 	// Set before subscribing, so the first request to friends asks for the whole year.
-	if(rsGxsChannels->getSyncPeriod(id) < CHANNEL_SYNC_PERIOD)
+	if(!trial() && rsGxsChannels->getSyncPeriod(id) < CHANNEL_SYNC_PERIOD)
 		rsGxsChannels->setSyncPeriod(id, CHANNEL_SYNC_PERIOD);
 	rsGxsChannels->subscribeToChannel(id, true);
 }
 
 void SimpleUi::afterLogin()
 {
+	if(trial())
+		return;
+
 	if(sChooseAtLogin)
 	{
 		Settings->setValueToGroup(SETTINGS_GROUP, SETTINGS_KEY, true);
@@ -287,11 +298,19 @@ void SimpleUi::afterLogin()
 
 bool SimpleUi::chosen()
 {
-	return Settings->valueFromGroup(SETTINGS_GROUP, SETTINGS_KEY, false).toBool();
+	return !trial() && Settings->valueFromGroup(SETTINGS_GROUP, SETTINGS_KEY, false).toBool();
 }
 
 void SimpleUi::enter()
 {
+	if(trial())
+	{
+		sActive = true;
+		showWindow();
+		if(MainWindow *w = MainWindow::getInstance())
+			w->hide();
+		return;
+	}
 	if(sActive)
 		return;
 
@@ -358,8 +377,11 @@ void SimpleUi::leave()
 		return;
 
 	sActive = false;
-	Settings->setValueToGroup(SETTINGS_GROUP, SETTINGS_KEY, false);
-	Settings->sync();
+	if(!trial())
+	{
+		Settings->setValueToGroup(SETTINGS_GROUP, SETTINGS_KEY, false);
+		Settings->sync();
+	}
 
 	if(sWindow)
 	{
@@ -367,14 +389,18 @@ void SimpleUi::leave()
 		sWindow->deleteLater();
 		sWindow = nullptr;
 	}
-	if(RsGUIEventManager *em = RsGUIEventManager::getInstance())
-		em->SetDisableAll(sToastersWereDisabled);
+	if(!trial())
+		if(RsGUIEventManager *em = RsGUIEventManager::getInstance())
+			em->SetDisableAll(sToastersWereDisabled);
 
 	if(MainWindow *w = MainWindow::getInstance())
 	{
-		w->setTrayIconVisible(true);
-		for(UserNotify *n: w->getUserNotifyList())
-			n->updateIcon();
+		if(!trial())
+		{
+			w->setTrayIconVisible(true);
+			for(UserNotify *n: w->getUserNotifyList())
+				n->updateIcon();
+		}
 		w->show();
 		w->raise();
 		w->activateWindow();
