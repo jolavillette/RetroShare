@@ -170,6 +170,8 @@ NotifyPage::NotifyPage(QWidget * parent, Qt::WindowFlags flags)
 
 #ifdef RS_USE_WIRE
     connect(ui.notify_Wire,         SIGNAL(toggled(bool)), this, SLOT(updateNewsFeedFlags()));
+#else
+    ui.notify_Wire->hide();
 #endif
 
 	connect(ui.systray_ChatLobby,   SIGNAL(toggled(bool)), this, SLOT(updateSystrayChatLobby()));
