@@ -1672,11 +1672,24 @@ void IdDialog::updateIdList()
         if(!rsIdentity->getIdentitiesSummaries(*ids))
         {
             std::cerr << __PRETTY_FUNCTION__ << " failed to retrieve identity metadata." << std::endl;
+            delete ids;
+
+            // Another request for the identity list cancels this one (RsGxsIfaceHelper::requestGroupInfo): ask
+            // again a little later, a few times at most, so that the list ends up current.
+            RsQThreadUtils::postToObject( [this]()
+            {
+                if(updateIdListRetries < 3)
+                {
+                    ++updateIdListRetries;
+                    updateIdListRequest();
+                }
+            }, this );
             return;
         }
 
         RsQThreadUtils::postToObject( [ids,this]()
         {
+            updateIdListRetries = 0;
 
             std::cerr << "Updating identity list in widget." << std::endl;
 
