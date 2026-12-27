@@ -2189,9 +2189,11 @@ void IdDialog::navigate(const RsGxsId& gxs_id)
         auto lst = ui->idTreeWidget->selectionModel()->selectedIndexes();
         std::cerr << "Just after calling select(), the selected index list has size " << lst.size() << std::endl;
     }
-    ui->idTreeWidget->scrollTo(proxy_indx, QAbstractItemView::PositionAtCenter);//May change if model reloaded
+    ui->idTreeWidget->scrollTo(proxy_indx);//May change if model reloaded
     // The keyboard moves from the current row, which select() leaves where it was
     ui->idTreeWidget->selectionModel()->setCurrentIndex(proxy_indx, QItemSelectionModel::NoUpdate);
+    // In the middle: the call above scrolls as little as possible, to the top or to the bottom of the list
+    ui->idTreeWidget->scrollTo(proxy_indx, QAbstractItemView::PositionAtCenter);
     ui->idTreeWidget->setFocus();
     ui->rightTabWidget->setCurrentWidget(ui->personTab);
 
