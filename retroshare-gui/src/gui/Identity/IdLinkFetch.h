@@ -62,7 +62,7 @@ inline void inform(const QString& text)
 {
 	QMessageBox *box = new QMessageBox(QMessageBox::Information,
 	                                   QCoreApplication::translate("IdLinkFetch", "Identity link"), text,
-	                                   QMessageBox::Close, MainWindow::getInstance());
+	                                   QMessageBox::Ok, MainWindow::getInstance());
 	box->setTextFormat(Qt::PlainText);
 	box->setAttribute(Qt::WA_DeleteOnClose);
 	box->setModal(false);
@@ -104,8 +104,8 @@ inline void arrived(const RsGxsId& id, const QString& name, QMessageBox *box)
 	}
 
 	box->setText(QCoreApplication::translate("IdLinkFetch", "The identity \"%1\" is now in People.").arg(name));
-	box->setStandardButtons(QMessageBox::Close);
-	box->setDefaultButton(QMessageBox::Close);
+	box->setStandardButtons(QMessageBox::Ok);
+	box->setDefaultButton(QMessageBox::Ok);
 	QPushButton *show = box->addButton(QCoreApplication::translate("IdLinkFetch", "Show in People"), QMessageBox::ActionRole);
 	QObject::connect(show, &QPushButton::clicked, MainWindow::getInstance(), [id]() { showInPeople(id); });
 }
@@ -130,7 +130,7 @@ inline void look(const RsGxsId& id, const QString& name, bool imported, QPointer
 		                       : QCoreApplication::translate("IdLinkFetch",
 		                             "No friend online has sent the identity \"%1\" yet."))
 		             .arg(label(id, name)));
-		box->setStandardButtons(QMessageBox::Close);
+		box->setStandardButtons(QMessageBox::Ok);
 		return;
 	}
 
@@ -176,7 +176,7 @@ inline void open(const RsGxsId& id, const QString& name, const QString& groupDat
 
 	QPointer<QMessageBox> box = new QMessageBox(QMessageBox::Information,
 	                                            QCoreApplication::translate("IdLinkFetch", "Identity link"),
-	                                            text.arg(label(id, name)), QMessageBox::Close,
+	                                            text.arg(label(id, name)), QMessageBox::Ok,
 	                                            MainWindow::getInstance());
 	box->setObjectName(box_name);
 	box->setTextFormat(Qt::PlainText);
@@ -202,7 +202,7 @@ inline void open(const RsGxsId& id, const QString& name, const QString& groupDat
 			                       : QCoreApplication::translate("IdLinkFetch",
 			                             "The identity \"%1\" could not be asked for: no friend is online."))
 			             .arg(label(id, name)));
-			box->setStandardButtons(QMessageBox::Close);
+			box->setStandardButtons(QMessageBox::Ok);
 			box->setProperty("IdLinkFetchFailed", true);
 		});
 	});
