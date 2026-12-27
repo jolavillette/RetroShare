@@ -265,9 +265,11 @@ void NewsFeed::handlePostedEvent(std::shared_ptr<const RsEvent> event)
 		addFeedItem( new PostedGroupItem(this, NEWSFEED_POSTEDNEWLIST, pe->mPostedGroupId, false, true));
 		break;
 	case RsPostedEventCode::NEW_MESSAGE:
+		if(pe->mPublishedByUs) break;
         addFeedItem( new BoardsPostItem(this, NEWSFEED_POSTEDMSGLIST, pe->mPostedGroupId, pe->mPostedMsgId, false, true));
 		break;
 	case RsPostedEventCode::NEW_COMMENT:
+		if(pe->mPublishedByUs) break;
 		addFeedItem( new BoardsCommentsItem(this, NEWSFEED_POSTEDMSGLIST, pe->mPostedGroupId, pe->mPostedMsgId, false, true));
 		break;
 	default: break;
@@ -292,6 +294,7 @@ void NewsFeed::handleForumEvent(std::shared_ptr<const RsEvent> event)
 
 	case RsForumEventCode::UPDATED_MESSAGE:
 	case RsForumEventCode::NEW_MESSAGE:
+			if(pe->mPublishedByUs) break;
 			addFeedItem(new GxsForumMsgItem(
 			                this, NEWSFEED_NEW_FORUM,
 			                pe->mForumGroupId, pe->mForumMsgId,
@@ -316,9 +319,11 @@ void NewsFeed::handleChannelEvent(std::shared_ptr<const RsEvent> event)
 		break;
 	case RsChannelEventCode::UPDATED_MESSAGE:  // [[fallthrough]];
 	case RsChannelEventCode::NEW_MESSAGE:
+		if(pe->mPublishedByUs) break;
 		addFeedItem(new GxsChannelPostItem(this, NEWSFEED_CHANNELNEWLIST, pe->mChannelGroupId, pe->mChannelMsgId, false, true));
 		break;
 	case RsChannelEventCode::NEW_COMMENT:
+		if(pe->mPublishedByUs) break;
         addFeedItem(new ChannelsCommentsItem(this, NEWSFEED_CHANNELNEWLIST, pe->mChannelGroupId, pe->mChannelMsgId,pe->mChannelThreadId, false, true));
 		break;
 	case RsChannelEventCode::RECEIVED_PUBLISH_KEY:
