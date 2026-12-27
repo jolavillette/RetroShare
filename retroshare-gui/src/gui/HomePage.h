@@ -66,6 +66,8 @@ private slots:
 	void openFriendFile();
 	void openWebHelp() ;
 	void updateHomeLogo();
+	void joinWelcomeChatServer();
+	void updateWelcomeBox();
 
 private:
 	Ui::HomePage *ui;
@@ -76,6 +78,8 @@ private:
     QAction *mIncludeLocIPact;
 
     RsEventsHandlerId_t mEventHandlerId;
+    RsEventsHandlerId_t mFriendEventHandlerId;
+    QString mWelcomeStatus;	// progress of a welcome chat server join started in this session
 
     void handleEvent(std::shared_ptr<const RsEvent> event);
     void addFriendFromText(const QString& text);
