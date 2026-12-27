@@ -23,6 +23,7 @@
 
 #include <QCheckBox>
 #include <QMessageBox>
+#include <QScrollBar>
 #include <QDateTime>
 #include <QMenu>
 #include <QWidgetAction>
@@ -2188,7 +2189,7 @@ void IdDialog::navigate(const RsGxsId& gxs_id)
         auto lst = ui->idTreeWidget->selectionModel()->selectedIndexes();
         std::cerr << "Just after calling select(), the selected index list has size " << lst.size() << std::endl;
     }
-    ui->idTreeWidget->scrollTo(proxy_indx);//May change if model reloaded
+    ui->idTreeWidget->scrollTo(proxy_indx, QAbstractItemView::PositionAtCenter);//May change if model reloaded
     // The keyboard moves from the current row, which select() leaves where it was
     ui->idTreeWidget->selectionModel()->setCurrentIndex(proxy_indx, QItemSelectionModel::NoUpdate);
     ui->idTreeWidget->setFocus();
@@ -2808,7 +2809,8 @@ void IdDialog::applyWhileKeepingTree(std::function<void()> predicate)
 
     saveExpandedPathsAndSelection_idTreeView(expanded, selected);
 
-    // The new list starts at its top: a current row that is on screen is shown again below
+    // The new list starts at its top: a current row that is on screen gets its place back below
+    const int old_scroll = ui->idTreeWidget->verticalScrollBar()->value();
     const QModelIndex old_current = ui->idTreeWidget->currentIndex();
     const bool current_on_screen = old_current.isValid() && ui->idTreeWidget->viewport()->rect().intersects(ui->idTreeWidget->visualRect(old_current));
 
@@ -2856,7 +2858,13 @@ void IdDialog::applyWhileKeepingTree(std::function<void()> predicate)
     mProxyModel->setSortingEnabled(false);
 
     if(current_on_screen && ui->idTreeWidget->currentIndex().isValid())
+    {
+        // The first call lays the new list out, without which the scroll bar refuses the old value.
+        // The second one is for a row that has moved off the screen.
         ui->idTreeWidget->scrollTo(ui->idTreeWidget->currentIndex());
+        ui->idTreeWidget->verticalScrollBar()->setValue(old_scroll);
+        ui->idTreeWidget->scrollTo(ui->idTreeWidget->currentIndex());
+    }
 #ifdef SUSPENDED
     // restore sorting
     // sortColumn(mLastSortColumn,mLastSortOrder);
