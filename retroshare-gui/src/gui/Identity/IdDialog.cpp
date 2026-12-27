@@ -2226,6 +2226,8 @@ void IdDialog::navigate(const RsGxsId& gxs_id)
     }
 #endif
     ui->idTreeWidget->scrollTo(proxy_indx);//May change if model reloaded
+    // The keyboard moves from the current row, which select() leaves where it was
+    ui->idTreeWidget->selectionModel()->setCurrentIndex(proxy_indx, QItemSelectionModel::NoUpdate);
     ui->idTreeWidget->setFocus();
     ui->rightTabWidget->setCurrentWidget(ui->personTab);
 
@@ -2853,6 +2855,11 @@ void IdDialog::applyWhileKeepingTree(std::function<void()> predicate)
     std::set<QStringList> expanded,selected;
 
     saveExpandedPathsAndSelection_idTreeView(expanded, selected);
+
+    // The new list starts at its top: a current row that is on screen is shown again below
+    const QModelIndex old_current = ui->idTreeWidget->currentIndex();
+    const bool current_on_screen = old_current.isValid() && ui->idTreeWidget->viewport()->rect().intersects(ui->idTreeWidget->visualRect(old_current));
+
 #ifdef DEBUG_NEW_FRIEND_LIST
     std::cerr << "After collecting selection, selected paths is: \"" << selected.toStdString() << "\", " ;
     std::cerr << "expanded paths are: " << std::endl;
@@ -2895,6 +2902,9 @@ void IdDialog::applyWhileKeepingTree(std::function<void()> predicate)
     mProxyModel->setSortingEnabled(true);
     mProxyModel->sort(mLastSortColumn,mLastSortOrder);
     mProxyModel->setSortingEnabled(false);
+
+    if(current_on_screen && ui->idTreeWidget->currentIndex().isValid())
+        ui->idTreeWidget->scrollTo(ui->idTreeWidget->currentIndex());
 #ifdef SUSPENDED
     // restore sorting
     // sortColumn(mLastSortColumn,mLastSortOrder);
@@ -2931,6 +2941,11 @@ void IdDialog::restoreExpandedPathsAndSelection_idTreeView(const std::set<QStrin
 
     for(int row = 0; row < mProxyModel->rowCount(); ++row)
         recursRestoreExpandedItems_idTreeView(mProxyModel->index(row,0),QStringList(),expanded,selected);
+
+    // A new list has no current row: the keyboard goes on from the selected one
+    const QModelIndexList rows = ui->idTreeWidget->selectionModel()->selectedRows();
+    if(rows.size() == 1)
+        ui->idTreeWidget->selectionModel()->setCurrentIndex(rows.first(), QItemSelectionModel::NoUpdate);
 
     ui->idTreeWidget->selectionModel()->blockSignals(false) ;
     ui->idTreeWidget->blockSignals(false) ;
