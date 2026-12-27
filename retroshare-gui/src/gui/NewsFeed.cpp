@@ -92,6 +92,7 @@ NewsFeed::NewsFeed(QWidget *parent) : MainPage(parent), ui(new Ui::NewsFeed),
         RsEventType::GXS_FORUMS                      ,
         RsEventType::GXS_POSTED                      ,
         RsEventType::MAIL_STATUS                     ,
+        RsEventType::CHAT_SERVICE                    ,
         RsEventType::WIRE
     })
 {
@@ -195,11 +196,27 @@ void NewsFeed::sortChanged(int index)
 	ui->feedWidget->setSortRole(ROLE_RECEIVED, sortOrder);
 }
 
+// A line a friend node sent us in a private chat: the only chat event shown in Activity
+static const ChatMessage *incomingPrivateChatLine(const RsEvent *event)
+{
+	const RsChatServiceEvent *e = dynamic_cast<const RsChatServiceEvent*>(event);
+
+	if(!e || e->mEventCode != RsChatServiceEventCode::CHAT_MESSAGE_RECEIVED || !e->mMsg.incoming || !e->mMsg.chat_id.isPeerId())
+		return nullptr;
+
+	return &e->mMsg;
+}
+
 // handler for the new notification system in libretroshare.
 
 void NewsFeed::handleEvent(std::shared_ptr<const RsEvent> event)
 {
 	// /!\ Absolutely no access to Qt structures (such as Settings) should happen here!!!
+
+	// Of the chat events, only a friend's private line goes on to the GUI thread (room lines, status strings and
+	// history changes do not)
+	if(event->mType == RsEventType::CHAT_SERVICE && !incomingPrivateChatLine(event.get()))
+		return;
 
 	RsQThreadUtils::postToObject( [=]() { handleEvent_main_thread(event); }, this );
 }
@@ -228,6 +245,9 @@ void NewsFeed::handleEvent_main_thread(std::shared_ptr<const RsEvent> event)
 
     if(event->mType == RsEventType::MAIL_STATUS && (!!(flags & RsFeedTypeFlags::RS_FEED_TYPE_MSG)))
 		handleMailEvent(event);
+
+    if(event->mType == RsEventType::CHAT_SERVICE && (!!(flags & RsFeedTypeFlags::RS_FEED_TYPE_CHAT)))
+		handleChatEvent(event);
 #ifdef RS_USE_WIRE
     if(event->mType == RsEventType::WIRE && (!!(flags & RsFeedTypeFlags::RS_FEED_TYPE_WIRE)))
 		handleWireEvent(event);
@@ -250,6 +270,15 @@ void NewsFeed::handleMailEvent(std::shared_ptr<const RsEvent> event)
 		break;
 	default: break;
 	}
+}
+
+void NewsFeed::handleChatEvent(std::shared_ptr<const RsEvent> event)
+{
+	const ChatMessage *msg = incomingPrivateChatLine(event.get());
+	if(!msg) return;
+
+	// one item per friend, with its last line
+	addFeedItemIfUnique(new ChatMsgItem(this, NEWSFEED_CHATMSGLIST, msg->chat_id.toPeerId(), msg->msg), true);
 }
 
 void NewsFeed::handlePostedEvent(std::shared_ptr<const RsEvent> event)
