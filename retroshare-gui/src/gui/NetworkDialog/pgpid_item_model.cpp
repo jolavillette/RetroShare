@@ -203,10 +203,10 @@ QVariant pgpid_item_model::data(const QModelIndex &index, int role) const
                     case RS_TRUST_LVL_MARGINAL: return tr("Partially trusted") ; break;
                     case RS_TRUST_LVL_FULL:
                     case RS_TRUST_LVL_ULTIMATE: return tr("Fully trusted peer") ; break ;
-                    case RS_TRUST_LVL_UNKNOWN:
+                    case RS_TRUST_LVL_NEVER:    return tr("Untrusted peer") ; break ;
+                    case RS_TRUST_LVL_UNKNOWN:  return tr("Unknown trust") ; break ;
                     case RS_TRUST_LVL_UNDEFINED:
-                    case RS_TRUST_LVL_NEVER:
-                    default: 							return tr("Untrusted peer") ; break ;
+                    default: 							return tr("Trust not set") ; break ;
                 }
             }
         }
