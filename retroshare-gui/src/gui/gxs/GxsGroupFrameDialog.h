@@ -48,6 +48,7 @@ class GxsMessageFrameWidget;
 class UIStateHelper;
 struct RsGxsCommentService;
 class GxsCommentDialog;
+class QTimer;
 
 class GxsGroupFrameDialog : public MainPage, public GxsStatisticsProvider
 {
@@ -91,7 +92,6 @@ public:
 
 protected:
 	virtual void showEvent(QShowEvent *event) override;
-	virtual void paintEvent(QPaintEvent *pe) override;
 	virtual void updateDisplay(bool complete);
 
 	const RsGxsGroupId &groupId() { return mGroupId; }
@@ -117,6 +117,9 @@ protected:
 
 private slots:
 	void todo();
+
+	/** Counts the posts of the groups that wait for it */
+	void updatePendingCounts();
 
 	/** Create the context popup menu and it's submenus */
 	void groupTreeCustomPopupMenu(QPoint point);
@@ -177,6 +180,7 @@ private:
 	void groupSubscribe(bool subscribe);
 
 	void processSettings(bool load);
+	void schedulePendingCounts();
 
 	// New Request/Response Loading Functions.
 	void insertGroupsData(const std::list<RsGxsGenericGroupData *> &groupList);
@@ -268,6 +272,8 @@ private:
 
     // GroupStatistics update
     rstime_t mLastGroupStatisticsUpdateTs;
+    std::set<RsGxsGroupId> mGroupStatisticsAsked;	// groups counted at least once
+    QTimer *mPendingCountsTimer;
 
 	/** Qt Designer generated object */
 	Ui::GxsGroupFrameDialog *ui;

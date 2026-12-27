@@ -70,6 +70,8 @@ static uint32_t probeGroupImageSize(const RsGxsGenericGroupData *g)
 	return 0;
 }
 
+#include <QTimer>
+
 //#define DEBUG_GROUPFRAMEDIALOG
 
 /* Images for TreeWidget */
@@ -90,7 +92,7 @@ static uint32_t probeGroupImageSize(const RsGxsGenericGroupData *g)
 
 #define MAX_COMMENT_TITLE 32
 
-static const uint32_t DELAY_BETWEEN_GROUP_STATISTICS_UPDATE = 120; // do not update group statistics more often than once every 2 mins
+static const rstime_t DELAY_BETWEEN_GROUP_STATISTICS_UPDATE = 120; // do not update group statistics more often than once every 2 mins
 
 /*
  * Transformation Notes:
@@ -113,6 +115,10 @@ GxsGroupFrameDialog::GxsGroupFrameDialog(RsGxsIfaceHelper *ifaceImpl,const QStri
 	mShouldUpdateGroupStatistics = false;
 	mServiceStatsSavePending = false;
     mLastGroupStatisticsUpdateTs=0;
+
+	mPendingCountsTimer = new QTimer(this);
+	mPendingCountsTimer->setSingleShot(true);
+	connect(mPendingCountsTimer, SIGNAL(timeout()), this, SLOT(updatePendingCounts()));
 	mInitialized = false;
 	mDistSyncAllowed = allow_dist_sync;
 	mInFill = false;
@@ -259,38 +265,87 @@ void GxsGroupFrameDialog::showEvent(QShowEvent* /*event*/)
     bool empty = mCachedGroupMetas.empty() || children==0;
 
     updateDisplay( empty );
+
+    schedulePendingCounts();
 }
 
-void GxsGroupFrameDialog::paintEvent(QPaintEvent *pe)
+void GxsGroupFrameDialog::schedulePendingCounts()
 {
-	if(mShouldUpdateMessageSummaryList)
-	{
-		if(!mGroupIdsSummaryToUpdate.empty())
-			for(auto& group_id: mGroupIdsSummaryToUpdate)
-				updateMessageSummaryListReal(group_id);
-		else
-			updateMessageSummaryListReal(RsGxsGroupId());
+	// Counting takes some CPU: nothing is done for a hidden page, showEvent() comes back here.
+	if(!mInitialized || !isVisible())
+		return;
 
-		mShouldUpdateMessageSummaryList = false;
-		mGroupIdsSummaryToUpdate.clear();
+	rstime_t delay = 0;
+
+	if(!mShouldUpdateMessageSummaryList)
+	{
+		if(!mShouldUpdateGroupStatistics)
+			return;
+
+		bool neverCounted = false;
+
+		for(auto& groupId: mGroupStatisticsToUpdate)
+			if(mGroupStatisticsAsked.find(groupId) == mGroupStatisticsAsked.end())
+			{
+				neverCounted = true;
+				break;
+			}
+
+		const rstime_t elapsed = time(nullptr) - mLastGroupStatisticsUpdateTs;
+
+		if(!neverCounted && elapsed >= 0 && elapsed < DELAY_BETWEEN_GROUP_STATISTICS_UPDATE)
+			delay = DELAY_BETWEEN_GROUP_STATISTICS_UPDATE - elapsed;
 	}
 
-    rstime_t now = time(nullptr);
+	const int delayMs = int(delay) * 1000;
 
-    if(mShouldUpdateGroupStatistics &&  now > DELAY_BETWEEN_GROUP_STATISTICS_UPDATE + mLastGroupStatisticsUpdateTs)
-    {
-        // This mechanism allows to gather multiple updateGroupStatistics events at once and not send too many of them at the same time.
-        // it avoids re-loadign all the group everytime a friend sends new statistics.
+	if(!mPendingCountsTimer->isActive() || mPendingCountsTimer->remainingTime() > delayMs)
+		mPendingCountsTimer->start(delayMs);
+}
 
-        for(auto& groupId: mGroupStatisticsToUpdate)
-			updateGroupStatisticsReal(groupId);
+void GxsGroupFrameDialog::updatePendingCounts()
+{
+	if(!mInitialized || !isVisible())
+		return;
 
-        mShouldUpdateGroupStatistics = false;
-        mLastGroupStatisticsUpdateTs = time(nullptr);
-        mGroupStatisticsToUpdate.clear();
-    }
+	if(mShouldUpdateMessageSummaryList)
+	{
+		std::set<RsGxsGroupId> groupIds;
+		groupIds.swap(mGroupIdsSummaryToUpdate);
+		mShouldUpdateMessageSummaryList = false;
 
-    MainPage::paintEvent(pe);
+		if(groupIds.empty())
+			updateMessageSummaryListReal(RsGxsGroupId());
+		else
+			for(auto& groupId: groupIds)
+				updateMessageSummaryListReal(groupId);
+	}
+
+	if(mShouldUpdateGroupStatistics)
+	{
+		// The requests are gathered and handled at most once per delay, which avoids counting
+		// all the groups again every time a friend sends new statistics. A group that was
+		// never counted does not wait: its line shows no unread post until then.
+
+		const rstime_t elapsed = time(nullptr) - mLastGroupStatisticsUpdateTs;
+		const bool delayOver = elapsed < 0 || elapsed >= DELAY_BETWEEN_GROUP_STATISTICS_UPDATE;
+
+		std::set<RsGxsGroupId> groupIds;
+		groupIds.swap(mGroupStatisticsToUpdate);
+
+		for(auto& groupId: groupIds)
+			if(mGroupStatisticsAsked.insert(groupId).second || delayOver)
+				updateGroupStatisticsReal(groupId);
+			else
+				mGroupStatisticsToUpdate.insert(groupId);
+
+		mShouldUpdateGroupStatistics = !mGroupStatisticsToUpdate.empty();
+
+		if(delayOver)
+			mLastGroupStatisticsUpdateTs = time(nullptr);
+	}
+
+	schedulePendingCounts();
 }
 
 void GxsGroupFrameDialog::processSettings(bool load)
@@ -1268,6 +1323,7 @@ void GxsGroupFrameDialog::updateMessageSummaryList(RsGxsGroupId groupId)
         mGroupIdsSummaryToUpdate.clear();
 
     mShouldUpdateMessageSummaryList = true;
+    schedulePendingCounts();
 }
 
 void GxsGroupFrameDialog::updateMessageSummaryListReal(RsGxsGroupId groupId)
@@ -1550,6 +1606,7 @@ void GxsGroupFrameDialog::updateGroupStatistics(const RsGxsGroupId &groupId)
 {
     mGroupStatisticsToUpdate.insert(groupId);
     mShouldUpdateGroupStatistics = true;
+    schedulePendingCounts();
 }
 
 void GxsGroupFrameDialog::updateGroupStatisticsReal(const RsGxsGroupId &groupId)
