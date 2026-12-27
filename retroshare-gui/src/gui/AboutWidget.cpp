@@ -219,7 +219,7 @@ void AWidget::initImages()
 
     QPixmap image(":/images/logo/logo_splash.png");
     QPainter p(&image1);
-    p.setPen(Qt::black);
+    p.setPen(palette().color(QPalette::WindowText));
     QFont font = p.font();
     font.setBold(true);
     font.setPointSizeF(font.pointSizeF() + 2);
@@ -263,10 +263,18 @@ void AWidget::initGoL()
 
     bitfield1.resize(bw*bh,0);
 
+    // The cells alive at first are the pixels closer to the text than to the background.
+    const int background = qGray(palette().color(QPalette::Window).rgb());
+    const int text       = qGray(palette().color(QPalette::WindowText).rgb());
+
     for(int i=0;i<bw;++i)
         for(int j=0;j<bh;++j)
-            if((image1.pixel((i+0.0)*s,(j+0.0)*s) & 0xff) < 0x80)
+        {
+            const int gray = qGray(image1.pixel((i+0.0)*s,(j+0.0)*s));
+
+            if(abs(gray - text) < abs(gray - background))
                 bitfield1[i+bw*j] = 1 ;
+        }
 }
 
 void AWidget::drawBitField()
@@ -274,7 +282,11 @@ void AWidget::drawBitField()
     image2.fill(palette().color(QPalette::Window));
     QPainter p(&image2) ;
 
-    p.setPen(QColor(200,200,200));
+    const QColor cell_color = palette().color(QPalette::WindowText);
+    QColor grid_color = cell_color;
+    grid_color.setAlpha(50);
+
+    p.setPen(grid_color);
 
     int w = image1.width();
     int h = image1.height();
@@ -292,16 +304,14 @@ void AWidget::drawBitField()
 		for(int i=0;i<=bw;++i) p.drawLine(i*s,0,i*s,bh*s) ;
 	}
 
-    p.setPen(Qt::black);
-
 	for(int i=0;i<bw;++i)
 		for(int j=0;j<bh;++j)
 			if(bitfield1[i+bw*j] == 1)
 			{
 				if (mStep >= mMaxStep)
-					p.fillRect(QRect(i*s+1,j*s+1,s-1,s-1),QBrush(QColor(50,50,50)));
+					p.fillRect(QRect(i*s+1,j*s+1,s-1,s-1),cell_color);
 				else
-					p.fillRect(QRect(i*s,j*s,s,s),QBrush(QColor(50,50,50)));
+					p.fillRect(QRect(i*s,j*s,s,s),cell_color);
 			}
 
 	p.end() ;
