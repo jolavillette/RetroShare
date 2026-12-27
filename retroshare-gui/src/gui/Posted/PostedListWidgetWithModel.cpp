@@ -67,6 +67,7 @@
 #include "PostedItem.h" // for Q_DECLARE_METATYPE(RsPostedPost)
 
 #include <algorithm>
+#include <QScrollArea>
 
 #define ROLE_PUBLISH FEED_TREEWIDGET_SORTROLE
 
@@ -348,6 +349,18 @@ PostedListWidgetWithModel::PostedListWidgetWithModel(const RsGxsGroupId& postedI
     connect(ui->tabWidget, SIGNAL(tabCloseRequested(int)), this, SLOT(tabCloseRequested(int)));
     ui->tabWidget->hideCloseButton(0);
     ui->tabWidget->hideCloseButton(1);
+
+	/* The board details scroll when the page is shorter than them: squeezed, their
+	   rows went under the Subscribe button (the window of a new profile is 560 px tall) */
+	{
+		QScrollArea *detailsScroll = new QScrollArea(ui->tab);
+		detailsScroll->setWidgetResizable(true);
+		detailsScroll->setFrameShape(QFrame::NoFrame);
+		delete ui->verticalLayout_3->replaceWidget(ui->infoGroupBox, detailsScroll);
+		detailsScroll->setWidget(ui->infoGroupBox);
+		detailsScroll->viewport()->setAutoFillBackground(false);
+		ui->infoGroupBox->setAutoFillBackground(false);	// setWidget() turned it on: keep the tab's background
+	}
 
     connect(ui->sortStrategy_CB,SIGNAL(currentIndexChanged(int)),this,SLOT(updateSorting(int)));
     connect(ui->nextButton,SIGNAL(clicked()),this,SLOT(nextPosts()));
