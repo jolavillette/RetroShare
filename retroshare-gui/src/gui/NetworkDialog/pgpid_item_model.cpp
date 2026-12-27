@@ -319,63 +319,56 @@ QVariant pgpid_item_model::data(const QModelIndex &index, int role) const
 }
 
 
-//following code is just a poc, it's still suboptimal, unefficient, but much better then existing rs code
-
 void pgpid_item_model::data_updated(std::list<RsPgpId> &new_neighs)
 {
+    // Rows are kept sorted by key id, without duplicates
 
-    //shit code follow (rewrite this please)
-    size_t old_size = neighs.size(), new_size = 0;
-    std::vector<RsPgpId> old_neighs = neighs;
-
-    //set model data to new cleaned up data
     new_neighs.sort();
-    new_neighs.unique(); //remove possible dups
-    neighs.assign(new_neighs.begin(), new_neighs.end());
-    new_size = neighs.size();
-    mCachedRow = -1;
+    new_neighs.unique();
 
-    //reflect actual row count in model
-    if(old_size < new_size)
-    {
-        beginInsertRows(QModelIndex(), old_size, new_size);
-        insertRows(old_size, new_size - old_size);
-        endInsertRows();
-    }
-    else if(new_size < old_size)
-    {
-        beginRemoveRows(QModelIndex(), new_size, old_size);
-        removeRows(old_size, old_size - new_size);
-        endRemoveRows();
-    }
-    //update data in ui, to avoid unnecessary redraw and ui updates, updating only changed elements
-    //TODO: libretroshare should implement a way to obtain only changed elements via some signalling non-blocking api.
-    {
-        size_t ii1 = 0;
-        for(auto i1 = neighs.begin(), end1 = neighs.end(), i2 = old_neighs.begin(), end2 = old_neighs.end(); i1 != end1; ++i1, ++i2, ii1++)
-        {
-            if(i2 == end2)
-                break;
-            if(*i1 != *i2)
-            {
-                QModelIndex topLeft = createIndex(ii1,0), bottomRight = createIndex(ii1, PGP_ITEM_MODEL_COLUMN_COUNT-1);
-                emit dataChanged(topLeft, bottomRight);
-            }
-        }
-    }
-    if(new_size > old_size)
-    {
-        QModelIndex topLeft = createIndex(old_size ? old_size -1 : 0 ,0), bottomRight = createIndex(new_size -1, PGP_ITEM_MODEL_COLUMN_COUNT-1);
-        emit dataChanged(topLeft, bottomRight);
-    }
-    //dirty solution for initial data fetch
-    //TODO: do it properly!
-    if(!old_size)
+    if(neighs.empty())
     {
         beginResetModel();
+        neighs.assign(new_neighs.begin(), new_neighs.end());
+        mCachedRow = -1;
         endResetModel();
+        return;
     }
 
-    //shit code end
+    // Each key added or removed is announced at its own row. The view sorts the rows with a
+    // proxy, which keeps its order only if the other rows still hold the same key afterwards.
+
+    size_t row = 0;
+    auto it = new_neighs.begin();
+
+    while(row < neighs.size() || it != new_neighs.end())
+    {
+        if(it == new_neighs.end() || (row < neighs.size() && neighs[row] < *it))
+        {
+            beginRemoveRows(QModelIndex(), row, row);
+            neighs.erase(neighs.begin() + row);
+            mCachedRow = -1;
+            endRemoveRows();
+        }
+        else if(row == neighs.size() || *it < neighs[row])
+        {
+            beginInsertRows(QModelIndex(), row, row);
+            neighs.insert(neighs.begin() + row, *it);
+            mCachedRow = -1;
+            endInsertRows();
+
+            ++row;
+            ++it;
+        }
+        else
+        {
+            ++row;
+            ++it;
+        }
+    }
+
+    // The details of the keys that stay may have changed
+
+    mCachedRow = -1;
 }
 
