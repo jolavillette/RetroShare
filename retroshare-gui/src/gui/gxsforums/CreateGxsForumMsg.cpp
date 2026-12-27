@@ -39,6 +39,7 @@
 #include "gui/common/FilesDefs.h"
 
 #include "util/HandleRichText.h"
+#include "util/GxsMessageSize.h"
 #include "util/misc.h"
 #include "util/qtthreadsutils.h"
 
@@ -382,24 +383,15 @@ void  CreateGxsForumMsg::loadFormInformation()
 	//ui->forumMessage->setText("");
 }
 
-static const uint32_t MAX_ALLOWED_GXS_MESSAGE_SIZE = 199000;
-
 void CreateGxsForumMsg::checkLength()
 {
 	QString text;
 	RsHtml::optimizeHtml(ui->forumMessage, text);
-	std::wstring msg = text.toStdWString();
-	int charRemains = MAX_ALLOWED_GXS_MESSAGE_SIZE - msg.length();
-	if(charRemains >= 0) {
-		text = tr("%1 characters left.").arg(charRemains);
-		ui->info_Label->setStyleSheet("QLabel#info_Label { }");
-	}else{
-		text = tr("This message is too long by %1 characters.").arg((0-charRemains));
-	    ui->info_Label->setStyleSheet("QLabel#info_Label {color: red; font: bold; }");
-	}
-	ui->postButton->setToolTip(text);
-	ui->postButton->setEnabled(charRemains>=0);
-	ui->info_Label->setText(text);
+
+	const bool ok = GxsMessageSize::showRoomLeft(GxsMessageSize::textSize(text), ui->info_Label);
+
+	ui->postButton->setToolTip(ui->info_Label->text());
+	ui->postButton->setEnabled(ok);
 }
 
 void  CreateGxsForumMsg::createMsg()
@@ -502,6 +494,12 @@ void  CreateGxsForumMsg::createMsg()
 #endif
 	} else {
 		rsGxsForums->createMsg(token, msg);
+
+		// A message too big is refused at once
+		if (rsGxsForums->requestStatus(token) == RsTokenService::FAILED) {
+			QMessageBox::warning(this, tr("RetroShare"), tr("This message was not posted: it is too big. Make the text shorter or the pictures smaller."), QMessageBox::Ok, QMessageBox::Ok);
+			return;
+		}
 	}//if (generateCount)
 
 	close();
@@ -563,7 +561,7 @@ void CreateGxsForumMsg::addPicture()
 	QString file;
 	if (misc::getOpenFileName(window(), RshareSettings::LASTDIR_IMAGES, tr("Load Picture File"), "Pictures (*.png *.xpm *.jpg *.jpeg)", file)) {
 		QString encodedImage;
-		if (RsHtml::makeEmbeddedImage(file, encodedImage, 640*480, MAX_ALLOWED_GXS_MESSAGE_SIZE - 200)) {
+		if (RsHtml::makeEmbeddedImage(file, encodedImage, 640*480, GxsMessageSize::MAX_SIZE - 200)) {
 			QTextDocumentFragment fragment = QTextDocumentFragment::fromHtml(encodedImage);
 			ui->forumMessage->textCursor().insertFragment(fragment);
 		}
