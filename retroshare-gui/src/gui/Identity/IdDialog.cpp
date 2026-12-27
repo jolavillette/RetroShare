@@ -23,6 +23,7 @@
 
 #include <QCheckBox>
 #include <QMessageBox>
+#include <QScrollBar>
 #include <QDateTime>
 #include <QMenu>
 #include <QWidgetAction>
@@ -2226,6 +2227,10 @@ void IdDialog::navigate(const RsGxsId& gxs_id)
     }
 #endif
     ui->idTreeWidget->scrollTo(proxy_indx);//May change if model reloaded
+    // The keyboard moves from the current row, which select() leaves where it was
+    ui->idTreeWidget->selectionModel()->setCurrentIndex(proxy_indx, QItemSelectionModel::NoUpdate);
+    // In the middle: the call above scrolls as little as possible, to the top or to the bottom of the list
+    ui->idTreeWidget->scrollTo(proxy_indx, QAbstractItemView::PositionAtCenter);
     ui->idTreeWidget->setFocus();
     ui->rightTabWidget->setCurrentWidget(ui->personTab);
 
@@ -2853,6 +2858,12 @@ void IdDialog::applyWhileKeepingTree(std::function<void()> predicate)
     std::set<QStringList> expanded,selected;
 
     saveExpandedPathsAndSelection_idTreeView(expanded, selected);
+
+    // The new list starts at its top: a current row that is on screen gets its place back below
+    const int old_scroll = ui->idTreeWidget->verticalScrollBar()->value();
+    const QModelIndex old_current = ui->idTreeWidget->currentIndex();
+    const bool current_on_screen = old_current.isValid() && ui->idTreeWidget->viewport()->rect().intersects(ui->idTreeWidget->visualRect(old_current));
+
 #ifdef DEBUG_NEW_FRIEND_LIST
     std::cerr << "After collecting selection, selected paths is: \"" << selected.toStdString() << "\", " ;
     std::cerr << "expanded paths are: " << std::endl;
@@ -2895,6 +2906,15 @@ void IdDialog::applyWhileKeepingTree(std::function<void()> predicate)
     mProxyModel->setSortingEnabled(true);
     mProxyModel->sort(mLastSortColumn,mLastSortOrder);
     mProxyModel->setSortingEnabled(false);
+
+    if(current_on_screen && ui->idTreeWidget->currentIndex().isValid())
+    {
+        // The first call lays the new list out, without which the scroll bar refuses the old value.
+        // The second one is for a row that has moved off the screen.
+        ui->idTreeWidget->scrollTo(ui->idTreeWidget->currentIndex());
+        ui->idTreeWidget->verticalScrollBar()->setValue(old_scroll);
+        ui->idTreeWidget->scrollTo(ui->idTreeWidget->currentIndex());
+    }
 #ifdef SUSPENDED
     // restore sorting
     // sortColumn(mLastSortColumn,mLastSortOrder);
@@ -2931,6 +2951,11 @@ void IdDialog::restoreExpandedPathsAndSelection_idTreeView(const std::set<QStrin
 
     for(int row = 0; row < mProxyModel->rowCount(); ++row)
         recursRestoreExpandedItems_idTreeView(mProxyModel->index(row,0),QStringList(),expanded,selected);
+
+    // A new list has no current row: the keyboard goes on from the selected one
+    const QModelIndexList rows = ui->idTreeWidget->selectionModel()->selectedRows();
+    if(rows.size() == 1)
+        ui->idTreeWidget->selectionModel()->setCurrentIndex(rows.first(), QItemSelectionModel::NoUpdate);
 
     ui->idTreeWidget->selectionModel()->blockSignals(false) ;
     ui->idTreeWidget->blockSignals(false) ;
