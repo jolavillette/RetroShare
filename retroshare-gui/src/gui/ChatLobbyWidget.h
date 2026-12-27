@@ -82,6 +82,9 @@ public:
 
 	uint unreadCount();
 
+	// true while the page creates the dialog of an auto-subscribed room on its own initiative
+	static bool creatingDialogInBackground() { return mCreatingDialogInBackground; }
+
 signals:
 	void unreadCountChanged(uint unreadCount);
 
@@ -119,9 +122,11 @@ private slots:
 
 	void updateNotify(ChatLobbyId id, unsigned int count) ;
 	void idChooserCurrentIndexChanged(int index);
+	void createNextPendingLobbyDialog();
 
 private:
 	void autoSubscribeLobby(QTreeWidgetItem *item);
+	void scheduleLobbyDialog(ChatLobbyId id);
     void subscribeChatLobby(ChatLobbyId id) ;
     void subscribeChatLobbyAtItem(QTreeWidgetItem *item) ;
     void joinWhenIdentityIsOurs(ChatLobbyId lobby_id, const RsGxsId& gxs_id);
@@ -169,5 +174,9 @@ private:
 	Ui::ChatLobbyWidget ui;
 
     RsEventsHandlerId_t mEventHandlerId;
+
+	// subscribed rooms waiting for their dialog, created one per pass of the event loop
+	std::list<ChatLobbyId> mPendingLobbyDialogs ;
+	static bool mCreatingDialogInBackground ;
 };
 
