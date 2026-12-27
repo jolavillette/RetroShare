@@ -31,6 +31,7 @@
 
 #include "VOIPPlugin.h"
 #include "interface/rsVOIP.h"
+#include <retroshare/rsevents.h>
 
 #include "gui/VOIPConfigPanel.h"
 #include "gui/VOIPChatWidgetHolder.h"
@@ -41,12 +42,6 @@
 #include "gui/chat/ChatWidget.h"
 
 #include <speex/speex.h>
-
-#include "services/RsTurtleVOIPBridge.h"
-#include "turtle/p3turtle.h"
-#include <retroshare/rsgxstunnel.h>   // global rsGxsTunnel (encrypted distant VOIP transport)
-
-RsTurtleVOIPBridge *rsTurtleBridge = NULL;
 
 #define IMAGE_VOIP ":/images/talking_on.svg"
 
@@ -89,13 +84,10 @@ void VOIPPlugin::getPluginVersion(int& major, int& minor, int& build, int& svn_r
 VOIPPlugin::VOIPPlugin()
 {
 	qRegisterMetaType<RsPeerId>("RsPeerId");
-	mVOIP = NULL ;
 	mPlugInHandler = NULL;
 	mPeers = NULL;
-	mTurtle = NULL;
-	mIdentity = NULL;
-	mTurtleBridge = NULL;
 	config_page = NULL ;
+	mEventHandlerId = 0 ;
 	mIcon = NULL ;
 	mVOIPToasterNotify = NULL ;
 
@@ -116,26 +108,54 @@ VOIPPlugin::VOIPPlugin()
 #endif
 }
 
+VOIPPlugin::~VOIPPlugin()
+{
+	if (mEventHandlerId && rsEvents)
+		rsEvents->unregisterEventsHandler(mEventHandlerId);
+}
+
 void VOIPPlugin::setInterfaces(RsPlugInInterfaces &interfaces)
 {
     mPeers = interfaces.mPeers;
-    mTurtle = interfaces.mTurtle;
-    mIdentity = interfaces.mIdentity;
-    mChats = interfaces.mChats;
 
-    // FAILSAFE: If bridge was instantiated early without dependencies,
-    // forcefully inject them now that they arrived!
-    if (mTurtleBridge != NULL) {
-        RsDbg() << "DISTANT_VOIP: Hot-plugging dynamic Chat & Identity interfaces into existing Bridge!";
-        mTurtleBridge->setChatService(mChats);
-        mTurtleBridge->setIdentity(mIdentity);
+    // libretroshare creates rsVoip before it hands the interfaces to the plugins.
+    if (rsVoip)
+        rsVoip->setVoipLocalCapabilities(VideoProcessor::canDecodeH264() ? RS_VOIP_CAPS_H264_VIDEO : 0) ;
 
-        // Connect the bridge to the GXS tunnel service (encrypted E2E transport).
-        if (rsGxsTunnel != NULL) {
-            RsDbg() << "DISTANT_VOIP: Connecting bridge to GXS tunnel service!";
-            mTurtleBridge->connectToGxsTunnelService(rsGxsTunnel);
-        }
-    }
+    if (!mEventHandlerId && rsEvents)
+        rsEvents->registerEventsHandler(
+                    [this](std::shared_ptr<const RsEvent> event) { handleVoipEvent(event); },
+                    mEventHandlerId, RsEventType::VOIP );
+}
+
+// Called on the events thread: VOIPNotify passes everything on to the GUI
+// through queued signals.
+void VOIPPlugin::handleVoipEvent(std::shared_ptr<const RsEvent> event)
+{
+	const RsVoipEvent *e = dynamic_cast<const RsVoipEvent*>(event.get());
+	if (!e)
+		return;
+
+	switch (e->mVoipEventCode)
+	{
+	case RsVoipEventCode::INVITATION_RECEIVED:
+		mVOIPNotify->notifyReceivedVoipInvite(e->mPeerId, e->mFlags);
+		break;
+	case RsVoipEventCode::ACCEPT_RECEIVED:
+		mVOIPNotify->notifyReceivedVoipAccept(e->mPeerId, e->mFlags);
+		break;
+	case RsVoipEventCode::HANGUP_RECEIVED:
+		mVOIPNotify->notifyReceivedVoipHangUp(e->mPeerId, e->mFlags);
+		break;
+	case RsVoipEventCode::BANDWIDTH_INFO_RECEIVED:
+		mVOIPNotify->notifyReceivedVoipBandwidth(e->mPeerId, e->mFlags);
+		break;
+	case RsVoipEventCode::DATA_RECEIVED:
+		mVOIPNotify->notifyReceivedVoipData(e->mPeerId);
+		break;
+	default:
+		break;
+	}
 }
 
 ConfigPage *VOIPPlugin::qt_config_page() const
@@ -182,26 +202,6 @@ ChatWidgetHolder *VOIPPlugin::qt_get_chat_widget_holder(ChatWidget *chatWidget) 
 	}
 
 	return NULL;
-}
-
-p3Service *VOIPPlugin::p3_service() const
-{
-	if(mVOIP == NULL)
-	{
-		rsVOIP = mVOIP = new p3VOIP(mPlugInHandler,mVOIPNotify) ; // , 3600 * 24 * 30 * 6); // 6 Months
-		mVOIP->setVoipLocalCapabilities(VideoProcessor::canDecodeH264() ? RS_VOIP_CAPS_H264_VIDEO : 0) ;
-		mTurtleBridge = new RsTurtleVOIPBridge(mVOIP, mIdentity, mChats);
-		rsTurtleBridge = mTurtleBridge; // Global binding for UI access
-		mVOIP->setTurtleBridge(mTurtleBridge); // Hook backward pointer for outbound routing
-
-		// Connect to the GXS tunnel service for encrypted distant (gxsid<->gxsid) VOIP.
-		if (rsGxsTunnel)
-		{
-			mTurtleBridge->connectToGxsTunnelService(rsGxsTunnel);
-		}
-	}
-
-	return mVOIP ;
 }
 
 void VOIPPlugin::setPlugInHandler(RsPluginHandler *pgHandler)
@@ -278,7 +278,7 @@ void VOIPPlugin::qt_sound_events(SoundEvents &events) const
 
 ToasterNotify *VOIPPlugin::qt_toasterNotify(){
 	if (!mVOIPToasterNotify) {
-		mVOIPToasterNotify = new VOIPToasterNotify(mVOIP, mVOIPNotify);
+		mVOIPToasterNotify = new VOIPToasterNotify(rsVoip, mVOIPNotify);
 	}
 	return mVOIPToasterNotify;
 }
