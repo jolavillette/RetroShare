@@ -30,6 +30,11 @@
 #include <QBuffer>
 #include <QImage>
 #include <QImageReader>
+#include <QRunnable>
+#include <QThreadPool>
+
+#include <functional>
+#include <mutex>
 
 #include "util/rsmemory.h"
 
@@ -67,10 +72,59 @@ static const int MAX_IMAGE_H = 4096 ;
 #endif
 
 
+struct VideoProcessor::Encoders
+{
+    Encoders()
+        : mpeg(FFmpegVideo::KIND_MPEG4, VIDEO_PROCESSOR_CODEC_ID_MPEG_VIDEO, FFmpegVideo::ENCODER),
+          h264(FFmpegVideo::KIND_H264, VIDEO_PROCESSOR_CODEC_ID_H264_VIDEO, FFmpegVideo::ENCODER) {}
+
+    FFmpegVideo mpeg ;
+    FFmpegVideo h264 ;
+};
+
+struct VideoProcessor::Decoders
+{
+    Decoders()
+        : mpeg(FFmpegVideo::KIND_MPEG4, VIDEO_PROCESSOR_CODEC_ID_MPEG_VIDEO, FFmpegVideo::DECODER),
+          h264(FFmpegVideo::KIND_H264, VIDEO_PROCESSOR_CODEC_ID_H264_VIDEO, FFmpegVideo::DECODER) {}
+
+    FFmpegVideo mpeg ;
+    FFmpegVideo h264 ;
+};
+
+// Shared with the pool thread that opens the codecs, so that it can finish
+// after the VideoProcessor is gone: the codecs are then freed there.
+template<class T>
+struct VideoProcessor::CodecSlot
+{
+    std::mutex mtx ;
+    std::unique_ptr<T> codecs ;
+};
+
+namespace {
+
+class OpenCodecsTask: public QRunnable
+{
+public:
+    explicit OpenCodecsTask(std::function<void()> task) : _task(std::move(task)) {}
+    void run() override { _task() ; }
+
+private:
+    std::function<void()> _task ;
+};
+
+// Packets kept while the decoders open: about 6 s of video at 20 frames per second.
+static const size_t MAX_CHUNKS_WAITING_FOR_DECODERS = 128 ;
+
+uint32_t chunkCodecId(const RsVOIPDataChunk& chunk)
+{
+    return ((unsigned char *)chunk.data)[0] + (((unsigned char *)chunk.data)[1] << 8) ;
+}
+
+}
+
 VideoProcessor::VideoProcessor()
-    : _encoded_out_queue(8), _encoded_frame_size(640,480),
-      _mpeg_video_codec(FFmpegVideo::KIND_MPEG4, VIDEO_PROCESSOR_CODEC_ID_MPEG_VIDEO),
-      _h264_video_codec(FFmpegVideo::KIND_H264, VIDEO_PROCESSOR_CODEC_ID_H264_VIDEO)
+    : _encoded_out_queue(8), _encoded_frame_size(640,480)
 {
     //_lastTimeToShowFrame = time(NULL);
     _decoded_output_device = NULL ;
@@ -101,17 +155,59 @@ VideoProcessor::~VideoProcessor()
     }
 }
 
+// True once codecs holds the opened codecs. The first call starts opening them
+// on a pool thread; later calls take them from the slot once they are open.
+template<class T>
+bool VideoProcessor::codecsReady(std::shared_ptr<CodecSlot<T> >& slot, std::unique_ptr<T>& codecs)
+{
+    if(codecs)
+        return true ;
+
+    if(!slot)
+    {
+        std::shared_ptr<CodecSlot<T> > new_slot = std::make_shared<CodecSlot<T> >() ;
+        slot = new_slot ;
+
+        QThreadPool::globalInstance()->start(new OpenCodecsTask([new_slot]()
+        {
+            std::unique_ptr<T> opened(new T) ;
+
+            std::lock_guard<std::mutex> lock(new_slot->mtx) ;
+            new_slot->codecs = std::move(opened) ;
+        })) ;
+        return false ;
+    }
+
+    {
+        std::lock_guard<std::mutex> lock(slot->mtx) ;
+        codecs = std::move(slot->codecs) ;
+    }
+    if(!codecs)
+        return false ;
+
+    slot.reset() ;
+    return true ;
+}
+
 bool VideoProcessor::processImage(const QImage& img)
 {
+    if(!_encoders)
+    {
+        if(!codecsReady(_encoder_slot, _encoders))
+            return false ;	// still opening
+
+        chooseEncodingCodec() ;
+    }
+
     VideoCodec *codec ;
 
     switch(_encoding_current_codec)
     {
     case VIDEO_PROCESSOR_CODEC_ID_JPEG_VIDEO: codec = &_jpeg_video_codec ;
 	    break ;
-    case VIDEO_PROCESSOR_CODEC_ID_MPEG_VIDEO: codec = &_mpeg_video_codec ;
+    case VIDEO_PROCESSOR_CODEC_ID_MPEG_VIDEO: codec = &_encoders->mpeg ;
 	    break ;
-    case VIDEO_PROCESSOR_CODEC_ID_H264_VIDEO: codec = &_h264_video_codec ;
+    case VIDEO_PROCESSOR_CODEC_ID_H264_VIDEO: codec = &_encoders->h264 ;
 	    break ;
     default:
 	    codec = NULL ;
@@ -196,6 +292,42 @@ void VideoProcessor::receiveEncodedData(const RsVOIPDataChunk& chunk)
 {
     static const int HEADER_SIZE = 4 ;
 
+    if(chunk.size < HEADER_SIZE)
+    {
+        decodeChunk(chunk) ;	// logs it
+        return ;
+    }
+
+    const uint32_t codid = chunkCodecId(chunk) ;
+    const bool ffmpeg = codid == VIDEO_PROCESSOR_CODEC_ID_MPEG_VIDEO || codid == VIDEO_PROCESSOR_CODEC_ID_H264_VIDEO ;
+
+    if(ffmpeg && !codecsReady(_decoder_slot, _decoders))
+    {
+        if(_chunks_waiting_for_decoders.size() < MAX_CHUNKS_WAITING_FOR_DECODERS)
+            _chunks_waiting_for_decoders.push_back(QByteArray((const char *)chunk.data, (int)chunk.size)) ;
+        return ;
+    }
+
+    if(_decoders)
+        while(!_chunks_waiting_for_decoders.empty())
+        {
+            QByteArray data = _chunks_waiting_for_decoders.front() ;
+            _chunks_waiting_for_decoders.pop_front() ;
+
+            RsVOIPDataChunk waiting ;
+            waiting.type = RsVOIPDataChunk::RS_VOIP_DATA_TYPE_VIDEO ;
+            waiting.size = data.size() ;
+            waiting.data = data.data() ;
+            decodeChunk(waiting) ;
+        }
+
+    decodeChunk(chunk) ;
+}
+
+void VideoProcessor::decodeChunk(const RsVOIPDataChunk& chunk)
+{
+    static const int HEADER_SIZE = 4 ;
+
     // read frame type. Use first 4 bytes to give info about content.
     //
     //    Byte       Meaning       Values
@@ -213,7 +345,7 @@ void VideoProcessor::receiveEncodedData(const RsVOIPDataChunk& chunk)
 	    return ;
     }
 
-    uint32_t codid = ((unsigned char *)chunk.data)[0] + (((unsigned char *)chunk.data)[1] << 8) ;
+    uint32_t codid = chunkCodecId(chunk) ;
     //uint16_t flags = ((unsigned char *)chunk.data)[2] + (((unsigned char *)chunk.data)[3] << 8) ;
 
     VideoCodec *codec ;
@@ -222,9 +354,9 @@ void VideoProcessor::receiveEncodedData(const RsVOIPDataChunk& chunk)
     {
     case VIDEO_PROCESSOR_CODEC_ID_JPEG_VIDEO: codec = &_jpeg_video_codec ;
 	    break ;
-    case VIDEO_PROCESSOR_CODEC_ID_MPEG_VIDEO: codec = &_mpeg_video_codec ;
+    case VIDEO_PROCESSOR_CODEC_ID_MPEG_VIDEO: codec = _decoders ? &_decoders->mpeg : NULL ;
 	    break ;
-    case VIDEO_PROCESSOR_CODEC_ID_H264_VIDEO: codec = _h264_video_codec.canDecode() ? &_h264_video_codec : NULL ;
+    case VIDEO_PROCESSOR_CODEC_ID_H264_VIDEO: codec = (_decoders && _decoders->h264.canDecode()) ? &_decoders->h264 : NULL ;
 	    // A peer that sends H.264 decodes it too.
 	    if(!_peer_decodes_h264)
 	        setPeerDecodesH264(true) ;
@@ -275,12 +407,18 @@ void VideoProcessor::receiveEncodedData(const RsVOIPDataChunk& chunk)
 
 void VideoProcessor::setPeerDecodesH264(bool b)
 {
-    // H.264 gives a much better picture for the same bandwidth. MPEG-4 stays when
-    // libavcodec has no usable H.264 encoder.
-    const uint16_t codec = (b && _h264_video_codec.canEncode()) ? VIDEO_PROCESSOR_CODEC_ID_H264_VIDEO
-                                                                : VIDEO_PROCESSOR_CODEC_ID_MPEG_VIDEO ;
     _peer_decodes_h264 = b ;
 
+    if(_encoders)
+        chooseEncodingCodec() ;	// else done once the encoders are open
+}
+
+void VideoProcessor::chooseEncodingCodec()
+{
+    // H.264 gives a much better picture for the same bandwidth. MPEG-4 stays when
+    // libavcodec has no usable H.264 encoder.
+    const uint16_t codec = (_peer_decodes_h264 && _encoders->h264.canEncode()) ? VIDEO_PROCESSOR_CODEC_ID_H264_VIDEO
+                                                                               : VIDEO_PROCESSOR_CODEC_ID_MPEG_VIDEO ;
     if(codec != _encoding_current_codec)
         std::cerr << "VOIP: sending video as " << (codec == VIDEO_PROCESSOR_CODEC_ID_H264_VIDEO ? "H.264" : "MPEG-4") << std::endl;
 
@@ -447,7 +585,7 @@ static const int64_t MIN_VIDEO_BITRATE = 64*1000 ;	// bits/s
 static const int64_t MAX_VIDEO_BITRATE = 4*1000*1000 ;	// bits/s
 static const int64_t DEFAULT_VIDEO_BITRATE = 30*1024*8 ;	// bits/s, until a target bandwidth is given
 
-FFmpegVideo::FFmpegVideo(Kind kind, uint16_t header_codec_id)
+FFmpegVideo::FFmpegVideo(Kind kind, uint16_t header_codec_id, Role role)
     : _kind(kind), _header_codec_id(header_codec_id), _encoder_bitrate(0), _last_encoder_reopen(0),
       _encoder_can_change_bitrate(false), _width(VIDEO_WIDTH), _height(VIDEO_HEIGHT)
 {
@@ -462,9 +600,15 @@ FFmpegVideo::FFmpegVideo(Kind kind, uint16_t header_codec_id)
     decoding_frame_buffer = NULL ;
     encoding_frame_count = 0 ;
 
-    // ------------------------------- Encoder ---------------------------------
+    if(role == ENCODER)
+        initEncoder() ;
+    else
+        initDecoder() ;
+}
 
-    if(kind == KIND_H264)
+void FFmpegVideo::initEncoder()
+{
+    if(_kind == KIND_H264)
     {
         // Try the H.264 encoders in order of preference, keep the first one that opens.
         static const char *h264_encoders[] = { "libx264", "libopenh264", "h264_mf", NULL } ;
@@ -500,9 +644,15 @@ FFmpegVideo::FFmpegVideo(Kind kind, uint16_t header_codec_id)
         encoding_codec = NULL ;
     }
 
-    // ------------------------------- Decoder ---------------------------------
+#ifdef DEBUG_MPEG_VIDEO
+    std::cerr << "Dumping captured data to file tmpvideo.mpg" << std::endl;
+    encoding_debug_file = fopen("tmpvideo.mpg","w") ;
+#endif
+}
 
-    decoding_codec = avcodec_find_decoder(kind == KIND_H264 ? RS_AV_CODEC_ID(H264) : RS_AV_CODEC_ID(MPEG4)) ;
+void FFmpegVideo::initDecoder()
+{
+    decoding_codec = avcodec_find_decoder(_kind == KIND_H264 ? RS_AV_CODEC_ID(H264) : RS_AV_CODEC_ID(MPEG4)) ;
 
     if(decoding_codec != NULL)
         decoding_context = avcodec_alloc_context3(decoding_codec) ;
@@ -541,11 +691,6 @@ FFmpegVideo::FFmpegVideo(Kind kind, uint16_t header_codec_id)
         decoding_buffer.data = NULL ;
         decoding_buffer.size = 0 ;
     }
-
-#ifdef DEBUG_MPEG_VIDEO
-    std::cerr << "Dumping captured data to file tmpvideo.mpg" << std::endl;
-    encoding_debug_file = fopen("tmpvideo.mpg","w") ;
-#endif
 }
 
 bool FFmpegVideo::isLibx264() const
