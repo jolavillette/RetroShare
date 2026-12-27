@@ -23,6 +23,8 @@
 
 #include "ui_CreateGxsChannelMsg.h"
 #include <retroshare/rsgxschannels.h>
+#include <QByteArray>
+#include <QImage>
 
 #ifdef CHANNELS_FRAME_CATCHER
 #include "util/framecatcher.h"
@@ -102,6 +104,14 @@ private:
 
 	bool mCheckAttachment;
 	bool mAutoMediaThumbNail;
+	/// Picture of the post as it is sent, empty if there is none
+	QByteArray thumbnailData();
+	/// Size of what is sent beside the text
+	int otherSize();
+
+	QImage mThumbnailImage;		// the picture mThumbnailData was made from
+	QByteArray mThumbnailData;
+
 	bool mPosting;	// a post is on its way to the channels service
 
 #ifdef CHANNELS_FRAME_CATCHER
