@@ -32,6 +32,7 @@
 #include "gui/feeds/SubFileItem.h"
 #include "gui/RetroShareLink.h"
 #include "util/HandleRichText.h"
+#include "util/GxsMessageSize.h"
 #include "util/misc.h"
 #include "util/rsdir.h"
 #include "util/qtthreadsutils.h"
@@ -84,7 +85,15 @@ CreateGxsChannelMsg::CreateGxsChannelMsg(const RsGxsGroupId &cId, RsGxsMessageId
 	connect(stackedWidget, SIGNAL(customContextMenuRequested(QPoint)), this, SLOT(contextMenu(QPoint)));
 	connect(generateCheckBox, SIGNAL(toggled(bool)), generateSpinBox, SLOT(setEnabled(bool)));
 	connect(aspectRatio_CB,SIGNAL(currentIndexChanged(int)),this,SLOT(changeAspectRatio(int)));
-	connect(RichTextEditWidget, SIGNAL(textSizeOk(bool)),postButton, SLOT(setEnabled(bool)));
+
+	// checkAttachmentReady() runs only once a file was attached: Post follows the text size here too.
+	connect(RichTextEditWidget, &RichTextEdit::textSizeOk, this, [this](bool ok)
+	{
+		for(SubFileItem* file : mAttachments)
+			if(!file->ready()) ok = false;
+		postButton->setEnabled(ok && !mPosting);
+	});
+	RichTextEditWidget->setOtherSizeFunction([this]() { return otherSize(); });
 
 	channelpostButton->setIcon(FilesDefs::getIconFromQtResourcePath(":/icons/png/comment.png"));
 	attachmentsButton->setIcon(FilesDefs::getIconFromQtResourcePath(":/icons/png/attachements.png"));
@@ -674,7 +683,7 @@ void CreateGxsChannelMsg::checkAttachmentReady()
 
 	if (fit == mAttachments.end() && !mPosting)
 	{
-		postButton->setEnabled(true);
+		postButton->setEnabled(RichTextEditWidget->isSizeOk());
 		cancelButton->setEnabled(true);
 	}
 
@@ -845,6 +854,37 @@ void CreateGxsChannelMsg::confirmAndSendMessage(const std::string &subject, cons
 	sendMessage(subject, msg, files);
 }
 
+QByteArray CreateGxsChannelMsg::thumbnailData()
+{
+	if(picture.isNull())
+		return QByteArray();
+
+	const QImage image = preview_W->getCroppedScaledPicture().toImage();
+
+	if(image != mThumbnailImage)
+	{
+		mThumbnailImage = image;
+		mThumbnailData.clear();
+
+		QBuffer buffer(&mThumbnailData);
+		buffer.open(QIODevice::WriteOnly);
+		image.save(&buffer, ImageUtil::hasAlphaContent(image)?"PNG":"JPG");
+	}
+
+	return mThumbnailData;
+}
+
+int CreateGxsChannelMsg::otherSize()
+{
+	int size = thumbnailData().size();
+
+	for(auto file: mAttachments)
+		if(!file->isHidden())
+			size += int(file->FileName().size()) + GxsMessageSize::FILE_SIZE;
+
+	return size;
+}
+
 void CreateGxsChannelMsg::sendMessage(const std::string &subject, const std::string &msg, const std::list<RsGxsFile> &files)
 {
 	if(subject.empty())
@@ -857,23 +897,11 @@ void CreateGxsChannelMsg::sendMessage(const std::string &subject, const std::str
 	/* rsGxsChannels */
 	if (rsGxsChannels)
 	{
-		QByteArray ba;
-		QBuffer buffer(&ba);
-
 		RsGxsImage image;
-		QPixmap pixmap;
-		pixmap = preview_W->getCroppedScaledPicture();
-		QImage qimg = pixmap.toImage();
-		bool has_transparency = ImageUtil::hasAlphaContent(qimg);
+		QByteArray ba = thumbnailData();
 
-		if(!picture.isNull())
-		{
-			// send chan image
-
-			buffer.open(QIODevice::WriteOnly);
-			preview_W->getCroppedScaledPicture().save(&buffer, has_transparency?"PNG":"JPG"); // writes image into ba in PNG format
+		if(!ba.isEmpty())
 			image.copy((uint8_t *) ba.data(), ba.size());
-		}
 
 		// createPostV2() waits until the channels service has taken the post, one service tick or more:
 		// off the GUI thread. The window stays open until then, and on an error.
