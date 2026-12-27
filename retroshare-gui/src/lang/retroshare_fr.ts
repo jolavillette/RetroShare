@@ -6866,12 +6866,12 @@ Vérifiez aussi vos ports !</translation>
     <message>
         <location line="+163"/>
         <source>SAMv3 support is not available</source>
-        <translation type="unfinished"></translation>
+        <translation>La prise en charge de SAMv3 n&apos;est pas disponible</translation>
     </message>
     <message>
         <location line="+100"/>
         <source>I2P instance address with SAMv3 enabled</source>
-        <translation type="unfinished"></translation>
+        <translation>Adresse d&apos;instance I2P avec SAMv3 activé</translation>
     </message>
     <message>
         <location line="+132"/>
@@ -6943,22 +6943,22 @@ Vérifiez aussi vos ports !</translation>
     <message>
         <location filename="../gui/GenCertDialog.ui" line="-210"/>
         <source>Node type:</source>
-        <translation type="unfinished"></translation>
+        <translation>Type d&apos;emplacement :</translation>
     </message>
     <message>
         <location line="+19"/>
         <source>Hidden node (over Tor)</source>
-        <translation type="unfinished"></translation>
+        <translation>Emplacement caché (via Tor)</translation>
     </message>
     <message>
         <location line="+5"/>
         <source>Hidden node (Tor/I2P - Manually configured)</source>
-        <translation type="unfinished"></translation>
+        <translation>Emplacement caché (Tor/I2P - configuré manuellement)</translation>
     </message>
     <message>
         <location line="+8"/>
         <source>advanced options</source>
-        <translation type="unfinished"></translation>
+        <translation>options avancées</translation>
     </message>
     <message>
         <location line="+221"/>
@@ -6975,7 +6975,7 @@ Vous pouvez créer plusieurs emplacement Retroshare avec le même profil sur dif
     <message>
         <location line="+20"/>
         <source>Use existing profile...</source>
-        <translation type="unfinished"></translation>
+        <translation>Utiliser un profil existant...</translation>
     </message>
     <message>
         <location line="+73"/>
@@ -6989,7 +6989,7 @@ Vous pouvez également laisser ce champ vide, mais votre nœud ne fonctionnera q
     <message>
         <location line="+45"/>
         <source>Use I2P</source>
-        <translation type="unfinished"></translation>
+        <translation>Utiliser I2P</translation>
     </message>
     <message>
         <location line="+21"/>
@@ -7106,27 +7106,27 @@ et l&apos;utiliser au moyen du bouton d&apos;importation afin de le charger</tra
     <message>
         <location line="+107"/>
         <source>&lt;b&gt;Your IP is visible to trusted nodes only. You can also connect to hidden nodes if running Tor on your machine. Best choice for sharing with trusted friends.&lt;/b&gt;</source>
-        <translation type="unfinished"></translation>
+        <translation>&lt;b&gt;Votre adresse IP n&apos;est visible que par les nœuds de confiance. Vous pouvez aussi vous connecter à des nœuds cachés si Tor est lancé sur votre machine. Le meilleur choix pour partager avec des amis de confiance.&lt;/b&gt;</translation>
     </message>
     <message>
         <location line="+2"/>
         <source>&lt;b&gt;Your IP is hidden. All traffic happens over the Tor network. Best choice if you cannot trust friend nodes with your own IP.&lt;/b&gt;</source>
-        <translation type="unfinished"></translation>
+        <translation>&lt;b&gt;Votre adresse IP est cachée. Tout le trafic passe par le réseau Tor. Le meilleur choix si vous ne pouvez pas confier votre adresse IP aux nœuds de vos amis.&lt;/b&gt;</translation>
     </message>
     <message>
         <location line="+2"/>
         <source>&lt;b&gt;Hidden node for advanced users only. Allows to use other proxy solutions such as I2P.&lt;/b&gt;</source>
-        <translation type="unfinished"></translation>
+        <translation>&lt;b&gt;Emplacement caché réservé aux utilisateurs avancés. Permet d&apos;utiliser d&apos;autres solutions de proxy, comme I2P.&lt;/b&gt;</translation>
     </message>
     <message>
         <location line="+28"/>
         <source>&lt;html&gt;&lt;p&gt;Put a strong password here. This password will be required to start your Retroshare node and protects all your data.&lt;/p&gt;&lt;/html&gt;</source>
-        <translation type="unfinished"></translation>
+        <translation>&lt;html&gt;&lt;p&gt;Saisissez ici un mot de passe fort. Ce mot de passe sera demandé pour démarrer votre emplacement Retroshare et protège toutes vos données.&lt;/p&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <location line="+2"/>
         <source>&lt;html&gt;&lt;p&gt;Please supply the existing password for the selected profile above.&lt;/p&gt;&lt;/html&gt;</source>
-        <translation type="unfinished"></translation>
+        <translation>&lt;html&gt;&lt;p&gt;Veuillez saisir le mot de passe existant du profil sélectionné ci-dessus.&lt;/p&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <location line="+26"/>
@@ -7137,6 +7137,30 @@ et l&apos;utiliser au moyen du bouton d&apos;importation afin de le charger</tra
         <location line="+9"/>
         <source>&lt;p&gt;Node creation is disabled until enough randomness is collected. Please mouve your mouse around until you reach at least 20%.&lt;/p&gt;</source>
         <translation>&lt;p&gt;La création du nœud est désactivée jusqu&apos;à ce que suffisamment d&apos;éléments aléatoires soient collectés. Veuillez déplacer votre souris jusqu&apos;à ce que vous atteigniez au moins 20%.&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;Node creation is disabled until enough randomness is collected. Please move your mouse around until you reach at least 20%.&lt;/p&gt;</source>
+        <translation>&lt;p&gt;La création du nœud est désactivée jusqu&apos;à ce que suffisamment d&apos;éléments aléatoires soient collectés. Veuillez déplacer votre souris jusqu&apos;à ce que vous atteigniez au moins 20%.&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>My computer</source>
+        <translation>Mon ordinateur</translation>
+    </message>
+    <message>
+        <source>Please choose a profile name and password...</source>
+        <translation>Veuillez choisir un nom de profil et un mot de passe...</translation>
+    </message>
+    <message>
+        <source>Please move your mouse randomly to generate enough random data to create your profile.</source>
+        <translation>Veuillez déplacer votre souris au hasard afin de générer suffisamment de données aléatoires pour créer votre profil.</translation>
+    </message>
+    <message>
+        <source>Failed to generate your new node.</source>
+        <translation>Échec lors de la génération de votre nouvel emplacement.</translation>
+    </message>
+    <message>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;This should be a Tor Onion address of the form: [56 characters].onion &lt;br/&gt;or an I2P address in the form: [52 characters].b32.i2p &lt;/p&gt;&lt;p&gt;In order to get one, you must configure either Tor or I2P to create a new hidden service / server tunnel. &lt;/p&gt;&lt;p&gt;You can change it later in Options-&amp;gt;Network-&amp;gt;Hidden Service configuration panel.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Cela doit être une adresse Tor Onion de la forme : [56 caractères].onion &lt;br/&gt;ou une adresse I2P de la forme : [52 caractères].b32.i2p &lt;/p&gt;&lt;p&gt;Pour en obtenir une, vous devez configurer Tor ou I2P pour créer un nouveau service caché / tunnel serveur. &lt;/p&gt;&lt;p&gt;Vous pourrez la changer plus tard dans Options-&amp;gt;Réseau-&amp;gt;Configuration de service caché.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <location line="+87"/>
@@ -7186,12 +7210,12 @@ et l&apos;utiliser au moyen du bouton d&apos;importation afin de le charger</tra
     <message>
         <location line="+11"/>
         <source>Tor is not available</source>
-        <translation type="unfinished"></translation>
+        <translation>Tor n&apos;est pas disponible</translation>
     </message>
     <message>
         <location line="+0"/>
         <source>No Tor executable has been found on your system. You need to install Tor before creating a hidden identity.</source>
-        <translation type="unfinished"></translation>
+        <translation>Aucun exécutable Tor n&apos;a été trouvé sur votre système. Vous devez installer Tor avant de créer une identité cachée.</translation>
     </message>
     <message>
         <location line="+23"/>
