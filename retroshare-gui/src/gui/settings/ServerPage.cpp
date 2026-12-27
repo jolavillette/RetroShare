@@ -20,6 +20,9 @@
 
 #include "ServerPage.h"
 
+#ifdef RS_EMBEDED_FRIEND_SERVER
+#include "gui/FriendServerControl.h"
+#endif
 #include "gui/MainWindow.h"
 #include "gui/connect/WelcomeChatServer.h"
 #include "rshare.h"
@@ -335,6 +338,11 @@ ServerPage::ServerPage(QWidget * parent, Qt::WindowFlags flags)
 
 	QObject::connect(ui.enableCheckBox,SIGNAL(toggled(bool)),this,SLOT(updateRelayMode()));
 	QObject::connect(ui.serverCheckBox,SIGNAL(toggled(bool)),this,SLOT(updateRelayMode()));
+
+#ifdef RS_EMBEDED_FRIEND_SERVER
+	// Last, so that the TAB_* numbers stay right. On a node that is not an automatic Tor one, the tab is greyed and says why.
+	ui.tabWidget->addTab(new FriendServerControl(), tr("Friend Server"));
+#endif
 
 	// when the network menu is opened and the hidden service tab is already selected updateOutProxyIndicator() won't be called and thus resulting in wrong proxy indicators.
 	if (ui.tabWidget->currentIndex() == TAB_HIDDEN_SERVICE)
