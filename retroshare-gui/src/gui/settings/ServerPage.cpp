@@ -145,6 +145,9 @@ ServerPage::ServerPage(QWidget * parent, Qt::WindowFlags flags)
     ui.whiteListIpsTable->setColumnHidden(COLUMN_STATUS,true) ;
     ui.whiteListIpsTable->verticalHeader()->hide() ;
 
+    ui.filteredIpsTable->horizontalHeader()->setSortIndicator(COLUMN_RANGE,Qt::AscendingOrder) ;
+    ui.whiteListIpsTable->horizontalHeader()->setSortIndicator(COLUMN_RANGE,Qt::AscendingOrder) ;
+
    QTimer *timer = new QTimer(this);
    timer->connect(timer, SIGNAL(timeout()), this, SLOT(updateStatus()));
    timer->start(1000);
@@ -556,10 +559,38 @@ void ServerPage::toggleIpFiltering(bool b)
     loadFilteredIps() ;
 }
 
+// Sorts the addresses by value: 9.0.0.1 comes before 10.0.0.1.
+
+class IpRangeTableItem: public QTableWidgetItem
+{
+public:
+    explicit IpRangeTableItem(const BanListPeer& blp)
+        : QTableWidgetItem(RsNetUtil::printAddrRange(blp.addr,blp.masked_bytes))
+        , mAddr(ntohl(reinterpret_cast<const sockaddr_in*>(&blp.addr)->sin_addr.s_addr)), mMaskedBytes(blp.masked_bytes) {}
+
+    bool operator<(const QTableWidgetItem& other) const override
+    {
+        const IpRangeTableItem *o = dynamic_cast<const IpRangeTableItem*>(&other);
+
+        if(!o)
+            return QTableWidgetItem::operator<(other);
+
+        return mAddr != o->mAddr ? mAddr < o->mAddr : mMaskedBytes < o->mMaskedBytes;
+    }
+
+private:
+    uint32_t mAddr;
+    uint32_t mMaskedBytes;
+};
+
 void ServerPage::loadFilteredIps()
 {
 	if(rsBanList == NULL)
 		return ;
+
+    // The rows are filled by number: they must not move in the meantime.
+    ui.filteredIpsTable->setSortingEnabled(false) ;
+    ui.whiteListIpsTable->setSortingEnabled(false) ;
 
     if(rsBanList->ipFilteringEnabled())
     {
@@ -613,6 +644,9 @@ void ServerPage::loadFilteredIps()
     row = 0;
     for(std::list<BanListPeer>::const_iterator it(lst.begin());it!=lst.end();++it,++row)
         addPeerToIPTable(ui.whiteListIpsTable,row,*it) ;
+
+    ui.filteredIpsTable->setSortingEnabled(true) ;
+    ui.whiteListIpsTable->setSortingEnabled(true) ;
 }
 
 void ServerPage::updateSelectedBlackListIP(int row,int,int,int)
@@ -662,7 +696,7 @@ void ServerPage::updateSelectedWhiteListIP(int row, int,int,int)
 
 void ServerPage::addPeerToIPTable(QTableWidget *table,int row,const BanListPeer& blp)
 {
-    table->setItem(row,COLUMN_RANGE,new QTableWidgetItem(RsNetUtil::printAddrRange(blp.addr,blp.masked_bytes))) ;
+    table->setItem(row,COLUMN_RANGE,new IpRangeTableItem(blp)) ;
 
     if( blp.state )
         table->setItem(row,COLUMN_STATUS,new QTableWidgetItem(QString("active"))) ;
