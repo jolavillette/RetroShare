@@ -34,6 +34,7 @@
 #include <chrono>
 #include <thread>
 
+#include "retroshare/rsidentity.h"
 #include "retroshare/rsgxscircles.h"
 #include "retroshare/rsreputations.h"
 
@@ -402,6 +403,13 @@ PostedListWidgetWithModel::PostedListWidgetWithModel(const RsGxsGroupId& postedI
     {
         RsQThreadUtils::postToObject([=](){ handleEvent_main_thread(event); }, this );
     }, mEventHandlerId, RsEventType::GXS_POSTED );
+
+	// An identity update can be a change of its reputation: the posts of a banned author are drawn redacted
+	mIdentityEventHandlerId = 0;
+	rsEvents->registerEventsHandler( [this](std::shared_ptr<const RsEvent> event)
+	{
+		RsQThreadUtils::postToObject([=](){ handleIdentityEvent_main_thread(event); }, this );
+	}, mIdentityEventHandlerId, RsEventType::GXS_IDENTITY );
 }
 
 void PostedListWidgetWithModel::postContextMenu(const QPoint& point)
@@ -666,6 +674,47 @@ void PostedListWidgetWithModel::editPost()
 }
 #endif
 
+void PostedListWidgetWithModel::handleIdentityEvent_main_thread(std::shared_ptr<const RsEvent> event)
+{
+	const RsGxsIdentityEvent *e = dynamic_cast<const RsGxsIdentityEvent*>(event.get());
+
+	if(!e || e->mIdentityEventCode != RsGxsIdentityEventCode::UPDATED_IDENTITY)
+		return;
+
+	const RsGxsId author_id(e->mIdentityId);
+
+	if(!mPostedPostsModel->hasPostsBy(author_id))
+		return;
+
+	// The rows are measured and drawn again (the posts of a banned author are redacted, and smaller). The open post
+	// is a widget made when it was opened: if it is this author's, it is closed, and opened again if the list is shown
+	// (Qt opens no editor in a hidden view, and the delegate draws nothing for a selected row).
+
+	const QModelIndex current = ui->postsTree->currentIndex();
+	RsGxsMessageId reopen_id;
+
+	if(current.isValid())
+	{
+		const RsPostedPost post = current.data(Qt::UserRole).value<RsPostedPost>();
+
+		if(post.mMeta.mAuthorId == author_id)
+		{
+			reopen_id = post.mMeta.mMsgId;
+			ui->postsTree->selectionModel()->clear();
+		}
+	}
+
+	mPostedPostsModel->triggerRedraw();
+
+	if(!reopen_id.isNull() && ui->postsTree->isVisible())
+	{
+		const QModelIndex index = mPostedPostsModel->getIndexOfMessage(reopen_id);
+
+		if(index.isValid())
+			ui->postsTree->selectionModel()->setCurrentIndex(index,QItemSelectionModel::ClearAndSelect);
+	}
+}
+
 void PostedListWidgetWithModel::handleEvent_main_thread(std::shared_ptr<const RsEvent> event)
 {
 	const RsGxsPostedEvent *e = dynamic_cast<const RsGxsPostedEvent*>(event.get());
@@ -875,6 +924,7 @@ void PostedListWidgetWithModel::updateDisplay(bool complete)
 PostedListWidgetWithModel::~PostedListWidgetWithModel()
 {
 	rsEvents->unregisterEventsHandler(mEventHandlerId);
+	rsEvents->unregisterEventsHandler(mIdentityEventHandlerId);
 	// save settings
 	processSettings(false);
 
