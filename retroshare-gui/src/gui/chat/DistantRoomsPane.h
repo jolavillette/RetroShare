@@ -35,6 +35,7 @@ class QTreeWidgetItem;
 class QWidget;
 class RSTreeWidgetItemCompareRole;
 class DistantRoomWidget;
+class RetroShareLink;
 
 /**
  * The distant rooms in the Chats page: a folder of the room tree, one page per
@@ -55,8 +56,10 @@ public:
 
 	/// Shows the page of item; false if item is not one of ours.
 	bool showItem(QTreeWidgetItem* item);
-	/// Fills menu for item; false if item is not one of ours.
-	bool fillContextMenu(QTreeWidgetItem* item, QMenu& menu);
+	/// Shows the room of a public room link, or asks to join it.
+	bool openLink(const RetroShareLink& link);
+	/// Adds the actions of item to menu, nothing if item is not one of ours.
+	void fillContextMenu(QTreeWidgetItem* item, QMenu& menu);
 	/// Adds the create and join actions to menu.
 	void addCreateActions(QMenu& menu);
 	/// False when the core has no distant rooms service: the pane shows nothing.
