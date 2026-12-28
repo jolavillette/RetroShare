@@ -216,7 +216,7 @@ void ConnectProgressDialog::initDialog()
 	}
 	else
 	{
-		ui->connectId->setText(tr("Invalid Peer ID"));
+		ui->connectId->setText(tr("This friend is not known"));
 
 		/* list Error */
 		mState = CONNECT_STATE_FAILED;
@@ -298,22 +298,22 @@ void ConnectProgressDialog::updateNetworkStatus()
             label->setText(tr("Offline"));
             break;
         case RsNetState::BAD_NATSYM:
-            label->setText(tr("Behind Symmetric NAT"));
+            label->setText(tr("Your router blocks incoming connections"));
             break;
         case RsNetState::WARNING_RESTART:
-            label->setText(tr("NET Restart"));
+            label->setText(tr("The network is restarting"));
             break;
         case RsNetState::BAD_NODHT_NAT:
         case RsNetState::WARNING_NATTED:
-            label->setText(tr("Behind NAT"));
+            label->setText(tr("Behind a router"));
             break;
         case RsNetState::WARNING_NODHT:
         case RsNetState::GOOD:
-            label->setText(tr("NET STATE GOOD!"));
+            label->setText(tr("Good"));
             break;
         case RsNetState::ADV_DARK_FORWARD:
         case RsNetState::ADV_FORWARD:
-            label->setText(tr("UNVERIFIABLE FORWARD!"));
+            label->setText(tr("Port opened by hand, RetroShare cannot check it"));
             break;
         }
     else
@@ -326,28 +326,28 @@ void ConnectProgressDialog::updateNetworkStatus()
             label->setText(tr("Offline"));
             break;
         case RsNetState::BAD_NATSYM:
-            label->setText(tr("Behind Symmetric NAT"));
+            label->setText(tr("Your router blocks incoming connections"));
             break;
         case RsNetState::BAD_NODHT_NAT:
-            label->setText(tr("Behind NAT & No DHT"));
+            label->setText(tr("Behind a router, and the DHT is off"));
             break;
         case RsNetState::WARNING_RESTART:
-            label->setText(tr("NET Restart"));
+            label->setText(tr("The network is restarting"));
             break;
         case RsNetState::WARNING_NATTED:
-            label->setText(tr("Behind NAT"));
+            label->setText(tr("Behind a router"));
             break;
         case RsNetState::WARNING_NODHT:
-            label->setText(tr("No DHT"));
+            label->setText(tr("The DHT is off"));
             break;
         case RsNetState::GOOD:
-            label->setText(tr("NET STATE GOOD!"));
+            label->setText(tr("Good"));
             break;
         case RsNetState::ADV_FORWARD:
-            label->setText(tr("UNVERIFIABLE FORWARD!"));
+            label->setText(tr("Port opened by hand, RetroShare cannot check it"));
             break;
         case RsNetState::ADV_DARK_FORWARD:
-            label->setText(tr("UNVERIFIABLE FORWARD & NO DHT"));
+            label->setText(tr("Port opened by hand, RetroShare cannot check it; the DHT is off"));
             break;
         }
 }
@@ -429,7 +429,7 @@ void ConnectProgressDialog::updateDhtStatus()
 			if (now > mInitTS + CONNECT_DHT_PERIOD)
 			{
 				ui->DhtProgressBar->setValue(100);
-				ui->DhtResult->setText(tr("DHT Failed"));
+				ui->DhtResult->setText(tr("The DHT did not start"));
 				mDhtStatus = CONNECT_DHT_FAIL;
 				mState = CONNECT_STATE_FAILED;
 		
@@ -450,7 +450,7 @@ void ConnectProgressDialog::updateDhtStatus()
 		
 		/* ERROR message */
 		ui->DhtProgressBar->setValue(100);
-		ui->DhtResult->setText(tr("DHT Disabled"));
+		ui->DhtResult->setText(tr("The DHT is off"));
 
 		return;
 	}
@@ -460,11 +460,11 @@ void ConnectProgressDialog::updateDhtStatus()
 		if (status.netDhtRsNetSize > 10)
 		{
 			ui->DhtProgressBar->setValue(100);
-			ui->DhtResult->setText(tr("DHT Okay"));
+			ui->DhtResult->setText(tr("The DHT works"));
 			mDhtStatus = CONNECT_DHT_OKAY;
 			return;
 		}
-		ui->DhtResult->setText(tr("Finding RS Peers"));
+		ui->DhtResult->setText(tr("Looking for RetroShare nodes"));
 	}
 
 	ui->DhtProgressBar->setValue(calcProgress(now, mInitTS, CONNECT_DHT_TYPICAL, CONNECT_DHT_SLOW, CONNECT_DHT_PERIOD));
@@ -509,7 +509,7 @@ void ConnectProgressDialog::updateLookupStatus()
 		case CONNECT_DHT_FAIL:
 			mLookupStatus = CONNECT_LOOKUP_FAIL;
 			ui->LookupProgressBar->setValue(0);
-			ui->LookupResult->setText(tr("Lookup requires DHT"));
+			ui->LookupResult->setText(tr("The search needs the DHT"));
 
 		case CONNECT_DHT_INIT:
 
@@ -521,7 +521,7 @@ void ConnectProgressDialog::updateLookupStatus()
 			if (mLookupStatus == CONNECT_LOOKUP_INIT)
 			{
 				mLookupStatus = CONNECT_LOOKUP_SEARCH;
-				ui->LookupResult->setText(tr("Searching DHT"));
+				ui->LookupResult->setText(tr("Searching the DHT"));
 				mLookupTS = now;
 			}
 	}
@@ -532,7 +532,7 @@ void ConnectProgressDialog::updateLookupStatus()
 	if (now > mLookupTS + CONNECT_LOOKUP_PERIOD)
 	{
 		ui->LookupProgressBar->setValue(100);
-		ui->LookupResult->setText(tr("Lookup Timeout"));
+		ui->LookupResult->setText(tr("No answer to the search"));
 		mLookupStatus = CONNECT_LOOKUP_FAIL;
 
 		mState = CONNECT_STATE_FAILED;
@@ -552,7 +552,7 @@ void ConnectProgressDialog::updateLookupStatus()
 		default:
 	    case RsDhtPeerDht::NOT_ACTIVE:
 			ui->LookupProgressBar->setValue(0);
-			ui->LookupResult->setText(tr("Peer DHT NOT ACTIVE"));
+			ui->LookupResult->setText(tr("Your friend has turned the DHT off"));
 			mLookupStatus = CONNECT_LOOKUP_NODHTCONFIG;
 			break;
 	    case RsDhtPeerDht::SEARCHING:
@@ -560,22 +560,22 @@ void ConnectProgressDialog::updateLookupStatus()
 			break;
 	    case RsDhtPeerDht::FAILURE:
 			ui->LookupProgressBar->setValue(0);
-			ui->LookupResult->setText(tr("Lookup Failure"));
+			ui->LookupResult->setText(tr("The search failed"));
 			mLookupStatus = CONNECT_LOOKUP_FAIL;
 			break;
 	    case RsDhtPeerDht::OFFLINE:
 			ui->LookupProgressBar->setValue(100);
-			ui->LookupResult->setText(tr("Peer Offline"));
+			ui->LookupResult->setText(tr("Your friend is offline"));
 			mLookupStatus = CONNECT_LOOKUP_OFFLINE;
 			break;
 	    case RsDhtPeerDht::UNREACHABLE:
 			ui->LookupProgressBar->setValue(100);
-			ui->LookupResult->setText(tr("Peer Firewalled"));
+			ui->LookupResult->setText(tr("Your friend is behind a firewall"));
 			mLookupStatus = CONNECT_LOOKUP_UNREACHABLE;
 			break;
 	    case RsDhtPeerDht::ONLINE:
 			ui->LookupProgressBar->setValue(100);
-			ui->LookupResult->setText(tr("Peer Online"));
+			ui->LookupResult->setText(tr("Your friend is online"));
 			mLookupStatus = CONNECT_LOOKUP_ONLINE;
 			break;
 	}
@@ -621,7 +621,7 @@ void ConnectProgressDialog::updateUdpStatus()
 	if (now > mUdpTS + CONNECT_UDP_PERIOD)
 	{
 		ui->UdpProgressBar->setValue(100);
-		ui->UdpResult->setText(tr("UDP Connect Timeout"));
+		ui->UdpResult->setText(tr("No answer to the UDP connection"));
 		mUdpStatus = CONNECT_UDP_FAIL;
 
 		mState = CONNECT_STATE_FAILED;
@@ -718,7 +718,7 @@ void ConnectProgressDialog::sayInProgress()
 	message += "\n\n";
 	message += tr("You can close this dialog at any time");
 	message += "\n";
-	message += tr("Retroshare will continue connecting in the background");
+	message += tr("RetroShare keeps trying in the background.");
 
 	setStatusMessage(MESSAGE_STATUS_INPROGRESS, title, message);
 }
@@ -726,14 +726,14 @@ void ConnectProgressDialog::sayInProgress()
 
 void ConnectProgressDialog::sayConnectTimeout()
 {
-	QString title = tr("Connection Timeout");
-	QString message = tr("Connection Attempt has taken too long");
+	QString title = tr("No answer yet");
+	QString message = tr("Your friend has not answered in time.");
 	message += "\n";
-	message += tr("But no error has been detected");
+	message += tr("No error was found.");
 	message += "\n\n";
-	message += tr("Try again shortly, Retroshare will continue connecting in the background");
+	message += tr("You can close this window: RetroShare keeps trying in the background.");
 	message += "\n\n";
-	message += tr("If you continue to get this message, please contact developers");
+	message += tr("If this message keeps coming back, please tell the developers.");
 
 	setStatusMessage(MESSAGE_STATUS_UNKNOWN_ERROR, title, message);
 }
@@ -741,24 +741,24 @@ void ConnectProgressDialog::sayConnectTimeout()
 
 void ConnectProgressDialog::sayLookupTimeout()
 {
-	QString title = tr("DHT Lookup Timeout");
-	QString message = tr("DHT Lookup has taken too long");
+	QString title = tr("Your friend was not found");
+	QString message = tr("The search for your friend in the DHT got no answer in time.");
 	message += "\n\n";
-	message += tr("Try again shortly, Retroshare will continue connecting in the background");
+	message += tr("You can close this window: RetroShare keeps trying in the background.");
 	message += "\n\n";
-	message += tr("If you continue to get this message, please contact developers");
+	message += tr("If this message keeps coming back, please tell the developers.");
 
 	setStatusMessage(MESSAGE_STATUS_UNKNOWN_ERROR, title, message);
 }
 
 void ConnectProgressDialog::sayUdpTimeout()
 {
-	QString title = tr("UDP Connection Timeout");
-	QString message = tr("UDP Connection has taken too long");
+	QString title = tr("No answer to the UDP connection");
+	QString message = tr("Your friend was found, but did not answer the UDP connection in time.");
 	message += "\n\n";
-	message += tr("Try again shortly, Retroshare will continue connecting in the background");
+	message += tr("You can close this window: RetroShare keeps trying in the background.");
 	message += "\n\n";
-	message += tr("If you continue to get this message, please contact developers");
+	message += tr("If this message keeps coming back, please tell the developers.");
 
 	setStatusMessage(MESSAGE_STATUS_UNKNOWN_ERROR, title, message);
 }
@@ -766,16 +766,16 @@ void ConnectProgressDialog::sayUdpTimeout()
 
 void ConnectProgressDialog::sayUdpFailed()
 {
-	QString title = tr("UDP Connection Failed");
-	QString message = tr("We are continually working to improve connectivity.");
+	QString title = tr("The UDP connection failed");
+	QString message = tr("Your friend was found, but could not be reached.");
 	message += "\n";
-	message += tr("In this case the UDP connection attempt has failed.");
+	message += tr("The router or the firewall of one of you may block the connection.");
 	message += "\n\n";
-	message += tr("Improve connectivity by opening a Port in your Firewall.");
+	message += tr("To help, open the port of RetroShare in your router.");
 	message += "\n\n";
-	message += tr("Retroshare will continue connecting in the background");
+	message += tr("RetroShare keeps trying in the background.");
 	message += "\n";
-	message += tr("If you continue to get this message, please contact developers");
+	message += tr("If this message keeps coming back, please tell the developers.");
 
 	setStatusMessage(MESSAGE_STATUS_UNKNOWN_ERROR, title, message);
 }
@@ -792,44 +792,44 @@ void ConnectProgressDialog::sayConnected()
 
 void ConnectProgressDialog::sayDHTFailed()
 {
-	QString title = tr("DHT startup Failed");
-	QString message = tr("Your DHT has not started properly");
+	QString title = tr("The DHT did not start");
+	QString message = tr("RetroShare could not join the DHT, which it needs to find your friends.");
 	message += "\n\n";
-	message += tr("Common causes of this problem are:");
+	message += tr("Usual causes:");
 	message += "\n";
-	message += tr("     - You are not connected to the Internet");
+	message += tr("     - This computer is not connected to the Internet");
 	message += "\n";
-	message += tr("     - You have a missing or out-of-date DHT bootstrap file (bdboot.txt)");
+	message += tr("     - The list of DHT entry points (bdboot.txt) is missing or too old");
 
 	setStatusMessage(MESSAGE_STATUS_CONFIG_ERROR, title, message);
 }
 
 void ConnectProgressDialog::sayDHTOffline()
 {
-	QString title = tr("DHT is Disabled");
-	QString message = tr("The DHT is OFF, so Retroshare cannot find your Friends.");
+	QString title = tr("The DHT is off");
+	QString message = tr("The DHT is off, so RetroShare cannot look for the current address of your friend.");
 	message += "\n\n";
-	message += tr("Retroshare has tried All Known Addresses, with no success");
+	message += tr("None of the known addresses of your friend answered.");
 	message += "\n";
-	message += tr("The DHT is needed if your friends have Dynamic IP Addresses.");
+	message += tr("Most home connections change address from time to time: the DHT finds the new one.");
 	message += "\n";
-	message += tr("Only Advanced Retroshare users should switch off the DHT.");
+	message += tr("It is best to leave it on.");
 	message += "\n\n";
-	message += tr("Go to Settings->Server and change config to \"Public: DHT and Discovery\"");
+	message += tr("To turn it on: Preferences > Network, choose \"Public: DHT & Discovery\".");
 
 	setStatusMessage(MESSAGE_STATUS_CONFIG_ERROR, title, message);
 }
 
 void ConnectProgressDialog::sayDenied()
 {
-	QString title = tr("Peer Denied Connection");
-	QString message = tr("We successfully reached your Friend.");
+	QString title = tr("Your friend refused the connection");
+	QString message = tr("RetroShare reached your friend,");
 	message += "\n";
-	message += tr("but they have not added you as a Friend.");
+	message += tr("but your friend has not added you yet.");
 	message += "\n\n";
-	message += tr("Please contact them to add your Certificate");
+	message += tr("Send them your RetroShare ID and ask them to add it.");
 	message += "\n\n";
-	message += tr("Your Retroshare Node is configured Okay");
+	message += tr("There is nothing to change on your side.");
 
 	setStatusMessage(MESSAGE_STATUS_PEER_ERROR, title, message);
 }
@@ -837,16 +837,16 @@ void ConnectProgressDialog::sayDenied()
 
 void ConnectProgressDialog::sayUdpDenied()
 {
-	QString title = tr("Peer Denied Connection");
-	QString message = tr("We successfully reached your Friend via UDP.");
+	QString title = tr("Your friend refused the connection");
+	QString message = tr("RetroShare reached your friend by UDP,");
 	message += "\n";
-	message += tr("but they have not added you as a Friend.");
+	message += tr("but your friend has not added you yet.");
 	message += "\n\n";
-	message += tr("Please contact them to add your Full Certificate");
+	message += tr("Send them your RetroShare ID and ask them to add it.");
 	message += "\n";
-	message += tr("They need a Certificate + Node for UDP connections to succeed");
+	message += tr("They need the complete ID, with the part about your node.");
 	message += "\n\n";
-	message += tr("Your Retroshare Node is configured Okay");
+	message += tr("There is nothing to change on your side.");
 
 	setStatusMessage(MESSAGE_STATUS_PEER_ERROR, title, message);
 }
@@ -854,12 +854,12 @@ void ConnectProgressDialog::sayUdpDenied()
 
 void ConnectProgressDialog::sayPeerOffline()
 {
-	QString title = tr("Peer Offline");
-	QString message = tr("We Cannot find your Friend.");
+	QString title = tr("Your friend is offline");
+	QString message = tr("RetroShare cannot find your friend.");
 	message += "\n\n";
-	message += tr("They are either offline or their DHT is Off");
+	message += tr("Your friend is offline, or has turned the DHT off.");
 	message += "\n\n";
-	message += tr("Your Retroshare Node is configured Okay");
+	message += tr("There is nothing to change on your side.");
 
 	setStatusMessage(MESSAGE_STATUS_PEER_ERROR, title, message);
 }
@@ -867,18 +867,18 @@ void ConnectProgressDialog::sayPeerOffline()
 
 void ConnectProgressDialog::sayPeerNoDhtConfig()
 {
-	QString title = tr("Peer DHT is Disabled");
-	QString message = tr("Your Friend has configured Retroshare with DHT Disabled.");
+	QString title = tr("Your friend has turned the DHT off");
+	QString message = tr("Your friend uses RetroShare without the DHT.");
 	message += "\n\n";
-	message += tr("You have previously connected to this Friend");
+	message += tr("You have been connected to this friend before.");
 	message += "\n";
-	message += tr("Retroshare has determined that they have DHT switched off");
+	message += tr("RetroShare noticed that the DHT is off on their side.");
 	message += "\n";
-	message += tr("Without the DHT it is hard for Retroshare to locate your friend");
+	message += tr("Without it, RetroShare can hardly find their current address.");
 	message += "\n\n";
-	message += tr("Try importing a fresh Certificate to get up-to-date connection information");
+	message += tr("Ask your friend for a new RetroShare ID and add it: it holds the current address.");
 	message += "\n\n";
-	message += tr("If you continue to get this message, please contact developers");
+	message += tr("If this message keeps coming back, please tell the developers.");
 
 	setStatusMessage(MESSAGE_STATUS_PEER_ERROR, title, message);
 }
@@ -886,12 +886,12 @@ void ConnectProgressDialog::sayPeerNoDhtConfig()
 
 void ConnectProgressDialog::sayInvalidPeer()
 {
-	QString title = tr("Incomplete Friend Details");
-	QString message = tr("You have imported an incomplete Certificate");
+	QString title = tr("Incomplete RetroShare ID");
+	QString message = tr("The RetroShare ID you added is incomplete.");
 	message += "\n\n";
-	message += tr("Retroshare cannot connect without this information");
+	message += tr("RetroShare cannot connect without the missing part.");
 	message += "\n\n";
-	message += tr("Please retry importing the full Certificate");
+	message += tr("Ask your friend for the complete ID and add it again.");
 
 	setStatusMessage(MESSAGE_STATUS_CONFIG_ERROR, title, message);
 }
