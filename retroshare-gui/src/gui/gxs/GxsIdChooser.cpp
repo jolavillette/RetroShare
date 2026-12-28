@@ -67,14 +67,10 @@ GxsIdChooser::GxsIdChooser(QWidget *parent) :
 
 	mDefaultId.clear() ;
 
-	/* Enable sort with own role */
-	QSortFilterProxyModel *proxy = new QSortFilterProxyModel(this);
-	proxy->setSourceModel(model());
-	proxy->setDynamicSortFilter(false);
-	model()->setParent(proxy);
-	setModel(proxy);
-
-	proxy->setSortRole(ROLE_SORT);
+	/* Sort with own role. The combo box's own QStandardItemModel sorts itself: behind a
+	 * proxy model, addItem() stores rows without their text on Qt 6.4. */
+	if (QStandardItemModel *itemModel = qobject_cast<QStandardItemModel*>(model()))
+		itemModel->setSortRole(ROLE_SORT);
 
 	/* Connect signals */
 	connect(this, SIGNAL(currentIndexChanged(int)), this, SLOT(myCurrentIndexChanged(int)));
