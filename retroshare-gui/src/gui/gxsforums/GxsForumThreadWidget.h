@@ -224,6 +224,12 @@ private:
 	unsigned int mNewCount;
 	bool mDisplayBannedText;
 
+	// "Mark all as read/unread" asked while the posts of the forum are loading: applied once they are there.
+	bool mPostsLoading = false;
+	RsGxsGroupId mPendingReadStatusGroupId;
+	bool mPendingReadStatus = false;
+	void applyPendingReadStatus();
+
 	/* Color definitions (for standard see default.qss) */
 	QColor mTextColorRead;
 	QColor mTextColorUnread;
