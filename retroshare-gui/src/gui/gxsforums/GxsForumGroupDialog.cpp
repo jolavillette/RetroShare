@@ -89,7 +89,7 @@ void GxsForumGroupDialog::initUi()
 		break;
 	}
 
-    setUiToolTip(UITYPE_ADD_ADMINS_CHECKBOX,tr("Forum moderators can edit/delete/pinup others posts"));
+    setUiToolTip(UITYPE_ADD_ADMINS_CHECKBOX,tr("Moderators can edit, delete and pin the posts of other people"));
 
 	//setUiText(UITYPE_KEY_SHARE_CHECKBOX, tr("Add Forum Admins"));
     //setUiText(UITYPE_CONTACTS_DOCK, tr("Select Forum Admins"));

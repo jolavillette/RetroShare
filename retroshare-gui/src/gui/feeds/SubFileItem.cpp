@@ -246,7 +246,7 @@ void SubFileItem::updateItemStatic()
 			cancelButton->setEnabled(false);
 
 			progressBar->setValue(0);
-			filename = "[" + tr("EXTRA") + "] " + filename;
+			filename = "[" + tr("Preparing") + "] " + filename;
 
 			break;
 
@@ -257,7 +257,7 @@ void SubFileItem::updateItemStatic()
 			cancelButton->setEnabled(false);
 
 			progressBar->setValue(0);
-			filename = "[" + tr("REMOTE") + "] " + filename + " (" + misc::friendlyUnit(mFileSize) + ")";
+			filename = "[" + tr("Not downloaded") + "] " + filename + " (" + misc::friendlyUnit(mFileSize) + ")";
 
 			break;
 
@@ -265,7 +265,7 @@ void SubFileItem::updateItemStatic()
 			playButton->setEnabled(false);
 			downloadButton->setEnabled(false);
 			cancelButton->setEnabled(true);
-			filename = "[" + tr("DOWNLOAD") + "] " + filename;
+			filename = "[" + tr("Downloading") + "] " + filename;
 
 			break;
 
@@ -275,7 +275,7 @@ void SubFileItem::updateItemStatic()
 			cancelButton->setEnabled(false);
 
 			progressBar->setValue(mFileSize / mDivisor);
-			filename = "[" + tr("LOCAL") + "] " + filename + " (" + misc::friendlyUnit(mFileSize) + ")";
+			filename = "[" + tr("On this computer") + "] " + filename + " (" + misc::friendlyUnit(mFileSize) + ")";
 
 			break;
 
@@ -283,7 +283,7 @@ void SubFileItem::updateItemStatic()
 			playButton->setEnabled(true);
 			downloadButton->setEnabled(false);
 			cancelButton->setEnabled(false);
-			filename = "[" + tr("UPLOAD") + "] " + filename;
+			filename = "[" + tr("Sending") + "] " + filename;
 
 			break;
 	}
