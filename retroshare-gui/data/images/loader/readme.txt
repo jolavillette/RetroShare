@@ -1,2 +1,1 @@
-More at
-http://ajaxload.info/
+Animations made with ajaxload.info
