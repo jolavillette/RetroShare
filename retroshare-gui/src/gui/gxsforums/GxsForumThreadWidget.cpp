@@ -656,6 +656,7 @@ void GxsForumThreadWidget::updateDisplay(bool complete)
             mThreadId.clear();
 
         updateGroupData();
+        mPostsLoading = true;
         mThreadModel->updateForum(groupId());
 
         return;
@@ -1086,6 +1087,8 @@ void GxsForumThreadWidget::blankPost()
 
 void GxsForumThreadWidget::updateForumDescription(bool success)
 {
+    applyPendingReadStatus();   // the group data may come after the posts
+
     if(!success)
     {
         blank();
@@ -1716,7 +1719,30 @@ void GxsForumThreadWidget::markMsgAsUnreadChildren()
 
 void GxsForumThreadWidget::setAllMessagesReadDo(bool read)
 {
-    markMsgAsReadUnread(read, true, true);
+    mPendingReadStatusGroupId = groupId();
+    mPendingReadStatus = read;
+
+    applyPendingReadStatus();
+}
+
+void GxsForumThreadWidget::applyPendingReadStatus()
+{
+    if (mPendingReadStatusGroupId.isNull())
+        return;
+
+    if (mPendingReadStatusGroupId != groupId())     // another forum is shown now
+    {
+        mPendingReadStatusGroupId.clear();
+        return;
+    }
+
+    // Until the forum and its posts are loaded, the model misses the new posts, or holds those of the previous forum.
+    if (mPostsLoading || mDeferredReloadTimer->isActive()
+            || mThreadModel->currentGroupId() != groupId() || mForumGroup.mMeta.mGroupId != groupId())
+        return;
+
+    mPendingReadStatusGroupId.clear();
+    markMsgAsReadUnread(mPendingReadStatus, true, true);
 }
 
 #if QT_VERSION >= QT_VERSION_CHECK(5, 13, 0)
@@ -2306,6 +2332,9 @@ void GxsForumThreadWidget::postForumLoading()
 	//mUpdating = false;
 
 	ui->nextUnreadButton->setEnabled(true);
+
+	mPostsLoading = false;
+	applyPendingReadStatus();
 }
 
 void GxsForumThreadWidget::updateGroupData()

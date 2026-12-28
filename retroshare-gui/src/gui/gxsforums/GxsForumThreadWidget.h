@@ -234,6 +234,12 @@ private:
 	/// refresh the tree once the model filter changed
 	void showFilterResult(const QStringList& lst, uint32_t count);
 
+	// "Mark all as read/unread" asked while the posts of the forum are loading: applied once they are there.
+	bool mPostsLoading = false;
+	RsGxsGroupId mPendingReadStatusGroupId;
+	bool mPendingReadStatus = false;
+	void applyPendingReadStatus();
+
 	/* Color definitions (for standard see default.qss) */
 	QColor mTextColorRead;
 	QColor mTextColorUnread;
