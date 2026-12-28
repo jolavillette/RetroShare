@@ -340,7 +340,6 @@ private slots:
 
     /** Called when user attempts to quit via quit button*/
     void doQuit();
-    void showSimpleUi();
     
     void updateTrayCombine();
 
