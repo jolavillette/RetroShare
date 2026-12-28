@@ -66,6 +66,9 @@ public:
 public slots:
     void updateStatus();
 
+private:
+    void arrangeZones();
+
 private slots:
     // ban list
     void updateSelectedBlackListIP(int row, int, int, int);
