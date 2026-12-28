@@ -705,7 +705,9 @@ QVariant RsGxsForumModel::sortRole(const ForumModelPostEntry& fmpe,int column) c
         							 else
             							return QVariant(QString::number(fmpe.mMostRecentTsInThread)); // we should probably have leading zeroes here
 
-	case COLUMN_THREAD_READ:         return QVariant((bool)IS_MSG_UNREAD(fmpe.mMsgStatus));
+	case COLUMN_THREAD_READ:         // Outside the flat view the replies are below their post: an unread one counts for it.
+                                     return QVariant( IS_MSG_UNREAD(fmpe.mMsgStatus)
+                                                      || (mTreeMode != TREE_MODE_FLAT && (fmpe.mPostFlags & ForumModelPostEntry::FLAG_POST_HAS_UNREAD_CHILDREN)));
     case COLUMN_THREAD_DISTRIBUTION: return decorationRole(fmpe,column);
     case COLUMN_THREAD_AUTHOR:
     {
