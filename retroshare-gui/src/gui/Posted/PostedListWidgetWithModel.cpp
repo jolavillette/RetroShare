@@ -635,12 +635,12 @@ void PostedListWidgetWithModel::showAuthorInPeople()
     QModelIndex index = qobject_cast<QAction*>(QObject::sender())->data().toModelIndex();
 
     if(!index.isValid())
-        return;
+        throw std::runtime_error("No post under mouse!");
 
     RsPostedPost post = index.data(Qt::UserRole).value<RsPostedPost>() ;
 
     if(post.mMeta.mMsgId.isNull())
-        return;
+        throw std::runtime_error("Post has empty MsgId!");
 
     if(post.mMeta.mAuthorId.isNull())
     {
@@ -1103,9 +1103,8 @@ void PostedListWidgetWithModel::markCurrentPostAsRead()
 {
     QModelIndex index = ui->postsTree->selectionModel()->currentIndex();
 
-    // The signal can arrive after the list was loaded again, which drops the current post: nothing to mark then.
     if(!index.isValid())
-        return;
+        throw std::runtime_error("No post under mouse!");
 
     mPostedPostsModel->setMsgReadStatus(index,true);
 }
