@@ -461,6 +461,14 @@ endif()
 
 if(APPLE)
 	set_target_properties(${PROJECT_NAME} PROPERTIES MACOSX_BUNDLE TRUE)
+	# Used by the .mm sources. Qt 6 brings them in, Qt 5 does not.
+	target_link_libraries(${PROJECT_NAME}
+		PRIVATE
+		"-framework AppKit"
+		"-framework Foundation"
+		"-framework CoreFoundation"
+		objc
+	)
 endif()
 
 ################################################################################
