@@ -33,7 +33,7 @@
 [submodule "libretroshare"]
 	path = libretroshare
 	url = https://github.com/jolavillette/libretroshare.git
-	branch = combo
+	branch = bleeding-edge
 [submodule "retroshare-webui"]
 	path = retroshare-webui
 	url = https://github.com/jolavillette/RSNewWebUI.git

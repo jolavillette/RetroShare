@@ -14,8 +14,8 @@ this section instead.**
 ### Sources
 
 ```bash
-git clone -b NewCmakeStack https://github.com/jolavillette/RetroShare.git rs-newcmake
-cd rs-newcmake
+git clone -b bleeding-edge https://github.com/jolavillette/RetroShare.git
+cd RetroShare
 git submodule update --init libretroshare retroshare-webui supportlibs/openpgpsdk supportlibs/rapidjson
 git clone -b feature/retroshare-cmake-targets https://github.com/jolavillette/RetroChess.git plugins/RetroChess
 ```

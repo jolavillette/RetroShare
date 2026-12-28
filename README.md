@@ -13,6 +13,26 @@ RetroShare provides file sharing, chat, messages, forums, channels, boards and m
 [![libretroshare GNU/Linux, Android (via Gitlab CI)](https://gitlab.com/RetroShare/libretroshare/badges/master/pipeline.svg)](https://gitlab.com/RetroShare/libretroshare/-/commits/master)
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/RetroShare/RetroShare)
 
+## Bleeding Edge
+
+This branch, `bleeding-edge`, is RetroShare as published by its developers, plus our own fixes and features. It is the
+source of the Bleeding Edge builds. It is never rewritten: each change is added on top, and the changes made to the
+official version are merged in regularly.
+
+[The list of the commits](https://github.com/jolavillette/RetroShare/commits/bleeding-edge) shows each change with its
+branch, its date and its description. The library has
+[the same branch](https://github.com/jolavillette/libretroshare/commits/bleeding-edge). See also [how to build it](BUILD-cmake.md).
+
+To read or build it:
+
+    git clone -b bleeding-edge https://github.com/jolavillette/RetroShare.git
+    cd RetroShare
+    git submodule update --init libretroshare retroshare-webui supportlibs/openpgpsdk supportlibs/rapidjson
+
+To list only the merged branches on the command line:
+
+    git log --first-parent --oneline
+
 ## Get the source
 
 Clone this repository, enter the directory and then get the submodules with the
