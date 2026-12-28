@@ -612,6 +612,7 @@ void IdEditDialog::createId()
     if(rsIdentity->createIdentity(keyId,params.nickname,params.mImage,!params.isPgpLinked,gpg_password))
     {
 		ui->postButton->setEnabled(false);
+		mGroupId = RsGxsGroupId(keyId);	// read by the callers through groupId()
 
         if(!keyId.isNull())
         {
