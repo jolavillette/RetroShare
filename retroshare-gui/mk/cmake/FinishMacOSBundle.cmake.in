@@ -1,0 +1,197 @@
+## ------------------------------------------------------------------------- ##
+ # mk/cmake/FinishMacOSBundle.cmake.in
+ # This file is part of RetroShare-GUI.
+ #
+ # SPDX-License-Identifier: AGPL-3.0-or-later
+ #
+ # This program is free software: you can redistribute it and/or modify
+ # it under the terms of the GNU Affero General Public License as
+ # published by the Free Software Foundation, either version 3 of the
+ # License, or (at your option) any later version.
+ #
+ # This program is distributed in the hope that it will be useful,
+ # but WITHOUT ANY WARRANTY; without even the implied warranty of
+ # MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ # GNU Affero General Public License for more details.
+ #
+ # You should have received a copy of the GNU Affero General Public License
+ # along with this program.  If not, see <https://www.gnu.org/licenses/>.
+## ------------------------------------------------------------------------- ##
+
+# Install-time script: makes the installed retroshare-gui.app self-contained.
+# Run once everything is installed into the bundle (the program, the other
+# programs of a super-project, libretroshare in Contents/Frameworks, the
+# RetroShare plugins, the data).
+#
+# 1. macdeployqt copies the Qt frameworks, the Qt plugins and every other
+#    library the programs and the RetroShare plugins link (Homebrew's, ...)
+#    into the bundle, and rewrites their install names. Qt's own catalogs,
+#    which it leaves out, are copied after it.
+# 2. Search paths pointing outside the bundle are removed from every binary in
+#    it: the programs keep those of the build tree, and libraries copied from
+#    Homebrew keep Homebrew's.
+# 3. A Qt plugin that needs a library which is not in the bundle is removed.
+#    macdeployqt copies every plugin of the categories the program uses, also
+#    those whose own dependencies it cannot find (with Homebrew, where each Qt
+#    module has its own prefix: the PDF image format and the virtual keyboard,
+#    which need QtPdf and QtVirtualKeyboard). Such a plugin cannot be loaded;
+#    left in, it would be loaded on a machine that has that library and not
+#    on the others. The same lack in any other binary is an error.
+# 4. The bundle is signed again: the libraries copied in step 1 were modified
+#    after they had been signed, and macOS on Apple Silicon refuses to load a
+#    library whose signature does not match.
+
+cmake_minimum_required(VERSION 3.16)
+
+set(app "$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/@RS_MACOS_BUNDLE_DIR@")
+set(exe "${app}/Contents/MacOS/@RS_MACOS_BUNDLE_EXECUTABLE@")
+if(NOT EXISTS "${exe}")
+	message(FATAL_ERROR "no application bundle at ${app}")
+endif()
+
+# macdeployqt handles the bundle's main executable by itself, and what it is
+# told of besides: the other programs, the RetroShare plugins
+file(GLOB programs "${app}/Contents/MacOS/*")
+file(GLOB plugins "${app}/@RS_MACOS_BUNDLE_PLUGIN_SUBDIR@/*.dylib")
+set(macdeployqt_args "${app}" "-libpath=${app}/Contents/Frameworks")
+foreach(binary IN LISTS programs plugins)
+	if(NOT binary STREQUAL exe)
+		list(APPEND macdeployqt_args "-executable=${binary}")
+	endif()
+endforeach()
+
+message(STATUS "macdeployqt: ${app}")
+execute_process(
+	COMMAND "@MACDEPLOYQT_EXECUTABLE@" ${macdeployqt_args}
+	RESULT_VARIABLE result
+	OUTPUT_VARIABLE output
+	ERROR_VARIABLE output
+)
+if(NOT result EQUAL 0)
+	message(FATAL_ERROR "macdeployqt failed (${result}):\n${output}")
+endif()
+
+# Qt's own texts (the buttons of the message boxes, the file dialogs, the
+# wizards...) come from Qt's catalogs, qtbase_<language>.qm. They go in the
+# data directory's translations folder, Contents/Resources/translations, where
+# LanguageSupport looks for them; without them those texts stay in English in
+# every language.
+set(qt_translations_dir "@RS_QT_TRANSLATIONS_DIR@")
+file(GLOB qt_catalogs "${qt_translations_dir}/qtbase_*.qm")
+if(qt_catalogs)
+	file(COPY ${qt_catalogs} DESTINATION "${app}/Contents/Resources/translations")
+	list(LENGTH qt_catalogs count)
+	message(STATUS "${count} Qt catalogs from ${qt_translations_dir} in the bundle")
+else()
+	message(WARNING
+		"no Qt catalog (qtbase_*.qm) in \"${qt_translations_dir}\": Qt's own "
+		"texts will stay in English in every language"
+	)
+endif()
+
+# every binary of the bundle: the programs, the libraries and frameworks copied
+# in, the Qt plugins, the RetroShare plugins
+file(GLOB_RECURSE bundle_files LIST_DIRECTORIES false
+	"${app}/Contents/MacOS/*"
+	"${app}/Contents/Frameworks/*"
+	"${app}/Contents/PlugIns/*"
+	"${app}/@RS_MACOS_BUNDLE_PLUGIN_SUBDIR@/*"
+)
+foreach(binary IN LISTS bundle_files)
+	if(IS_SYMLINK "${binary}")
+		continue()
+	endif()
+	# fails on what is not a binary (a framework's Info.plist, ...)
+	execute_process(COMMAND otool -l "${binary}"
+		RESULT_VARIABLE result
+		OUTPUT_VARIABLE load_commands
+		ERROR_QUIET
+	)
+	if(NOT result EQUAL 0)
+		continue()
+	endif()
+	string(REGEX MATCHALL "path /[^\n]* \\(offset" rpaths "${load_commands}")
+	foreach(rpath IN LISTS rpaths)
+		string(REGEX REPLACE "^path (.*) \\(offset$" "\\1" rpath "${rpath}")
+		message(STATUS "removing the search path ${rpath} from ${binary}")
+		execute_process(
+			COMMAND install_name_tool -delete_rpath "${rpath}" "${binary}"
+			RESULT_VARIABLE result
+		)
+		if(NOT result EQUAL 0)
+			message(FATAL_ERROR "cannot remove the search path ${rpath}")
+		endif()
+	endforeach()
+endforeach()
+
+# What a binary of the bundle loads through @rpath must be in the bundle.
+set(frameworks_dir "${app}/Contents/Frameworks")
+set(qt_plugins_dir "${app}/Contents/PlugIns/")
+foreach(binary IN LISTS bundle_files)
+	if(IS_SYMLINK "${binary}")
+		continue()
+	endif()
+	execute_process(COMMAND otool -L "${binary}"
+		RESULT_VARIABLE result
+		OUTPUT_VARIABLE libraries
+		ERROR_QUIET
+	)
+	if(NOT result EQUAL 0)
+		continue()
+	endif()
+	string(REGEX MATCHALL "\n\t@rpath/[^ ]+" dependencies "${libraries}")
+	foreach(dependency IN LISTS dependencies)
+		string(REGEX REPLACE "^\n\t@rpath/" "" dependency "${dependency}")
+		if(EXISTS "${frameworks_dir}/${dependency}")
+			continue()
+		endif()
+		string(FIND "${binary}" "${qt_plugins_dir}" in_qt_plugins)
+		if(NOT in_qt_plugins EQUAL 0)
+			message(FATAL_ERROR
+				"the bundle is not self-contained: ${binary} needs "
+				"${dependency}, which is not in ${frameworks_dir}"
+			)
+		endif()
+		message(STATUS
+			"removing the Qt plugin ${binary}: it needs ${dependency}, "
+			"which is not in the bundle"
+		)
+		file(REMOVE "${binary}")
+		break()
+	endforeach()
+endforeach()
+
+# plugins.sha1 in Contents/Resources lists the plugins as shipped, after the
+# changes above: libretroshare loads a plugin listed there without asking the
+# user. Written before the signature, which seals it.
+file(GLOB plugins "${app}/@RS_MACOS_BUNDLE_PLUGIN_SUBDIR@/*.dylib")
+if(plugins)
+	set(manifest "")
+	foreach(plugin IN LISTS plugins)
+		file(SHA1 "${plugin}" hash)
+		get_filename_component(name "${plugin}" NAME)
+		string(APPEND manifest "${hash}  ${name}\n")
+	endforeach()
+	file(WRITE "${app}/Contents/Resources/plugins.sha1" "${manifest}")
+	message(STATUS "plugins.sha1 written in the bundle")
+endif()
+
+message(STATUS "codesign (@RS_MACOS_CODESIGN_IDENTITY@): ${app}")
+execute_process(
+	COMMAND codesign --force --deep --sign "@RS_MACOS_CODESIGN_IDENTITY@" "${app}"
+	RESULT_VARIABLE result
+	OUTPUT_VARIABLE output
+	ERROR_VARIABLE output
+)
+if(NOT result EQUAL 0)
+	message(FATAL_ERROR "codesign failed (${result}):\n${output}")
+endif()
+execute_process(
+	COMMAND codesign --verify --deep --strict "${app}"
+	RESULT_VARIABLE result
+	OUTPUT_VARIABLE output
+	ERROR_VARIABLE output
+)
+if(NOT result EQUAL 0)
+	message(FATAL_ERROR "the signed bundle does not verify:\n${output}")
+endif()

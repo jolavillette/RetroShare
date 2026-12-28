@@ -72,7 +72,9 @@
 
 #include <util/argstream.h>
 #include <retroshare/rsinit.h>
+#ifndef RSGUI_QMAKE
 #include "rsguiversion.h"
+#endif
 #include <retroshare/rsplugin.h>
 
 #include "rshare.h"
@@ -505,7 +507,7 @@ static QString withoutVersionTag(QString version)
 /* The GUI reports its OWN version here (RS_GUI_VERSION, injected from the
  * super-project git describe), independent from libretroshare. libretroshare's
  * version is obtained separately through RsInit::libRetroShareVersion(). */
-QString RsApplication::retroshareVersion(bool) { return withoutVersionTag(RS_GUI_HUMAN_READABLE_VERSION); }
+QString RsApplication::retroshareVersion(bool) { return withoutVersionTag(QString(RSGUI_VERSION_FULL)); }
 
 QString RsApplication::libretroshareVersion()
 {

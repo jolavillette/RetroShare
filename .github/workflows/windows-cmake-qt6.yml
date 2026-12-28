@@ -76,26 +76,12 @@ jobs:
             mingw-w64-ucrt-x86_64-bzip2
             mingw-w64-ucrt-x86_64-zlib
 
-      # libretroshare, libbitdht, retroshare-webui and libsam3 track the tip of the
-      # combo branch of their fork (--remote, see .gitmodules), so the build uses the
-      # same combos as the local builds and follows those throwaway branches even
-      # when they are deleted and recreated. The other submodules stay pinned; librnp
+      # Same pinned-commit init as the Ubuntu/macOS CMake CI (no --remote); librnp
       # needs --recursive for its nested src/libsexpp.
-      - name: Init submodules (the four combos track their fork branch tip)
+      - name: Init submodules (pinned commits)
         run: |
-          git submodule update --init \
-            openpgpsdk/
-          git submodule update --init --recursive \
-            supportlibs/librnp
-          git submodule update --init \
-            supportlibs/restbed \
-            supportlibs/udp-discovery-cpp supportlibs/rapidjson
-          git submodule update --init --remote \
-            libretroshare/ libbitdht/ retroshare-webui/ supportlibs/libsam3
+          git submodule update --init libretroshare retroshare-webui
           git --no-pager -C libretroshare log --max-count 1 --oneline
-          git --no-pager -C libbitdht log --max-count 1 --oneline
-          git --no-pager -C retroshare-webui log --max-count 1 --oneline
-          git --no-pager -C supportlibs/libsam3 log --max-count 1 --oneline
 
       # Mirrors windows-cmake.yml (Ninja, shared libretroshare) but with Qt6 and
       # plugins OFF.
@@ -104,14 +90,14 @@ jobs:
           cmake -G Ninja -B Build-cmake -S .
           -DCMAKE_POLICY_VERSION_MINIMUM=3.5
           -DCMAKE_BUILD_TYPE=Release
-          -DRS_LIBRETROSHARE_STATIC=OFF -DRS_LIBRETROSHARE_SHARED=ON
+          -DRS_LIBRETROSHARE_SHARED=ON
           -DRS_RNPLIB=ON -DRS_JSON_API=ON -DRS_WEBUI=ON
           -DRS_GUI=ON -DRS_SERVICE=ON -DRS_FRIENDSERVER=ON
           -DRS_PLUGINS=OFF
           -DRS_USE_I2P_SAM3=ON -DRS_BITDHT=ON -DRS_MINIUPNPC=ON
           -DRS_BRODCAST_DISCOVERY=ON -DRS_SQLCIPHER=ON
-          -DCMAKE_C_FLAGS="-include string.h -include stdint.h"
-          -DCMAKE_CXX_FLAGS="-include cstring -include cstdint -Wno-template-body"
+          -DCMAKE_C_FLAGS="-Wno-deprecated-declarations"
+          -DCMAKE_CXX_FLAGS="-Wno-template-body -Wno-deprecated-declarations"
 
       - name: CMake build
         run: cmake --build Build-cmake -j3

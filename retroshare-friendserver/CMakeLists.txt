@@ -1,116 +1,217 @@
-# CMakeLists.txt for retroshare-friendserver
-#
-# SPDX-License-Identifier: AGPL-3.0-or-later
+## ------------------------------------------------------------------------- ##
+ # CMakeLists.txt
+ # This file is part of RetroShare-service.
+ #
+ # Copyright (C) 2026      David Bears <dbear4q@gmail.com>
+ #
+ # SPDX-License-Identifier: AGPL-3.0-or-later
+ #
+ # This program is free software: you can redistribute it and/or modify
+ # it under the terms of the GNU Affero General Public License as
+ # published by the Free Software Foundation, either version 3 of the
+ # License, or (at your option) any later version.
+ #
+ # This program is distributed in the hope that it will be useful,
+ # but WITHOUT ANY WARRANTY; without even the implied warranty of
+ # MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ # GNU Affero General Public License for more details.
+ #
+ # You should have received a copy of the GNU Affero General Public License
+ # along with this program.  If not, see <https://www.gnu.org/licenses/>.
+## ------------------------------------------------------------------------- ##
 
-cmake_minimum_required (VERSION 3.18.0)
-project(retroshare-friendserver)
+# 3.10: string(PREPEND)
+cmake_minimum_required(VERSION 3.10...4.4)
 
-include(CMakeDependentOption)
+project(retroshare-friendserver
+	# the version of the RetroShare repository this program is part of,
+	# like retroshare-gui
+	VERSION 0.6.7.3
+	LANGUAGES CXX
+)
 
-set(
-	RS_BIN_INSTALL_DIR
-	"${CMAKE_INSTALL_PREFIX}/bin"
-	CACHE PATH
-	"Path where to install retroshare-friendserver compiled binary" )
+set(PROJECT_NAME_PRETTY "RetroShare-FriendServer")
+string(TOLOWER ${PROJECT_NAME} PROJECT_NAME_LOWER)
 
-option(
-	RS_DEVELOPMENT_BUILD
-	"Disable optimization to speed up build, enable verbose build log"
-	OFF )
+
+### options
+set(RS_VERSION_SUFFIX
+	""
+	CACHE STRING
+	"Custom version suffix; useful for downstream packaging."
+)
 
 option(
 	RS_RNPLIB
 	"Enable use RNP lib for PGP"
-	ON )
-
-## Offline build guard. libretroshare falls back to FetchContent (network
-## download at configure time) when its local sources are absent. For
-## offline/distribution builds (e.g. a Debian source package) that fallback must
-## be a hard error: it would silently build against an unpinned upstream tip.
-option(
-	RS_FETCH_MISSING_DEPS
-	"Allow downloading missing dependencies at configure time via FetchContent. Turn OFF for offline/distribution builds: a missing dependency then stops the configure with an explicit error instead of a silent network download." ON )
-
-macro(rs_fetch_fallback_guard RS_FFG_DEP_NAME)
-	if(RS_FETCH_MISSING_DEPS)
-		message(STATUS "${RS_FFG_DEP_NAME} not found locally, downloading it via FetchContent (pass -DRS_FETCH_MISSING_DEPS=OFF to make this an error)")
-	else()
-		message(FATAL_ERROR "${RS_FFG_DEP_NAME} not found locally and RS_FETCH_MISSING_DEPS is OFF: refusing to download it at configure time. Provide its sources (git submodule / complete source tarball) or the system library." )
-	endif()
-endmacro()
-
-# NOTE: ZLIB, BZip2 and OpenSSL are NOT direct dependencies of the friendserver.
-# They are only used through libretroshare and are propagated transitively by the
-# "retroshare" target's link interface, so they are intentionally not searched or
-# linked here.
-# Git is optional: it is only used to stamp versions (git describe, with a
-# Source_Version file fallback for source tarballs) and by the FetchContent
-# network fallbacks, which are guarded by RS_FETCH_MISSING_DEPS.
-find_package(Git)
-
-if(RS_DEVELOPMENT_BUILD)
-	set(CMAKE_VERBOSE_MAKEFILE ON)
-	set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
-endif(RS_DEVELOPMENT_BUILD)
-
-# Sources
-set(FRIENDSERVER_SOURCES
-	src/retroshare-friendserver.cc
-	src/friendserver.cc
-	src/network.cc
+	ON
 )
 
-add_executable(${PROJECT_NAME} ${FRIENDSERVER_SOURCES})
-set_target_properties(${PROJECT_NAME} PROPERTIES CXX_STANDARD 17)
-target_compile_options(${PROJECT_NAME} PRIVATE -Wno-deprecated-declarations)
+
+### dependencies
+list(APPEND CMAKE_MODULE_PATH
+	${PROJECT_SOURCE_DIR}/mk/cmake
+	${PROJECT_SOURCE_DIR}/mk/cmake/fetch_provider_packages
+)
+set(CMAKE_FIND_PACKAGE_PREFER_CONFIG TRUE)
+find_package(RetroShare REQUIRED)
 
 
-# Find libretroshare.
-# The "retroshare" target may already exist when the friendserver is configured
-# as part of the top-level RetroShare build (libretroshare added once via
-# add_subdirectory). Guarding with NOT TARGET avoids adding the same subdirectory
-# twice (which is a hard CMake error). When built standalone the target does not
-# exist yet, so we add the local checkout or fetch libretroshare here.
-if(NOT TARGET retroshare)
-	set(LIBRETROSHARE_DEVEL_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../libretroshare/")
-	if(EXISTS "${LIBRETROSHARE_DEVEL_DIR}/CMakeLists.txt" )
-		message(STATUS "libretroshare source found at ${LIBRETROSHARE_DEVEL_DIR} using it" )
-		add_subdirectory("${LIBRETROSHARE_DEVEL_DIR}" "${CMAKE_BINARY_DIR}/libretroshare" )
+### build configurations
+get_property(BUILD_TYPES CACHE CMAKE_BUILD_TYPE PROPERTY STRINGS)
+list(APPEND BUILD_TYPES
+	Release MinSizeRel RelWithDebInfo Debug BetaTest DebugO2 None
+)
+list(REMOVE_DUPLICATES BUILD_TYPES)
+set_property(CACHE CMAKE_BUILD_TYPE PROPERTY STRINGS ${BUILD_TYPES})
+string(TOUPPER "${BUILD_TYPES}" BUILD_TYPES_UPPER)
+string(TOUPPER "${CMAKE_BUILD_TYPE}" BUILD_TYPE_UPPER)
+if(NOT CMAKE_BUILD_TYPE)
+	set(CMAKE_BUILD_TYPE RelWithDebInfo)
+	message(STATUS "No build type specified; defaulting to ${CMAKE_BUILD_TYPE}.")
+elseif(NOT BUILD_TYPE_UPPER IN_LIST BUILD_TYPES_UPPER)
+	message(FATAL_ERROR "Unrecognized build type: ${CMAKE_BUILD_TYPE}.")
+endif()
+foreach(lang C CXX)
+	string(APPEND CMAKE_${lang}_FLAGS_RELEASE        " -O3 -w -DNDEBUG")
+	string(APPEND CMAKE_${lang}_FLAGS_MINSIZEREL     " -Os -w -DNDEBUG")
+	string(APPEND CMAKE_${lang}_FLAGS_RELWITHDEBINFO " -O3 -g -DNDEBUG")
+	string(APPEND CMAKE_${lang}_FLAGS_DEBUG          " -O0 -g -UNDEBUG")
+	string(APPEND CMAKE_${lang}_FLAGS_BETATEST       " -O3 -g -UNDEBUG -w")
+	string(APPEND CMAKE_${lang}_FLAGS_DEBUGO2        " -O2 -g -UNDEBUG")
+	string(APPEND CMAKE_${lang}_FLAGS_NONE           "")
+endforeach()
+set(DEV_BUILD_TYPES RELWITHDEBINFO DEBUG DEBUGO2)
+set(VERSION_RELEASE "")
+set(VERSION_MINSIZEREL "")
+set(VERSION_RELWITHDEBINFO "debinfo")
+set(VERSION_BETATEST "beta")
+set(VERSION_DEBUG "debug")
+set(VERSION_DEBUGOPT "debug")
+set(VERSION_NONE "")
+
+
+### version
+if(NOT PROJECT_VERSION)
+	message(SEND_ERROR "${PROJECT_NAME_PRETTY} version seems to be missing!")
+endif()
+if(DEFINED RS_VERSION_SUFFIX AND NOT (RS_VERSION_SUFFIX STREQUAL ""))
+	set(PROJECT_VERSION_FULL "${PROJECT_VERSION}-${RS_VERSION_SUFFIX}")
+else()
+	# A source tarball of the super-project (build_scripts/make-source-tarball.sh)
+	# carries the output of git describe in ../Source_Version: read it first, the
+	# tarball may be unpacked inside another git repository (git-buildpackage).
+	if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../Source_Version")
+		file(READ "${CMAKE_CURRENT_SOURCE_DIR}/../Source_Version" PROJECT_VERSION_FULL)
+		string(STRIP "${PROJECT_VERSION_FULL}" PROJECT_VERSION_FULL)
 	else()
-		include(FetchContent)
-		rs_fetch_fallback_guard(libretroshare)
-		FetchContent_Declare(
-			libretroshare
-			GIT_REPOSITORY "https://github.com/RetroShare/libretroshare.git"
-			GIT_TAG "origin/master"
-			GIT_SHALLOW TRUE
-			GIT_PROGRESS TRUE
-			TIMEOUT 10
-		)
-		FetchContent_MakeAvailable(libretroshare)
+		include(GetGitRevisionDescription)
+		git_describe_working_tree(PROJECT_VERSION_FULL --dirty --match "v*.*.*")
+	endif()
+	# no test for ${PROJECT_SOURCE_DIR}/.git: this directory is inside the
+	# RetroShare repository, whose tags git describe reads from here
+	if(PROJECT_VERSION_FULL)
+		string(SUBSTRING ${PROJECT_VERSION_FULL} 1 -1 PROJECT_VERSION_FULL)
+		string(FIND ${PROJECT_VERSION_FULL}- ${PROJECT_VERSION}- pos)
+		if(NOT pos EQUAL 0)
+			message(WARNING "${PROJECT_NAME_PRETTY} version mismatch!"
+				" Declared version is ${PROJECT_VERSION},"
+				" but git describe returned ${PROJECT_VERSION_FULL}."
+			)
+			string(PREPEND PROJECT_VERSION *)
+			string(PREPEND PROJECT_VERSION_FULL *)
+		endif()
+	else()
+		set(PROJECT_VERSION_FULL "${PROJECT_VERSION}-unknown")
+	endif()
+	if(VERSION_${BUILD_TYPE_UPPER})
+		string(APPEND PROJECT_VERSION_FULL "-${VERSION_${BUILD_TYPE_UPPER}}")
 	endif()
 endif()
+message(STATUS "${PROJECT_NAME_PRETTY} version: ${PROJECT_VERSION_FULL}")
 
-# Include directories
-target_include_directories(${PROJECT_NAME} PRIVATE
+
+### globals
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+
+### target
+add_executable(${PROJECT_NAME}
+	src/retroshare-friendserver.cc
+	src/friendserver.h
+	src/friendserver.cc
+	src/network.h
+	src/network.cc
+)
+target_link_libraries(${PROJECT_NAME}
+	PRIVATE
+	retroshare::retroshare
+)
+target_include_directories(${PROJECT_NAME}
+	PRIVATE
 	"${CMAKE_CURRENT_SOURCE_DIR}/src"
 )
 
-# Link libraries.
-# OpenSSL must be linked here: friendserver.cc includes libretroshare public
-# headers whose inline functions call the OpenSSL EVP API (e.g. EVP_DigestUpdate),
-# so those symbols end up referenced in this target's objects. libretroshare links
-# OpenSSL PRIVATE (and is built shared on Windows), so it does NOT propagate those
-# symbols to consumers, hence the friendserver has to link OpenSSL itself.
-find_package(OpenSSL REQUIRED)
-target_link_libraries(${PROJECT_NAME} PRIVATE retroshare OpenSSL::SSL OpenSSL::Crypto)
 
+### platforms
 if(WIN32)
-	# The friendserver uses the Winsock API directly (src/network.cc:
-	# socket/bind/listen/accept/setsockopt/...), so it links ws2_32 explicitly
-	# ("link what you use"). winmm and iphlpapi are already exported PUBLIC by
-	# libretroshare, and mswsock is not used here, so none of those are linked.
 	target_link_libraries(${PROJECT_NAME} PRIVATE ws2_32)
+	# the program's icon in Explorer and the taskbar: the GUI's
+	target_sources(${PROJECT_NAME} PRIVATE src/retroshare-friendserver_win.rc)
+	target_include_directories(${PROJECT_NAME}
+		PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../retroshare-gui/data/images/logo"
+	)
+	# The version information of the program (its .rc): the numbers of the
+	# project version, and as text the version the About page shows,
+	# <commits>-g<commit> when git describe gave one. Written at configure
+	# time; windres gives Ninja no header dependencies, hence OBJECT_DEPENDS.
+	set(rs_rc_version "${PROJECT_VERSION_FULL}")
+	if(rs_rc_version MATCHES "-([0-9]+-g[0-9a-f]+)")
+		set(rs_rc_version "${CMAKE_MATCH_1}")
+	endif()
+	set(rs_rc_tweak "${PROJECT_VERSION_TWEAK}")
+	if(NOT rs_rc_tweak)
+		set(rs_rc_tweak 0)
+	endif()
+	configure_file(src/retroshare-friendserver_rc_version.h.in
+		"${CMAKE_CURRENT_BINARY_DIR}/retroshare-friendserver_rc_version.h" @ONLY
+	)
+	target_include_directories(${PROJECT_NAME}
+		PRIVATE "${CMAKE_CURRENT_BINARY_DIR}"
+	)
+	if(NOT CMAKE_VERSION VERSION_LESS 3.18)
+		set_source_files_properties(src/retroshare-friendserver_win.rc
+			TARGET_DIRECTORY ${PROJECT_NAME}
+			PROPERTIES OBJECT_DEPENDS
+				"${CMAKE_CURRENT_BINARY_DIR}/retroshare-friendserver_rc_version.h"
+		)
+	endif()
 endif()
 
-install(TARGETS ${PROJECT_NAME} DESTINATION ${RS_BIN_INSTALL_DIR})
+
+## install
+include(GNUInstallDirs)
+
+# macOS, built with the GUI: the program is installed inside the application
+# bundle, next to the GUI's executable. There it shares the bundle's libraries
+# and finds the data where the engine looks for it on macOS, in the bundle's
+# Contents/Resources.
+set(rs_program_install_dir "${CMAKE_INSTALL_BINDIR}")
+if(APPLE)
+	get_property(rs_macos_bundle_dir GLOBAL PROPERTY RS_MACOS_BUNDLE_DIR)
+	if(rs_macos_bundle_dir)
+		set(rs_program_install_dir "${rs_macos_bundle_dir}/Contents/MacOS")
+	endif()
+endif()
+
+# A shared libretroshare built in the same build is installed with this
+# program: let the installed executable find it from where it is.
+if(COMMAND retroshare_install_rpath)
+	retroshare_install_rpath(${PROJECT_NAME} "${rs_program_install_dir}")
+endif()
+
+install(TARGETS ${PROJECT_NAME}
+	DESTINATION ${rs_program_install_dir}
+	COMPONENT retroshare-friendserver
+)
