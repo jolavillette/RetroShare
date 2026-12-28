@@ -28,6 +28,8 @@
 #include "gui/common/FilesDefs.h"
 #include "gui/Posted/PhotoView.h"
 #include "gui/Posted/BoardPostImageHelper.h"
+#include "gui/Posted/PostedDialog.h"
+#include "gui/MainWindow.h"
 #include "rshare.h"
 #include "BoardsPostItem.h"
 #include "ui_BoardsPostItem.h"
@@ -156,9 +158,9 @@ void BoardsPostItem::setup()
     //connect(ui->unsubscribeButton, SIGNAL(clicked()), this, SLOT(unsubscribeChannel()));
 
     //connect(ui->downloadButton, SIGNAL(clicked()), this, SLOT(download()));
-	// HACK FOR NOW.
-    ui->commentButton->hide();// hidden until properly enabled.
-//	connect(ui->commentButton, SIGNAL(clicked()), this, SLOT(loadComments()));
+    ui->commentButton->setToolTip(tr("Show the comments"));
+    ui->commentButton->hide();	// shown by fill(), once the post is loaded
+	connect(ui->commentButton, SIGNAL(clicked()), this, SLOT(loadComments()));
 
     //connect(ui->playButton, SIGNAL(clicked()), this, SLOT(play(void)));
     //connect(ui->editButton, SIGNAL(clicked()), this, SLOT(edit(void)));
@@ -375,19 +377,7 @@ void BoardsPostItem::fill()
         mCloseOnRead = true;
 	
 	// differences between Feed or Top of Comment.
-    if(mFeedHolder)
-    {
-        if (mIsHome) {
-            ui->commentButton->show();
-        } else if (ui->commentButton->icon().isNull()){
-            //Icon is seted if a comment received.
-            ui->commentButton->hide();
-        }
-    }
-    else
-    {
-        ui->commentButton->hide();
-    }
+    ui->commentButton->setVisible(mFeedHolder != nullptr);
 
 	// disable voting buttons - if they have already voted.
 	/*if (post.mMeta.mMsgStatus & GXS_SERV::GXS_MSG_STATUS_VOTE_MASK)
@@ -409,6 +399,17 @@ void BoardsPostItem::fill()
 QString BoardsPostItem::messageName()
 {
 	return QString::fromUtf8(mPost.mMeta.mMsgName.c_str());
+}
+
+void BoardsPostItem::loadComments()
+{
+	PostedDialog *postedDialog = dynamic_cast<PostedDialog*>(MainWindow::getPage(MainWindow::Posted));
+
+	if (!postedDialog)
+		return;
+
+	MainWindow::showWindow(MainWindow::Posted);
+	postedDialog->showComments(groupId(), messageVersions(), messageId(), messageName());
 }
 
 void BoardsPostItem::viewPicture()
