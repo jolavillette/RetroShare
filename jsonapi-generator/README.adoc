@@ -6,5 +6,4 @@
 JSON API generator is now part of `libretroshare` look under `src/jsonapi/`
 directory in `libretroshare` repository.
 
-This directory and all it's content is kept as is only for retro-compatibility
-with the old, deprecated `qmake` build system.
+This directory is kept for compatibility only.

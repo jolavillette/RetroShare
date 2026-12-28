@@ -1,7 +1,7 @@
 # Building RetroShare AppImages (Linux)
 
 Two ways to produce a RetroShare GUI AppImage. Both **package the CMake build**
-(never qmake) with `linuxdeploy` — they differ only in *where* the binary is
+with `linuxdeploy` — they differ only in *where* the binary is
 compiled, which fixes the glibc floor of the result.
 
 | Script | Compiles? | Needs a local CMake build first? | Result runs on |
@@ -45,10 +45,9 @@ It downloads `linuxdeploy` + `linuxdeploy-plugin-qt` into
 Qt + libs.
 
 **Qt5 or Qt6:** the script reads the Qt major from the compiled binary and picks
-the matching `qmake` automatically (`qmake6` for a Qt6 build, `qmake`/`qmake-qt5`
-for Qt5), and aborts early on a qmake/binary Qt mismatch. So to ship a Qt6
-AppImage, just compile the GUI against Qt6 — no script change. Override the
-choice with `QMAKE=/path/to/qmake` if needed.
+the matching Qt automatically, and aborts early when the Qt tools and the binary
+do not have the same version. So to ship a Qt6
+AppImage, just compile the GUI against Qt6 — no script change.
 
 ---
 
