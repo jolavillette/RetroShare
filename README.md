@@ -59,6 +59,6 @@ licence texts are in [LICENSES](LICENSES).
 
 ## Credits
 
-RetroShare was founded by drbob in 2006 and is developed by Cyril Soler and the
+RetroShare was founded by [drbob](https://github.com/drbob) in 2006 and is developed by [Cyril Soler](https://github.com/csoler) and the
 RetroShare contributors. The CMake build of this branch comes from the work of
-David Bears.
+[David Bears](https://github.com/dbear496).
