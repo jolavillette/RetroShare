@@ -31,6 +31,9 @@ commits this tree is built and tested with, and the build breaks.
 the dependencies to install, the build commands, the packages (AppImage,
 `.dmg`, zip) and how to run what you built. The build system is CMake.
 
+The Android and iOS app is built from
+[retroshare-mobile](https://github.com/jolavillette/retroshare-mobile/tree/combo#build).
+
 The programs are `retroshare-gui`, the desktop application, and
 `retroshare-service`, a node without interface driven through its JSON API.
 On macOS the application is `RetroShare.app`.
@@ -41,6 +44,7 @@ On macOS the application is `RetroShare.app`.
 |---|---|
 | [jolavillette/RetroShare](https://github.com/jolavillette/RetroShare/tree/bleeding-edge) | this repository: desktop application, service, plugins, build |
 | [jolavillette/libretroshare](https://github.com/jolavillette/libretroshare/tree/bleeding-edge) | the core library: network, encryption, every service |
+| [jolavillette/retroshare-mobile](https://github.com/jolavillette/retroshare-mobile/tree/combo) | the mobile app, Android and iOS |
 | [jolavillette/RSNewWebUI](https://github.com/jolavillette/RSNewWebUI) | the web interface |
 
 The other dependencies are submodules or are downloaded at configure time,

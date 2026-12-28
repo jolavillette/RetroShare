@@ -1,9 +1,11 @@
-# RetroShare Bleeding Edge — building from source (Linux / macOS / Windows)
+# RetroShare Bleeding Edge — building from source (Linux / macOS / Windows / Android / iOS)
 
 This guide is for the branch `bleeding-edge`. RetroShare is built with CMake: one configure for the whole super-project, a
 shared libretroshare used by the programs and the plugins, and a
 self-contained package per system. Built and tested with Qt6 on Ubuntu 24.04
 and 26.04, macOS 15 (Homebrew, Apple Silicon) and Windows 10 (MSYS2 UCRT64).
+
+The mobile app is in its own repository, see [Android and iOS](#android-and-ios).
 
 Install the tools and dependencies first: they include git, which you need to
 get the sources.
@@ -190,6 +192,21 @@ BUILD_DIR=Build bash build_scripts/Windows-msys2/deploy-windows.sh
 `C:\Program Files\RetroShare` with its own entry in the list of installed
 programs. A portable copy keeps its profiles in its `Data` folder. `cpack -G ZIP`
 in `Build/` makes a plain `.zip` of the same programs instead.
+
+## Android and iOS
+
+The mobile app is
+[jolavillette/retroshare-mobile](https://github.com/jolavillette/retroshare-mobile/tree/combo),
+branch `combo`. It runs the libretroshare of `bleeding-edge` inside the app. Its
+README has every command, from the dependencies to the installed app:
+
+- [Android](https://github.com/jolavillette/retroshare-mobile/blob/combo/README.md#android):
+  libretroshare as an Android archive (AAR), then the APK with Flutter. On Linux,
+  or WSL 2 on Windows; arm64 phones, Android 9 or later.
+- [iOS](https://github.com/jolavillette/retroshare-mobile/blob/combo/README.md#ios):
+  libretroshare as a static library (`misc/iOS/build-ios-core.sh`), then the app
+  with Flutter. On a Mac with Apple silicon and Xcode; it runs in the iOS
+  simulator, there is no iPhone build yet.
 
 ## Profiles
 
