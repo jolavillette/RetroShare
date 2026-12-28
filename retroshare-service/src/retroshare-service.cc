@@ -165,12 +165,11 @@ public:
 #endif // def RS_SERVICE_TERMINAL_LOGIN
 
 static std::atomic<bool> keepRunning(true);
-static int receivedSignal = 0;
+static volatile sig_atomic_t receivedSignal = 0;
 
 void signalHandler(int signal)
 {
-	if(RsControl::instance()->isReady())
-		RsControl::instance()->rsGlobalShutDown();
+	// Only flags: the shutdown allocates memory and takes locks, which can hang inside a signal handler.
 	receivedSignal = signal;
 	keepRunning = false;
 }
@@ -754,6 +753,9 @@ int main(int argc, char* argv[])
 
 	while(keepRunning)
 		std::this_thread::sleep_for(std::chrono::milliseconds(500));
+
+	if(receivedSignal && rsControl->isReady())
+		rsControl->rsGlobalShutDown();
 
 	return 0;
 }
