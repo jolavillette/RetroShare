@@ -1066,7 +1066,7 @@ You can connect to Hidden Nodes, even if you are running a standard Node, so why
                   <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;This led turns green only if you launch an active test using the above button. &lt;/p&gt;&lt;p&gt;When it does, it means that your hidden node can be reached from anywhere, using the Tor (resp. I2P) &lt;/p&gt;&lt;p&gt;network. Congratulations!&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
                  </property>
                  <property name="text">
-                  <string>incoming  ok</string>
+                  <string/>
                  </property>
                 </widget>
                </item>
