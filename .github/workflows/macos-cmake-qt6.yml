@@ -21,7 +21,7 @@ on:
     - '**/*.md'
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref }}
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
 
 permissions:
@@ -50,13 +50,13 @@ jobs:
     - name: Install Homebrew dependencies
       run: >
         brew install
-        ninja qt openssl@3 botan@2 sqlcipher miniupnpc
+        ninja qt openssl@3 botan sqlcipher miniupnpc
         json-c asio speex speexdsp ffmpeg
         libxml2 libxslt bzip2 zlib doxygen
 
     # Mirrors the validated local macOS command: harvest every Homebrew opt/*
     # include/lib dir into the compiler/linker flags, and additionally expose them
-    # to find_package() via CMAKE_PREFIX_PATH (needed for keg-only botan@2…).
+    # to find_package() via CMAKE_PREFIX_PATH (needed for keg-only openssl@3…).
     - name: CMake configure
       run: |
         HB="$(brew --prefix)"
