@@ -24,6 +24,7 @@
 
 #include "UserNotify.h"
 #include "rshare.h"
+#include "gui/chat/ChatTiming.h"
 #include "gui/settings/rsharesettings.h"
 
 UserNotify::UserNotify(QObject *parent)
@@ -157,7 +158,11 @@ void UserNotify::startUpdate()
 
 void UserNotify::update()
 {
+	// Logged with the room message that called it, or alone at 100 ms or more
+	ChatTiming timing("user notify", 0);
 	unsigned int count = getNewCount();
+	timing.note("count " + std::to_string(count));
+	timing.lap("count");
 
 	if (mMainAction) {
 		mMainAction->setIcon(getMainIcon(count > 0));
@@ -177,6 +182,7 @@ void UserNotify::update()
 		font.setBold(count > 0);
 		mMainAction->setFont(font);
 	}
+	timing.lap("main action");
 
 	if (mListItem) {
 		mListItem->setIcon(getMainIcon(count > 0));
@@ -186,6 +192,7 @@ void UserNotify::update()
 		font.setBold(count > 0);
 		mListItem->setFont(font);
 	}
+	timing.lap("list item");
 	if (mMainToolButton) {
 		mMainToolButton->setStyleSheet((count > 0) ? "QToolButton { color: #E21D3A; }" : "");
 
@@ -202,6 +209,7 @@ void UserNotify::update()
 			mTrayIcon->hide();
 		}
 	}
+	timing.lap("tool button and tray icon"); // the tray icon tooltip waits for explorer.exe on Windows
 
 	if (mNotifyIcon) {
 		mNotifyIcon->setData(count);
@@ -212,6 +220,7 @@ void UserNotify::update()
 			mNotifyIcon->setVisible(false);
 		}
 	}
+	timing.lap("notify icon");
 
 	if (mNewCount != count) {
 		emit countChanged();
