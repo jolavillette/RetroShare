@@ -206,7 +206,6 @@
          <widget class="RSComboBox" name="minimumFontSize">
           <property name="font">
            <font>
-            <family>MS Sans Serif</family>
             <pointsize>10</pointsize>
            </font>
           </property>
