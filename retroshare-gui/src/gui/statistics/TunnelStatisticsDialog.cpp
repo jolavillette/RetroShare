@@ -193,7 +193,15 @@ void TunnelStatisticsDialog::updateTunnels()
         tunnelItem->setData(COLUMN_TUNNELID,          Qt::DisplayRole, QString::fromStdString(tunnel_infos[i].tunnel_id.toStdString()));
         tunnelItem->setData(COLUMN_FROM,              Qt::DisplayRole, QString::fromStdString(tunnel_infos[i].source_gxs_id.toStdString())+ " (" + srcName + ")");
         tunnelItem->setData(COLUMN_DESTINATION,       Qt::DisplayRole, QString::fromStdString(tunnel_infos[i].destination_gxs_id.toStdString()) + " (" + dstName + ")");
-        tunnelItem->setData(COLUMN_STATUS,            Qt::DisplayRole, QString::number(tunnel_infos[i].tunnel_status));
+        QString status;
+        switch(tunnel_infos[i].tunnel_status)
+        {
+        case RsGxsTunnelService::RS_GXS_TUNNEL_STATUS_TUNNEL_DN:     status = tr("Tunnel down"); break;
+        case RsGxsTunnelService::RS_GXS_TUNNEL_STATUS_CAN_TALK:     status = tr("Open"); break;
+        case RsGxsTunnelService::RS_GXS_TUNNEL_STATUS_REMOTELY_CLOSED: status = tr("Closed by the other end"); break;
+        default:                                   status = tr("Unknown"); break;
+        }
+        tunnelItem->setData(COLUMN_STATUS,            Qt::DisplayRole, status);
         tunnelItem->setData(COLUMN_TOTALSENT,         Qt::DisplayRole, misc::friendlyUnit(tunnel_infos[i].total_size_sent ));
         tunnelItem->setData(COLUMN_TOTALRECEIVED,     Qt::DisplayRole, misc::friendlyUnit(tunnel_infos[i].total_size_received));
 
