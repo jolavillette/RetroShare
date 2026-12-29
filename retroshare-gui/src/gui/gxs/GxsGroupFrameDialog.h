@@ -238,6 +238,15 @@ protected:
     // the whole file on the GUI thread.
     void saveServiceStatistics();
 
+    // The groups that had unread posts at the last exit. They stand for the groups not counted yet.
+    void loadSavedGroupStatistics();
+    void checkAllGroupsCounted();
+
+    std::map<RsGxsGroupId,GxsGroupStatistic> mSavedGroupStats;
+    bool mSavedCountsPerGroup = false;	// false at the first start with this list: only the totals were saved
+    bool mAllGroupsAsked = false;
+    bool mAllGroupsCounted = false;
+
     mutable GxsServiceStatistic mServiceStatsToSave;
     mutable bool mServiceStatsSavePending;
     bool mShouldUpdateGroupStatistics;
@@ -288,6 +297,7 @@ private:
 
     // Group statistics asked by updateGroupStatisticsReal(): one job at a time
     void startGroupStatisticsJob();
+    void groupStatisticsCounted(const std::vector<std::pair<RsGxsGroupId,GxsGroupStatistic> >& allStats,bool lastOnes);
     std::set<RsGxsGroupId> mStatsJobPending; // asked while a job runs
     bool mStatsJobRunning = false;
 };
