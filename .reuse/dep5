@@ -1131,10 +1131,8 @@ Files: retroshare-gui/data/icons/aol.png
        retroshare-gui/data/icons/filetype/picture.svg
        retroshare-gui/data/icons/global_switch_off_128.png
        retroshare-gui/data/icons/global_switch_on_128.png
-       retroshare-gui/data/icons/gmail.png
        retroshare-gui/data/icons/i2p-128.png
        retroshare-gui/data/icons/no-tor.png
-       retroshare-gui/data/icons/outlook.png
        retroshare-gui/data/icons/png/chats-private.png
        retroshare-gui/data/icons/png/chats-signed.png
        retroshare-gui/data/icons/png/chats.png
@@ -1156,8 +1154,6 @@ Files: retroshare-gui/data/icons/aol.png
        retroshare-gui/data/icons/tor-logo.png
        retroshare-gui/data/icons/tor-on.png
        retroshare-gui/data/icons/tor-stopping.png
-       retroshare-gui/data/icons/yahoo.png
-       retroshare-gui/data/icons/yandex.png
        retroshare-gui/data/images/SimpleText.png
        retroshare-gui/data/images/SmileyText.png
        retroshare-gui/data/images/avatarstatus-bg-116.png
