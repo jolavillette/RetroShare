@@ -21,12 +21,11 @@
 #include "GxsCreateCommentDialog.h"
 #include "ui_GxsCreateCommentDialog.h"
 #include "util/HandleRichText.h"
+#include "util/GxsMessageSize.h"
 
 #include <QPushButton>
 #include <QMessageBox>
 #include <iostream>
-
-static const uint32_t MAX_ALLOWED_GXS_MESSAGE_SIZE = 199000;
 
 GxsCreateCommentDialog::GxsCreateCommentDialog(RsGxsCommentService *service,  const RsGxsGrpMsgIdPair &parentId, const RsGxsMessageId& threadId, const RsGxsId& default_author,QWidget *parent) :
 	QDialog(parent),
@@ -99,7 +98,12 @@ void GxsCreateCommentDialog::createComment()
 		return;
 	}
 
-	mCommentService->createComment(comment);
+	if(!mCommentService->createComment(comment))
+	{
+		QMessageBox::warning(this, tr("RetroShare"), tr("This comment could not be published. Check that it does not show before you try again."), QMessageBox::Ok);
+		return;
+	}
+
 	close();
 }
 
@@ -108,18 +112,8 @@ GxsCreateCommentDialog::~GxsCreateCommentDialog()
 	delete ui;
 }
 
-void GxsCreateCommentDialog::checkLength(){
-	QString text;
-	RsHtml::optimizeHtml(ui->commentTextEdit, text);
-	std::wstring msg = text.toStdWString();
-	int charRemains = MAX_ALLOWED_GXS_MESSAGE_SIZE - msg.length();
-	if(charRemains >= 0) {
-		text = tr("%1 characters left.").arg(charRemains);
-		ui->info_Label->setStyleSheet("QLabel#info_Label { }");
-	}else{
-		text = tr("This message is too long by %1 characters.").arg((0-charRemains));
-		ui->info_Label->setStyleSheet("QLabel#info_Label {color: red; font: bold; }");
-	}
-	ui->postButton->setEnabled(charRemains>=0);
-	ui->info_Label->setText(text);
+void GxsCreateCommentDialog::checkLength()
+{
+	// The comment is sent as plain text
+	ui->postButton->setEnabled(GxsMessageSize::showRoomLeft(GxsMessageSize::textSize(ui->commentTextEdit->toPlainText()), ui->info_Label));
 }

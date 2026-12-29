@@ -21,6 +21,7 @@
 #ifndef _RICHTEXTEDIT_H_
 #define _RICHTEXTEDIT_H_
 
+#include <functional>
 #include <QPointer>
 #include "ui_RichTextEdit.h"
 #include "util/FontSizeHandler.h"
@@ -39,7 +40,16 @@ class RichTextEdit : public QWidget, protected Ui::RichTextEdit {
     QTextCursor    textCursor() const { return f_textedit->textCursor(); }
     void           setTextCursor(const QTextCursor& cursor) { f_textedit->setTextCursor(cursor); }
 
+    /// Gives the size of what is sent beside the text (picture, link, files), asked for once a second.
+    void setOtherSizeFunction(const std::function<int()>& function) { m_otherSizeFunction = function; }
+
+    /// The message is sent without any text when nothing is written.
+    void setEmptyTextNotSent() { m_emptyTextNotSent = true; }
+
+    bool isSizeOk() const { return m_sizeOk; }
+
 signals:
+    /// Sent when the message gets too big, or small enough again.
     void textSizeOk(bool);
 
   public slots:
@@ -70,6 +80,7 @@ signals:
     void insertImage();
     void textSource();
     void checkLength();
+    void checkOtherSize();
 
   protected:
     void mergeFormatOnWordOrSelection(const QTextCharFormat &format);
@@ -96,6 +107,14 @@ signals:
     QPointer<QTextList> m_lastBlockList;
 
 private:
+    void showSize();
+
+    std::function<int()> m_otherSizeFunction;
+    int m_textSize = 0;
+    int m_otherSize = 0;
+    bool m_emptyTextNotSent = false;
+    bool m_sizeOk = true;
+
     MessageFontSizeHandler mMessageFontSizeHandler;
 };
 
