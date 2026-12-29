@@ -1118,8 +1118,7 @@ Copyright: 2013, Panayiotis Lipiridis
 License: MIT
 Comment: flag-icons (github.com/lipis/flag-icons).
 
-Files: retroshare-gui/data/icons/aol.png
-       retroshare-gui/data/icons/blank_blue_128.png
+Files: retroshare-gui/data/icons/blank_blue_128.png
        retroshare-gui/data/icons/blank_green_128.png
        retroshare-gui/data/icons/blank_red_128.png
        retroshare-gui/data/icons/bullet_blue_128.png
