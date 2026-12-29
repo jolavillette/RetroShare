@@ -47,8 +47,6 @@
 #include "gui/RsGUIEventManager.h"
 #include "util/qtthreadsutils.h"
 #include <QCoreApplication>
-#include <QThread>
-#include <atomic>
 #include "retroshare/rsgxsifacetypes.h"
 #include "GxsCommentDialog.h"
 #include "util/DateTime.h"
@@ -92,8 +90,6 @@ static uint32_t probeGroupImageSize(const RsGxsGenericGroupData *g)
 
 #define MAX_COMMENT_TITLE 32
 
-static const rstime_t DELAY_BETWEEN_GROUP_STATISTICS_UPDATE = 120; // do not update group statistics more often than once every 2 mins
-
 /*
  * Transformation Notes:
  *   there are still a couple of things that the new groups differ from Old version.
@@ -111,14 +107,7 @@ GxsGroupFrameDialog::GxsGroupFrameDialog(RsGxsIfaceHelper *ifaceImpl,const QStri
 	ui = new Ui::GxsGroupFrameDialog();
 	ui->setupUi(this);
 
-	mShouldUpdateMessageSummaryList = true;
-	mShouldUpdateGroupStatistics = false;
 	mServiceStatsSavePending = false;
-    mLastGroupStatisticsUpdateTs=0;
-
-	mPendingCountsTimer = new QTimer(this);
-	mPendingCountsTimer->setSingleShot(true);
-	connect(mPendingCountsTimer, SIGNAL(timeout()), this, SLOT(updatePendingCounts()));
 	mInitialized = false;
 	mDistSyncAllowed = allow_dist_sync;
 	mInFill = false;
@@ -201,6 +190,17 @@ GxsGroupFrameDialog::~GxsGroupFrameDialog()
 	if(mServiceStatsSavePending)
 		saveServiceStatistics();
 
+	if(mServiceCountsKnown)
+	{
+		QStringList counts;
+
+		for(const auto& it: mCachedGroupStats)
+			counts.append(QString("%1:%2:%3:%4").arg(QString::fromStdString(it.first.toStdString()))
+			              .arg(it.second.mNumMsgs).arg(it.second.mNumThreadMsgsUnread).arg(it.second.mNumChildMsgsUnread));
+
+		Settings->setValueToGroup(mSettingsName, "GroupCounts", counts);
+	}
+
 	delete(ui);
 }
 
@@ -265,87 +265,6 @@ void GxsGroupFrameDialog::showEvent(QShowEvent* /*event*/)
     bool empty = mCachedGroupMetas.empty() || children==0;
 
     updateDisplay( empty );
-
-    schedulePendingCounts();
-}
-
-void GxsGroupFrameDialog::schedulePendingCounts()
-{
-	// Counting takes some CPU: nothing is done for a hidden page, showEvent() comes back here.
-	if(!mInitialized || !isVisible())
-		return;
-
-	rstime_t delay = 0;
-
-	if(!mShouldUpdateMessageSummaryList)
-	{
-		if(!mShouldUpdateGroupStatistics)
-			return;
-
-		bool neverCounted = false;
-
-		for(auto& groupId: mGroupStatisticsToUpdate)
-			if(mGroupStatisticsAsked.find(groupId) == mGroupStatisticsAsked.end())
-			{
-				neverCounted = true;
-				break;
-			}
-
-		const rstime_t elapsed = time(nullptr) - mLastGroupStatisticsUpdateTs;
-
-		if(!neverCounted && elapsed >= 0 && elapsed < DELAY_BETWEEN_GROUP_STATISTICS_UPDATE)
-			delay = DELAY_BETWEEN_GROUP_STATISTICS_UPDATE - elapsed;
-	}
-
-	const int delayMs = int(delay) * 1000;
-
-	if(!mPendingCountsTimer->isActive() || mPendingCountsTimer->remainingTime() > delayMs)
-		mPendingCountsTimer->start(delayMs);
-}
-
-void GxsGroupFrameDialog::updatePendingCounts()
-{
-	if(!mInitialized || !isVisible())
-		return;
-
-	if(mShouldUpdateMessageSummaryList)
-	{
-		std::set<RsGxsGroupId> groupIds;
-		groupIds.swap(mGroupIdsSummaryToUpdate);
-		mShouldUpdateMessageSummaryList = false;
-
-		if(groupIds.empty())
-			updateMessageSummaryListReal(RsGxsGroupId());
-		else
-			for(auto& groupId: groupIds)
-				updateMessageSummaryListReal(groupId);
-	}
-
-	if(mShouldUpdateGroupStatistics)
-	{
-		// The requests are gathered and handled at most once per delay, which avoids counting
-		// all the groups again every time a friend sends new statistics. A group that was
-		// never counted does not wait: its line shows no unread post until then.
-
-		const rstime_t elapsed = time(nullptr) - mLastGroupStatisticsUpdateTs;
-		const bool delayOver = elapsed < 0 || elapsed >= DELAY_BETWEEN_GROUP_STATISTICS_UPDATE;
-
-		std::set<RsGxsGroupId> groupIds;
-		groupIds.swap(mGroupStatisticsToUpdate);
-
-		for(auto& groupId: groupIds)
-			if(mGroupStatisticsAsked.insert(groupId).second || delayOver)
-				updateGroupStatisticsReal(groupId);
-			else
-				mGroupStatisticsToUpdate.insert(groupId);
-
-		mShouldUpdateGroupStatistics = !mGroupStatisticsToUpdate.empty();
-
-		if(delayOver)
-			mLastGroupStatisticsUpdateTs = time(nullptr);
-	}
-
-	schedulePendingCounts();
 }
 
 void GxsGroupFrameDialog::processSettings(bool load)
@@ -1268,8 +1187,6 @@ void GxsGroupFrameDialog::insertGroupsData(const std::list<RsGxsGenericGroupData
 	/* Re-fill group */
 	if (!ui->groupTreeWidget->activateId(QString::fromStdString(mGroupId.toStdString()), true))
 		mGroupId.clear();
-
-	updateMessageSummaryList(RsGxsGroupId());
 }
 
 void GxsGroupFrameDialog::restoreCachedGroupCounts()
@@ -1281,10 +1198,8 @@ void GxsGroupFrameDialog::restoreCachedGroupCounts()
 	// replaces the local figure by the neighbours' one -- 800 instead of 8259
 	// observed on a forum whose neighbours keep a much shorter history.
 	//
-	// It used to be papered over: every network statistics event ran a full
-	// local recomputation, which wrote the local figure back a moment later.
-	// That recomputation was ruinous and is gone, so re-apply what is already
-	// known instead. This costs nothing, the numbers come from the cache.
+	// So the local figures are written again after each refill. This costs
+	// nothing, the numbers come from the cache.
 
 	if(mCachedGroupStats.empty())
 		return;
@@ -1316,45 +1231,6 @@ void GxsGroupFrameDialog::restoreCachedGroupCounts()
 			ui->groupTreeWidget->setCounts(item, mCountChildMsgs ? (stats.mNumThreadMsgsUnread + stats.mNumChildMsgsUnread) : stats.mNumThreadMsgsUnread, stats.mNumMsgs);
 		}
 	}
-}
-
-void GxsGroupFrameDialog::updateMessageSummaryList(RsGxsGroupId groupId)
-{
-    // groupId.isNull() means that we need to update all groups so we clear up the list of groups to update.
-
-    if(!groupId.isNull())
-        mGroupIdsSummaryToUpdate.insert(groupId);
-    else
-        mGroupIdsSummaryToUpdate.clear();
-
-    mShouldUpdateMessageSummaryList = true;
-    schedulePendingCounts();
-}
-
-void GxsGroupFrameDialog::updateMessageSummaryListReal(RsGxsGroupId groupId)
-{
-	if (!mInitialized) {
-		return;
-	}
-
-	if (groupId.isNull())
-	{
-		QTreeWidgetItem *items[2] = { mYourGroups, mSubscribedGroups };
-		for (int item = 0; item < 2; ++item) {
-			int child;
-			int childCount = items[item]->childCount();
-			for (child = 0; child < childCount; ++child) {
-				QTreeWidgetItem *childItem = items[item]->child(child);
-				QString childId = ui->groupTreeWidget->itemId(childItem);
-				if (childId.isEmpty())
-					continue;
-
-				updateGroupStatistics(RsGxsGroupId(childId.toLatin1().constData()));
-			}
-		}
-	}
-	else
-		updateGroupStatistics(groupId);
 }
 
 /*********************** **** **** **** ***********************/
@@ -1510,7 +1386,7 @@ void GxsGroupFrameDialog::groupSummaryJobEnded(bool collected)
 
 void GxsGroupFrameDialog::getServiceStatistics(GxsServiceStatistic& stats) const
 {
-    if(!mCachedGroupStats.empty())
+    if(!mCachedGroupStats.empty() || mServiceCountsKnown)
     {
         stats = GxsServiceStatistic(); // clears everything
 
@@ -1551,6 +1427,46 @@ void GxsGroupFrameDialog::getServiceStatistics(GxsServiceStatistic& stats) const
 
         Settings->endGroup();
     }
+}
+
+void GxsGroupFrameDialog::startServiceCounts()
+{
+    for(const QString& entry: Settings->valueFromGroup(mSettingsName, "GroupCounts").toStringList())
+    {
+        const QStringList fields = entry.split(':');
+
+        if(fields.size() != 4)
+            continue;
+
+        const RsGxsGroupId groupId(fields[0].toStdString());
+
+        if(groupId.isNull())
+            continue;
+
+        GxsGroupStatistic& stat(mCachedGroupStats[groupId]);
+        stat.mGrpId = groupId;
+        stat.mNumMsgs = fields[1].toUInt();
+        stat.mNumThreadMsgsUnread = fields[2].toUInt();
+        stat.mNumChildMsgsUnread = fields[3].toUInt();
+    }
+
+    // Asks the service to keep the counts. Not from here: the subclass is still being constructed.
+    QTimer::singleShot(0, this, [this]() { updateServiceCounts(); });
+}
+
+void GxsGroupFrameDialog::updateServiceCounts()
+{
+    const ServiceCountsLoader loader = serviceCountsLoader();
+    std::map<RsGxsGroupId,GxsGroupStatistic> counts;
+
+    if(!loader(counts))
+        return;
+
+    mCachedGroupStats.swap(counts);
+    mServiceCountsKnown = true;
+
+    restoreCachedGroupCounts();
+    getUserNotify()->updateIcon();
 }
 
 void GxsGroupFrameDialog::saveServiceStatistics()
@@ -1607,109 +1523,3 @@ void GxsGroupFrameDialog::distantRequestGroupData()
     checkRequestGroup(group_id) ;
 }
 
-void GxsGroupFrameDialog::updateGroupStatistics(const RsGxsGroupId &groupId)
-{
-    mGroupStatisticsToUpdate.insert(groupId);
-    mShouldUpdateGroupStatistics = true;
-    schedulePendingCounts();
-}
-
-void GxsGroupFrameDialog::updateGroupStatisticsReal(const RsGxsGroupId &groupId)
-{
-    /* The events that ask for this come one per new post or read status
-     * change, thousands of them while groups sync. The groups they name are
-     * gathered and one job at a time computes their statistics, in one thread;
-     * the next job takes the groups named while the previous one ran. */
-    mStatsJobPending.insert(groupId);
-
-    if(!mStatsJobRunning)
-        startGroupStatisticsJob();
-}
-
-// Set when the application quits: a job still running stops between groups.
-static std::atomic<bool> sGroupStatisticsStopping(false);
-
-// The thread the group statistics jobs run on, one for all the channel, board
-// and forum dialogs. Creating a thread per job from the GUI thread ends, on
-// Windows, by yielding the processor, which a busy machine may not give back
-// for most of a second. Started at the first job; stopped when the
-// application quits, before the core is.
-static QObject *groupStatisticsWorker()
-{
-    static QObject *worker = nullptr;
-    if (!worker)
-    {
-        QThread *thread = new QThread;
-        thread->setObjectName("group stats");
-        worker = new QObject;
-        worker->moveToThread(thread);
-        QObject::connect(qApp, &QCoreApplication::aboutToQuit, [thread]()
-        {
-            sGroupStatisticsStopping = true;
-            thread->quit();
-            thread->wait();
-        });
-        thread->start();
-    }
-    return worker;
-}
-
-void GxsGroupFrameDialog::startGroupStatisticsJob()
-{
-    std::set<RsGxsGroupId> groupIds;
-    groupIds.swap(mStatsJobPending);
-    mStatsJobRunning = true;
-
-    // The worker does not use the dialog, which may be deleted before the job
-    // ends (at shutdown); `self` is checked on the GUI thread.
-    const GroupStatisticsLoader loader = groupStatisticsLoader();
-    QPointer<GxsGroupFrameDialog> self(this);
-
-    QMetaObject::invokeMethod(groupStatisticsWorker(), [self,loader,groupIds]()
-    {
-        std::vector<std::pair<RsGxsGroupId,GxsGroupStatistic> > allStats;
-
-        for(const RsGxsGroupId& groupId: groupIds)
-        {
-            if(sGroupStatisticsStopping)
-                return;
-
-            GxsGroupStatistic stats;
-
-            if(! loader(groupId, stats))
-            {
-                std::cerr << __PRETTY_FUNCTION__ << " failed to collect group statistics for group " << groupId << std::endl;
-                continue;
-            }
-
-            allStats.push_back(std::make_pair(groupId, stats));
-        }
-
-        RsQThreadUtils::postToObject( [self,allStats]()
-        {
-            GxsGroupFrameDialog *dialog = self.data();
-            if(!dialog)
-                return;
-
-            for(const auto& groupStats: allStats)
-            {
-                const GxsGroupStatistic& stats = groupStats.second;
-                QTreeWidgetItem *item = dialog->ui->groupTreeWidget->getItemFromId(QString::fromStdString(stats.mGrpId.toStdString()));
-
-                if (item)
-                    dialog->ui->groupTreeWidget->setCounts(item, dialog->mCountChildMsgs ? (stats.mNumThreadMsgsUnread + stats.mNumChildMsgsUnread) : stats.mNumThreadMsgsUnread, stats.mNumMsgs);
-
-                dialog->mCachedGroupStats[groupStats.first] = stats;
-            }
-
-            if(!allStats.empty())
-                dialog->getUserNotify()->updateIcon();
-
-            dialog->mStatsJobRunning = false;
-
-            if(!dialog->mStatsJobPending.empty())
-                dialog->startGroupStatisticsJob();
-
-        }, qApp );
-    }, Qt::QueuedConnection);
-}

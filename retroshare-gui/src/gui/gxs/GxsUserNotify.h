@@ -44,6 +44,7 @@ private:
 
 protected:
 	bool mCountChildMsgs; // Count new child messages?
+	bool mCountUnreadMsgs; // Count the unread messages, as the list of the page does, instead of the new ones?
 
 private:
 

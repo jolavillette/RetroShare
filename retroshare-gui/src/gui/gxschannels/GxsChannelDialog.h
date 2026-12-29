@@ -63,8 +63,8 @@ protected:
 	UserNotify *createUserNotify(QObject *parent) override;
 	static bool getGroupData(std::list<RsGxsGenericGroupData*>& groupInfo);
 	GroupListLoader groupListLoader() const override { return &getGroupData; }
-	static bool getGroupStatistics(const RsGxsGroupId& groupId,GxsGroupStatistic& stat);
-	GroupStatisticsLoader groupStatisticsLoader() const override { return &getGroupStatistics; }
+	static bool getChannelsCounts(std::map<RsGxsGroupId,GxsGroupStatistic>& counts);
+	ServiceCountsLoader serviceCountsLoader() const override { return &getChannelsCounts; }
 
 private slots:
 	void toggleAutoDownload();

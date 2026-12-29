@@ -31,6 +31,7 @@ GxsUserNotify::GxsUserNotify(RsGxsIfaceHelper */*ifaceImpl*/, const GxsStatistic
 	mNewThreadMessageCount = 0;
 	mNewChildMessageCount = 0;
 	mCountChildMsgs = false;
+	mCountUnreadMsgs = false;
 }
 
 GxsUserNotify::~GxsUserNotify() {}
@@ -48,8 +49,8 @@ void GxsUserNotify::startUpdate()
 			 * thread, for example to update the data model with new information
 			 * after a blocking call to RetroShare API complete */
 
-	mNewThreadMessageCount = stats.mNumThreadMsgsNew;
-	mNewChildMessageCount = stats.mNumChildMsgsNew;
+	mNewThreadMessageCount = mCountUnreadMsgs ? stats.mNumThreadMsgsUnread : stats.mNumThreadMsgsNew;
+	mNewChildMessageCount = mCountUnreadMsgs ? stats.mNumChildMsgsUnread : stats.mNumChildMsgsNew;
 
 	update();
 }

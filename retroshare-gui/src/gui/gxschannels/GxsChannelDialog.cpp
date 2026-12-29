@@ -63,6 +63,8 @@ GxsChannelDialog::GxsChannelDialog(QWidget *parent):
     connect(mUpdateTimer, SIGNAL(timeout()), this, SLOT(timerUpdate()));
 
     addGxsSyncNowButton(this);
+
+    startServiceCounts();
 }
 
 void GxsChannelDialog::handleEvent_main_thread(std::shared_ptr<const RsEvent> event)
@@ -72,16 +74,11 @@ void GxsChannelDialog::handleEvent_main_thread(std::shared_ptr<const RsEvent> ev
 	if(e)
         switch(e->mChannelEventCode)
         {
-        case RsChannelEventCode::STATISTICS_CHANGED:      // [[fallthrough]];
-            Q_FALLTHROUGH();
-
-        case RsChannelEventCode::NEW_MESSAGE:             // [[fallthrough]];
-		case RsChannelEventCode::UPDATED_MESSAGE:         // [[fallthrough]];
-		case RsChannelEventCode::NEW_COMMENT:             // [[fallthrough]];
-		case RsChannelEventCode::READ_STATUS_CHANGED:     // [[fallthrough]];
-            updateGroupStatisticsReal(e->mChannelGroupId);// update the list immediately
+        case RsChannelEventCode::COUNTS_CHANGED:
+            updateServiceCounts();
             break;
 
+        case RsChannelEventCode::STATISTICS_CHANGED:      // [[fallthrough]];
         case RsChannelEventCode::UPDATED_CHANNEL:         // [[fallthrough]];
         case RsChannelEventCode::RECEIVED_PUBLISH_KEY:    // [[fallthrough]];
         case RsChannelEventCode::NEW_CHANNEL:             // [[fallthrough]];
@@ -373,27 +370,9 @@ void GxsChannelDialog::toggleAutoDownload()
 	});
 }
 
-bool GxsChannelDialog::getGroupStatistics(const RsGxsGroupId& groupId,GxsGroupStatistic& stat)
+bool GxsChannelDialog::getChannelsCounts(std::map<RsGxsGroupId,GxsGroupStatistic>& counts)
 {
-    // What follows is a hack to replace the GXS group statistics by the actual count of unread messages in channels,
-    // which should take into account old post versions, discard comments and votes, etc.
-
-    RsGxsChannelStatistics s;
-    bool res = rsGxsChannels->getChannelStatistics(groupId,s);
-
-    if(!res)
-        return false;
-
-    stat.mGrpId = groupId;
-    stat.mNumMsgs = s.mNumberOfPosts;
-
-    stat.mTotalSizeOfMsgs = 0;	// hopefuly unused. Required the loading of the full channel data, so not very convenient.
-    stat.mNumThreadMsgsNew = s.mNumberOfNewPosts;
-    stat.mNumThreadMsgsUnread = s.mNumberOfUnreadPosts;
-    stat.mNumChildMsgsNew = 0;
-    stat.mNumChildMsgsUnread = 0;
-
-    return true;
+    return rsGxsChannels->getChannelsCounts(counts);
 }
 
 bool GxsChannelDialog::getGroupData(std::list<RsGxsGenericGroupData*>& groupInfo)
