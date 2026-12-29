@@ -603,7 +603,8 @@ void NewsFeed::handleSecurityEvent(std::shared_ptr<const RsEvent> event)
     RsPeerDetails det;
 	rsPeers->getPeerDetails(e.mSslId,det) || rsPeers->getGPGDetails(e.mPgpId,det);
 
-	addFeedItemIfUnique(new SecurityItem(this, NEWSFEED_SECLIST, e.mPgpId, e.mSslId, det.location, e.mLocator.toString(), FeedItemType, false), true );
+	if(!!(flags & RsFeedTypeFlags::RS_FEED_TYPE_SECURITY))
+		addFeedItemIfUnique(new SecurityItem(this, NEWSFEED_SECLIST, e.mPgpId, e.mSslId, det.location, e.mLocator.toString(), FeedItemType, false), true );
 
     // The message says "wants to be friends with you": only true of a node
     // outside the friend list, not of a certificate that failed to validate.
