@@ -49,9 +49,6 @@ private:
 	virtual QIcon getMainIcon(bool hasNew) override;
 	virtual unsigned int getNewCount() override;
 
-	virtual QString getTrayMessage(bool plural) override;
-	virtual QString getNotifyMessage(bool plural) override;
-
 	virtual void iconClicked() override;
 
     RsEventsHandlerId_t mEventHandlerId;

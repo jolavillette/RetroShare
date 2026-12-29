@@ -41,6 +41,7 @@
 
 #include "pqi/pqithreadstreamer.h"
 #include "pqi/pqifdbin.h"
+#include "pqi/pqinetwork.h"
 
 #include "network.h"
 #include "friend_server/fsitem.h"
@@ -50,16 +51,19 @@ FsNetworkInterface::FsNetworkInterface(const std::string& listening_address,uint
 {
     RS_STACK_MUTEX(mFsNiMtx);
 
-    mClintListn = 0;
-    mClintListn = socket(AF_INET, SOCK_STREAM, 0); // creating socket
+    mLastConnectionId = 0;
+    mClintListn = unix_socket(AF_INET, SOCK_STREAM, 0); // creating socket
+
+    if(mClintListn < 0)
+        throw std::runtime_error("Cannot create the listening socket");
 
     int flags=1;
-    setsockopt(mClintListn,SOL_SOCKET,TCP_NODELAY,(char*)&flags,sizeof(flags));
+    setsockopt(mClintListn,IPPROTO_TCP,TCP_NODELAY,(char*)&flags,sizeof(flags));
 
     unix_fcntl_nonblock(mClintListn);
 
     struct sockaddr_in ipOfServer;
-    memset(&ipOfServer, '0', sizeof(ipOfServer));
+    memset(&ipOfServer, 0, sizeof(ipOfServer));
 
     assert(mListeningPort > 1024);
 
@@ -68,24 +72,34 @@ FsNetworkInterface::FsNetworkInterface(const std::string& listening_address,uint
 
     int addr[4];
     if(sscanf(listening_address.c_str(),"%d.%d.%d.%d",&addr[0],&addr[1],&addr[2],&addr[3]) != 4)
+    {
+        unix_close(mClintListn);
         throw std::runtime_error("Cannot parse a proper IPv4 address in \""+listening_address+"\"");
+    }
 
     for(int i=0;i<4;++i)
         if(addr[i] < 0 || addr[i] > 255)
+        {
+            unix_close(mClintListn);
             throw std::runtime_error("Cannot parse a proper IPv4 address in \""+listening_address+"\"");
+        }
 
     ipOfServer.sin_addr.s_addr = htonl( (addr[0] << 24) + (addr[1] << 16) + (addr[2] << 8) + addr[3] );
 
+    // A server that cannot listen must stop, not run deaf.
+
     if(bind(mClintListn, (struct sockaddr*)&ipOfServer , sizeof(ipOfServer)) < 0)
     {
-        RsErr() << "Error while binding: errno=" << errno ;
-        return;
+        int err = rs_socket_error();
+        unix_close(mClintListn);
+        throw std::runtime_error("Cannot bind the listening socket to " + listening_address + ":" + std::to_string(listening_port) + ", error " + std::to_string(err));
     }
 
     if(listen(mClintListn , 40) < 0)
     {
-        RsErr() << "Error while calling listen: errno=" << errno ;
-        return;
+        int err = rs_socket_error();
+        unix_close(mClintListn);
+        throw std::runtime_error("Cannot listen on " + listening_address + ":" + std::to_string(listening_port) + ", error " + std::to_string(err));
     }
 
     RsDbg() << "Network interface now listening for TCP on " << sockaddr_storage_tostring( *(sockaddr_storage*)&ipOfServer) ;
@@ -93,15 +107,18 @@ FsNetworkInterface::FsNetworkInterface(const std::string& listening_address,uint
 
 FsNetworkInterface::~FsNetworkInterface()
 {
-    RS_STACK_MUTEX(mFsNiMtx);
-    for(auto& it:mConnections)
+    std::map<RsPeerId,ConnectionData> connections;
     {
-        delete it.second.pqi_thread;
+        RS_STACK_MUTEX(mFsNiMtx);
+        connections.swap(mConnections);
+    }
+    for(auto& it:connections)
+    {
         std::cerr << "Releasing socket " << it.second.socket << std::endl;
-        close(it.second.socket);
+        releaseConnection(it.second);
     }
     std::cerr << "Releasing listening socket " << mClintListn << std::endl;
-    close(mClintListn);
+    unix_close(mClintListn);
 }
 void FsNetworkInterface::threadTick()
 {
@@ -111,31 +128,41 @@ void FsNetworkInterface::threadTick()
 
     // 2 - tick all streamers
 
-    std::list<RsPeerId> to_close;
+    std::list<ConnectionData> to_close;
 
     {
         RS_STACK_MUTEX(mFsNiMtx);
+        std::list<RsPeerId> closed;
+
         for(auto& it:mConnections)
         {
             it.second.pqi_thread->tick();
 
             if(!it.second.bio->isactive() && !it.second.bio->moretoread(0))
-                to_close.push_back(it.first);
+                closed.push_back(it.first);
         }
 
-        for(const auto& pid:to_close)
-            locked_closeConnection(pid);
+        for(const auto& pid:closed)
+        {
+            ConnectionData c;
+
+            if(locked_takeConnection(pid,c))
+                to_close.push_back(c);
+        }
     }
+
+    for(auto& c:to_close)
+        releaseConnection(c);
 
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
 }
 
-static RsPeerId makePeerId(int t)
+static RsPeerId makePeerId(uint64_t t)
 {
     unsigned char s[RsPeerId::SIZE_IN_BYTES];
     memset(s,0,sizeof(s));
+    memcpy(s,&t,sizeof(t));
 
-    *reinterpret_cast<int*>(&s) = t;
     return RsPeerId::fromBufferUnsafe(s);
 }
 bool FsNetworkInterface::checkForNewConnections()
@@ -163,7 +190,7 @@ bool FsNetworkInterface::checkForNewConnections()
     // Make the socket non blocking so that we can read from it and return if nothing comes
 
     int flags=1;
-    setsockopt(clintConnt,SOL_SOCKET,TCP_NODELAY,(char*)&flags,sizeof(flags));
+    setsockopt(clintConnt,IPPROTO_TCP,TCP_NODELAY,(char*)&flags,sizeof(flags));
 
     unix_fcntl_nonblock(clintConnt);
 
@@ -174,7 +201,7 @@ bool FsNetworkInterface::checkForNewConnections()
     ConnectionData c;
     c.socket = clintConnt;
     c.client_address = addr;
-    RsPeerId pid = makePeerId(clintConnt);
+    RsPeerId pid = makePeerId(++mLastConnectionId);
 
     RsDbg() << "  socket: " << clintConnt;
     RsDbg() << "  client address: " <<  sockaddr_storage_tostring(*(sockaddr_storage*)&addr);
@@ -259,11 +286,17 @@ int FsNetworkInterface::SendItem(RsItem *item)
 
 void FsNetworkInterface::closeConnection(const RsPeerId& peer_id)
 {
-    RS_STACK_MUTEX(mFsNiMtx);
+    ConnectionData c;
+    {
+        RS_STACK_MUTEX(mFsNiMtx);
 
-    locked_closeConnection(peer_id);
+        if(!locked_takeConnection(peer_id,c))
+            return;
+    }
+    releaseConnection(c);
 }
-void FsNetworkInterface::locked_closeConnection(const RsPeerId& peer_id)
+
+bool FsNetworkInterface::locked_takeConnection(const RsPeerId& peer_id,ConnectionData& c)
 {
     RsDbg() << "Closing connection to virtual peer " << peer_id ;
 
@@ -272,53 +305,49 @@ void FsNetworkInterface::locked_closeConnection(const RsPeerId& peer_id)
     if(it == mConnections.end())
     {
         RsErr() << "  Cannot close connection to peer " << peer_id << ": no pending sockets available." ;
-        return;
+        return false;
     }
 
-    if(!it->second.incoming_items.empty())
+    c = it->second;
+    mConnections.erase(it);
+    return true;
+}
+
+void FsNetworkInterface::releaseConnection(ConnectionData& c)
+{
+    if(!c.incoming_items.empty())
     {
         RsErr() << "  Trying to close an incoming connection with incoming items still pending! The items will be lost:" << std::endl;
 
-        for(auto& item:it->second.incoming_items)
+        for(auto& item:c.incoming_items)
         {
             RsErr() << *item;
             delete item;
         }
 
-        it->second.incoming_items.clear();
+        c.incoming_items.clear();
     }
-    // Close the socket and delete everything.
 
-    close(it->second.socket);
-    it->second.pqi_thread->fullstop();
-    it->second.bio->close();
+    // Stop the streamer before closing its socket: its thread still reads and writes it. The streamer
+    // deletes the fd interface.
 
-    delete it->second.pqi_thread;
+    c.pqi_thread->fullstop();
+    c.bio->close();
 
-    mConnections.erase(it);
+    delete c.pqi_thread;
+    c.pqi_thread = nullptr;
+    c.bio = nullptr;
+
+    unix_close(c.socket);
 }
 
 void FsNetworkInterface::debugPrint()
 {
+    RS_STACK_MUTEX(mFsNiMtx);
+
     RsDbg() << "    " << mClintListn ;	// listening socket
     RsDbg() << "    Connections: " << mConnections.size() ;
 
     for(auto& it:mConnections)
         RsDbg() << "      " << it.first << ": from \"" << sockaddr_storage_tostring(*(sockaddr_storage*)(&it.second.client_address)) << "\", socket=" << it.second.socket ;
-
-    std::map<RsPeerId,ConnectionData> mConnections;
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-

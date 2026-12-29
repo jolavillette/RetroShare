@@ -103,72 +103,55 @@
         </property>
        </widget>
       </item>
-      <item row="2" column="0">
-       <widget class="QCheckBox" name="autoLogin">
+      <item row="2" column="0" alignment="Qt::AlignLeft">
+       <widget class="QPushButton" name="forgetPassword">
         <property name="text">
-         <string>Auto Login</string>
+         <string>Forget the saved password</string>
         </property>
        </widget>
       </item>
-      <item row="3" column="0">
-       <layout class="QHBoxLayout" name="retroshareProtocolHLayout">
-        <item>
-         <widget class="QCheckBox" name="registerRetroShareProtocol">
-          <property name="minimumSize">
-           <size>
-            <width>0</width>
-            <height>16</height>
-           </size>
-          </property>
-          <property name="text">
-           <string>Register retroshare:// as URL protocol</string>
-          </property>
-         </widget>
-        </item>
-        <item>
-         <widget class="QLabel" name="adminLabel">
-          <property name="minimumSize">
-           <size>
-            <width>16</width>
-            <height>16</height>
-           </size>
-          </property>
-          <property name="toolTip">
-           <string>You need administrator rights to change this option.</string>
-          </property>
-          <property name="pixmap">
-           <pixmap resource="../images.qrc">:/images/admin-16.png</pixmap>
-          </property>
-         </widget>
-        </item>
-       </layout>
+     </layout>
+    </widget>
+   </item>
+   <item>
+    <widget class="QGroupBox" name="linksGBox">
+     <property name="title">
+      <string>retroshare:// links</string>
+     </property>
+     <layout class="QVBoxLayout" name="linksGBoxVLayout">
+      <property name="spacing">
+       <number>2</number>
+      </property>
+      <item>
+       <widget class="QCheckBox" name="linksHere">
+        <property name="text">
+         <string>Open retroshare:// links with this RetroShare</string>
+        </property>
+       </widget>
       </item>
-      <item row="5" column="0">
+      <item>
+       <widget class="QLabel" name="linksStateLabel">
+        <property name="wordWrap">
+         <bool>true</bool>
+        </property>
+        <property name="indent">
+         <number>24</number>
+        </property>
+        <property name="textInteractionFlags">
+         <set>Qt::TextSelectableByMouse</set>
+        </property>
+       </widget>
+      </item>
+      <item>
        <widget class="QCheckBox" name="useLocalServer">
         <property name="toolTip">
-         <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;When checked, this retroshare instance will accept calls by your operating system to open Retroshare collection files, and download links.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+         <string>Also for collection files opened from outside RetroShare.</string>
         </property>
         <property name="text">
-         <string>Accept operating systems calls</string>
+         <string>If RetroShare is already running, open the link there instead of starting another RetroShare</string>
         </property>
         <property name="checked">
          <bool>true</bool>
-        </property>
-       </widget>
-      </item>
-      <item row="4" column="0">
-       <widget class="QLabel" name="desktopFileMissingLabel">
-        <property name="font">
-         <font>
-          <weight>75</weight>
-          <bold>true</bold>
-         </font>
-        </property>
-        <property name="toolTip">
-         <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Install RetroShare with a package installer to get&lt;/p&gt;&lt;p&gt;/usr/share/applications/retroshare.desktop&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
-        </property>
-        <property name="text">
-         <string>!!!The RetroShare's desktop file is missing or wrong!!!</string>
         </property>
        </widget>
       </item>

@@ -44,6 +44,7 @@
 #define RSHTML_FORMATTEXT_CLEANSTYLE          (RSHTML_FORMATTEXT_REMOVE_FONT | RSHTML_FORMATTEXT_REMOVE_COLOR)
 #define RSHTML_FORMATTEXT_NO_EMBED            0x0400//1024
 #define RSHTML_FORMATTEXT_USE_CMARK           0x0800//2048
+#define RSHTML_FORMATTEXT_SPLIT_LONG_PARAGRAPHS 0x1000//4096	/* See RsHtml::splitLongParagraphs() */
 /* Flags for RsHtml::optimizeHtml */
 #define RSHTML_OPTIMIZEHTML_MASK              (RSHTML_FORMATTEXT_CLEANSTYLE | RSHTML_FORMATTEXT_FIX_COLORS | RSHTML_FORMATTEXT_OPTIMIZE)
 
@@ -62,6 +63,7 @@ public:
 	RsHtml();
 
 	static void    initEmoticons(const QHash<QString, QPair<QVector<QString>, QHash<QString, QString> > > &hash);
+	static QString smileyCode(const QString &imageName);
 
 	QString formatText(QTextDocument *textDocument, const QString &text, ulong flag, const QColor &backgroundColor = Qt::white, qreal desiredContrast = 1.0, int desiredMinimumFontSize = 10);
 	static bool    findAnchors(const QString &text, QStringList& urls);
@@ -70,8 +72,19 @@ public:
 	static void    optimizeHtml(QString &text, unsigned int flag = 0, const QColor &backgroundColor = Qt::white, qreal desiredContrast = 1.0, int desiredMinimumFontSize = 10);
 	static QString toHtml(QString text, bool realHtml = true);
 
-	static bool    makeEmbeddedImage(const QString &fileName, QString &embeddedImage, const int maxPixels, const int maxBytes = -1);
-    static bool    makeEmbeddedImage(const QImage &originalImage, QString &embeddedImage, const int maxPixels, const int maxBytes = -1);
+	// Splits at its line breaks every paragraph holding many <br> directly, so
+	// that the text is laid out as it is shown instead of all at once. Qt lays
+	// out the blocks of a text that are visible first and the others in small
+	// steps later, but each block whole: a weekly changelog post written as one
+	// <p> of 88 KB with 666 <br> took 300 ms to show on Windows, at every showing.
+	// The parts keep the paragraph's attributes and no margin between them, so
+	// the text looks the same. A text that is one such paragraph alone, with no
+	// <html><body> around it, is returned inside <html><body>. Returns the text
+	// unchanged when there is nothing to split.
+	static QString splitLongParagraphs(const QString &html);
+	static bool    makeEmbeddedImage(const QString &fileName, QString &embeddedImage, const int maxPixels, const int maxBytes = -1, const QString &cssClass = QString());
+
+    static bool    makeEmbeddedImage(const QImage &originalImage, QString &embeddedImage, const int maxPixels, const int maxBytes = -1, const QString &cssClass = QString());
 
 	static QString plainText(const QString &text);
 	static QString plainText(const std::string &text);

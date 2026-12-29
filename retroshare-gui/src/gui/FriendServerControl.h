@@ -36,7 +36,7 @@ public:
     virtual ~FriendServerControl();
 
 protected slots:
-    void onOnOffClick(bool b);
+    void onStartStopClick();
     void onOnionAddressEdit(const QString &);
     void onOnionPortEdit(int);
     void onNbFriendsToRequestsChanged(int n);
@@ -49,11 +49,14 @@ private:
     RsPeerId getCurrentPeer();
     void updateContactsStatus();
     void updateFriendServerStatusIcon(bool ok);
+    void updateState();
+    bool addressLooksValid() const;
     void handleEvent_main_thread(std::shared_ptr<const RsEvent> event);
 
     QTimer *mConnectionCheckTimer;
     QMovie *mCheckingServerMovie;
     bool 	mCurrentlyCheckingServerAddress;
+    int     mServerReachable;	// -1 unknown, 0 no, 1 yes: last check or last request of the client
 
     RsEventsHandlerId_t mEventHandlerId_fs;
     RsEventsHandlerId_t mEventHandlerId_peer;

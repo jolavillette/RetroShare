@@ -21,6 +21,7 @@
 #ifndef CURLWRAPPER
 #define CURLWRAPPER
 
+#include <functional>
 #include <string>
 #include <vector>
 #include <curl/curl.h>
@@ -28,11 +29,22 @@
 class CURLWrapper
 {
 public:
-	CURLWrapper(const std::string &proxy);
+	/* abortCheck is polled while a transfer runs (libcurl calls the progress
+	 * callback about once a second even when no byte arrives); returning true
+	 * aborts the transfer with CURLE_ABORTED_BY_CALLBACK. */
+	CURLWrapper(const std::string &proxy, std::function<bool()> abortCheck = std::function<bool()>());
 	~CURLWrapper();
+
+	/* libcurl keeps a pointer to this object for the progress callback */
+	CURLWrapper(const CURLWrapper &) = delete;
+	CURLWrapper &operator=(const CURLWrapper &) = delete;
 
 	CURLcode downloadText(const std::string &link, std::string &data);
 	CURLcode downloadBinary(const std::string &link, std::vector<unsigned char> &data);
+
+	/// A hidden node (Tor, I2P) contacts no web site without a proxy: the site would see its IP address.
+	/// The downloads then answer CURLE_COULDNT_RESOLVE_PROXY and contact nobody.
+	static bool isProxyMissing(const std::string &proxy, const std::string &link);
 
 	long responseCode() { return longInfo(CURLINFO_RESPONSE_CODE); }
 	std::string contentType() { return stringInfo(CURLINFO_CONTENT_TYPE); }
@@ -42,8 +54,13 @@ protected:
 	long longInfo(CURLINFO info);
 	std::string stringInfo(CURLINFO info);
 
+	std::string mProxy;
+
 private:
+	static int xferInfoCallback(void *clientp, curl_off_t dltotal, curl_off_t dlnow, curl_off_t ultotal, curl_off_t ulnow);
+
 	CURL *mCurl;
+	std::function<bool()> mAbortCheck;
 };
 
 #endif 

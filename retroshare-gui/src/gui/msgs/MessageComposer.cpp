@@ -37,6 +37,8 @@
 #include <QTextStream>
 #include <QScrollBar>
 #include <QActionGroup>
+#include <QCoreApplication>
+#include <QThread>
 
 #include <algorithm>
 
@@ -48,6 +50,7 @@
 #include <retroshare/rsstatus.h>
 #include <retroshare/rsfiles.h>
 #include <retroshare/rsidentity.h>
+#include <retroshare/rschats.h>
 #include <retroshare/rsgxschannels.h>
 #include <retroshare/rsgxsforums.h>
 
@@ -62,6 +65,7 @@
 #include "gui/connect/ConfCertDialog.h"
 #include "gui/Identity/IdDetailsDialog.h"
 #include "gui/gxs/GxsIdDetails.h"
+
 #include "util/misc.h"
 #include "util/DateTime.h"
 #include "util/HandleRichText.h"
@@ -303,7 +307,11 @@ MessageComposer::MessageComposer(QWidget *parent, Qt::WindowFlags flags)
     	ui.filterComboBox->setCurrentIndex(3);
 
     connect(ui.comboStyle, SIGNAL(activated(int)),this, SLOT(changeFormatType(int)));
+#if QT_VERSION >= QT_VERSION_CHECK(5,14,0)
+    connect(ui.comboFont,  SIGNAL(textActivated(QString)), this, SLOT(textFamily(QString)));
+#else
     connect(ui.comboFont,  SIGNAL(activated(QString)), this, SLOT(textFamily(QString)));
+#endif
 
 #if QT_VERSION < QT_VERSION_CHECK(5,11,0)
     ui.comboFont->setMaximumWidth(QFontMetrics(ui.comboFont->font()).width("_")*20);
@@ -333,7 +341,11 @@ MessageComposer::MessageComposer(QWidget *parent, Qt::WindowFlags flags)
     ui.comboSize->setMaximumWidth(sh.width());
     ui.comboSize->view()->setMinimumWidth(sh.width() + ui.comboSize->view()->verticalScrollBar()->minimumWidth() + 4);
 
+#if QT_VERSION >= QT_VERSION_CHECK(5,14,0)
+    connect(ui.comboSize, SIGNAL(textActivated(QString)),this, SLOT(textSize(QString)));
+#else
     connect(ui.comboSize, SIGNAL(activated(QString)),this, SLOT(textSize(QString)));
+#endif
     ui.comboSize->setCurrentIndex(ui.comboSize->findText(QString::number(QApplication::font().pointSize())));
 
     ui.toolBarFrame->setMinimumHeight(  ui.comboStyle->height()
@@ -495,10 +507,21 @@ void MessageComposer::processSettings(bool bLoad)
         int index = Settings->value("ShowType", 0).toInt();
         ui.filterComboBox->setCurrentIndex(index);
         
+        // The From of a mail to identities: the identity of the last one, else the default identity of chat rooms
+        // (Preferences, Chats). Without a default the chooser shows the own identity whose id sorts first, which may be
+        // any of them, also one the user never meant to write with (an identity made for a hosted distant room).
         RsGxsId resp_to_id ( Settings->value("LastRespondTo").toString().toStdString());
-        
-       	if(!resp_to_id.isNull())
-		ui.respond_to_CB->setDefaultId(resp_to_id);
+
+        if(resp_to_id.isNull() || !rsIdentity->isOwnId(resp_to_id))
+        {
+            RsGxsId chat_id;
+            rsChats->getDefaultIdentityForChatLobby(chat_id);
+            if(!chat_id.isNull() && rsIdentity->isOwnId(chat_id))
+                resp_to_id = chat_id;
+        }
+
+        if(!resp_to_id.isNull())
+            ui.respond_to_CB->setDefaultId(resp_to_id);
     } else {
         // save settings
 
@@ -512,7 +535,11 @@ void MessageComposer::processSettings(bool bLoad)
         // state of filter combobox
         Settings->setValue("ShowType", ui.filterComboBox->currentIndex());
  
-        Settings->setValue("LastRespondTo",ui.respond_to_CB->itemData(ui.respond_to_CB->currentIndex()).toString());
+        // Only a From the user saw: the chooser is hidden while the mail goes to friend nodes only, and its entry then
+        // is not one the user chose.
+        const QString from = ui.respond_to_CB->itemData(ui.respond_to_CB->currentIndex()).toString();
+        if(!ui.respond_to_CB->isHidden() && !from.isEmpty())
+            Settings->setValue("LastRespondTo", from);
     }
 
     Settings->endGroup();
@@ -663,37 +690,69 @@ void MessageComposer::recommendFriend(const std::set <RsPeerId> &sslIds, const R
     /* window will destroy itself! */
 }
 
+// The thread the friend request messages are prepared on, one for all of them. Creating a thread per
+// connection attempt from the GUI thread ends, on Windows, by yielding the processor, which a busy machine
+// may not give back for most of a second (morkitu, just after a start). Started at the first attempt;
+// stopped when the application quits, before the core is. A request still queued then is dropped: the
+// next attempt of that node makes it.
+static QObject *connectAttemptWorker()
+{
+    static QObject *worker = nullptr;
+    if (!worker)
+    {
+        QThread *thread = new QThread;
+        thread->setObjectName("friend requests");
+        worker = new QObject;
+        worker->moveToThread(thread);
+        QObject::connect(qApp, &QCoreApplication::aboutToQuit, [thread]()
+        {
+            thread->quit();
+            thread->wait();
+        });
+        thread->start();
+    }
+    return worker;
+}
+
 void MessageComposer::addConnectAttemptMsg(const RsPgpId &gpgId, const RsPeerId &sslId, const QString &/*sslName*/)
 {
     if (gpgId.isNull())
         return;
 
-    // PGPId+SslId are always here.  But if the peer is not a friend the SSL id cannot be used.
-    // (todo) If the PGP id doesn't get us a PGP key from the keyring, we need to create a short invite
+    // The request message is prepared on a worker thread: building the certificate link, reading the summaries
+    // of the whole inbox to look for an existing request and storing the message took half a second on the GUI
+    // thread of a slow machine, at every connection attempt. The worker takes the attempts one at a time, so
+    // two attempts of the same profile cannot both find the inbox without a request.
 
-    RetroShareLink link = RetroShareLink::createUnknownSslCertificate(sslId, gpgId);
+    QMetaObject::invokeMethod(connectAttemptWorker(), [gpgId, sslId]()
+    {
+        // PGPId+SslId are always here.  But if the peer is not a friend the SSL id cannot be used.
+        // (todo) If the PGP id doesn't get us a PGP key from the keyring, we need to create a short invite
 
-    if (!link.valid())
-        return;
+        RetroShareLink link = RetroShareLink::createUnknownSslCertificate(sslId, gpgId);
 
-    QString title = QString("%1 %2").arg(link.name(), tr("wants to be friends with you on RetroShare"));
-
-    /* search for an exisiting message in the inbox */
-    std::list<MsgInfoSummary> msgList;
-    std::list<MsgInfoSummary>::const_iterator it;
-
-    rsMail->getMessageSummaries(Rs::Mail::BoxName::BOX_INBOX,msgList);
-
-    // do not re-add an existing request.
-    // note: the test with name() is very unsecure. We should use the ID instead.
-
-    for(it = msgList.begin(); it != msgList.end(); ++it)
-        if((it->msgflags & RS_MSG_USER_REQUEST) && it->title == title.toUtf8().constData())
+        if (!link.valid())
             return;
 
-    /* create a message */
-    QString msgText = tr("Hi %1,<br><br>%2 wants to be friends with you on RetroShare.<br><br>Respond now:<br>%3<br><br>Thanks,<br>The RetroShare Team").arg(QString::fromUtf8(rsPeers->getGPGName(rsPeers->getGPGOwnId()).c_str()), link.name(), link.toHtml());
-    rsMail->SystemMessage(title.toUtf8().constData(), msgText.toUtf8().constData(), RS_MSG_USER_REQUEST);
+        QString title = QString("%1 %2").arg(link.name(), MessageComposer::tr("wants to be friends with you on RetroShare"));
+
+        /* search for an exisiting message in the inbox */
+        std::list<MsgInfoSummary> msgList;
+        std::list<MsgInfoSummary>::const_iterator it;
+
+        rsMail->getMessageSummaries(Rs::Mail::BoxName::BOX_INBOX,msgList);
+
+        // do not re-add an existing request.
+        // note: the test with name() is very unsecure. We should use the ID instead.
+
+        for(it = msgList.begin(); it != msgList.end(); ++it)
+            if((it->msgflags & RS_MSG_USER_REQUEST) && it->title == title.toUtf8().constData())
+                return;
+
+        /* create a message */
+        QString msgText = MessageComposer::tr("Hi %1,<br><br>%2 wants to be friends with you on RetroShare.<br><br>Respond now:<br>%3<br><br>Thanks,<br>The RetroShare Team").arg(QString::fromUtf8(rsPeers->getGPGName(rsPeers->getGPGOwnId()).c_str()), link.name(), link.toHtml());
+        rsMail->SystemMessage(title.toUtf8().constData(), msgText.toUtf8().constData(), RS_MSG_USER_REQUEST);
+    }, Qt::QueuedConnection);
 }
 
 void MessageComposer::closeEvent (QCloseEvent * event)
@@ -1260,27 +1319,48 @@ MessageComposer *MessageComposer::replyMsg(const std::string &msgId, bool all)
 
     if (all)
     {
+        // The other recipients, without our own node and our own identities. Node mail only reaches friend nodes:
+        // a node that is not a friend is left out, and the user is told once the window is shown.
+        RsPeerId ownId = rsPeers->getOwnId();
+        QStringList notFriends;
+
         for(auto m:msgInfo.destinations)
             if(m.type()==MsgAddress::MSG_ADDRESS_TYPE_RSGXSID)
-                msgComposer->addRecipient(MessageComposer::TO,m.toGxsId());
+            {
+                if(!rsIdentity->isOwnId(m.toGxsId()))
+                    msgComposer->addRecipient(MessageComposer::TO,m.toGxsId());
+            }
             else if(m.type()==MsgAddress::MSG_ADDRESS_TYPE_RSPEERID)
-                msgComposer->addRecipient(MessageComposer::TO,m.toRsPeerId());
+            {
+                RsPeerId pid = m.toRsPeerId();
 
-        // for (std::set<RsPeerId>::iterator tli = msgInfo.rspeerid_msgto.begin(); tli != msgInfo.rspeerid_msgto.end(); ++tli)
-        //     if (ownId != *tli)
-        //         msgComposer->addRecipient(MessageComposer::TO, *tli) ;
+                if(pid == ownId)
+                    continue;
 
-        // for (std::set<RsPeerId>::iterator tli = msgInfo.rspeerid_msgcc.begin(); tli != msgInfo.rspeerid_msgcc.end(); ++tli)
-        //     if (ownId != *tli)
-        //         msgComposer->addRecipient(MessageComposer::TO, *tli) ;
+                if(rsPeers->isFriend(pid))
+                    msgComposer->addRecipient(MessageComposer::TO,pid);
+                else
+                {
+                    RsPeerDetails details;
+                    notFriends << (rsPeers->getPeerDetails(pid, details) ? getRecipientEmailAddress(pid, details)
+                                                                         : QString::fromStdString(pid.toStdString()));
+                }
+            }
 
-        // for (std::set<RsGxsId>::iterator tli = msgInfo.rsgxsid_msgto.begin(); tli != msgInfo.rsgxsid_msgto.end(); ++tli)
-        //     //if (ownId != *tli)
-        //         msgComposer->addRecipient(MessageComposer::TO, *tli) ;
+        if(!notFriends.isEmpty())
+        {
+            QString title = tr("Reply all");
+            QString text = tr("This message also went to nodes that are not your friends. Mail to a node only reaches a friend node, so they are left out of the reply:")
+                    + "\n\n" + notFriends.join("\n");
 
-        // for (std::set<RsGxsId>::iterator tli = msgInfo.rsgxsid_msgcc.begin(); tli != msgInfo.rsgxsid_msgcc.end(); ++tli)
-        //     //if (ownId != *tli)
-        //         msgComposer->addRecipient(MessageComposer::TO, *tli) ;
+            QTimer::singleShot(0, msgComposer, [msgComposer, title, text]()
+            {
+                QMessageBox *box = new QMessageBox(QMessageBox::Information, title, text, QMessageBox::Ok, msgComposer);
+                box->setAttribute(Qt::WA_DeleteOnClose);
+                box->setModal(false);
+                box->show();
+            });
+        }
     }
 
     // needed to send system flags with reply
@@ -1378,7 +1458,7 @@ void MessageComposer::sendMessage()
 {
     /* check for existing title */
 
-    if (ui.titleEdit->text().isNull())
+    if (ui.titleEdit->text().trimmed().isEmpty())
         if (QMessageBox::warning(this, tr("RetroShare"), tr("Do you want to send the message without a subject ?"), QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::No) {
             ui.titleEdit->setFocus();
             return ; // Don't send with an empty subject
@@ -1536,10 +1616,6 @@ bool MessageComposer::sendMessage_internal(bool bDraftbox)
     if(!buildMessage(mi))
         return false;
 
-    std::cerr << "Setting already_sent=true" << std::endl;
-
-    mAlreadySent = true;
-
     if (bDraftbox)
     {
         mi.msgId = m_sDraftMsgId;
@@ -1569,6 +1645,10 @@ bool MessageComposer::sendMessage_internal(bool bDraftbox)
             return false; // Don't send with no recipient
         }
 
+        // Sent once only. A draft save does not count: the window can still be saved again or sent.
+        std::cerr << "Setting already_sent=true" << std::endl;
+
+        mAlreadySent = true;
 
         if (rsMail->MessageSend(mi) == false)
             return false;
@@ -1584,6 +1664,12 @@ bool MessageComposer::sendMessage_internal(bool bDraftbox)
                 rsMail->MessageForwarded(m_msgParentId, true);
                 break;
             }
+        }
+
+        // The draft the message was written from is done with once the message is sent.
+        if (!m_sDraftMsgId.empty()) {
+            rsMail->MessageDelete(m_sDraftMsgId);
+            m_sDraftMsgId.clear();
         }
     }
 
@@ -1726,8 +1812,15 @@ void MessageComposer::setRecipientToRow(int row, enumType type, destinationType 
 
             if(!rsIdentity->getIdDetails(gid, detail))
             {
-                std::cerr << "Can't get peer details from " << gid << std::endl;
-                return ;
+                if(gid.isNull())
+                {
+                    std::cerr << "Can't get peer details from " << gid << std::endl;
+                    return ;
+                }
+
+                // An identity not loaded yet stays a recipient: distant mail goes to the id.
+                name = QString("%1 <%2>").arg(tr("Unknown identity"), QString::fromStdString(gid.toStdString()));
+                break ;
             }
 
         QList<QIcon> icons ;
@@ -2348,8 +2441,14 @@ void MessageComposer::cursorPositionChanged()
 void MessageComposer::mergeFormatOnWordOrSelection(const QTextCharFormat &format)
 {
     QTextCursor cursor = ui.msgText->textCursor();
-    if (!cursor.hasSelection())
+    if (!cursor.hasSelection()) {
+        // A cursor inside a word formats that word. At the start or the end of a word, as right after
+        // a word just typed, the format is only for the text typed next.
+        int position = cursor.position();
         cursor.select(QTextCursor::WordUnderCursor);
+        if (cursor.selectionStart() == position || cursor.selectionEnd() == position)
+            cursor.clearSelection();
+    }
     cursor.mergeCharFormat(format);
     ui.msgText->mergeCurrentCharFormat(format);
 }

@@ -21,9 +21,12 @@
 #include "GenCertDialog.h"
 
 #include <QAbstractEventDispatcher>
+#include <QEventLoop>
 #include <QLineEdit>
 #include <QFileDialog>
 #include <QGraphicsOpacityEffect>
+#include <QHostAddress>
+#include <QRegularExpression>
 #include <QMessageBox>
 #include <QMenu>
 #include <QMouseEvent>
@@ -31,16 +34,23 @@
 #include <QTimer>
 #include <QProgressBar>
 
+#include <thread>
+
 #include <rshare.h>
 #include "gui/settings/rsharesettings.h"
 #include "util/misc.h"
 #include "gui/common/FilesDefs.h"
+#include "gui/connect/FirstStartGuide.h"
 
 #include "retroshare/rstor.h"
+#include "retroshare/rsevents.h"
 #include "retroshare/rsidentity.h"
 #include "retroshare/rsinit.h"
 #include "rsserver/rsaccounts.h"
+#include "util/qtthreadsutils.h"
 #include "util/rsrandom.h"
+
+#include <memory>
 
 #include <time.h>
 #include <math.h>
@@ -137,17 +147,22 @@ GenCertDialog::GenCertDialog(bool onlyGenerateIdentity, QWidget *parent)
 
 	connect(ui.reuse_existing_node_CB, SIGNAL(triggered()), this, SLOT(switchReuseExistingNode()));
 	connect(ui.adv_checkbox, SIGNAL(toggled(bool)), this, SLOT(setupState()));
-	connect(ui.nodeType_CB, SIGNAL(currentIndexChanged(int)), this, SLOT(setupState()));
+	connect(ui.nodeType_CB, SIGNAL(currentIndexChanged(int)), this, SLOT(updateCheckLabels()));
 
 	connect(ui.genButton, SIGNAL(clicked()), this, SLOT(genPerson()));
 	connect(ui.importIdentity_PB, SIGNAL(clicked()), this, SLOT(importIdentity()));
 	connect(ui.exportIdentity_PB, SIGNAL(clicked()), this, SLOT(exportIdentity()));
+
+	// good/bad mark of the hidden address, inside its field (updateCheckLabels())
+	mHiddenAddrCheck = ui.hiddenaddr_input->addAction(QIcon(), QLineEdit::TrailingPosition);
 
 	connect(ui.password_input,   SIGNAL(textChanged(QString)), this, SLOT(updateCheckLabels()));
 	connect(ui.password2_input, SIGNAL(textChanged(QString)), this, SLOT(updateCheckLabels()));
 	connect(ui.name_input,       SIGNAL(textChanged(QString)), this, SLOT(updateCheckLabels()));
 	connect(ui.node_input,       SIGNAL(textChanged(QString)), this, SLOT(updateCheckLabels()));
 	connect(ui.reuse_existing_node_CB, SIGNAL(toggled(bool)), this, SLOT(updateCheckLabels()));
+	connect(ui.hiddenaddr_input, SIGNAL(textChanged(QString)), this, SLOT(updateCheckLabels()));
+	connect(ui.cbUseBob, SIGNAL(toggled(bool)), this, SLOT(updateCheckLabels()));
 
 	connect(ui.cbUseBob, SIGNAL(clicked(bool)), this, SLOT(useI2pChecked(bool)));;
 
@@ -164,7 +179,7 @@ GenCertDialog::GenCertDialog(bool onlyGenerateIdentity, QWidget *parent)
 
 	// Default value.
 
-	ui.node_input->setText("My computer") ;
+	ui.node_input->setText(tr("My computer")) ;
 
 #if QT_VERSION >= 0x040700
 	ui.node_input->setPlaceholderText(tr("Node name")) ;
@@ -203,11 +218,98 @@ GenCertDialog::GenCertDialog(bool onlyGenerateIdentity, QWidget *parent)
 	initKeyList();
     setupState();
 	updateCheckLabels();
+
+	/* The connection assistant, a step by step guide from here to the welcome
+	 * chat room: on its own for the first profile of this RetroShare, and from
+	 * its button at the end of the node type row. */
+	if(!mOnlyGenerateIdentity)
+	{
+#ifndef RS_ONLYHIDDENNODE
+		QPushButton *guideButton = new QPushButton(tr("Get connected"), this);
+		guideButton->setObjectName("guideButton");
+		guideButton->setToolTip(tr("Shows, step by step, how to create your profile and make the welcome chat "
+		                           "server your first friend"));
+		guideButton->setAutoDefault(false);
+		ui.horizontalLayout->addWidget(guideButton);
+		connect(guideButton, &QPushButton::clicked, this, [this]() { FirstStartGuide::startProfileSteps(this, true); });
+#endif
+		FirstStartGuide::startProfileSteps(this);
+	}
 }
 
 GenCertDialog::~GenCertDialog()
 {
 	entropy_timer->stop() ;
+}
+
+void GenCertDialog::reject()
+{
+	if(mCreating)	// the keys are being made: the dialog closes once they are
+		return;
+
+	QDialog::reject();
+}
+
+void GenCertDialog::hideInputs()
+{
+	ui.name_label->hide();
+	ui.name_input->hide();
+	ui.profile_name_check_LB->hide();
+	ui.nickname_label->hide();
+	ui.nickname_input->hide();
+	ui.password2_label->hide();
+	ui.password2_input->hide();
+	ui.password2_check_LB->hide();
+	ui.password_check_LB->hide();
+	ui.password_label->hide();
+	ui.password_input->hide();
+	ui.genPGPuser->hide();
+	ui.node_label->hide();
+	ui.node_input->hide();
+	ui.node_name_check_LB->hide();
+	ui.genButton->hide();
+	ui.generate_label->hide();
+	ui.importIdentity_PB->hide();
+	ui.exportIdentity_PB->hide();
+	ui.reuse_existing_node_CB->hide();
+	ui.nodeType_CB->setEnabled(false);
+	ui.adv_checkbox->setEnabled(false);
+	ui.keylength_label->hide();
+	ui.keylength_comboBox->hide();
+	ui.hiddenaddr_label->hide();
+	ui.hiddenaddr_input->hide();
+	ui.hiddenport_label->hide();
+	ui.hiddenport_spinBox->hide();
+	ui.cbUseBob->hide();
+	ui.randomness_check_LB->hide();
+}
+
+void GenCertDialog::showProgress(const QString& text)
+{
+	ui.info_Label->setText(text);
+	ui.info_Label->setVisible(true);
+	ui.entropy_bar->setRange(0, 0);	// a busy bar
+	ui.entropy_bar->setVisible(true);
+	setCursor(Qt::WaitCursor);
+
+	QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
+}
+
+void GenCertDialog::runWithProgress(const QString& text, const std::function<void()>& work)
+{
+	showProgress(text);
+	entropy_timer->stop();	// enough randomness was collected
+
+	mCreating = true;
+	QEventLoop loop;
+	std::thread worker([&work, &loop]()
+	{
+		work();
+		QMetaObject::invokeMethod(&loop, "quit", Qt::QueuedConnection);
+	});
+	loop.exec(QEventLoop::ExcludeUserInputEvents);
+	worker.join();
+	mCreating = false;
 }
 
 void GenCertDialog::switchReuseExistingNode()
@@ -343,16 +445,16 @@ void GenCertDialog::setupState()
 
 		ui.genButton->setVisible(false) ;
 		ui.generate_label->setVisible(false) ;
-		ui.info_Label->setText("Please choose a profile name and password...") ;
+		ui.info_Label->setText(tr("Please choose a profile name and password...")) ;
 		ui.info_Label->setVisible(true) ;
 	}
 	else if(!mEntropyOk)
 	{
-		ui.genButton->setToolTip(tr("<p>Node creation is disabled until enough randomness is collected. Please mouve your mouse around until you reach at least 20%.</p>")) ;
+		ui.genButton->setToolTip(tr("<p>Node creation is disabled until enough randomness is collected. Please move your mouse around until you reach at least 20%.</p>")) ;
 
 		ui.genButton->setVisible(false) ;
 		ui.generate_label->setVisible(false) ;
-		ui.info_Label->setText("Please move your mouse randomly to generate enough random data to create your profile.") ;
+		ui.info_Label->setText(tr("Please move your mouse randomly to generate enough random data to create your profile.")) ;
 		ui.info_Label->setVisible(true) ;
 	}
 	else
@@ -423,6 +525,26 @@ void GenCertDialog::updateCheckLabels()
 		ui.password2_check_LB   ->setPixmap(bad) ;
     }
 
+	/* A manually configured hidden node needs its Tor (v3 onion) or I2P (b32)
+	 * address. With SAMv3 the field holds instead the IPv4 address of the I2P
+	 * instance, 127.0.0.1 when left empty. */
+	if(ui.nodeType_CB->currentIndex() == 2)
+	{
+		QString hiddenAddr = ui.hiddenaddr_input->text();
+		bool hiddenAddrOk ;
+
+		if(ui.cbUseBob->isChecked())
+			hiddenAddrOk = hiddenAddr.isEmpty() || QHostAddress(hiddenAddr).protocol() == QAbstractSocket::IPv4Protocol ;
+		else
+			hiddenAddrOk = QRegularExpression("^([a-z2-7]{56}\\.onion|[a-z2-7]{52}\\.b32\\.i2p)$",
+			                                  QRegularExpression::CaseInsensitiveOption).match(hiddenAddr).hasMatch() ;
+
+		if(!hiddenAddrOk)
+			mAllFieldsOk = false ;
+
+		mHiddenAddrCheck->setIcon(FilesDefs::getIconFromQtResourcePath(hiddenAddrOk ? IMAGE_GOOD : IMAGE_BAD)) ;
+	}
+
     if(mEntropyOk)
         ui.randomness_check_LB->setPixmap(FilesDefs::getPixmapFromQtResourcePath(IMAGE_GOOD)) ;
 	else
@@ -477,6 +599,64 @@ bool GenCertDialog::importIdentity()
 
         return true ;
 	}
+}
+
+/* The PGP passphrase cached by genPerson() also signs the first identity of the
+ * new profile, which main.cpp creates once the main window is built: on a slow
+ * machine more than a minute later. Cleared too early, RetroShare asks for the
+ * passphrase again, and while the prompt waits the PGP handler stays locked, so
+ * a GUI call that needs it (an own Retroshare ID) freezes the GUI.
+ * Cleared once that identity is published and at least 30 s passed, the time the
+ * other startup steps were given; at the latest after 5 minutes. */
+static void clearPgpPassphraseOnceIdentityPublished()
+{
+	static const int MINIMUM_MS = 30 * 1000;
+	static const int MAXIMUM_MS = 5 * 60 * 1000;
+
+	struct State
+	{
+		RsEventsHandlerId_t handlerId = 0;
+		bool identityPublished = false;
+		bool minimumElapsed = false;
+		bool cleared = false;
+	};
+	auto state = std::make_shared<State>();
+
+	/* Always on the GUI thread. */
+	auto clear = [state]()
+	{
+		if(state->cleared)
+			return;
+
+		state->cleared = true;
+		if(state->handlerId)
+			rsEvents->unregisterEventsHandler(state->handlerId);
+		RsLoginHelper::clearPgpPassphrase();
+	};
+	auto clearWhenDone = [state, clear]()
+	{
+		if(state->identityPublished && state->minimumElapsed)
+			clear();
+	};
+
+	rsEvents->registerEventsHandler([state, clearWhenDone](std::shared_ptr<const RsEvent> event)
+	{
+		const RsGxsIdentityEvent *e = dynamic_cast<const RsGxsIdentityEvent*>(event.get());
+		if(e && (e->mIdentityEventCode == RsGxsIdentityEventCode::NEW_IDENTITY
+		         || e->mIdentityEventCode == RsGxsIdentityEventCode::UPDATED_IDENTITY))
+			RsQThreadUtils::postToObject([state, clearWhenDone]()
+			{
+				state->identityPublished = true;
+				clearWhenDone();
+			}, qApp);
+	}, state->handlerId, RsEventType::GXS_IDENTITY);
+
+	QTimer::singleShot(MINIMUM_MS, qApp, [state, clearWhenDone]()
+	{
+		state->minimumElapsed = true;
+		clearWhenDone();
+	});
+	QTimer::singleShot(MAXIMUM_MS, qApp, clear);
 }
 
 void GenCertDialog::genPerson()
@@ -581,53 +761,17 @@ void GenCertDialog::genPerson()
 		}
 		//generate a new gpg key
 		std::string err_string;
-		//_key_label->setText(tr("Generating new node key, please be patient: this process needs generating large prime numbers, and can take some minutes on slow computers. \n\nFill in your password when asked, to sign your new key."));
-		//ui.reuse_existing_node_CB->hide();
-		ui.name_label->hide();
-		ui.name_input->hide();
-		ui.nickname_label->hide();
-		ui.nickname_input->hide();
-		ui.password2_label->hide();
-		ui.password2_input->hide();
-		ui.password2_check_LB->hide();
-		ui.password_check_LB->hide();
-		ui.password_label->hide();
-		ui.password_input->hide();
-		//ui.genPGPuserlabel->hide();
-		ui.genPGPuser->hide();
-		ui.node_label->hide();
-		ui.node_input->hide();
-		ui.genButton->hide();
-		ui.importIdentity_PB->hide();
-		ui.nodeType_CB->hide();
-		//ui.adv_checkbox->hide();
-		ui.keylength_label->hide();
-		ui.keylength_comboBox->hide();
+		hideInputs();
 
-		setCursor(Qt::WaitCursor) ;
+		const std::string name = ui.name_input->text().toUtf8().constData();
+		const std::string passwd = ui.password_input->text().toUtf8().constData();
+		const int keyLength = ui.keylength_comboBox->itemData(ui.keylength_comboBox->currentIndex()).toInt();
 
-		QCoreApplication::processEvents();
-		QAbstractEventDispatcher* ed = QAbstractEventDispatcher::instance();
-#ifdef DEBUG_GENCERTDIALOG
-        std::cout << "Waiting ed->processEvents()" << std::endl;
-#endif
-		time_t waitEnd = time(NULL) + 10;//Wait no more than 10 sec to processEvents
-#if QT_VERSION < QT_VERSION_CHECK (6, 0, 0)
-		if (ed->hasPendingEvents())
-#endif
-			while(ed->processEvents(QEventLoop::AllEvents) && (time(NULL) < waitEnd));
-
-		std::string email_str = "" ;
 		std::cout << "RsAccounts::GeneratePGPCertificate" << std::endl;
-		RsAccounts::GeneratePGPCertificate(
-					ui.name_input->text().toUtf8().constData(),
-					email_str.c_str(),
-					ui.password_input->text().toUtf8().constData(),
-					PGPId,
-					ui.keylength_comboBox->itemData(ui.keylength_comboBox->currentIndex()).toInt(),
-					err_string);
-
-		setCursor(Qt::ArrowCursor) ;
+		runWithProgress(tr("Creating the keys of your profile..."), [&]()
+		{
+			RsAccounts::GeneratePGPCertificate(name, "", passwd, PGPId, keyLength, err_string);
+		});
 	}
 	//generate a random ssl password
 	std::string sslPasswd = RSRandom::random_alphaNumericString(RsInit::getSslPwdLen()) ;
@@ -638,37 +782,65 @@ void GenCertDialog::genPerson()
 	RsPeerId sslId;
 	std::cerr << "GenCertDialog::genPerson() Generating SSL cert with gpg id : " << PGPId << std::endl;
 	std::string err;
-	this->hide();//To show dialog asking password PGP Key.
 	std::cout << "RsAccounts::GenerateSSLCertificate" << std::endl;
 
     // now cache the PGP password so that it's not asked again for immediately signing the key
     rsLoginHelper->cachePgpPassphrase(ui.password_input->text().toUtf8().constData()) ;
 
-    bool okGen = RsAccounts::createNewAccount(PGPId, "", genLoc, "", isHiddenLoc, isAutoTor, sslPasswd, sslId, err);
+	/* The dialog stays on screen, with what is going on, until RetroShare has
+	 * started: making and loading the node takes seconds. A passphrase prompt,
+	 * if any, shows above it. */
+	hideInputs();
+	bool okGen = false;
+	runWithProgress(tr("Creating your node..."), [&]()
+	{
+		okGen = RsAccounts::createNewAccount(PGPId, "", genLoc, "", isHiddenLoc, isAutoTor, sslPasswd, sslId, err);
+	});
 
 	if (okGen)
 	{
 		/* complete the process */
 		RsInit::LoadPassword(sslPasswd);
-		if (RsApplication::loadCertificate(sslId, false)) {
 
-            // Normally we should clear the cached passphrase as soon as possible. However,some other GUI components may still need it at start.
-            // (csoler) This is really bad: we have to guess that 30 secs will be enough. I have no better way to do this.
+		/* As RsApplication::loadCertificate(), the loading off the GUI thread. */
+		bool selected = false;
+		RsInit::LoadCertificateStatus status = RsInit::OK;
+		std::string lockFile;
+		runWithProgress(tr("Starting RetroShare..."), [&]()
+		{
+			selected = RsAccounts::SelectAccount(sslId);
+			if(selected)
+				status = RsInit::LockAndLoadCertificates(false, lockFile);
+		});
 
-            QTimer::singleShot(30000, []() { RsLoginHelper::clearPgpPassphrase(); } );
+		if (selected && RsApplication::reportLoadCertificateStatus(status, lockFile)) {
+
+            // Normally we should clear the cached passphrase as soon as possible. However, some other GUI components may still need it at start,
+            // and main.cpp signs the first identity of the profile with it once the main window is built.
+
+            if(mGXSNickname.isEmpty())
+                QTimer::singleShot(30000, []() { RsLoginHelper::clearPgpPassphrase(); } );
+            else
+                clearPgpPassphraseOnceIdentityPublished();
 
             accept();
 		}
+		else
+			reject();	// loadCertificate() said why; nothing is left to do here
 	}
 	else
     {
         // Now clear the cached passphrase
         RsLoginHelper::clearPgpPassphrase();
 
-        /* Message Dialog */
+        /* Message Dialog: the library's text names the cause */
+        QString text = tr("Failed to generate your new node.");
+        if(!err.empty())
+            text += "\n\n" + QString::fromUtf8(err.c_str());
+
         QMessageBox::warning(this,
                              tr("Profile generation failure"),
-                             tr("Failed to generate your new certificate, maybe PGP password is wrong!"),
+                             text,
                              QMessageBox::Ok);
 
         reject();

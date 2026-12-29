@@ -116,7 +116,7 @@ void WebuiPage::onPasswordValueChanged(QString password)
 
 bool WebuiPage::restart()
 {
-    if(ui.password_LE->text().isNull())
+    if(ui.password_LE->text().isEmpty())
     {
         QMessageBox::critical(nullptr,tr("Missing passphrase"),tr("Please set a passphrase to proect the access to the WEB interface."));
         return false;
@@ -124,6 +124,9 @@ bool WebuiPage::restart()
 
     rsWebUi->setUserPassword(ui.password_LE->text().toStdString());
     rsWebUi->setHtmlFilesDirectory(ui.webInterfaceFiles_LE->text().toStdString());
+
+    // The password is stored: load() may set the field from the stored token again
+    ui.password_LE->setModified(false);
 
     setCursor(Qt::WaitCursor) ;
     rsWebUi->restart();
@@ -144,8 +147,13 @@ void WebuiPage::loadParams()
 	auto smap = rsJsonApi->getAuthorizedTokens();
     auto it = smap.find("webui");
 
+    // load() also runs on every JSON API event (the restart of the API posts several): a password the user is typing,
+    // not stored yet, is left in its field
     if(it != smap.end())
-		whileBlocking(ui.password_LE)->setText(QString::fromStdString(it->second));
+    {
+        if(!ui.password_LE->isModified())
+            whileBlocking(ui.password_LE)->setText(QString::fromStdString(it->second));
+    }
     else
         whileBlocking(ui.enableWebUI_CB)->setChecked(false);
 
@@ -208,6 +216,13 @@ void WebuiPage::onEnableCBClicked(bool checked)
 
     if(checked)
     {
+        // Without a password there is nothing to start yet: Apply starts the web interface once one is typed
+        if(ui.password_LE->text().isEmpty())
+        {
+            ui.password_LE->setFocus();
+            return;
+        }
+
         if(!restart())
         {
             QMessageBox::warning(0, tr("failed to start Webinterface"), "Failed to start the webinterface.");

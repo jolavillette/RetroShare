@@ -1,0 +1,375 @@
+/*******************************************************************************
+ * retroshare-gui/src/gui/chat/DistantRoomDialogs.cpp                          *
+ *                                                                             *
+ * Copyright (C) 2026, Retroshare Team <retroshare.project@gmail.com>          *
+ *                                                                             *
+ * This program is free software: you can redistribute it and/or modify        *
+ * it under the terms of the GNU Affero General Public License as              *
+ * published by the Free Software Foundation, either version 3 of the          *
+ * License, or (at your option) any later version.                             *
+ *                                                                             *
+ * This program is distributed in the hope that it will be useful,             *
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of              *
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the                *
+ * GNU Affero General Public License for more details.                         *
+ *                                                                             *
+ * You should have received a copy of the GNU Affero General Public License    *
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.       *
+ *                                                                             *
+ *******************************************************************************/
+
+#include "gui/chat/DistantRoomDialogs.h"
+
+#include <algorithm>
+
+#include <QCheckBox>
+#include <QComboBox>
+#include <QCoreApplication>
+#include <QDialogButtonBox>
+#include <QElapsedTimer>
+#include <QFormLayout>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMessageBox>
+#include <QPlainTextEdit>
+#include <QPushButton>
+#include <QSpinBox>
+#include <QThread>
+#include <QVBoxLayout>
+
+#include "gui/RetroShareLink.h"
+#include "gui/gxs/GxsIdChooser.h"
+#include "util/rsdebug.h"
+
+namespace
+{
+const uint32_t DAY_SECS = 86400;
+
+uint32_t toDays(uint32_t secs) { return (secs + DAY_SECS/2) / DAY_SECS; }
+}
+
+QObject* distantRoomsWorker()
+{
+	static QThread* thread = nullptr;
+	static QObject* worker = nullptr;
+	if(!worker)
+	{
+		thread = new QThread;
+		thread->setObjectName("distant rooms");
+		worker = new QObject;
+		worker->moveToThread(thread);
+		QObject::connect(thread, &QThread::finished, worker, &QObject::deleteLater);
+		// Before the core stops: no call may reach a stopped service. The wait
+		// has no limit for that reason; the log shows where a stuck call holds.
+		QObject::connect(qApp, &QCoreApplication::aboutToQuit, []()
+		{
+			RsInfo() << "shutdown: stopping the distant rooms worker";
+			QElapsedTimer t;
+			t.start();
+			thread->quit();
+			thread->wait();
+			RsInfo() << "shutdown: distant rooms worker stopped in " << t.elapsed() << " ms";
+		});
+		thread->start();
+	}
+	return worker;
+}
+
+QString distantRoomRoleName(RsDistantRoomRole role)
+{
+	switch(role)
+	{
+	case RsDistantRoomRole::OWNER:  return QCoreApplication::translate("DistantRooms", "Owner");
+	case RsDistantRoomRole::ADMIN:  return QCoreApplication::translate("DistantRooms", "Admin");
+	case RsDistantRoomRole::WRITER: return QCoreApplication::translate("DistantRooms", "Writer");
+	case RsDistantRoomRole::READER: return QCoreApplication::translate("DistantRooms", "Reader");
+	case RsDistantRoomRole::NONE:   break;
+	}
+	return QCoreApplication::translate("DistantRooms", "Not a member");
+}
+
+/* DistantRoomPolicyBox */
+
+DistantRoomPolicyBox::DistantRoomPolicyBox(QWidget* parent) :
+    QWidget(parent), mRouting(RsDistantRoomRouting::HOSTED), mChords(1),
+    mPublic(false)
+{
+	mOneWay = new QCheckBox(tr("Only the owner and the admins may post"), this);
+
+	mJoinRole = new QComboBox(this);
+	mJoinRole->addItem(distantRoomRoleName(RsDistantRoomRole::WRITER), int(RsDistantRoomRole::WRITER));
+	mJoinRole->addItem(distantRoomRoleName(RsDistantRoomRole::READER), int(RsDistantRoomRole::READER));
+
+	mListVisibility = new QComboBox(this);
+	mListVisibility->addItem(tr("Every member"), int(RsDistantRoomListVisibility::ALL));
+	mListVisibility->addItem(tr("Owner and admins"), int(RsDistantRoomListVisibility::ADMINS));
+	mListVisibility->addItem(tr("Owner only"), int(RsDistantRoomListVisibility::NOBODY));
+
+	mRetentionDays = new QSpinBox(this);
+	mRetentionDays->setRange(1, 365);
+	mRetentionDays->setSuffix(tr(" days"));
+
+	mHistoryDays = new QSpinBox(this);
+	mHistoryDays->setRange(0, 3650);
+	mHistoryDays->setSuffix(tr(" days"));
+	mHistoryDays->setSpecialValueText(tr("Not kept"));
+
+	mForm = new QFormLayout(this);
+	mForm->setContentsMargins(0, 0, 0, 0);
+	mForm->addRow(mOneWay);
+	mForm->addRow(tr("Role of a new member:"), mJoinRole);
+	mForm->addRow(tr("Who sees the member list:"), mListVisibility);
+	mForm->addRow(tr("Messages kept for absent members:"), mRetentionDays);
+	mForm->addRow(tr("History kept by each member:"), mHistoryDays);
+
+	mRetentionDays->setToolTip(tr("The node that hosts the room keeps each message this long for the members who are away."));
+
+	setPolicy(RsDistantRoomPolicy());
+}
+
+void DistantRoomPolicyBox::setMesh(bool mesh)
+{
+	mRouting = mesh ? RsDistantRoomRouting::MESH : RsDistantRoomRouting::HOSTED;
+
+	mRetentionDays->setVisible(!mesh);
+	if(QWidget* label = mForm->labelForField(mRetentionDays)) label->setVisible(!mesh);
+
+	if(mesh) mListVisibility->setCurrentIndex(mListVisibility->findData(int(RsDistantRoomListVisibility::ALL)));
+	mListVisibility->setEnabled(!mesh);
+	mListVisibility->setToolTip(mesh ? tr("In a room without a host, every member holds the member list: "
+	                                      "each one finds the members to link to in it.")
+	                                 : QString());
+	mHistoryDays->setToolTip(mesh ? tr("How long each member keeps the messages on its disk; the members bring them "
+	                                   "to those who were away. Not kept: only while RetroShare runs.")
+	                              : tr("How long each member keeps the messages on its disk. Not kept: only while RetroShare runs."));
+}
+
+void DistantRoomPolicyBox::setPublic(bool isPublic)
+{
+	mOneWay->setVisible(!isPublic);
+	for(QWidget* field : {mJoinRole, mListVisibility})
+	{
+		field->setVisible(!isPublic);
+		if(QWidget* label = mForm->labelForField(field)) label->setVisible(!isPublic);
+	}
+}
+
+void DistantRoomPolicyBox::setPolicy(const RsDistantRoomPolicy& policy)
+{
+	mOneWay->setChecked(policy.mPostRole >= RsDistantRoomRole::ADMIN);
+	int i = mJoinRole->findData(int(policy.mJoinRole));
+	mJoinRole->setCurrentIndex(i < 0 ? 0 : i);
+	i = mListVisibility->findData(int(policy.mListVisibility));
+	mListVisibility->setCurrentIndex(i < 0 ? 0 : i);
+	mRetentionDays->setValue(std::max<uint32_t>(1, toDays(policy.mRetentionSecs)));
+	mHistoryDays->setValue(int(toDays(policy.mHistorySecs)));
+	mChords = policy.mMeshChords;
+	mPublic = policy.mPublic;
+	setPublic(mPublic);
+	setMesh(policy.mRouting == RsDistantRoomRouting::MESH);
+}
+
+RsDistantRoomPolicy DistantRoomPolicyBox::policy() const
+{
+	RsDistantRoomPolicy p;
+	p.mPostRole = mOneWay->isChecked() ? RsDistantRoomRole::ADMIN : RsDistantRoomRole::WRITER;
+	p.mJoinRole = RsDistantRoomRole(mJoinRole->currentData().toInt());
+	p.mListVisibility = RsDistantRoomListVisibility(mListVisibility->currentData().toInt());
+	p.mRetentionSecs = uint32_t(mRetentionDays->value()) * DAY_SECS;
+	p.mHistorySecs = uint32_t(mHistoryDays->value()) * DAY_SECS;
+	p.mRouting = mRouting;	// fixed at creation: the core keeps it anyway
+	p.mMeshChords = mChords;
+	p.mPublic = mPublic;
+	return p;
+}
+
+/* CreateDistantRoomDialog */
+
+CreateDistantRoomDialog::CreateDistantRoomDialog(QWidget* parent) : QDialog(parent)
+{
+	setWindowTitle(tr("Create Distant Chat Room"));
+
+	QLabel* intro = new QLabel(
+	        tr("A public room: whoever has its link can join, every member can pass the link on, and nobody owns it. The members pass the messages to each other through "
+	           "encrypted tunnels: the room lives as long as one member is online. Friends who are not members "
+	           "only relay what they cannot read."), this);
+	intro->setWordWrap(true);
+
+	mName = new QLineEdit(this);
+	mOwner = new GxsIdChooser(this);
+	mOwner->loadIds(IDCHOOSER_ID_REQUIRED, RsGxsId());
+	mPolicy = new DistantRoomPolicyBox(this);
+	RsDistantRoomPolicy policy;
+	policy.mRouting = RsDistantRoomRouting::MESH;
+	policy.mPublic = true;
+	mPolicy->setPolicy(policy);
+
+	mState = new QLabel(this);
+	mState->setWordWrap(true);
+
+	mButtons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
+	mButtons->button(QDialogButtonBox::Ok)->setText(tr("Create"));
+	connect(mButtons, SIGNAL(accepted()), this, SLOT(accept()));
+	connect(mButtons, SIGNAL(rejected()), this, SLOT(reject()));
+
+	QFormLayout* form = new QFormLayout;
+	form->addRow(tr("Room name:"), mName);
+	form->addRow(tr("Your identity:"), mOwner);
+
+	QVBoxLayout* layout = new QVBoxLayout(this);
+	layout->addWidget(intro);
+	layout->addLayout(form);
+	layout->addWidget(mPolicy);
+	layout->addWidget(mState);
+	layout->addWidget(mButtons);
+}
+
+void CreateDistantRoomDialog::accept()
+{
+	const std::string name = mName->text().trimmed().toUtf8().constData();
+	RsGxsId owner;
+	GxsIdChooser::ChosenId_Ret chosen = mOwner->getChosenId(owner);
+	if(name.empty())
+	{
+		mState->setText(tr("Give the room a name."));
+		return;
+	}
+	if(owner.isNull() || (chosen != GxsIdChooser::KnowId && chosen != GxsIdChooser::UnKnowId))
+	{
+		mState->setText(tr("Choose the identity you use in the room."));
+		return;
+	}
+
+	const RsDistantRoomPolicy policy = mPolicy->policy();
+	mButtons->setEnabled(false);
+	mState->setText(tr("Creating the room..."));
+
+	distantRoomsAsync(this, [name, owner, policy]()
+	{
+		RsDistantRoomId id;
+		if(!rsDistantRooms->createRoom(name, owner, policy, id)) id.clear();
+		return id;
+	},
+	[](CreateDistantRoomDialog* d, const RsDistantRoomId& id)
+	{
+		d->mButtons->setEnabled(true);
+		if(id.isNull())
+		{
+			d->mState->setText(tr("The room could not be created: your identity is not available."));
+			return;
+		}
+		d->mRoomId = id;
+		d->QDialog::accept();
+	});
+}
+
+/* JoinDistantRoomDialog */
+
+JoinDistantRoomDialog::JoinDistantRoomDialog(QWidget* parent, const RetroShareLink* link) : QDialog(parent)
+{
+	setWindowTitle(tr("Join Distant Chat Room"));
+	if(link) mLinkInvitation = link->radix();
+
+	QLabel* intro = new QLabel(link
+	        ? tr("Join the public room \"%1\"? Its members will see the identity you choose.").arg(link->name())
+	        : tr("Paste the link of the room, or the invitation you received."), this);
+	intro->setTextFormat(Qt::PlainText);
+	intro->setWordWrap(true);
+
+	mText = new QPlainTextEdit(this);
+	mText->setVisible(!link);
+	connect(mText, SIGNAL(textChanged()), this, SLOT(textChanged()));
+
+	mOwnIdLabel = new QLabel(tr("Your identity:"), this);
+	mOwnId = new GxsIdChooser(this);
+	mOwnId->loadIds(IDCHOOSER_ID_REQUIRED, RsGxsId());
+
+	mState = new QLabel(this);
+	mState->setWordWrap(true);
+
+	mButtons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
+	mButtons->button(QDialogButtonBox::Ok)->setText(tr("Join"));
+	connect(mButtons, SIGNAL(accepted()), this, SLOT(accept()));
+	connect(mButtons, SIGNAL(rejected()), this, SLOT(reject()));
+
+	QHBoxLayout* idRow = new QHBoxLayout;
+	idRow->addWidget(mOwnIdLabel);
+	idRow->addWidget(mOwnId, 1);
+
+	QVBoxLayout* layout = new QVBoxLayout(this);
+	layout->addWidget(intro);
+	layout->addWidget(mText);
+	layout->addLayout(idRow);
+	layout->addWidget(mState);
+	layout->addWidget(mButtons);
+
+	textChanged();
+}
+
+QString JoinDistantRoomDialog::publicInvitation() const
+{
+	if(!mLinkInvitation.isEmpty()) return mLinkInvitation;
+	const RetroShareLink link(mText->toPlainText().simplified().remove(QChar(' ')));
+	return link.type() == RetroShareLink::TYPE_CHAT_ROOM ? link.radix() : QString();
+}
+
+void JoinDistantRoomDialog::textChanged()
+{
+	// Any other invitation is made for one identity.
+	const bool isPublic = !publicInvitation().isEmpty();
+	mOwnIdLabel->setVisible(isPublic);
+	mOwnId->setVisible(isPublic);
+}
+
+void JoinDistantRoomDialog::accept()
+{
+	// Mail clients and editors may wrap the text or add spaces.
+	QString text = publicInvitation();
+	const bool isPublic = !text.isEmpty();
+	if(!isPublic) text = mText->toPlainText();
+	text.remove(QChar(' ')).remove(QChar('\n')).remove(QChar('\r')).remove(QChar('\t'));
+	if(text.isEmpty())
+	{
+		mState->setText(tr("Paste the link or the invitation first."));
+		return;
+	}
+
+	RsGxsId ownId;
+	if(isPublic)
+	{
+		GxsIdChooser::ChosenId_Ret chosen = mOwnId->getChosenId(ownId);
+		if(ownId.isNull() || (chosen != GxsIdChooser::KnowId && chosen != GxsIdChooser::UnKnowId))
+		{
+			mState->setText(tr("Choose the identity you use in the room."));
+			return;
+		}
+	}
+
+	const std::string invitation = text.toStdString();
+	mButtons->setEnabled(false);
+	mState->setText(tr("Joining..."));
+
+	distantRoomsAsync(this, [invitation, isPublic, ownId]()
+	{
+		RsDistantRoomId id;
+		const bool ok = isPublic ? rsDistantRooms->joinPublicRoom(invitation, ownId, id)
+		                         : rsDistantRooms->joinRoom(invitation, id);
+		if(!ok) id.clear();
+		return id;
+	},
+	[isPublic](JoinDistantRoomDialog* d, const RsDistantRoomId& id)
+	{
+		d->mButtons->setEnabled(true);
+		if(id.isNull())
+		{
+			d->mState->setText(isPublic
+			        ? tr("This link is not valid, or you are already in that room.")
+			        : tr("This invitation is not valid, is not made for one of your identities, "
+			             "or you are already in that room."));
+			return;
+		}
+		d->mRoomId = id;
+		d->QDialog::accept();
+	});
+}

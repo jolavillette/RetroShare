@@ -192,6 +192,7 @@ MessageWidget::MessageWidget(bool controlled, QWidget *parent, Qt::WindowFlags f
 
 	QFont font = QFont("Arial", 10, QFont::Bold);
 	ui.subjectText->setFont(font);
+	ui.subjectText->setTextFormat(Qt::PlainText);
 
 	ui.trans_ToText->setMaximumHeight(ui.trans_ToText->fontMetrics().lineSpacing()*1.5);
 	ui.ccLabel->setVisible(false);
@@ -214,7 +215,8 @@ MessageWidget::MessageWidget(bool controlled, QWidget *parent, Qt::WindowFlags f
 	ui.info_Frame_Invite->hide();
 
 	mEventHandlerId = 0;
-	rsEvents->registerEventsHandler( [this](std::shared_ptr<const RsEvent> event) { RsQThreadUtils::postToObject( [this,event]() { handleEvent_main_thread(event); }); }, mEventHandlerId, RsEventType::MAIL_STATUS );
+	// Posted to the widget: Qt drops the call when the widget is gone, as when its window closes right after removing its mail.
+	rsEvents->registerEventsHandler( [this](std::shared_ptr<const RsEvent> event) { RsQThreadUtils::postToObject( [this,event]() { handleEvent_main_thread(event); }, this); }, mEventHandlerId, RsEventType::MAIL_STATUS );
 }
 
 MessageWidget::~MessageWidget()
@@ -802,8 +804,10 @@ void MessageWidget::saveAs()
 	QString filename;
 	if (misc::getSaveFileName(window(), RshareSettings::LASTDIR_MESSAGES, tr("Save as..."), tr("HTML-Files (*.htm *.html);;All Files (*)"), filename)) {
 		QFile file(filename);
-		if (!file.open(QFile::WriteOnly))
+		if (!file.open(QFile::WriteOnly)) {
+			QMessageBox::warning(window(), tr("Save as..."), tr("Cannot write the file %1:\n%2").arg(filename, file.errorString()));
 			return;
+		}
 		QTextStream ts(&file);
 #if QT_VERSION >= QT_VERSION_CHECK (6, 0, 0)
 		ts.setEncoding(QStringConverter::Utf8);

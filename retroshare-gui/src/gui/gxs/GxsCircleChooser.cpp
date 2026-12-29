@@ -20,15 +20,20 @@
 
 #include "GxsCircleChooser.h"
 
+#include "util/qtthreadsutils.h"
 
 #include <retroshare/rspeers.h>
+#include <util/rsthreads.h>
+
+#include <QPointer>
 
 #include <algorithm>
 #include <iostream>
+#include <memory>
 
 /** Constructor */
 GxsCircleChooser::GxsCircleChooser(QWidget *parent)
-    : RSComboBox(parent)
+    : RSComboBox(parent), mLoadCount(0)
 {
 	return;
 }
@@ -40,57 +45,56 @@ void GxsCircleChooser::loadCircles(const RsGxsCircleId &defaultId)
 }
 
 
-bool MakeGxsCircleDesc(const RsGxsCircleId &id, QString &desc)
-{
-	RsGxsCircleDetails details;
-	
-	if (rsGxsCircles->getCircleDetails(id, details))
-	{
-		desc = QString::fromUtf8(details.mCircleName.c_str());
-	}
-	else
-	{
-		desc += "Unknown";
-	}
-
-	desc += " (Ext) [";
-    desc += QString::fromStdString(id.toStdString().substr(0,5));
-	desc += "...]";
-
-	return true;
-}
-
-
+// The circles of the node's database, read off the GUI thread. Not the circle service's memory cache
+// (getCircleExternalIdList()): it holds only the circles something asked for since the start, so after
+// a restart it lacks the user's own circles until another page loads them, and it holds a null id once
+// a public group has asked for its circle.
 void GxsCircleChooser::loadGxsCircles()
 {
-    std::set<RsGxsCircleId> ids;
-    rsGxsCircles->getCircleExternalIdList(ids);
+	const uint32_t load = ++mLoadCount;
+	QPointer<GxsCircleChooser> self(this);
 
-	if (ids.empty())
+	RsThread::async([self, load]()
 	{
-		std::cerr << "GxsCircleChooser::loadGxsCircles() ERROR no ids";
-		std::cerr << std::endl;
-		return;
-	}	
+		auto circles = std::make_shared<std::list<RsGroupMetaData>>();
 
-	int i = 0; 
-	int def = -1;
-    for(auto it(ids.begin()); it != ids.end(); ++it, ++i)
-	{
-		/* add to Chooser */
-		QString str;
-		if (!MakeGxsCircleDesc(*it, str))
+		if (!rsGxsCircles->getCirclesSummaries(*circles))
+			std::cerr << "GxsCircleChooser::loadGxsCircles() ERROR cannot read the circles" << std::endl;
+
+		RsQThreadUtils::postToObject([self, load, circles]()
 		{
-			std::cerr << "GxsCircleChooser::loadGxsCircles() ERROR Desc for Id: " << *it;
-			std::cerr << std::endl;
-			continue;
-		}
-        QString id = QString::fromStdString((*it).toStdString());
+			// the chooser may be gone, or asked again since (only the last load fills it)
+			if (self && load == self->mLoadCount)
+				self->fillCircles(*circles);
+		});
+	});
+}
 
-		addItem(str, id);
+void GxsCircleChooser::fillCircles(const std::list<RsGroupMetaData>& circles)
+{
+	std::vector<const RsGroupMetaData*> sorted;
+	for (const RsGroupMetaData& c : circles)
+		if (c.mCircleType != static_cast<uint32_t>(RsGxsCircleType::LOCAL))
+			sorted.push_back(&c);
 
-		if (mDefaultCircleId == *it)
-			def = i;
+	std::sort(sorted.begin(), sorted.end(), [](const RsGroupMetaData* a, const RsGroupMetaData* b)
+	{
+		return QString::fromUtf8(a->mGroupName.c_str()).compare(QString::fromUtf8(b->mGroupName.c_str()), Qt::CaseInsensitive) < 0;
+	});
+
+	clear();
+
+	int def = -1;
+	for (const RsGroupMetaData* c : sorted)
+	{
+		const RsGxsCircleId id(c->mGroupId);
+		const QString str = QString::fromUtf8(c->mGroupName.c_str()) + " (Ext) ["
+		        + QString::fromStdString(id.toStdString().substr(0, 5)) + "...]";
+
+		addItem(str, QString::fromStdString(id.toStdString()));
+
+		if (mDefaultCircleId == id)
+			def = count() - 1;
 	}
 
 	if (def >= 0)

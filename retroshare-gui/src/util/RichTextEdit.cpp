@@ -173,8 +173,13 @@ RichTextEdit::RichTextEdit(QWidget *parent) : QWidget(parent) {
     foreach(int size, db.standardSizes())
         f_fontsize->addItem(QString::number(size), size);
 
+#if QT_VERSION >= QT_VERSION_CHECK(5,14,0)
+    connect(f_fontsize, SIGNAL(textActivated(QString)),
+            this, SLOT(textSize(QString)));
+#else
     connect(f_fontsize, SIGNAL(activated(QString)),
             this, SLOT(textSize(QString)));
+#endif
     f_fontsize->setCurrentIndex(f_fontsize->findText(QString::number(QApplication::font()
                                                                    .pointSize())));
 
@@ -443,7 +448,13 @@ void RichTextEdit::list(bool checked, QTextListFormat::Style style) {
 void RichTextEdit::mergeFormatOnWordOrSelection(const QTextCharFormat &format) {
     QTextCursor cursor = f_textedit->textCursor();
     if (!cursor.hasSelection()) {
+        // A cursor inside a word formats that word. At the start or the end of a word, as right after
+        // a word just typed, the format is only for the text typed next.
+        int position = cursor.position();
         cursor.select(QTextCursor::WordUnderCursor);
+        if (cursor.selectionStart() == position || cursor.selectionEnd() == position) {
+            cursor.clearSelection();
+            }
         }
     cursor.mergeCharFormat(format);
     f_textedit->mergeCurrentCharFormat(format);

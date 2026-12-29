@@ -75,6 +75,7 @@ public:
     quint32               max_visible_posts ;
     std::set<std::string> context_strings;
     bool                  deprecated_format;			// this was added on 07/2026 for forcing admin re-signature of incompatible groups
+    QString               circle_warning;			// non empty when subscribed to a circle-restricted group whose posts cannot reach us (not a member)
 };
 
 //cppcheck-suppress noConstructor
@@ -151,6 +152,7 @@ signals:
 
 protected:
 	void changeEvent(QEvent *e);
+	bool eventFilter(QObject *object, QEvent *event) override;
 
 private slots:
 	void customContextMenuRequested(const QPoint &pos);
@@ -164,6 +166,9 @@ private slots:
 private:
 	void calculateScore(QTreeWidgetItem *item, const QString &filterText);
 	void updateColors();
+	// The name column takes the width the other visible columns leave in the list
+	void fitNameColumnLater();
+	void fitNameColumn();
 
 private:
 
@@ -172,6 +177,12 @@ private:
 
 	// Compare role used for each column
 	RSTreeWidgetItemCompareRole *compareRole;
+
+	int mColumnWidth[GTW_COLUMN_COUNT];	// the width each column gets at the start
+	bool mNameColumnByUser;			// the user resized the name column: it keeps its width
+	bool mHeaderMouseDown;			// the left mouse button is down on the header
+	bool mFittingNameColumn;
+	bool mFitNameColumnPending;
 	FontSizeHandler mFontSizeHandler;
 
 	Ui::GroupTreeWidget *ui;

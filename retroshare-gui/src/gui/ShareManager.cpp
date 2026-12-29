@@ -75,18 +75,30 @@ ShareManager::ShareManager()
 
     mEventHandlerId = 0;
 
+    // The dialog edits a local copy of the shared directories (mDirInfos) and
+    // only commits it in applyAndClose(). FRIEND_LIST events fire constantly
+    // while friends are online (status, connection, avatar, state string...),
+    // so they must NOT reload the list from the core: that silently discards
+    // the pending edits. Only the friend-group events matter here, and they
+    // only need the group names column to be refreshed, not a reload.
+
     rsEvents->registerEventsHandler( [this](std::shared_ptr<const RsEvent> e)
     {
-        RsQThreadUtils::postToObject([=]()
+        auto fe = dynamic_cast<const RsFriendListEvent*>(e.get());
+
+        if(!fe)
+            return;
+
+        switch(fe->mEventCode)
         {
-            auto fe = dynamic_cast<const RsFriendListEvent*>(e.get());
-
-            if(!fe)
-                return;
-
-            reload();
+        case RsFriendListEventCode::GROUP_ADDED:
+        case RsFriendListEventCode::GROUP_REMOVED:
+        case RsFriendListEventCode::GROUP_CHANGED:
+            RsQThreadUtils::postToObject([this]() { refreshGroups(); }, this );
+            break;
+        default:
+            break;
         }
-        , this );
     }, mEventHandlerId, RsEventType::FRIEND_LIST );
 
     QHeaderView* header = ui.shareddirList->horizontalHeader();
@@ -107,16 +119,20 @@ void ShareManager::handleCellChange(int row,int column)
 
     if(column == COLUMN_VIRTUALNAME)
     {
-        // check if the thing already exists
+        const std::string new_name(ui.shareddirList->item(row,COLUMN_VIRTUALNAME)->text().toUtf8()) ;
+
+        // A visible name another share already uses is refused: the cell gets its name back
 
         for(uint32_t i=0;i<mDirInfos.size();++i)
-            if(i != (uint32_t)row && (mDirInfos[row].virtualname == std::string(ui.shareddirList->item(i,COLUMN_VIRTUALNAME)->text().toUtf8())))
+            if(i != (uint32_t)row && !new_name.empty() && mDirInfos[i].virtualname == new_name)
             {
+                isLoading = true ;	// no handleCellChange() for the name put back
                 ui.shareddirList->item(row,COLUMN_VIRTUALNAME)->setText(QString::fromUtf8(mDirInfos[row].virtualname.c_str())) ;
+                isLoading = false ;
                 return ;
             }
 
-        mDirInfos[row].virtualname = std::string(ui.shareddirList->item(row,COLUMN_VIRTUALNAME)->text().toUtf8()) ;
+        mDirInfos[row].virtualname = new_name ;
     }
 }
 
@@ -145,8 +161,9 @@ void ShareManager::doubleClickedCell(int row,int column)
         {
             std::string new_name( dirname.toUtf8() );
 
+            // A folder another share already has is refused
             for(uint32_t i=0;i<mDirInfos.size();++i)
-                if(mDirInfos[row].filename == new_name)
+                if(i != (uint32_t)row && mDirInfos[i].filename == new_name)
                     return ;
 
             mDirInfos[row].filename = new_name ;
@@ -215,6 +232,24 @@ void ShareManager::shareddirListCustomPopupMenu( QPoint /*point*/ )
     contextMnu.exec(QCursor::pos());
 }
 
+// Friend groups changed: drop the groups that no longer exist from the
+// pending edits and redraw the group names, keeping the user's changes.
+void ShareManager::refreshGroups()
+{
+    for(uint32_t i=0;i<mDirInfos.size();++i)
+        for(auto it(mDirInfos[i].parent_groups.begin());it!=mDirInfos[i].parent_groups.end();)
+        {
+            RsGroupInfo groupInfo;
+
+            if(rsPeers->getGroupInfo(*it,groupInfo))
+                ++it;
+            else
+                it = mDirInfos[i].parent_groups.erase(it);
+        }
+
+    load();
+}
+
 void ShareManager::reload()
 {
     std::list<SharedDirInfo> dirs ;
@@ -244,7 +279,10 @@ void ShareManager::load()
 
     for(uint32_t row=0;row<mDirInfos.size();++row)
     {
-        listWidget->setItem(row, COLUMN_PATH, new QTableWidgetItem(QString::fromUtf8(mDirInfos[row].filename.c_str())));
+        // The path and the groups are changed in a dialog opened by a double click, never typed in the cell
+        QTableWidgetItem *path_item = new QTableWidgetItem(QString::fromUtf8(mDirInfos[row].filename.c_str())) ;
+        path_item->setFlags(path_item->flags() & ~Qt::ItemIsEditable) ;
+        listWidget->setItem(row, COLUMN_PATH, path_item);
 
 		if(mDirInfos[row].virtualname.empty())
 			listWidget->setItem(row, COLUMN_VIRTUALNAME, new QTableWidgetItem(tr("[Unset] (Double click to change)"))) ;
@@ -256,7 +294,9 @@ void ShareManager::load()
         listWidget->setRowHeight(row, 32 * QFontMetricsF(font()).height()/14.0);
         listWidget->setCellWidget(row, COLUMN_SHARE_FLAGS, widget);
 
-        listWidget->setItem(row, COLUMN_GROUPS, new QTableWidgetItem()) ;
+        QTableWidgetItem *groups_item = new QTableWidgetItem() ;
+        groups_item->setFlags(groups_item->flags() & ~Qt::ItemIsEditable) ;
+        listWidget->setItem(row, COLUMN_GROUPS, groups_item) ;
         listWidget->item(row,COLUMN_GROUPS)->setBackground(QColor(183,236,181)) ;
 
         connect(widget,SIGNAL(flagsChanged(FileStorageFlags)),this,SLOT(updateFlags())) ;
@@ -270,12 +310,13 @@ void ShareManager::load()
 		// As palette is not updated by stylesheet
 		QFont font = listWidget->item(row,COLUMN_GROUPS)->font();
 		font.setBold(mDirInfos[row].shareflags & DIR_FLAGS_BROWSABLE) ;
-		listWidget->item(row,COLUMN_GROUPS)->setData(Qt::ForegroundRole, QColor((mDirInfos[row].shareflags & DIR_FLAGS_BROWSABLE) ? (Qt::black):(Qt::lightGray)) );
+		// The normal text colour comes from the style sheet: no fixed black, unreadable on a dark sheet
+		listWidget->item(row,COLUMN_GROUPS)->setData(Qt::ForegroundRole, (mDirInfos[row].shareflags & DIR_FLAGS_BROWSABLE) ? QVariant() : QVariant(QColor(Qt::lightGray)) );
 		listWidget->item(row,COLUMN_GROUPS)->setFont(font);
 
 		if(QDir(QString::fromUtf8(mDirInfos[row].filename.c_str())).exists())
 		{
-			listWidget->item(row,COLUMN_PATH)->setData(Qt::ForegroundRole, QColor(Qt::black));
+			listWidget->item(row,COLUMN_PATH)->setData(Qt::ForegroundRole, QVariant());
 			listWidget->item(row,COLUMN_PATH)->setToolTip(tr("Double click to change shared directory path")) ;
 		}
 		else
@@ -297,8 +338,9 @@ void ShareManager::showYourself()
 {
     if(_instance == NULL)
         _instance = new ShareManager() ;
+    else if(_instance->isHidden())
+        _instance->reload() ;	// do not discard pending edits when the dialog is already open
 
-    _instance->reload() ;
     _instance->show() ;
     _instance->activateWindow();
 }
@@ -355,7 +397,7 @@ void ShareManager::removeShareDirectory()
 
     if (qdir)
     {
-        if ((QMessageBox::question(this, tr("Warning!"),tr("Do you really want to stop sharing this directory ?"),QMessageBox::Yes|QMessageBox::No, QMessageBox::Yes))== QMessageBox::Yes)
+        if ((QMessageBox::question(this, tr("Warning!"),tr("Do you really want to stop sharing this directory?"),QMessageBox::Yes|QMessageBox::No, QMessageBox::Yes))== QMessageBox::Yes)
         {
             for(uint32_t i=row;i+1<mDirInfos.size();++i)
                 mDirInfos[i] = mDirInfos[i+1] ;

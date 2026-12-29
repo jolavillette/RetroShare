@@ -70,6 +70,10 @@ public:
 
 	static const int COLUMN_THREAD_NB_COLUMNS = 0x01;
 
+	// The status flags of a post (GXS_SERV::GXS_MSG_STATUS_*), read without
+	// the copy of the whole post that Qt::UserRole returns.
+	static const int MsgStatusRole = Qt::UserRole+4;
+
 #ifdef TODO
 	enum Columns {
 		COLUMN_THREAD_TITLE        =0x00,
@@ -210,6 +214,7 @@ private:
 
 	void preMods() ;
 	void postMods() ;
+	void filterPosts(uint32_t& count);
 
     quintptr getParentRow(quintptr ref,int& row) const;
     quintptr getChildRef(quintptr ref, int index) const;
@@ -250,6 +255,11 @@ private:
     bool mFilterUnread;
 
     std::vector<int> mFilteredPosts;		// stores the list of displayes indices due to filtering.
+
+    // Persistent indexes (current post, selection) seen by preMods(), and the post each one
+    // points to, so that postMods() can move them to the new place of the same post.
+    QModelIndexList mPersistentIndexesBefore;
+    std::vector<RsGxsMessageId> mPersistentMsgIds;
     std::vector<RsGxsChannelPost> mPosts ;  // store the list of posts updated from rsForums.
 
     QColor mTextColorRead          ;
@@ -257,6 +267,10 @@ private:
     QColor mTextColorUnreadChildren;
     QColor mTextColorNotSubscribed ;
     QColor mTextColorMissing       ;
+
+    // Number of the latest update_posts() request. Loads run in worker threads and can come back in any order
+    // (the user clicks one channel, then another): only the result of the latest request is shown.
+    uint32_t mLoadRequest = 0;
 
     //RsEventsHandlerId_t mEventHandlerId ;
     friend class const_iterator;

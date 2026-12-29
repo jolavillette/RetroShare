@@ -29,6 +29,7 @@
 #include "gui/gxs/GxsIdTreeWidgetItem.h"
 #include "util/qtthreadsutils.h"
 #include "util/DateTime.h"
+#include "util/EmojiImages.h"
 
 #include <QAbstractTextDocumentLayout>
 #include <QApplication>
@@ -41,6 +42,7 @@
 #include <QMimeData>
 #include <QPainter>
 #include <QPainterPath>
+#include <QPointer>
 #include <QTextDocument>
 
 #include <iostream>
@@ -114,7 +116,7 @@ public:
         const QRect r = option.rect.adjusted(0,0,-option.decorationSize.width(),0);
 
         QTextDocument td ;
-        td.setHtml("<html>"+index.data(Qt::DisplayRole).toString()+"</html>");
+        td.setHtml("<html>"+EmojiImages::replaceMissing(index.data(Qt::DisplayRole).toString())+"</html>");
         td.setTextWidth(r.width());
         QSizeF s = td.documentLayout()->documentSize();
 
@@ -410,22 +412,30 @@ void GxsCommentTreeWidget::setVoteId(const RsGxsId &voterId)
 void GxsCommentTreeWidget::vote(const RsGxsGroupId &groupId, const RsGxsMessageId &threadId, 
 					const RsGxsMessageId &parentId, const RsGxsId &authorId, bool up)
 {
-    RsThread::async([this,groupId,threadId,parentId,authorId,up]()
+    // The comment tree is deleted with its tab, possibly while the vote is sent: the worker uses a copy of the
+    // service pointer, and the comments are reloaded only when the widget is still there.
+    RsGxsCommentService *service = mCommentService;
+    QPointer<GxsCommentTreeWidget> self(this);
+
+    RsThread::async([self,service,groupId,threadId,parentId,authorId,up]()
     {
         std::string error_string;
         RsGxsMessageId vote_id;
         RsGxsVoteType tvote = up?(RsGxsVoteType::UP):(RsGxsVoteType::DOWN);
 
-        bool res = mCommentService->voteForComment(groupId, threadId, parentId, authorId,tvote,vote_id, error_string);
+        bool res = service->voteForComment(groupId, threadId, parentId, authorId,tvote,vote_id, error_string);
 
-        RsQThreadUtils::postToObject( [this,res,error_string]()
+        RsQThreadUtils::postToObject( [self,res,error_string]()
         {
 
             if(res)
-                service_requestComments(mGroupId,mMsgVersions);
+            {
+                if(self)
+                    self->service_requestComments(self->mGroupId,self->mMsgVersions);
+            }
             else
                 QMessageBox::critical(nullptr,tr("Cannot vote"),tr("Error while voting: ")+QString::fromStdString(error_string));
-        });
+        }, qApp );
     });
 }
 
@@ -535,17 +545,22 @@ void GxsCommentTreeWidget::service_requestComments(const RsGxsGroupId& group_id,
         std::cerr << "  including message " << mid << std::endl;
 #endif
 
-   RsThread::async([this,group_id,msgIds]()
+   // The comment tree is deleted with its tab, possibly while the comments load: the worker uses a copy of
+   // the service pointer, and the result goes back through qApp and is dropped when the widget is gone.
+   RsGxsCommentService *service = mCommentService;
+   QPointer<GxsCommentTreeWidget> self(this);
+
+   RsThread::async([self,service,group_id,msgIds]()
     {
         std::vector<RsGxsComment> comments;
 
-        if(!mCommentService->getRelatedComments(group_id,msgIds,comments))
+        if(!service->getRelatedComments(group_id,msgIds,comments))
         {
             std::cerr << __PRETTY_FUNCTION__ << " failed to get comments" << std::endl;
             return;
         }
 
-        RsQThreadUtils::postToObject( [this,comments]()
+        RsQThreadUtils::postToObject( [self,comments]()
         {
             /* Here it goes any code you want to be executed on the Qt Gui
              * thread, for example to update the data model with new information
@@ -553,15 +568,18 @@ void GxsCommentTreeWidget::service_requestComments(const RsGxsGroupId& group_id,
              * Qt::QueuedConnection is important!
              */
 
-            clearItems();
+            if(!self)
+                return;
 
-            service_loadThread(comments);
+            self->clearItems();
 
-            completeItems();
+            self->service_loadThread(comments);
 
-            emit commentsLoaded(treeCount(this));
+            self->completeItems();
 
-        }, this );
+            emit self->commentsLoaded(treeCount(self.data()));
+
+        }, qApp );
     });
 }
 
@@ -816,7 +834,7 @@ void GxsCommentTreeWidget::insertComments(const std::vector<RsGxsComment>& comme
 		item->setId(authorId, PCITEM_COLUMN_AUTHOR, false);
         item->setData(PCITEM_COLUMN_COMMENT,POST_COLOR_ROLE,QVariant(authorId.toByteArray()[1]));
 
-        text = QString::number(comment.mScore);
+        text = QString::number(comment.mScore, 'f', 2);	// a fraction (see calculateBestScore() in libretroshare)
 		item->setText(PCITEM_COLUMN_SCORE, text);
 
 		text = QString::number(comment.mUpVotes);
@@ -847,9 +865,20 @@ void GxsCommentTreeWidget::insertComments(const std::vector<RsGxsComment>& comme
 	}
 
     // now set all loaded comments as not new, since they have been loaded.
+    // Off the GUI thread: each call waits for its GXS request, which takes
+    // seconds on a hard disk when the data service is busy.
 
-    for(auto cid:new_comments)
-        mCommentService->setCommentReadStatus(RsGxsGrpMsgIdPair(mGroupId,cid),true);
+    if(!new_comments.empty())
+    {
+        RsGxsCommentService *service = mCommentService;
+        const RsGxsGroupId groupId = mGroupId;
+
+        RsThread::async([service,groupId,new_comments]()
+        {
+            for(const auto& cid:new_comments)
+                service->setCommentReadStatus(RsGxsGrpMsgIdPair(groupId,cid),true);
+        });
+    }
 }
 
 QTreeWidgetItem *GxsCommentTreeWidget::service_createMissingItem(const RsGxsMessageId& parent)

@@ -43,6 +43,8 @@ public:
 	static QString     connectStateString(RsPeerDetails &details);
 	static QString     connectStateWithoutTransportTypeString(RsPeerDetails &details);
 	static QString     connectStateIpString(const RsPeerDetails &details);
+
+	static QString     trustLevelString(uint32_t trustLvl);
 };
 
 #endif

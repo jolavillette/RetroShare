@@ -61,6 +61,9 @@ public:
     BoardPostDisplayWidgetBase(const RsPostedPost& post,uint8_t display_flags,QWidget *parent);
     virtual ~BoardPostDisplayWidgetBase() {}
 
+    // Takes the values of the post that change while it is shown: score, comments, read status, own vote.
+    void updatePost(const RsPostedPost& post);
+
 	static const char *DEFAULT_BOARD_IMAGE;
 
 protected:
@@ -82,6 +85,10 @@ protected:
     virtual QToolButton *readButton() =0;
 //    virtual QToolButton *shareButton() =0;
     virtual QFrame      *feedFrame() =0;
+
+public slots:
+    // Opens the gallery of the board's pictures on this post's one.
+    void viewPicture() ;
 
 protected slots:
     void loadComments(bool e);
@@ -115,9 +122,6 @@ class BoardPostDisplayWidget_compact : public BoardPostDisplayWidgetBase
 {
     Q_OBJECT
 
-signals:
-    void showGalleryRequest(const RsGxsMessageId& msgId);
-
 public:
     BoardPostDisplayWidget_compact(const RsPostedPost& post, uint8_t display_flags, QWidget *parent);
     virtual ~BoardPostDisplayWidget_compact();
@@ -139,9 +143,6 @@ public:
     QToolButton *shareButton()    override;
 #endif
     QFrame      *feedFrame()      override;
-
-public slots:
-    void viewPicture() ;
 
 protected slots:
     /* GxsGroupFeedItem */

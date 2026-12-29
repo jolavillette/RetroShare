@@ -58,9 +58,15 @@ QIcon MessageUserNotify::getMainIcon(bool hasNew)
 
 unsigned int MessageUserNotify::getNewCount()
 {
-	uint32_t newInboxCount = 0;
-	uint32_t a, b, c, d, e; // dummies
-	rsMail->getMessageCount(a, newInboxCount, b, c, d, e);
+	// Counted as the Inbox of the Mail page counts them: new mails and mails marked unread
+	std::list<Rs::Mail::MsgInfoSummary> msgList;
+	rsMail->getMessageSummaries(Rs::Mail::BoxName::BOX_INBOX, msgList);
+
+	unsigned int newInboxCount = 0;
+	for (const Rs::Mail::MsgInfoSummary &msg : msgList) {
+		if (msg.msgflags & (RS_MSG_NEW | RS_MSG_UNREAD_BY_USER))
+			++newInboxCount;
+	}
 
 	return newInboxCount;
 }

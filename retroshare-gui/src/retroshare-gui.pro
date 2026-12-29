@@ -594,7 +594,6 @@ HEADERS +=  rshare.h \
             gui/advsearch/guiexprelement.h \
             gui/elastic/graphwidget.h \
             gui/elastic/edge.h \
-            gui/elastic/arrow.h \
             gui/elastic/elnode.h \
             gui/NewsFeed.h \
             gui/feeds/BoardsCommentsItem.h \
@@ -616,11 +615,15 @@ HEADERS +=  rshare.h \
             gui/feeds/NewsFeedUserNotify.h \
             gui/connect/ConnectFriendWizard.h \
             gui/connect/ConnectProgressDialog.h \
+            gui/connect/WelcomeChatServer.h \
+            gui/connect/FirstStartGuide.h \
+            gui/common/GuidedTour.h \
             gui/groups/CreateGroup.h \
             gui/GetStartedDialog.h \
             gui/statistics/BWGraph.h \
             util/RsSyntaxHighlighter.h \
             util/imageutil.h \
+            util/EmojiImages.h \
             util/RichTextEdit.h \
             gui/NetworkDialog/pgpid_item_model.h \
             gui/NetworkDialog/pgpid_item_proxy.h \
@@ -948,7 +951,6 @@ SOURCES +=  main.cpp \
             gui/advsearch/guiexprelement.cpp \
             gui/elastic/graphwidget.cpp \
             gui/elastic/edge.cpp \
-            gui/elastic/arrow.cpp \
             gui/elastic/elnode.cpp \
             gui/NewsFeed.cpp \
             gui/feeds/BoardsCommentsItem.cpp \
@@ -971,6 +973,9 @@ SOURCES +=  main.cpp \
             gui/connect/ConnectFriendWizard.cpp \
             gui/connect/ConnectProgressDialog.cpp \
             gui/connect/FriendRecommendDialog.cpp \
+            gui/connect/WelcomeChatServer.cpp \
+            gui/connect/FirstStartGuide.cpp \
+            gui/common/GuidedTour.cpp \
             gui/groups/CreateGroup.cpp \
             gui/GetStartedDialog.cpp \
             gui/statistics/BandwidthGraphWindow.cpp \
@@ -990,6 +995,7 @@ SOURCES +=  main.cpp \
             gui/statistics/BWGraph.cpp \
     util/RsSyntaxHighlighter.cpp \
     util/imageutil.cpp \
+    util/EmojiImages.cpp \
     gui/NetworkDialog/pgpid_item_model.cpp \
     gui/NetworkDialog/pgpid_item_proxy.cpp \
     gui/common/RsCollection.cpp \

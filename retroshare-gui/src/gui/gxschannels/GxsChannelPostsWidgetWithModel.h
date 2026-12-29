@@ -188,6 +188,7 @@ private:
 //    QAction *mAutoDownloadAction;
 
     RsGxsChannelGroup mGroup;
+	RsGxsMessageId mPostInDetails;	// the post the details show, marked read when it comes there
 	bool mUseThread;
     RsEventsHandlerId_t mEventHandlerId ;
 
@@ -199,6 +200,12 @@ private:
 
 	std::map<RsGxsGroupId,RsGxsMessageId> mLastSelectedPosts;
 	RsGxsMessageId mNavigatePendingMsgId;
+	RsGxsMessageId mNotifiedMissingMsgId;
+
+	// "Mark all as read/unread" asked while the posts of the group are still loading: applied once they are there.
+	RsGxsGroupId mPendingReadStatusGroupId;
+	bool mPendingReadStatus = false;
+	void applyPendingReadStatus();
 
 	/* UI - from Designer */
 	Ui::GxsChannelPostsWidgetWithModel *ui;

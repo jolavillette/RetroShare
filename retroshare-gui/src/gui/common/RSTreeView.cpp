@@ -114,8 +114,14 @@ void RSTreeView::resizeEvent(QResizeEvent *e)
 
 void RSTreeView::setPlaceholderText(const QString &text)
 {
+	if (placeholderText == text)
+		return;
+
+	// update(), not repaint(): the pages set the text at each load, and an
+	// immediate repaint drew all the visible items (channel thumbnails) once
+	// more, before the view repaints them for the load anyway.
 	placeholderText = text;
-	viewport()->repaint();
+	viewport()->update();
 }
 
 void RSTreeView::paintEvent(QPaintEvent *event)

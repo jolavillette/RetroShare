@@ -22,10 +22,40 @@
 
 #include <time.h>
 #include <math.h>
+#include <tuple>
+#include <memory>
+#include <QCoreApplication>
+#include <QElapsedTimer>
+#include <QPointer>
+#include <QThread>
 #include "retroshare/rsservicecontrol.h"
 #include "retroshare/rspeers.h"
+#include "util/qtthreadsutils.h"
+#include "util/rsdebug.h"
 
 //#define BWGRAPH_DEBUG 1
+
+// The lib reports one clue per packet (thousands per second), and the graph only ever sums them per
+// friend, service and sub-type: merge them before storing, as 30 minutes of raw clues weigh hundreds of MB.
+static void aggregateClues(std::list<RSTrafficClue>& lst)
+{
+    std::map<std::tuple<RsPeerId,uint16_t,uint8_t>,RSTrafficClue> merged ;
+
+    for(std::list<RSTrafficClue>::const_iterator it(lst.begin());it!=lst.end();++it)
+    {
+        std::map<std::tuple<RsPeerId,uint16_t,uint8_t>,RSTrafficClue>::iterator mit = merged.find(std::make_tuple(it->peer_id,it->service_id,it->service_sub_id)) ;
+
+        if(mit == merged.end())
+            merged[std::make_tuple(it->peer_id,it->service_id,it->service_sub_id)] = *it ;
+        else
+            mit->second += *it ;
+    }
+
+    lst.clear() ;
+
+    for(std::map<std::tuple<RsPeerId,uint16_t,uint8_t>,RSTrafficClue>::const_iterator it(merged.begin());it!=merged.end();++it)
+        lst.push_back(it->second) ;
+}
 
 void BWGraphSource::update()
 {
@@ -33,8 +63,63 @@ void BWGraphSource::update()
     std::cerr << "Updating BW graphsource..." << std::endl;
 #endif
 
-    TrafficHistoryChunk thc ;
-    rsConfig->getTrafficInfo(thc.out_rstcl,thc.in_rstcl);
+    // The traffic information is asked from a worker thread: the core answers after taking the mutex of
+    // each peer link, and when one of them is held for seconds the GUI thread must not be the one waiting.
+    // While an answer is pending no new request is made, so that requests do not pile up.
+
+    if(mTrafficRequestPending)
+        return ;
+
+    mTrafficRequestPending = true ;
+
+    QPointer<BWGraphSource> self(this) ;	// only dereferenced on the GUI thread
+
+    QMetaObject::invokeMethod(trafficWorker(), [self]()
+    {
+        auto thc = std::make_shared<TrafficHistoryChunk>() ;
+        rsConfig->getTrafficInfo(thc->out_rstcl,thc->in_rstcl);
+
+        RsQThreadUtils::postToObject([self,thc]()
+        {
+            if(!self)
+                return ;
+
+            self->mTrafficRequestPending = false ;
+            self->addTrafficChunk(*thc) ;
+        }, qApp) ;
+    }, Qt::QueuedConnection);
+}
+
+// The thread the traffic requests run on, one for all of them: they come every second as long as the
+// graph exists, and creating a thread for each, from the GUI thread, costs a thread creation per second
+// (on Windows it ends by yielding the processor, which a busy machine may not give back for seconds).
+// Started at the first request; stopped when the application quits, before the core is.
+QObject* BWGraphSource::trafficWorker()
+{
+    static QObject* worker = nullptr;
+    if(!worker)
+    {
+        QThread* thread = new QThread;
+        thread->setObjectName("bandwidth graph");
+        worker = new QObject;
+        worker->moveToThread(thread);
+        QObject::connect(qApp, &QCoreApplication::aboutToQuit, [thread]()
+        {
+            RsInfo() << "shutdown: stopping the bandwidth graph worker";
+            QElapsedTimer clock; clock.start();
+            thread->quit();
+            thread->wait();
+            RsInfo() << "shutdown: bandwidth graph worker stopped in " << clock.elapsed() << " ms";
+        });
+        thread->start();
+    }
+    return worker;
+}
+
+void BWGraphSource::addTrafficChunk(TrafficHistoryChunk& thc)
+{
+    aggregateClues(thc.out_rstcl) ;
+    aggregateClues(thc.in_rstcl) ;
 
 #ifdef BWGRAPH_DEBUG
     std::cerr << "  got " << std::dec << thc.out_rstcl.size() << " out clues" << std::endl;
@@ -137,10 +222,18 @@ void BWGraphSource::update()
                 break ;
     }
 
-    // make sure that all values are fed.
+    // make sure that all values are fed. These curves get no value any more (the peer or the service
+    // went quiet), so prune them here too: nothing else does, and one point per second per quiet curve,
+    // for as long as the window has been opened once, was measured at 40 MB per hour.
 
     for(std::set<std::string>::const_iterator it(unused_vals.begin());it!=unused_vals.end();++it)
-        _points[*it].push_back(std::make_pair(ms,0)) ;
+    {
+        std::list<std::pair<qint64,float> >& lst(_points[*it]) ;
+        lst.push_back(std::make_pair(ms,0)) ;
+
+        while(!lst.empty() && ms - lst.front().first > _time_limit_msecs)
+            lst.pop_front() ;
+    }
 
     // remove empty lists
 
@@ -165,25 +258,11 @@ void BWGraphSource::update()
             ++it ;
         }
 
-    // also clears history
+    // also clears history. Chunks are appended in time order: pop from the front while too old.
+    // (The previous loop erased then incremented, skipping a chunk, and could step past end().)
 
-    for(std::list<TrafficHistoryChunk>::iterator it = mTrafficHistory.begin();it!=mTrafficHistory.end();++it)
-    {
-#ifdef BWGRAPH_DEBUG
-        std::cerr << "TS=" << (*it).time_stamp << ", ms = " << ms << ", diff=" << ms - (*it).time_stamp  << " compared to  " << _time_limit_msecs << std::endl;
-#endif
-
-            if( ms - (*it).time_stamp > _time_limit_msecs)
-            {
-                it = mTrafficHistory.erase(it) ;
-
-#ifdef BWGRAPH_DEBUG
-                std::cerr << "Removing 1 item of traffic history" << std::endl;
-#endif
-            }
-            else
-                break ;
-    }
+    while(!mTrafficHistory.empty() && ms - mTrafficHistory.front().time_stamp > _time_limit_msecs)
+        mTrafficHistory.pop_front() ;
 
 	_total_duration_seconds = duration/1000.0 ;
 
@@ -370,6 +449,7 @@ BWGraphSource::BWGraphSource()
 
     _total_sent =0;
     _total_recv =0;
+    mTrafficRequestPending = false;
 
     _friend_graph_type = GRAPH_TYPE_SUM;
     _service_graph_type = GRAPH_TYPE_SUM;
@@ -425,25 +505,40 @@ QString BWGraphSource::unitName() const { return (_current_unit == UNIT_KILOBYTE
 //    return QString("[error]");
 //}
 
+// At most three significant digits and no trailing zeros: "10 KB/s", not "10.00 KB/s".
+static QString shortNumber(double v)
+{
+    QString s = QString::number(v, 'f', (v < 10) ? 2 : ((v < 100) ? 1 : 0)) ;
+
+    if(s.contains('.'))
+    {
+        while(s.endsWith('0'))
+            s.chop(1) ;
+        if(s.endsWith('.'))
+            s.chop(1) ;
+    }
+    return s ;
+}
+
 QString BWGraphSource::displayValue(float v) const
 {
     if(_current_unit == UNIT_KILOBYTES)
     {
-	    if(v < 1000)
-		    return QString::number(v,'f',2) + " B/s" ;
-	    else if(v < 1000*1024)
-		    return QString::number(v/1024.0,'f',2) + " KB/s" ;
+	    if(v < 1024)
+		    return shortNumber(v) + " B/s" ;
+	    else if(v < 1024*1024)
+		    return shortNumber(v/1024.0) + " KB/s" ;
 	    else
-		    return QString::number(v/(1024.0*1024),'f',2) + " MB/s" ;
+		    return shortNumber(v/(1024.0*1024)) + " MB/s" ;
     }
     else if(_current_unit == UNIT_COUNT)
     {
-	    if(v < 1000)
-		    return QString::number(v,'f',0) ;
-	    else if(v < 1000*1024)
-		    return QString::number(v/1024.0,'f',1) + "k" ;
+	    if(v < 1024)
+		    return shortNumber(v) ;
+	    else if(v < 1024*1024)
+		    return shortNumber(v/1024.0) + "k" ;
 	    else
-		    return QString::number(v/(1024.0*1024),'f',1) + "M" ;
+		    return shortNumber(v/(1024.0*1024)) + "M" ;
     }
     else
     return QString() ;

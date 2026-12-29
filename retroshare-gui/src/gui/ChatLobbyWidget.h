@@ -31,6 +31,7 @@
 #include <retroshare/rschats.h>
 
 #include <QAbstractButton>
+#include <QElapsedTimer>
 #include <QTreeWidget>
 
 #define IMAGE_CHATLOBBY			    ":/icons/png/chat-lobbies.png"
@@ -39,6 +40,8 @@
 #define CHAT_LOBBY_PRIVACY_LEVEL_PRIVATE 2
 
 class RSTreeWidgetItemCompareRole;
+class DistantRoomsPane;
+class RetroShareLink;
 class ChatTabWidget ;
 class ChatDialog ;
 class ChatLobbyDialog ;
@@ -74,8 +77,13 @@ public:
 	void addChatPage(ChatLobbyDialog *) ;
 	void removeChatPage(ChatLobbyDialog *) ;
 	bool showLobbyAnchor(ChatLobbyId id, QString anchor) ;
+	/// Shows the distant room of the link, or asks to join it; false without the distant rooms.
+	bool openDistantRoomLink(const RetroShareLink& link);
 
 	uint unreadCount();
+
+	// true while the page creates the dialog of an auto-subscribed room on its own initiative
+	static bool creatingDialogInBackground() { return mCreatingDialogInBackground; }
 
 signals:
 	void unreadCountChanged(uint unreadCount);
@@ -90,9 +98,10 @@ protected slots:
 	void itemDoubleClicked(QTreeWidgetItem *item, int column);
 	void updateCurrentLobby() ;
     void handleChatLobbyEvent(uint64_t lobby_id, RsChatLobbyEventCode event_type, const RsGxsId &gxs_id, const QString& str);
+    void handleLobbyHistoryEvent(const RsChatLobbyEvent* ev);
     void readChatLobbyInvites();
 	void showLobby(QTreeWidgetItem *lobby_item) ;
-	void showBlankPage(ChatLobbyId id, bool subscribed = false) ;
+	void showBlankPage(ChatLobbyId id, bool subscribed = false, bool hostedElsewhere = false) ;
     void unsubscribeChatLobby(ChatLobbyId id) ;
     void createIdentityAndSubscribe();
     void subscribeChatLobbyAs() ;
@@ -113,15 +122,21 @@ private slots:
 
 	void updateNotify(ChatLobbyId id, unsigned int count) ;
 	void idChooserCurrentIndexChanged(int index);
+	void createNextPendingLobbyDialog();
 
 private:
 	void autoSubscribeLobby(QTreeWidgetItem *item);
+	void scheduleLobbyDialog(ChatLobbyId id);
     void subscribeChatLobby(ChatLobbyId id) ;
     void subscribeChatLobbyAtItem(QTreeWidgetItem *item) ;
+    void joinWhenIdentityIsOurs(ChatLobbyId lobby_id, const RsGxsId& gxs_id);
 
 	bool filterItem(QTreeWidgetItem *item, const QString &text, int filterColumn);
 
+	void updateUnreadCounters();
+
 	RSTreeWidgetItemCompareRole *compareRole;
+	DistantRoomsPane *mDistantRooms;	/// the "Distant rooms" folder and pages
 	QTreeWidgetItem *privateLobbyItem;
 	QTreeWidgetItem *publicLobbyItem;
     QTreeWidgetItem *privateSubLobbyItem;
@@ -131,6 +146,8 @@ private:
 	ChatTabWidget *tabWidget ;
 
 	std::map<ChatLobbyId,ChatLobbyInfoStruct> _lobby_infos ;
+
+	std::map<ChatLobbyId,unsigned int> _unread_counts ;	// unread messages per room, for the tree counters
 
 	std::map<QTreeWidgetItem*,time_t> _icon_changed_map ;
 
@@ -149,9 +166,17 @@ private:
 
 	FontSizeHandler mFontSizeHandler;
 
+	// lobbyChanged() refreshes the list at most once per LIST_REFRESH_MIN_INTERVAL_MS
+	QElapsedTimer mLastListRefresh;
+	bool mListRefreshPending = false;
+
 	/* UI - from Designer */
 	Ui::ChatLobbyWidget ui;
 
     RsEventsHandlerId_t mEventHandlerId;
+
+	// subscribed rooms waiting for their dialog, created one per pass of the event loop
+	std::list<ChatLobbyId> mPendingLobbyDialogs ;
+	static bool mCreatingDialogInBackground ;
 };
 

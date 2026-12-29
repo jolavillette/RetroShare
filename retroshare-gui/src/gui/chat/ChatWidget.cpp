@@ -19,6 +19,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.       *
  *                                                                             *
  *******************************************************************************/
+#include "gui/chat/ChatTiming.h"
 #include "ChatWidget.h"
 #include "ui_ChatWidget.h"
 
@@ -38,6 +39,16 @@
 #include "util/HandleRichText.h"
 #include "gui/chat/ChatUserNotify.h"//For BradCast
 #include "util/DateTime.h"
+#include "util/rsdebug.h"
+
+// Set to 1 to trace chat unread-count bookkeeping to stderr (development diagnostics).
+#define DEBUG_CHAT_UNREAD_COUNT 0
+#if DEBUG_CHAT_UNREAD_COUNT
+#  define CHATCOUNT_DBG RsDbg()
+#else
+#  define CHATCOUNT_DBG while(false) RsDbg()
+#endif
+
 #include "util/imageutil.h"
 #include "util/qtthreadsutils.h"
 #include "gui/im_history/ImHistoryBrowser.h"
@@ -52,24 +63,345 @@
 #include <QApplication>
 #include <QBuffer>
 #include <QColorDialog>
+#include <QElapsedTimer>
 #include <QKeyEvent>
 #include <QMenu>
+#include <QFontDatabase>
 #include <QMessageBox>
+#include <QPainter>
+#include <QRegularExpression>
 #include <QScrollBar>
 #include <QStringListModel>
+#include <QAbstractTextDocumentLayout>
 #include <QTextCodec>
+#include <QTextDocument>
+#include <QTextBlock>
+#include <QTextFragment>
 #include <QTextDocumentFragment>
+#include <QTextBlock>
+#include <QTextList>
 #include <QTextStream>
 #include <QTimer>
+#include <QTextBlock>
+#include <QTextFragment>
 #include <QToolTip>
 #include <QInputDialog>
 #include <QRegExp>
+#include <QRegularExpression>
 
 #include <time.h>
+#include <algorithm>
 
 #define FMM 2.5//fontMetricsMultiplicator
 #define FMM_SMALLER 1.8
 #define FMM_THRESHOLD 25
+
+// "Markdown to formatting" reads the selection with Qt's own Markdown reader (Qt 5.14 and later, when built with it)
+#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+#	if QT_CONFIG(textmarkdownreader)
+#		define RS_CHAT_MARKDOWN 1
+#	endif
+#endif
+
+// The font family of code, inline or in a block. Qt draws <pre> and <tt> in it too.
+static const QString CODE_FONT_FAMILY = QStringLiteral("monospace");
+
+/* Linux resolves the generic family "monospace" to its fixed-width font; macOS and Windows do not know the name and
+ * draw their proportional default font for it. There the name is mapped, for the whole application, to the
+ * fixed-width font Qt picks for the Monospace style hint (Menlo, Courier New), else to the system fixed font, so that
+ * code, <pre> and <tt> are drawn fixed-width in the input and in the messages, sent and received. */
+static void resolveCodeFontFamily()
+{
+	static bool done = false;
+	if (done)
+		return;
+	done = true;
+
+	if (QFontInfo(QFont(CODE_FONT_FAMILY)).fixedPitch())
+		return;
+	QFont hinted(CODE_FONT_FAMILY);
+	hinted.setStyleHint(QFont::Monospace);
+	QFontInfo fixed(hinted);
+	if (!fixed.fixedPitch())
+		fixed = QFontInfo(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+	if (fixed.fixedPitch())
+		QFont::insertSubstitution(CODE_FONT_FAMILY, fixed.family());
+}
+
+static void setFormatFamily(QTextCharFormat &format, const QString &family)
+{
+#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
+	format.setFontFamily(family);
+#endif
+#if QT_VERSION >= QT_VERSION_CHECK(5, 13, 0)
+	format.setFontFamilies(QStringList(family));
+#endif
+}
+
+// Code: a fixed-width font. The family is what a receiver with custom fonts on draws it with.
+static QTextCharFormat codeCharFormat()
+{
+	QTextCharFormat format;
+	setFormatFamily(format, CODE_FONT_FAMILY);
+	format.setFontFixedPitch(true);
+	// Monospace, not TypeWriter: on macOS a TypeWriter hint resolves to American Typewriter, which is proportional.
+	format.setFontStyleHint(QFont::Monospace);
+	return format;
+}
+
+// Text that is not code: the family of the chat font.
+static QTextCharFormat textCharFormat(const QFont &font)
+{
+	QTextCharFormat format;
+	setFormatFamily(format, font.family());
+	format.setFontFixedPitch(false);
+	format.setFontStyleHint(QFont::AnyStyle);
+	return format;
+}
+
+static bool isCodeFormat(const QTextCharFormat &format)
+{
+	return format.fontFixedPitch();
+}
+
+// The formatting of a character format (bold, italic, underline, strikethrough, code), without its font and colour.
+static QTextCharFormat formattingOf(const QTextCharFormat &format)
+{
+	QTextCharFormat formatting;
+	if (format.fontWeight() > QFont::Normal)
+		formatting.setFontWeight(format.fontWeight());
+	if (format.fontItalic())
+		formatting.setFontItalic(true);
+	if (format.fontUnderline())
+		formatting.setFontUnderline(true);
+	if (format.fontStrikeOut())
+		formatting.setFontStrikeOut(true);
+	if (isCodeFormat(format))
+		formatting.merge(codeCharFormat());
+	return formatting;
+}
+
+/* Merges a font and colour (the chat font chosen, a colour) into the selection of the input, or into the text typed
+ * next without one. Code stays code: it keeps the code font family and stays marked as code, so that it is still sent
+ * as code (in a fixed-width font, no smileys in it). */
+static void mergeKeepingCode(QTextEdit *edit, const QTextCharFormat &format)
+{
+	QTextCharFormat code = format;
+	code.merge(codeCharFormat());
+
+	const QTextCursor cursor = edit->textCursor();
+	if (!cursor.hasSelection()) {
+		edit->mergeCurrentCharFormat(isCodeFormat(edit->currentCharFormat()) ? code : format);
+		return;
+	}
+
+	struct Run { int start; int end; bool code; };
+	QList<Run> runs;
+	const int start = cursor.selectionStart();
+	const int end = cursor.selectionEnd();
+	QTextDocument *document = edit->document();
+	for (QTextBlock block = document->findBlock(start); block.isValid() && block.position() < end; block = block.next()) {
+		for (QTextBlock::iterator it = block.begin(); !it.atEnd(); ++it) {
+			const QTextFragment fragment = it.fragment();
+			const int from = qMax(start, fragment.position());
+			const int to = qMin(end, fragment.position() + fragment.length());
+			if (from < to)
+				runs << Run{from, to, isCodeFormat(fragment.charFormat())};
+		}
+	}
+
+	QTextCursor run(document);
+	run.beginEditBlock();
+	foreach (const Run &r, runs) {
+		run.setPosition(r.start);
+		run.setPosition(r.end, QTextCursor::KeepAnchor);
+		run.mergeCharFormat(r.code ? code : format);
+	}
+	run.endEditBlock();
+}
+
+/* Turns the lines the cursor covers into a code block (on) or back into text (off), and gives their text the
+ * character format given. A code block is lines that do not wrap: Qt writes each of them as a <pre>, which every
+ * receiver, old ones included, draws in a fixed-width font with its spaces kept. */
+static void setCodeBlock(const QTextCursor &cursor, bool on, const QTextCharFormat &textFormat)
+{
+	QTextDocument *document = cursor.document();
+	const QTextBlock last = document->findBlock(cursor.selectionEnd());
+	for (QTextBlock block = document->findBlock(cursor.selectionStart()); block.isValid(); block = block.next()) {
+		if (on) {
+			if (QTextList *list = block.textList())
+				list->remove(block);
+		}
+		QTextBlockFormat blockFormat = block.blockFormat();
+		blockFormat.setNonBreakableLines(on);
+		if (on) {
+			blockFormat.setTopMargin(0);
+			blockFormat.setBottomMargin(0);
+			blockFormat.setIndent(0);
+#ifdef RS_CHAT_MARKDOWN
+			blockFormat.clearProperty(QTextFormat::BlockCodeFence);
+			blockFormat.clearProperty(QTextFormat::BlockCodeLanguage);
+#endif
+		}
+		QTextCursor line(block);
+		line.setBlockFormat(blockFormat);
+		line.mergeBlockCharFormat(textFormat);
+		line.movePosition(QTextCursor::EndOfBlock, QTextCursor::KeepAnchor);
+		line.mergeCharFormat(textFormat);
+		if (block == last)
+			break;
+	}
+}
+
+/* The HTML the chat input is sent as. Qt writes inline code as a span in the code font family; a receiver with
+ * "custom fonts" off removes font families, so each such span outside a code block also goes in a <tt>, which
+ * every receiver draws in a fixed-width font (the lines of a code block are in a <pre> already). */
+static void chatInputHtml(QTextEdit *edit, QString &text, unsigned int flag = 0)
+{
+	bool inlineCode = false;
+	for (QTextBlock block = edit->document()->begin(); block.isValid() && !inlineCode; block = block.next()) {
+		if (block.blockFormat().nonBreakableLines())
+			continue;
+		for (QTextBlock::iterator it = block.begin(); !it.atEnd(); ++it) {
+			if (isCodeFormat(it.fragment().charFormat())) {
+				inlineCode = true;
+				break;
+			}
+		}
+	}
+	if (!inlineCode) {
+		RsHtml::optimizeHtml(edit, text, flag);
+		return;
+	}
+
+	const QString html = edit->toHtml();
+	static const QRegularExpression codeSpan("<span style=\"[^\"]*font-family:'" + CODE_FONT_FAMILY + "'[^\"]*\">.*?</span>",
+	                                         QRegularExpression::DotMatchesEverythingOption);
+	text.clear();
+	int done = 0;
+	QRegularExpressionMatchIterator it = codeSpan.globalMatch(html);
+	while (it.hasNext()) {
+		const QRegularExpressionMatch match = it.next();
+		const int pre = html.lastIndexOf("<pre", match.capturedStart());
+		if (pre >= 0 && html.lastIndexOf("</pre>", match.capturedStart()) < pre)
+			continue;
+		text += html.mid(done, match.capturedStart() - done) + "<tt>" + match.captured() + "</tt>";
+		done = match.capturedEnd();
+	}
+	text += html.mid(done);
+	RsHtml::optimizeHtml(text, flag);
+}
+
+/* The colour of the chat toolbar icons, read from the font button's icon. The formatting icons are drawn in it, so they
+ * match the icon set whatever its colour. */
+static QColor chatIconColor()
+{
+	static QColor color;
+	if (!color.isValid()) {
+		const QImage image = QImage(":/icons/png/font.png").convertToFormat(QImage::Format_ARGB32);
+		for (int y = 0; y < image.height() && !color.isValid(); ++y)
+			for (int x = 0; x < image.width(); ++x)
+				if (qAlpha(image.pixel(x, y)) == 255) {
+					color = QColor(image.pixel(x, y));
+					break;
+				}
+		if (!color.isValid())
+			color = QColor(0x03, 0x9b, 0xd5);
+	}
+	return color;
+}
+
+// Draws the shape of the glyph in the given colour, centred in the rectangle, its aspect ratio kept.
+static void drawGlyph(QPainter &painter, const QRectF &rect, const QImage &glyph, const QColor &color)
+{
+	QImage tinted = glyph.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+	QPainter tint(&tinted);
+	tint.setCompositionMode(QPainter::CompositionMode_SourceIn);
+	tint.fillRect(tinted.rect(), color);
+	tint.end();
+	const QSizeF size = QSizeF(tinted.size()).scaled(rect.size(), Qt::KeepAspectRatio);
+	painter.drawImage(QRectF(rect.center() - QPointF(size.width() / 2, size.height() / 2), size), tinted);
+}
+
+/* The icon of a formatting button, as wide as its glyph needs: the glyph in the colour of the chat icons; checked, the
+ * glyph in white on a rounded square of that colour, which shows the state with every style. */
+static QIcon formatIcon(const QImage &glyph)
+{
+	const QColor color = chatIconColor();
+	const int height = 128;
+	const int width = glyph.height() > 0 ? qMax(height, height * glyph.width() / glyph.height()) : height;
+	const QRectF glyphRect = QRectF(0, 0, width, height).adjusted(16, 16, -16, -16);
+
+	QPixmap off(width, height);
+	off.fill(Qt::transparent);
+	QPainter painter(&off);
+	painter.setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform);
+	drawGlyph(painter, glyphRect, glyph, color);
+	painter.end();
+
+	QPixmap on(width, height);
+	on.fill(Qt::transparent);
+	painter.begin(&on);
+	painter.setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform);
+	painter.setPen(Qt::NoPen);
+	painter.setBrush(color);
+	painter.drawRoundedRect(QRectF(0, 0, width, height).adjusted(2, 2, -2, -2), 22, 22);
+	drawGlyph(painter, glyphRect, glyph, Qt::white);
+	painter.end();
+
+	// Disabled: the same, faint. The pixmap Qt makes from the palette is light on a dark style sheet.
+	auto faint = [](const QPixmap &pixmap) {
+		QPixmap result(pixmap.size());
+		result.fill(Qt::transparent);
+		QPainter faintPainter(&result);
+		faintPainter.setOpacity(0.35);
+		faintPainter.drawPixmap(0, 0, pixmap);
+		faintPainter.end();
+		return result;
+	};
+
+	QIcon icon;
+	icon.addPixmap(off, QIcon::Normal, QIcon::Off);
+	icon.addPixmap(on, QIcon::Normal, QIcon::On);
+	icon.addPixmap(faint(off), QIcon::Disabled, QIcon::Off);
+	icon.addPixmap(faint(on), QIcon::Disabled, QIcon::On);
+	return icon;
+}
+
+// The glyph of "Code block": the code glyph in a frame.
+static QImage codeBlockGlyph(const QImage &code)
+{
+	QImage image(128, 128, QImage::Format_ARGB32_Premultiplied);
+	image.fill(Qt::transparent);
+	QPainter painter(&image);
+	painter.setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform);
+	painter.setPen(QPen(Qt::black, 10));
+	painter.drawRoundedRect(QRectF(5, 5, 118, 118), 20, 20);
+	painter.drawImage(QRectF(26, 26, 76, 76), code);
+	painter.end();
+	return image;
+}
+
+// The icon of the button that shows the formatting toolbar: "Aa" over a bar, in the colour of the chat icons.
+static QIcon formatBarToggleIcon()
+{
+	QPixmap pixmap(128, 128);
+	pixmap.fill(Qt::transparent);
+	QPainter painter(&pixmap);
+	painter.setRenderHints(QPainter::Antialiasing | QPainter::TextAntialiasing);
+	QFont font = painter.font();
+	font.setBold(true);
+	font.setPixelSize(92);
+	const qreal textWidth = QFontMetricsF(font).horizontalAdvance("Aa");
+	if (textWidth > 120)
+		font.setPixelSize(int(92 * 120 / textWidth));
+	painter.setFont(font);
+	painter.setPen(chatIconColor());
+	painter.drawText(QRectF(0, 0, 128, 104), Qt::AlignCenter, "Aa");
+	painter.fillRect(QRectF(10, 108, 108, 14), chatIconColor());
+	painter.end();
+	return QIcon(pixmap);
+}
 
 /*****
  * #define CHAT_DEBUG 1
@@ -80,11 +412,12 @@ ChatWidget::ChatWidget(QWidget *parent)
   , completionPosition(0), newMessages(false), typing(false), peerStatus(RsStatusValue::RS_STATUS_OFFLINE)
   , sendingBlocked(false), useCMark(false)
   , lastStatusSendTime(0)
-  , firstShow(true), inChatCharFormatChanged(false), firstSearch(true)
+  , firstShow(true), inChatCharFormatChanged(false), firstSearch(true), mViewAtBottom(true)
   , lastUpdateCursorPos(0), lastUpdateCursorEnd(0)
   , completer(NULL), imBrowser(NULL), notify(NULL)
   , ui(new Ui::ChatWidget)
 {
+	resolveCodeFontFamily();
 	ui->setupUi(this);
 
 	int iconHeight = QFontMetricsF(font()).height();
@@ -158,6 +491,7 @@ ChatWidget::ChatWidget(QWidget *parent)
 	connect(ui->attachPictureButton, SIGNAL(clicked()), this, SLOT(addExtraPicture()));
 	connect(ui->addFileButton, SIGNAL(clicked()), this , SLOT(addExtraFile()));
 	connect(ui->sendButton, SIGNAL(clicked()), this, SLOT(sendChat()));
+	connect(ui->textBrowser->verticalScrollBar(), SIGNAL(valueChanged(int)), this, SLOT(checkVisibleAnchors()), Qt::QueuedConnection);
 
 	connect(ui->actionSaveChatHistory, SIGNAL(triggered()), this, SLOT(fileSaveAs()));
 	connect(ui->actionClearChatHistory, SIGNAL(triggered()), this, SLOT(clearChatHistory()));
@@ -203,9 +537,22 @@ ChatWidget::ChatWidget(QWidget *parent)
 
 	connect(ui->textBrowser, SIGNAL(customContextMenuRequested(QPoint)), this, SLOT(contextMenuTextBrowser(QPoint)));
 
+	// A view at the bottom stays there when its area changes size (a plugin bar
+	// or video view, an info frame showing up), not only when a message is
+	// appended: QTextBrowser::append() follows the bottom only if the view is
+	// still at the bottom, and a smaller area had already pushed it up.
+	QScrollBar *textBrowserScrollBar = ui->textBrowser->verticalScrollBar();
+	connect(textBrowserScrollBar, &QScrollBar::valueChanged, this, [this, textBrowserScrollBar](int value) {
+		mViewAtBottom = (value == textBrowserScrollBar->maximum()); });
+	connect(textBrowserScrollBar, &QScrollBar::rangeChanged, this, [this, textBrowserScrollBar](int, int max) {
+		if (mViewAtBottom) textBrowserScrollBar->setValue(max); });
+
 	//connect(ui->chatTextEdit, SIGNAL(customContextMenuRequested(QPoint)), this, SLOT(contextMenu(QPoint)));
-	// reset text and color after removing all characters from the QTextEdit and after calling QTextEdit::clear
-	connect(ui->chatTextEdit, SIGNAL(currentCharFormatChanged(QTextCharFormat)), this, SLOT(chatCharFormatChanged()));
+	// reset text and color after removing all characters from the QTextEdit and after calling QTextEdit::clear.
+	// Queued: QTextEdit::clear() emits this signal from inside QTextDocument::clear(), and changing the
+	// edit's cursor at that point drops it from the document's cursor list (Qt >= 6.11.2): the cursor then
+	// reads the freed document when the widget is destroyed.
+	connect(ui->chatTextEdit, &QTextEdit::currentCharFormatChanged, this, &ChatWidget::chatCharFormatChanged, Qt::QueuedConnection);
 	connect(ui->chatTextEdit, SIGNAL(textChanged()), this, SLOT(updateLenOfChatTextEdit()));
 
 	ui->info_Frame->setVisible(false);
@@ -240,6 +587,8 @@ ChatWidget::ChatWidget(QWidget *parent)
 	ui->chatTextEdit->setOnlyPlainText(ui->actionSendAsPlainText->isChecked());
 	connect(ui->actionSendAsPlainText, SIGNAL(toggled(bool)), ui->chatTextEdit, SLOT(setOnlyPlainText(bool)) );
 
+	setupFormatBar(iconSize);
+
 #ifdef USE_CMARK
 	connect(ui->actionSend_as_CommonMark, SIGNAL(toggled(bool)), this, SLOT(setUseCMark(bool)) );
 	connect(ui->chatTextEdit, SIGNAL(textChanged()), this, SLOT(updateCMPreview()) );
@@ -250,6 +599,9 @@ ChatWidget::ChatWidget(QWidget *parent)
 	ui->textBrowser->installEventFilter(this);
 	ui->textBrowser->viewport()->installEventFilter(this);
 	ui->chatTextEdit->installEventFilter(this);
+	// Text pasted from elsewhere keeps its colours, made readable with the same minimum
+	// contrast as the messages shown, and does not leave its format at the cursor once deleted.
+	ui->chatTextEdit->setPastedColorsContrast([]() { return Settings->valueFromGroup("Chat", "MinimumContrast", 4.5).toDouble(); });
 	//ui->textBrowser->setMouseTracking(true);
 	//ui->chatTextEdit->setMouseTracking(true);
 
@@ -340,6 +692,31 @@ RSButtonOnText* ChatWidget::getNewButtonOnTextBrowser(QString text)
 }
 
 
+// A history line keeps the name its author had when it was stored, or the author's id when the name was
+// not known yet. Lines relayed from a friend's room history have no author id and carry only that text,
+// followed by " (relayed)". The current name is shown whenever the identity is known.
+QString ChatWidget::gxsHistoryAuthorName(const HistoryMsg &msg)
+{
+	RsIdentityDetails details;
+
+	if (!msg.peerId.isNull() && rsIdentity->getIdDetails(RsGxsId(msg.peerId), details))
+		return QString::fromUtf8(details.mNickname.c_str());
+
+	QString name = QString::fromUtf8(msg.peerName.c_str());
+
+	if (name.isEmpty())
+		return QString::fromStdString(msg.peerId.toStdString());
+
+	// Checked before building the id: RsGxsId logs an error for any other text
+	static const QRegularExpression storedId("^([0-9a-fA-F]{32})( .*)?$");
+	QRegularExpressionMatch match = storedId.match(name);
+
+	if (match.hasMatch() && rsIdentity->getIdDetails(RsGxsId(match.captured(1).toStdString()), details))
+		return QString::fromUtf8(details.mNickname.c_str()) + match.captured(2);
+
+	return name;
+}
+
 void ChatWidget::init(const ChatId &chat_id, const QString &title)
 {
     this->chatId = chat_id;
@@ -410,6 +787,9 @@ void ChatWidget::init(const ChatId &chat_id, const QString &title)
         ui->headerBFrame->setVisible(false);
     }
 
+	// The history lines go to mHeldChatMsgs (addChatMsg()) and are drawn by drawHeldChatMsgs()
+	mHoldChatMsgs = true;
+
 	if (rsHistory->getEnable(hist_chat_type))
 	{
 		// get chat messages from history
@@ -429,7 +809,9 @@ void ChatWidget::init(const ChatId &chat_id, const QString &title)
 					continue;
 
 				QString name;
-				if (!chatId.isNotSet())
+				if (chatId.isLobbyId() || chatId.isDistantChatId())
+					name = gxsHistoryAuthorName(*historyIt);
+				else if (!chatId.isNotSet())
 				{
 					RsIdentityDetails details;
 
@@ -448,7 +830,34 @@ void ChatWidget::init(const ChatId &chat_id, const QString &title)
 		}
 	}
 
+	mHoldChatMsgs = false;
+	drawHeldChatMsgs();
+
 	processSettings(true);
+}
+
+void ChatWidget::drawHeldChatMsgs()
+{
+	// Lines until the batch took 50 ms, one at least: a line costs from under a ms to tens of ms (links, long
+	// messages, smileys), and the whole history of a window in one event can keep the GUI frozen most of a second.
+	QElapsedTimer batchClock;
+	batchClock.start();
+
+	while (!mHeldChatMsgs.empty())
+	{
+		const std::function<void()> draw = std::move(mHeldChatMsgs.front());
+		mHeldChatMsgs.pop_front();
+
+		mDrawingHeldChatMsg = true;
+		draw();
+		mDrawingHeldChatMsg = false;
+
+		if (batchClock.elapsed() >= 50)
+			break;
+	}
+
+	if (!mHeldChatMsgs.empty())
+		QTimer::singleShot(0, this, SLOT(drawHeldChatMsgs()));
 }
 
 ChatId ChatWidget::getChatId()
@@ -578,39 +987,6 @@ bool ChatWidget::eventFilter(QObject *obj, QEvent *event)
 			}
 		}
 
-		if (notify && chatType() == CHATTYPE_LOBBY) {
-			if ((event->type() == QEvent::KeyPress)
-			    || (event->type() == QEvent::MouseMove)
-			    || (event->type() == QEvent::Enter)
-			    || (event->type() == QEvent::Leave)
-			    || (event->type() == QEvent::Wheel)
-			    || (event->type() == QEvent::ToolTip) ) {
-
-				QTextCursor cursor = ui->textBrowser->cursorForPosition(QPoint(0, 0));
-				QPoint bottom_right(ui->textBrowser->viewport()->width() - 1, ui->textBrowser->viewport()->height() - 1);
-				int end_pos = ui->textBrowser->cursorForPosition(bottom_right).position();
-				cursor.setPosition(end_pos, QTextCursor::KeepAnchor);
-				if ((cursor.position() != lastUpdateCursorPos || cursor.selectionEnd() != lastUpdateCursorEnd) &&
-				   !cursor.selectedText().isEmpty()) {
-					lastUpdateCursorPos = cursor.position();
-					lastUpdateCursorEnd = cursor.selectionEnd();
-					QRegExp rx("<a name=\"(.*)\"",Qt::CaseSensitive, QRegExp::RegExp2);
-					rx.setMinimal(true);
-					QString sel=cursor.selection().toHtml();
-					QStringList anchors;
-					int pos=0;
-					while ((pos = rx.indexIn(sel,pos)) != -1) {
-						anchors << rx.cap(1);
-						pos += rx.matchedLength();
-					}
-					if (!anchors.isEmpty()){
-						for (QStringList::iterator it=anchors.begin();it!=anchors.end();++it) {
-							notify->chatLobbyCleared(chatId.toLobbyId(), *it);
-						}
-					}
-				}
-			}
-		}
 	}
 
     if (obj == ui->textBrowser) {
@@ -786,11 +1162,82 @@ bool ChatWidget::eventFilter(QObject *obj, QEvent *event)
 				if (isVisible() && (window() == NULL || window()->isActiveWindow())) {
 					newMessages = false;
 					emit infoChanged(this);
+					flushReadReceipts();
 				}
 			}
 	}
 	// pass the event on to the parent class
 	return QWidget::eventFilter(obj, event);
+}
+
+/**
+ * @brief Clear the unread status of the messages currently displayed.
+ *
+ * Each message carries an anchor holding its timestamp. The blocks of the document
+ * are walked and their geometry compared to the viewport, so that only the messages
+ * really shown to the user are reported as read. Called on scroll, show and resize.
+ */
+void ChatWidget::checkVisibleAnchors()
+{
+	CHATCOUNT_DBG << "CHATCOUNT: check requested, active=" << isActive() << " scroll=" << ui->textBrowser->verticalScrollBar()->value() << std::endl;
+	if (notify && chatType() == CHATTYPE_LOBBY && isActive()) {
+		QTextDocument *doc = ui->textBrowser->document();
+		if (!doc || doc->isEmpty()) return;
+
+		// The layout may not be computed yet, in which case every block reports a null
+		// geometry and would look visible. Give up and wait for the next call.
+		qreal totalH = doc->documentLayout()->documentSize().height();
+		if (totalH <= 0) return;
+
+		int viewH = ui->textBrowser->viewport()->height();
+		int vScroll = ui->textBrowser->verticalScrollBar()->value();
+		QStringList visibleAnchors;
+
+		QRegExp rx("<a name=\"(.*)\"", Qt::CaseSensitive, QRegExp::RegExp2);
+		rx.setMinimal(true);
+
+		// Start at the block shown at the top of the viewport: walking from the
+		// beginning of the document made every scroll step O(history size).
+		QTextBlock first = ui->textBrowser->cursorForPosition(QPoint(0, 0)).block();
+		for (QTextBlock block = first.isValid() ? first : doc->begin(); block.isValid(); block = block.next()) {
+			QRectF blockRect = doc->documentLayout()->blockBoundingRect(block);
+
+			// document coordinates -> viewport coordinates
+			qreal vTop = blockRect.top() - vScroll;
+			qreal vBottom = blockRect.bottom() - vScroll;
+
+			if (vTop > viewH) {
+				break;		// below the viewport: the next blocks are lower, stop here
+			}
+
+			if (vBottom < 0) {
+				continue;	// above the viewport
+			}
+
+			// visible block: collect the anchors it contains
+			QTextCursor bCursor(block);
+			bCursor.select(QTextCursor::BlockUnderCursor);
+			QString blockHtml = bCursor.selection().toHtml();
+
+			int pos = 0;
+			while ((pos = rx.indexIn(blockHtml, pos)) != -1) {
+				QString name = rx.cap(1);
+				if (!name.isEmpty()) {
+					visibleAnchors << name;
+				}
+				pos += rx.matchedLength();
+			}
+		}
+
+		visibleAnchors.removeDuplicates();
+
+		if (!visibleAnchors.isEmpty()){
+			CHATCOUNT_DBG << "CHATCOUNT: " << visibleAnchors.size() << " anchors visible in the viewport" << std::endl;
+			for (const QString &anchor : visibleAnchors) {
+				notify->chatLobbyCleared(chatId.toLobbyId(), anchor);
+			}
+		}
+	}
 }
 
 /**
@@ -937,6 +1384,7 @@ void ChatWidget::showEvent(QShowEvent */*event*/)
 {
 	newMessages = false;
 	emit infoChanged(this);
+	flushReadReceipts();	// shown in an active window, e.g. its tab was picked: what it shows is read
 	// if user waded through the jungle of history just let him on
 	// own decide whether to continue the journey or start typing
 	QScrollBar *scrollbar = ui->textBrowser->verticalScrollBar();
@@ -964,6 +1412,17 @@ void ChatWidget::showEvent(QShowEvent */*event*/)
 		QScrollBar *scrollbar2 = ui->textBrowser->verticalScrollBar();
 		scrollbar2->setValue(scrollbar2->maximum());
 	}
+	QTimer::singleShot(0, this, SLOT(checkVisibleAnchors()));
+}
+
+// Reading a room does not always scroll it: coming back to the window, or a room
+// short enough to have no scroll bar, must also mark the visible messages read.
+bool ChatWidget::event(QEvent *event)
+{
+	if (event->type() == QEvent::WindowActivate)
+		QTimer::singleShot(0, this, SLOT(checkVisibleAnchors()));
+
+	return QWidget::event(event);
 }
 
 void ChatWidget::resizeEvent(QResizeEvent */*event*/)
@@ -976,6 +1435,7 @@ void ChatWidget::resizeEvent(QResizeEvent */*event*/)
 	// Workaround: now the scroll position is correct calculated
 	QScrollBar *scrollbar = ui->textBrowser->verticalScrollBar();
 	scrollbar->setValue(scrollbar->maximum());
+	QTimer::singleShot(0, this, SLOT(checkVisibleAnchors()));
 }
 
 void ChatWidget::addToParent(QWidget *newParent)
@@ -1028,21 +1488,41 @@ void ChatWidget::setWelcomeMessage(QString &text)
 	ui->textBrowser->setText(text);
 }
 
-void ChatWidget::addChatMsg(bool incoming, const QString &name, const QDateTime &sendTime, const QDateTime &recvTime, const QString &message, MsgType chatType)
+void ChatWidget::addChatMsg(bool incoming, const QString &name, const QDateTime &sendTime, const QDateTime &recvTime, const QString &message, MsgType chatType, const RsChatMsgRef &msgRef)
 {
-	addChatMsg(incoming, name, RsGxsId(), sendTime, recvTime, message, chatType);
+	addChatMsg(incoming, name, RsGxsId(), sendTime, recvTime, message, chatType, msgRef);
 }
 
 void ChatWidget::addChatMsg(bool incoming, const QString &name, const RsGxsId gxsId
                             , const QDateTime &sendTime, const QDateTime &recvTime
-                            , const QString &message, MsgType chatType)
+                            , const QString &message, MsgType chatType, const RsChatMsgRef &msgRef)
 {
+	// While the history read by init() is drawn a few lines at a time, a message waits behind it, to stay below it
+	if (!mDrawingHeldChatMsg && (mHoldChatMsgs || !mHeldChatMsgs.empty()))
+	{
+		mHeldChatMsgs.push_back([this, incoming, name, gxsId, sendTime, recvTime, message, chatType, msgRef]()
+		        { addChatMsg(incoming, name, gxsId, sendTime, recvTime, message, chatType, msgRef); });
+		return;
+	}
+
 #ifdef CHAT_DEBUG
 	std::cout << "ChatWidget::addChatMsg message : " << message.toStdString() << std::endl;
 #endif
+	ChatTiming chatTiming("chat widget", message.size());
 
 	unsigned int formatTextFlag = RSHTML_FORMATTEXT_EMBED_LINKS | RSHTML_FORMATTEXT_OPTIMIZE;
 	unsigned int formatFlag = 0;
+
+	// An own line is drawn once. A line typed while the friend is offline comes twice from libretroshare: when it is
+	// queued (ChatMessage::online false) and when it is sent, once the friend is connected; after a restart of this
+	// node the first one is in the history drawn by init().
+	if (!incoming && chatType != MSGTYPE_SYSTEM)
+	{
+		const QString ownLine = QString::number(sendTime.toSecsSinceEpoch()) + QLatin1Char('|') + message;
+		if (mOwnLinesShown.contains(ownLine))
+			return;
+		mOwnLinesShown.insert(ownLine);
+	}
 
     bool addDate = false;
     if (QDate::currentDate()>lastMsgDate)
@@ -1066,6 +1546,9 @@ void ChatWidget::addChatMsg(bool incoming, const QString &name, const RsGxsId gx
 	// Always fix colors
 	formatTextFlag |= RSHTML_FORMATTEXT_FIX_COLORS;
 	qreal desiredContrast = Settings->valueFromGroup("Chat", "MinimumContrast", 4.5).toDouble();
+	// The style sheet gives the text browser its colours when it polishes it, at the latest when the window is
+	// shown: the history and the lines received before are drawn earlier and must be fixed against the same base.
+	ui->textBrowser->ensurePolished();
 	QColor backgroundColor = ui->textBrowser->palette().base().color();
 
 	// Remove font name, size, bold, italics?
@@ -1102,11 +1585,17 @@ void ChatWidget::addChatMsg(bool incoming, const QString &name, const RsGxsId gx
 		formatFlag |= CHAT_FORMATMSG_SYSTEM;
 	}
 
+	chatTiming.lap("settings");
 	QString formattedMessage = RsHtml().formatText(ui->textBrowser->document(), message, formatTextFlag, backgroundColor, desiredContrast, desiredMinimumFontSize);
+
+	if (!incoming && chatType == MSGTYPE_NORMAL && msgRef.id != 0)
+		formattedMessage += receiptMarkHtml(msgRef.id);
 	QDateTime dtTimestamp=incoming ? sendTime : recvTime;
 	QString formatMsg = chatStyle.formatMessage(type, name, dtTimestamp, formattedMessage, formatFlag, backgroundColor);
-	QString timeStamp = DateTime::formatDateTime(dtTimestamp);
+	/* Same text as the anchor of ChatLobbyUserNotify::chatLobbyNewMessage(), which shows it in its menu */
+	QString timeStamp = DateTime::formatDate(dtTimestamp.date()) + " " + DateTime::formatTimeWithSeconds(dtTimestamp.time());
 
+	chatTiming.lap("format");
 	//replace Date and Time anchors
 	formatMsg.replace(QString("<a name=\"date\">"),QString("<a name=\"%1\">").arg(timeStamp));
 	formatMsg.replace(QString("<a name=\"time\">"),QString("<a name=\"%1\">").arg(timeStamp));
@@ -1117,17 +1606,28 @@ void ChatWidget::addChatMsg(bool incoming, const QString &name, const RsGxsId gx
 
 		QString strGxsId = QString::fromStdString(gxsId.toStdString());
 		rsIdentity->getIdDetails(gxsId, details);
+		chatTiming.lap("name identity");
 		bool isUnsigned = !(details.mFlags & RS_IDENTITY_FLAGS_PGP_LINKED);
-		if(isUnsigned && ui->textBrowser->getShowImages()) {
+		const bool unsignedIcon = isUnsigned && ui->textBrowser->getShowImages();
+		if(unsignedIcon) {
+			// Logged alone for the first three icons of the process, then from 20 ms:
+			// tells a first-call cost (code paged in) from a cost at every message.
+			static int unsignedIconCount = 0;
+			++unsignedIconCount;
+			ChatTiming iconTiming("unsigned author icon", message.size(), unsignedIconCount <= 3 ? 0 : 20);
+			iconTiming.note("icon " + std::to_string(unsignedIconCount) + " since start");
             QIcon icon = FilesDefs::getIconFromQtResourcePath(":/icons/anonymous_blue_128.png");
 			int height = ui->textBrowser->fontMetrics().height()*0.8;
 			QImage image(icon.pixmap(height,height).toImage());
 			QByteArray byteArray;
 			QBuffer buffer(&byteArray);
+			iconTiming.lap("pixmap");
             image.save(&buffer, "PNG"); // writes the image in PNG format inside the buffer
+			iconTiming.lap("png");
 			QString iconBase64 = QString::fromLatin1(byteArray.toBase64().data());
 			strPreName = QString("<img src=\"data:image/png;base64,%1\" alt=\"[unsigned]\" />").arg(iconBase64);
 		}
+		chatTiming.lap(unsignedIcon ? "name icon (unsigned)" : "name icon");
 
 		formatMsg.replace(QString("<a name=\"name\">")
 		                  ,QString(strPreName).append("<a name=\"").append(PERSONID).append("%1 %2\">").arg(strGxsId, isUnsigned ? tr(" Unsigned"):""));
@@ -1135,18 +1635,23 @@ void ChatWidget::addChatMsg(bool incoming, const QString &name, const RsGxsId gx
 		formatMsg.replace(QString("<a name=\"name\">"),"");
 	}
 
+	chatTiming.lap("name anchor");
 	QTextCursor textCursor = QTextCursor(ui->textBrowser->textCursor());
 	textCursor.movePosition(QTextCursor::End);
 	textCursor.setBlockFormat(QTextBlockFormat ());
 	ui->textBrowser->append(formatMsg);
+	QTimer::singleShot(0, this, SLOT(checkVisibleAnchors()));	// shown without scrolling if the room has no scroll bar
 
+	chatTiming.lap("append");
 	if (ui->leSearch->isVisible()) {
 		QString qsTextToFind=ui->leSearch->text();
 		findText(qsTextToFind);
 	}
 
+	chatTiming.lap("search");
 	resetStatusBar();
 
+	chatTiming.lap("status bar");
 	if (incoming && chatType == MSGTYPE_NORMAL) {
 		emit newMessage(this);
 
@@ -1155,6 +1660,11 @@ void ChatWidget::addChatMsg(bool incoming, const QString &name, const RsGxsId gx
 		}
 
 		emit infoChanged(this);
+
+		if (msgRef.id != 0) {
+			mUnreportedReads.push_back(msgRef);
+			flushReadReceipts();
+		}
 	}
 }
 
@@ -1232,9 +1742,19 @@ void ChatWidget::chatCharFormatChanged()
 	inChatCharFormatChanged = true;
 
 	// Reset font and color before inserting a character if edit box is empty
-	// (color info disappears when the user deletes all text)
+	// (color info disappears when the user deletes all text). The formatting chosen on the empty input (bold,
+	// code...) is kept.
 	if (ui->chatTextEdit->toPlainText().isEmpty()) {
-		setColorAndFont(false);
+		const QTextCharFormat current = ui->chatTextEdit->currentCharFormat();
+		QTextCharFormat format;
+		format.setForeground(currentColor);
+		format.setFont(currentFont);
+		format.merge(formattingOf(current));
+		QTextCharFormat merged = current;
+		merged.merge(format);
+		if (merged != current)
+			ui->chatTextEdit->mergeCurrentCharFormat(format);
+		ui->chatTextEdit->setFocus();
 	}
 
 	inChatCharFormatChanged = false;
@@ -1270,7 +1790,7 @@ void ChatWidget::updateLenOfChatTextEdit()
 
 	QTextEdit *chatWidget = ui->chatTextEdit;
 	QString text;
-	RsHtml::optimizeHtml(chatWidget, text);
+	chatInputHtml(chatWidget, text);
 	std::wstring msg = text.toStdWString();
 
 	uint32_t maxMessageSize = this->maxMessageSize();
@@ -1309,11 +1829,14 @@ void ChatWidget::sendChat()
 	QString text;
 	if (ui->actionSendAsPlainText->isChecked()){
 		text = chatWidget->toPlainText();
-		text.replace(QChar(-4),"");//Char used when image on text.
+		text.replace(QChar(QChar::ObjectReplacementCharacter),"");//Char used when image on text.
+		// Sent as HTML, so that a "<" or a "&" of the text is shown as typed and not read as markup.
+		if (!text.isEmpty())
+			text = "<span>" + text.toHtmlEscaped().replace("\n", "<br/>") + "</span>";
 	} else {
-		RsHtml::optimizeHtml(chatWidget, text,
-		                     (ui->actionNoEmbed->isChecked() ? RSHTML_FORMATTEXT_NO_EMBED : 0)
-		                     + (ui->actionSend_as_CommonMark->isChecked() ? RSHTML_FORMATTEXT_USE_CMARK : 0) );
+		chatInputHtml(chatWidget, text,
+		              (ui->actionNoEmbed->isChecked() ? RSHTML_FORMATTEXT_NO_EMBED : 0)
+		              + (ui->actionSend_as_CommonMark->isChecked() ? RSHTML_FORMATTEXT_USE_CMARK : 0) );
 	}
 	std::string msg = text.toUtf8().constData();
 
@@ -1325,6 +1848,7 @@ void ChatWidget::sendChat()
 #ifdef CHAT_DEBUG
 	std::cout << "ChatWidget:sendChat " << std::endl;
 #endif
+	emit aboutToSendMessage(this);
     rsChats->sendChat(chatId, msg);
 
 	chatWidget->clear();
@@ -1369,6 +1893,14 @@ void ChatWidget::on_searchButton_clicked(bool bValue)
 	}
 	ui->leSearch->setVisible(bValue);
   	ui->markButton->setVisible(bValue);
+
+	if (!bValue) {
+		// The hidden search field had the focus, which Qt would pass to the history: the text being typed gets it.
+		QTextCursor cursor = ui->textBrowser->textCursor();
+		cursor.clearSelection();
+		ui->textBrowser->setTextCursor(cursor);
+		ui->chatTextEdit->setFocus();
+	}
 }
 void ChatWidget::on_searchBefore_clicked()
 {
@@ -1578,9 +2110,12 @@ void ChatWidget::chooseFont()
 				selCurs.setPosition(++pos);
 				if (selCurs.charFormat() != lastCurs.charFormat())
 				{
-					// New char format, format last block.
+					// New char format, format last block. Code keeps the code font.
 					QTextCharFormat charFormat = lastCurs.charFormat();
+					const bool code = isCodeFormat(charFormat);
 					charFormat.setFont(font);
+					if (code)
+						charFormat.merge(codeCharFormat());
 					lastCurs.setCharFormat(charFormat);
 					// Last block formated, start it to current char.
 					lastCurs.setPosition(pos-1);
@@ -1593,7 +2128,10 @@ void ChatWidget::chooseFont()
 			if (lastCurs.selectionStart() != lastCurs.selectionEnd())
 			{
 				QTextCharFormat charFormat = lastCurs.charFormat();
+				const bool code = isCodeFormat(charFormat);
 				charFormat.setFont(font);
+				if (code)
+					charFormat.merge(codeCharFormat());
 				lastCurs.setCharFormat(charFormat);
 			}
 		}
@@ -1618,7 +2156,7 @@ void ChatWidget::setColorAndFont(bool both)
 	QTextCharFormat format;
 	format.setForeground(currentColor);
 	format.setFont(currentFont);
-	ui->chatTextEdit->mergeCurrentCharFormat(format);
+	mergeKeepingCode(ui->chatTextEdit, format);
 
 	if (both)
 	{
@@ -1637,6 +2175,372 @@ void ChatWidget::setFont()
 {
 	setColorAndFont(false);
 	PeerSettings->setPrivateChatFont(chatId, currentFont.toString());
+}
+
+/* The formatting toolbar, above the input: bold, italic, underline, strikethrough, code, code block, bullet list and
+ * "Markdown to formatting". The button beside the font button shows or hides it (setting "Chat/ShowFormatBar").
+ * The shortcuts (Ctrl+B, Ctrl+I, Ctrl+U) work in the input, the toolbar shown or not. */
+void ChatWidget::setupFormatBar(const QSize &iconSize)
+{
+	ui->actionBold->setShortcut(QKeySequence::Bold);
+	ui->actionItalic->setShortcut(QKeySequence::Italic);
+	ui->actionUnderline->setShortcut(QKeySequence::Underline);
+
+	connect(ui->actionBold, &QAction::triggered, this, &ChatWidget::textBold);
+	connect(ui->actionItalic, &QAction::triggered, this, &ChatWidget::textItalic);
+	connect(ui->actionUnderline, &QAction::triggered, this, &ChatWidget::textUnderline);
+	connect(ui->actionStrike, &QAction::triggered, this, &ChatWidget::textStrike);
+	connect(ui->actionCode, &QAction::triggered, this, &ChatWidget::textCode);
+	connect(ui->actionCodeBlock, &QAction::triggered, this, &ChatWidget::textCodeBlock);
+	connect(ui->actionBulletList, &QAction::triggered, this, &ChatWidget::textBulletList);
+
+	QList<QList<QAction*> > groups;
+	groups << (QList<QAction*>() << ui->actionBold << ui->actionItalic << ui->actionUnderline << ui->actionStrike);
+	groups << (QList<QAction*>() << ui->actionCode << ui->actionCodeBlock << ui->actionBulletList);
+#ifdef RS_CHAT_MARKDOWN
+	connect(ui->actionMarkdownToFormatting, &QAction::triggered, this, &ChatWidget::markdownToFormatting);
+	groups << (QList<QAction*>() << ui->actionMarkdownToFormatting);
+	ui->chatTextEdit->addContextMenuAction(ui->actionMarkdownToFormatting);
+#endif
+
+	// The buttons are a little smaller than those of the toolbar below the input, with the same spacing; a line
+	// separates the groups.
+	const int buttonIcon = qRound(iconSize.height() * 0.85);
+	mFormatBar = new QFrame(this);
+	mFormatBar->setObjectName("formatBar");
+	QHBoxLayout *layout = new QHBoxLayout(mFormatBar);
+	layout->setContentsMargins(0, 3, 0, 3);
+	layout->setSpacing(3);
+	foreach (const QList<QAction*> &group, groups) {
+		if (layout->count() > 0) {
+			QFrame *separator = new QFrame(mFormatBar);
+			separator->setFrameShape(QFrame::VLine);
+			separator->setFrameShadow(QFrame::Sunken);
+			separator->setFixedHeight(buttonIcon);
+			layout->addSpacing(2);
+			layout->addWidget(separator);
+			layout->addSpacing(2);
+		}
+		foreach (QAction *action, group) {
+			// The glyph of the .ui icon, drawn again in the colour of the chat icons.
+			const QImage glyph = action->icon().pixmap(256, 256).toImage();
+			action->setIcon(formatIcon(action == ui->actionCodeBlock ? codeBlockGlyph(glyph) : glyph));
+			if (!action->shortcut().isEmpty())
+				action->setToolTip(QString("%1 (%2)").arg(action->toolTip(), action->shortcut().toString(QKeySequence::NativeText)));
+			action->setShortcutContext(Qt::WidgetShortcut);
+			ui->chatTextEdit->addAction(action);
+
+			QToolButton *button = new QToolButton(mFormatBar);
+			button->setObjectName(action->objectName().replace("action", "format") + "Button");
+			button->setDefaultAction(action);
+			button->setAutoRaise(true);
+			button->setFocusPolicy(Qt::NoFocus);
+			button->setIconSize(action->icon().actualSize(QSize(4 * buttonIcon, buttonIcon)));
+			layout->addWidget(button);
+		}
+	}
+	layout->addStretch();
+	// One row of buttons: the bar keeps its height when the splitter gives the input more or less room.
+	mFormatBar->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+	ui->chatTextVLayout->insertWidget(ui->chatTextVLayout->indexOf(ui->chatTextEditHSplitter), mFormatBar);
+
+	ui->actionShowFormatBar->setIcon(formatBarToggleIcon());
+	mFormatButton = new QToolButton(ui->toolBar);
+	mFormatButton->setObjectName("formatButton");
+	mFormatButton->setDefaultAction(ui->actionShowFormatBar);
+	mFormatButton->setAutoRaise(true);
+	mFormatButton->setFocusPolicy(Qt::NoFocus);
+	mFormatButton->setIconSize(iconSize);
+	ui->toolBarFrameHLayout->insertWidget(ui->toolBarFrameHLayout->indexOf(ui->fontcolorButton) + 1, mFormatButton);
+	const bool show = Settings->valueFromGroup("Chat", "ShowFormatBar", true).toBool();
+	ui->actionShowFormatBar->setChecked(show);
+	mFormatBar->setVisible(show);
+	connect(ui->actionShowFormatBar, &QAction::toggled, this, &ChatWidget::showFormatBar);
+
+	connect(ui->chatTextEdit->document(), &QTextDocument::contentsChange, this, &ChatWidget::inputContentsChange);
+	connect(ui->chatTextEdit, &QTextEdit::currentCharFormatChanged, this, &ChatWidget::updateFormatActions);
+	connect(ui->chatTextEdit, &QTextEdit::cursorPositionChanged, this, &ChatWidget::updateFormatActions);
+	connect(ui->chatTextEdit, &QTextEdit::selectionChanged, this, &ChatWidget::updateFormatActions);
+	connect(ui->actionSendAsPlainText, &QAction::toggled, this, &ChatWidget::updateFormatActions);
+	updateFormatActions();
+}
+
+void ChatWidget::showFormatBar(bool show)
+{
+	mFormatBar->setVisible(show);
+	Settings->setValueToGroup("Chat", "ShowFormatBar", show);
+}
+
+// The buttons follow the text at the cursor; a message sent as plain text has no formatting.
+void ChatWidget::updateFormatActions()
+{
+	const QTextCursor cursor = ui->chatTextEdit->textCursor();
+	const QTextCharFormat format = ui->chatTextEdit->currentCharFormat();
+	ui->actionBold->setChecked(format.fontWeight() > QFont::Normal);
+	ui->actionItalic->setChecked(format.fontItalic());
+	ui->actionUnderline->setChecked(format.fontUnderline());
+	ui->actionStrike->setChecked(format.fontStrikeOut());
+	ui->actionCode->setChecked(isCodeFormat(format));
+	ui->actionCodeBlock->setChecked(cursor.blockFormat().nonBreakableLines());
+	ui->actionBulletList->setChecked(cursor.currentList() != nullptr);
+
+	const bool rich = !ui->actionSendAsPlainText->isChecked();
+	foreach (QAction *action, QList<QAction*>() << ui->actionBold << ui->actionItalic << ui->actionUnderline
+	         << ui->actionStrike << ui->actionCode << ui->actionCodeBlock << ui->actionBulletList)
+		action->setEnabled(rich);
+	ui->actionMarkdownToFormatting->setEnabled(rich && cursor.hasSelection());
+}
+
+/* Text inserted in the input other than by typing (a paste) is made as if typed: with "Code" pressed it becomes code
+ * (rich text pasted keeps its own format otherwise), and smiley images (text copied from a chat view, where the
+ * smileys are shown as images) become their text codes again, so that a friend sees them as smileys in text and as
+ * typed in code, which an image could not be. Done once the change is over, in the same step of undo. */
+void ChatWidget::inputContentsChange(int position, int removed, int added)
+{
+	QTextDocument *document = ui->chatTextEdit->document();
+	// Text added, not a change of format (the same length): "Code" turned off on a selection or a code block stays so
+	const bool code = added > removed && ui->actionCode->isChecked() && !ui->actionSendAsPlainText->isChecked();
+	bool image = false;
+	bool notCode = false;
+	for (int i = position; i < position + added && !image; ++i)
+		image = document->characterAt(i) == QChar::ObjectReplacementCharacter;
+	if (code && !image) {
+		QTextCursor inserted(document);
+		for (int i = position; i < position + added && !notCode; ++i) {
+			if (document->characterAt(i).isSpace())	// the paragraph separators too: the last character is one
+				continue;
+			inserted.setPosition(i + 1);
+			notCode = !isCodeFormat(inserted.charFormat());
+		}
+	}
+	if (!image && !notCode)
+		return;
+
+	const bool queued = mInsertedFrom >= 0;
+	mInsertedFrom = queued ? qMin(mInsertedFrom, position) : position;
+	mInsertedTo = queued ? qMax(mInsertedTo, position + added) : position + added;
+	mInsertedCode = (queued && mInsertedCode) || code;
+	if (!queued)
+		QTimer::singleShot(0, this, &ChatWidget::insertedTextAsTyped);
+}
+
+void ChatWidget::insertedTextAsTyped()
+{
+	QTextDocument *document = ui->chatTextEdit->document();
+	const int from = mInsertedFrom;
+	const int to = qMin(mInsertedTo, document->characterCount() - 1);
+	const bool code = mInsertedCode;
+	mInsertedFrom = mInsertedTo = -1;
+	mInsertedCode = false;
+	if (from < 0 || from >= to)
+		return;
+
+	QTextCursor cursor(document);
+	cursor.joinPreviousEditBlock();
+	if (code) {
+		cursor.setPosition(from);
+		cursor.setPosition(to, QTextCursor::KeepAnchor);
+		cursor.mergeCharFormat(codeCharFormat());
+	}
+
+	struct Smiley { int position; QString code; QTextCharFormat format; };
+	QList<Smiley> smileys;
+	for (QTextBlock block = document->findBlock(from); block.isValid() && block.position() < to; block = block.next()) {
+		for (QTextBlock::iterator it = block.begin(); !it.atEnd(); ++it) {
+			const QTextFragment fragment = it.fragment();
+			if (fragment.position() + fragment.length() <= from || fragment.position() >= to || !fragment.charFormat().isImageFormat())
+				continue;
+			const QString smiley = RsHtml::smileyCode(fragment.charFormat().toImageFormat().name());
+			if (smiley.isEmpty())
+				continue;
+			QTextCharFormat format = fragment.charFormat();
+			format.setObjectType(QTextFormat::NoObject);
+			format.clearProperty(QTextFormat::ImageName);
+			format.clearProperty(QTextFormat::ImageWidth);
+			format.clearProperty(QTextFormat::ImageHeight);
+			for (int i = 0; i < fragment.length(); ++i)
+				smileys << Smiley{fragment.position() + i, smiley, format};
+		}
+	}
+
+	// From the end, so that the positions before stay right. A smiley needs a space (or the line's end) on each side.
+	for (int i = smileys.size() - 1; i >= 0; --i) {
+		const Smiley &smiley = smileys.at(i);
+		const QChar before = smiley.position > 0 ? document->characterAt(smiley.position - 1) : QChar(' ');
+		const QChar after = document->characterAt(smiley.position + 1);
+		QString text = smiley.code;
+		if (!before.isSpace())
+			text.prepend(' ');
+		if (!after.isSpace() && !after.isNull())
+			text.append(' ');
+		cursor.setPosition(smiley.position);
+		cursor.setPosition(smiley.position + 1, QTextCursor::KeepAnchor);
+		cursor.insertText(text, smiley.format);
+	}
+	cursor.endEditBlock();
+}
+
+/* Formats the selection; without one, the word the cursor is in. At the start or the end of a word, as right after a
+ * word just typed, the format is only for the text typed next. */
+void ChatWidget::mergeFormatOnWordOrSelection(const QTextCharFormat &format)
+{
+	QTextCursor cursor = ui->chatTextEdit->textCursor();
+	if (!cursor.hasSelection()) {
+		const int position = cursor.position();
+		cursor.select(QTextCursor::WordUnderCursor);
+		if (cursor.selectionStart() == position || cursor.selectionEnd() == position)
+			cursor.clearSelection();
+	}
+	cursor.mergeCharFormat(format);
+	ui->chatTextEdit->mergeCurrentCharFormat(format);
+	ui->chatTextEdit->setFocus();
+}
+
+void ChatWidget::textBold()
+{
+	QTextCharFormat format;
+	format.setFontWeight(ui->actionBold->isChecked() ? QFont::Bold : QFont::Normal);
+	mergeFormatOnWordOrSelection(format);
+}
+
+void ChatWidget::textItalic()
+{
+	QTextCharFormat format;
+	format.setFontItalic(ui->actionItalic->isChecked());
+	mergeFormatOnWordOrSelection(format);
+}
+
+void ChatWidget::textUnderline()
+{
+	QTextCharFormat format;
+	format.setFontUnderline(ui->actionUnderline->isChecked());
+	mergeFormatOnWordOrSelection(format);
+}
+
+void ChatWidget::textStrike()
+{
+	QTextCharFormat format;
+	format.setFontStrikeOut(ui->actionStrike->isChecked());
+	mergeFormatOnWordOrSelection(format);
+}
+
+void ChatWidget::textCode()
+{
+	mergeFormatOnWordOrSelection(ui->actionCode->isChecked() ? codeCharFormat() : textCharFormat(currentFont));
+}
+
+// Code block: the lines of the selection (or the line of the cursor), whole.
+void ChatWidget::textCodeBlock()
+{
+	const bool on = ui->actionCodeBlock->isChecked();
+	const QTextCharFormat format = on ? codeCharFormat() : textCharFormat(currentFont);
+	QTextCursor cursor = ui->chatTextEdit->textCursor();
+	cursor.beginEditBlock();
+	setCodeBlock(cursor, on, format);
+	cursor.endEditBlock();
+	ui->chatTextEdit->mergeCurrentCharFormat(format);
+	ui->chatTextEdit->setFocus();
+	updateFormatActions();
+}
+
+void ChatWidget::textBulletList()
+{
+	QTextCursor cursor = ui->chatTextEdit->textCursor();
+	cursor.beginEditBlock();
+	if (ui->actionBulletList->isChecked()) {
+		QTextListFormat listFormat;
+		listFormat.setStyle(QTextListFormat::ListDisc);
+		cursor.createList(listFormat);
+	} else {
+		QTextDocument *document = cursor.document();
+		const QTextBlock last = document->findBlock(cursor.selectionEnd());
+		for (QTextBlock block = document->findBlock(cursor.selectionStart()); block.isValid(); block = block.next()) {
+			if (QTextList *list = block.textList()) {
+				list->remove(block);
+				QTextBlockFormat blockFormat = block.blockFormat();
+				blockFormat.setIndent(0);
+				QTextCursor(block).setBlockFormat(blockFormat);
+			}
+			if (block == last)
+				break;
+		}
+	}
+	cursor.endEditBlock();
+	ui->chatTextEdit->setFocus();
+	updateFormatActions();
+}
+
+/* Markdown to formatting: the selected text, read as Markdown, replaced by the formatting it describes, in one step
+ * of undo. The text keeps the chat font and colour; code (inline and blocks) gets the format of the toolbar's Code
+ * and Code block, and the lines keep no margin, as typed lines. */
+void ChatWidget::markdownToFormatting()
+{
+#ifdef RS_CHAT_MARKDOWN
+	QTextCursor cursor = ui->chatTextEdit->textCursor();
+	if (!cursor.hasSelection())
+		return;
+
+	QTextDocument markdown;
+	markdown.setMarkdown(cursor.selection().toPlainText());
+
+	QTextCharFormat text;
+	text.setForeground(currentColor);
+	text.setFont(currentFont);
+	const QTextCharFormat code = codeCharFormat();
+
+	struct Run { int position; int length; QTextCharFormat format; };
+	QList<Run> runs;
+	QList<QTextBlock> codeBlocks;
+	QList<QTextBlock> emptyCodeEnds;	// the empty line Qt 5 leaves at the end of a code block
+	for (QTextBlock block = markdown.begin(); block.isValid(); block = block.next()) {
+		const QTextBlockFormat blockFormat = block.blockFormat();
+		const bool codeBlock = blockFormat.nonBreakableLines() || blockFormat.hasProperty(QTextFormat::BlockCodeFence)
+		                       || blockFormat.hasProperty(QTextFormat::BlockCodeLanguage);
+		if (codeBlock) {
+			const QTextBlockFormat next = block.next().blockFormat();
+			const bool nextIsCode = block.next().isValid() && (next.nonBreakableLines() || next.hasProperty(QTextFormat::BlockCodeFence)
+			                                                   || next.hasProperty(QTextFormat::BlockCodeLanguage));
+			if (block.length() <= 1 && !nextIsCode && block != markdown.begin())
+				emptyCodeEnds << block;
+			else
+				codeBlocks << block;
+		}
+		for (QTextBlock::iterator it = block.begin(); !it.atEnd(); ++it) {
+			const QTextFragment fragment = it.fragment();
+			QTextCharFormat format = text;
+			format.merge(fragment.charFormat());
+			if (codeBlock || isCodeFormat(fragment.charFormat()))
+				format.merge(code);
+			runs << Run{fragment.position(), fragment.length(), format};
+		}
+	}
+
+	QTextCursor edit(&markdown);
+	foreach (const Run &run, runs) {
+		edit.setPosition(run.position);
+		edit.setPosition(run.position + run.length, QTextCursor::KeepAnchor);
+		edit.setCharFormat(run.format);
+	}
+	for (QTextBlock block = markdown.begin(); block.isValid(); block = block.next()) {
+		QTextBlockFormat blockFormat = block.blockFormat();
+		blockFormat.setTopMargin(0);
+		blockFormat.setBottomMargin(0);
+		QTextCursor(block).setBlockFormat(blockFormat);
+	}
+	foreach (const QTextBlock &block, codeBlocks)
+		setCodeBlock(QTextCursor(block), true, code);
+	for (int i = emptyCodeEnds.size() - 1; i >= 0; --i) {
+		QTextCursor end(emptyCodeEnds.at(i));
+		end.movePosition(QTextCursor::PreviousCharacter, QTextCursor::KeepAnchor);
+		end.removeSelectedText();
+	}
+
+	cursor.beginEditBlock();
+	cursor.insertFragment(QTextDocumentFragment(&markdown));
+	cursor.endEditBlock();
+	ui->chatTextEdit->setTextCursor(cursor);
+	ui->chatTextEdit->setFocus();
+#endif
 }
 
 void ChatWidget::smileyWidget()
@@ -1673,9 +2577,10 @@ void ChatWidget::sendSticker()
 	if(sendingBlocked) return;
 	QString sticker = qobject_cast<QPushButton*>(sender())->statusTip();
 	QString encodedImage;
-	if (RsHtml::makeEmbeddedImage(sticker, encodedImage, 640*480, maxMessageSize() - 200)) {		//-200 for the html stuff
+	if (RsHtml::makeEmbeddedImage(sticker, encodedImage, 640*480, maxMessageSize() - 200, "sticker")) {		//-200 for the html stuff
 		RsHtml::optimizeHtml(encodedImage, 0);
 		std::string msg = encodedImage.toUtf8().constData();
+		emit aboutToSendMessage(this);
         rsChats->sendChat(chatId, msg);
 	}
 }
@@ -1683,6 +2588,7 @@ void ChatWidget::sendSticker()
 void ChatWidget::clearChatHistory()
 {
 	ui->textBrowser->clear();
+	mHeldChatMsgs.clear();
 	on_searchButton_clicked(false);
 	ui->markButton->setChecked(false);
 	if (chatType() == CHATTYPE_LOBBY) {
@@ -1706,26 +2612,26 @@ void ChatWidget::messageHistory()
 	imBrowser->show();
 }
 
+// The file pickers below belong to this widget: their callbacks never run once it is gone
 void ChatWidget::addExtraFile()
 {
-	QStringList files;
-	if (misc::getOpenFileNames(this, RshareSettings::LASTDIR_EXTRAFILE, tr("Add Extra File"), "", files)) {
+	misc::openFileNames(this, RshareSettings::LASTDIR_EXTRAFILE, tr("Add Extra File"), "", [this](const QStringList& files)
+	{
 		ui->hashBox->addAttachments(files,mDefaultExtraFileFlags /*, 0*/);
-	}
+	});
 }
 
 void ChatWidget::addExtraPicture()
 {
-	// select a picture file
-	QString file;
-	if (misc::getOpenFileName(window(), RshareSettings::LASTDIR_IMAGES, tr("Load Picture File"), "Pictures (*.png *.xpm *.jpg *.jpeg *.gif *.webp )", file)) {
+	misc::openFileName(this, RshareSettings::LASTDIR_IMAGES, tr("Load Picture File"), "Pictures (*.png *.xpm *.jpg *.jpeg *.gif *.webp )", [this](const QString& file)
+	{
 		QString encodedImage;
 		uint32_t maxMessageSize = this->maxMessageSize();
         if (RsHtml::makeEmbeddedImage(file, encodedImage, 640*480, maxMessageSize - 200)) {		//-200 for the html stuff
 			QTextDocumentFragment fragment = QTextDocumentFragment::fromHtml(encodedImage);
 			ui->chatTextEdit->textCursor().insertFragment(fragment);
 		}
-	}
+	});
 }
 
 void ChatWidget::fileHashingFinished(QList<HashedFile> hashedFiles)
@@ -1797,7 +2703,9 @@ bool ChatWidget::fileSave()
 #else
 	ts.setCodec(QTextCodec::codecForName("UTF-8"));
 #endif
-	ts << ui->textBrowser->document()->toPlainText();
+	QString text = ui->textBrowser->document()->toPlainText();
+	text.remove(QChar(QChar::ObjectReplacementCharacter));//Char used when image on text.
+	ts << text;
 	ui->textBrowser->document()->setModified(false);
 	return true;
 }
@@ -1980,6 +2888,16 @@ void ChatWidget::setName(const QString &name)
 	updateTitle();
 }
 
+void ChatWidget::setTitle(const QString &title)
+{
+	this->title = title;
+
+	ui->titleLabel->setText(RsHtml::plainText(title));
+	updateTitle();
+
+	emit infoChanged(this);
+}
+
 bool ChatWidget::setStyle()
 {
 	if (style.showDialog(window())) {
@@ -2009,7 +2927,12 @@ void ChatWidget::updateCMPreview()
 void ChatWidget::quote()
 {
 	QString text = RsHtml::makeQuotedText(ui->textBrowser);
+
+	// The answer goes on a line of its own: a line that starts with the quote is shown as part of the quote.
 	ui->chatTextEdit->append(text);
+	ui->chatTextEdit->append(QString());
+	ui->chatTextEdit->moveCursor(QTextCursor::End);
+	ui->chatTextEdit->setFocus();
 }
 
 void ChatWidget::dropPlacemark()
@@ -2076,4 +2999,98 @@ void ChatWidget::shrinkChatTextEdit(bool shrink_me)
 			}
 		}
 	}
+}
+
+/* Receipts (distant chat) */
+
+static const int RECEIPT_MARK_SEARCH_BLOCKS = 2000;	// marks are near the end: give up past that many blocks
+
+static QString receiptAnchorName(uint64_t msgId)
+{
+	return QString("rsreceipt-%1").arg((qulonglong)msgId, 16, 16, QChar('0'));
+}
+
+static QString receiptMarkText(bool known, RsChatReceiptKind kind)
+{
+	if (!known)
+		return QString::fromUtf8("\xe2\x80\xa6");	// sent, waiting for the tunnel: "..."
+	if (kind == RsChatReceiptKind::READ)
+		return QString::fromUtf8("\xe2\x9c\x93\xe2\x9c\x93");	// two check marks
+	return QString::fromUtf8("\xe2\x9c\x93");	// delivered: one check mark
+}
+
+static QColor receiptMarkColor(bool known, RsChatReceiptKind kind)
+{
+	if (known && kind == RsChatReceiptKind::READ)
+		return QColor("#3d9be9");
+	return QColor("#8a8a8a");
+}
+
+QString ChatWidget::receiptMarkHtml(uint64_t msgId) const
+{
+	auto it = mReceiptKinds.find(msgId);	// a receipt may come before the message is shown
+	bool known = (it != mReceiptKinds.end());
+	RsChatReceiptKind kind = known ? it->second : RsChatReceiptKind::DELIVERED;
+
+	return QString("&nbsp;<span style=\"color:%1\"><a name=\"%2\">%3</a></span>")
+	        .arg(receiptMarkColor(known, kind).name(), receiptAnchorName(msgId), receiptMarkText(known, kind));
+}
+
+void ChatWidget::setMessageReceipt(const RsChatMsgRef &msgRef, RsChatReceiptKind kind)
+{
+	if (msgRef.id == 0 || (kind != RsChatReceiptKind::DELIVERED && kind != RsChatReceiptKind::READ))
+		return;
+
+	auto it = mReceiptKinds.find(msgRef.id);
+	if (it != mReceiptKinds.end() && it->second == RsChatReceiptKind::READ)
+		return;	// read stays read, whatever comes late
+
+	if (mReceiptKinds.size() > 10000)
+		mReceiptKinds.clear();
+	mReceiptKinds[msgRef.id] = kind;
+
+	// Find the mark: the fragments carrying its anchor (two identical messages sent in the same second share it)
+
+	QTextDocument *doc = ui->textBrowser->document();
+	QString anchor = receiptAnchorName(msgRef.id);
+	QList<QPair<int,int> > marks;
+	QList<QTextCharFormat> formats;
+	int blocks = 0;
+
+	for (QTextBlock block = doc->lastBlock(); block.isValid() && blocks < RECEIPT_MARK_SEARCH_BLOCKS; block = block.previous(), ++blocks) {
+		for (QTextBlock::iterator fit = block.begin(); !fit.atEnd(); ++fit) {
+			QTextFragment fragment = fit.fragment();
+			if (fragment.isValid() && fragment.charFormat().anchorNames().contains(anchor)) {
+				marks.append(qMakePair(fragment.position(), fragment.length()));
+				formats.append(fragment.charFormat());
+			}
+		}
+	}
+
+	// From the end of the document backwards, so that a rewrite does not move the marks still to do.
+	// The blocks were walked backwards, the fragments of a block forwards: sort the positions first.
+
+	QList<int> order;
+	for (int i = 0; i < marks.size(); ++i)
+		order.append(i);
+	std::sort(order.begin(), order.end(), [&marks](int a, int b) { return marks[a].first > marks[b].first; });
+
+	for (int i : order) {
+		QTextCursor cursor(doc);
+		cursor.setPosition(marks[i].first);
+		cursor.setPosition(marks[i].first + marks[i].second, QTextCursor::KeepAnchor);
+
+		QTextCharFormat format = formats[i];
+		format.setForeground(receiptMarkColor(true, kind));
+		cursor.insertText(receiptMarkText(true, kind), format);
+	}
+}
+
+void ChatWidget::flushReadReceipts()
+{
+	if (mUnreportedReads.empty() || !isActive())
+		return;
+
+	rsChats->markChatMessagesRead(chatId, mUnreportedReads);
+	mUnreportedReads.clear();
 }

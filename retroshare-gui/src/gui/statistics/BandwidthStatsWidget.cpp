@@ -76,12 +76,7 @@ BandwidthStatsWidget::BandwidthStatsWidget(QWidget *parent)
     // load settings
     processSettings(true);
 
-	int graphColor = ui.cmbGraphColor->currentIndex();
-
-	if(graphColor==0)
-		ui.bwgraph_BW->resetFlags(RSGraphWidget::RSGRAPH_FLAGS_DARK_STYLE);
-	else
-		ui.bwgraph_BW->setFlags(RSGraphWidget::RSGRAPH_FLAGS_DARK_STYLE);
+	ui.bwgraph_BW->setGraphColor(ui.cmbGraphColor->currentIndex());
 }
 
 BandwidthStatsWidget::~BandwidthStatsWidget ()
@@ -283,8 +278,5 @@ void BandwidthStatsWidget::updateUnitSelection(int n)
 
 void BandwidthStatsWidget::updateGraphSelection(int n)
 {
-    if(n==0)
-		ui.bwgraph_BW->resetFlags(RSGraphWidget::RSGRAPH_FLAGS_DARK_STYLE);
-	else
-		ui.bwgraph_BW->setFlags(RSGraphWidget::RSGRAPH_FLAGS_DARK_STYLE);
+	ui.bwgraph_BW->setGraphColor(n);
 }

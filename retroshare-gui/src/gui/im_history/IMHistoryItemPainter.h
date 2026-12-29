@@ -35,11 +35,10 @@ public:
     IMHistoryItemPainter(const QString &text = "");
 
     void paint(QPainter *painter, const QStyleOptionViewItem &option, EditMode mode) const;
-    QSize sizeHint() const;
+    QSize sizeHint(const QStyleOptionViewItem &option) const;
 
 private:
     QString itemText;
-    QSize size;
 };
 
 Q_DECLARE_METATYPE(IMHistoryItemPainter)

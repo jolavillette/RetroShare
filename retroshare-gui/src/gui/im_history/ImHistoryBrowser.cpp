@@ -34,6 +34,7 @@
 #include "util/HandleRichText.h"
 #include "util/qtthreadsutils.h"
 #include "gui/common/FilesDefs.h"
+#include "gui/chat/ChatWidget.h"
 
 #include "rshare.h"
 #include <retroshare/rshistory.h>
@@ -121,6 +122,8 @@ ImHistoryBrowser::ImHistoryBrowser(const ChatId &chatId, QTextEdit *edit,const Q
     style.setStyleFromSettings(ChatStyle::TYPE_HISTORY);
 
     ui.listWidget->setItemDelegate(new IMHistoryItemDelegate);
+    // the rows are laid out again when the width of the list changes: their height follows it
+    ui.listWidget->setWordWrap(true);
 
     QByteArray geometry = Settings->valueFromGroup("HistorieBrowser", "Geometry", QByteArray()).toByteArray();
     if (geometry.isEmpty() == false) {
@@ -156,6 +159,8 @@ ImHistoryBrowser::ImHistoryBrowser(const ChatId &chatId, QTextEdit *edit,const Q
 
 ImHistoryBrowser::~ImHistoryBrowser()
 {
+    rsEvents->unregisterEventsHandler(mEventHandlerId);
+
     Settings->setValueToGroup("HistorieBrowser", "Geometry", saveGeometry());
 
     if (m_createThread) {
@@ -295,13 +300,7 @@ void ImHistoryBrowser::fillItem(QListWidgetItem *itemWidget, HistoryMsg& msg)
 
     QString name;
     if (m_chatId.isLobbyId() || m_chatId.isDistantChatId()) {
-        RsIdentityDetails details;
-        if (rsIdentity->getIdDetails(RsGxsId(msg.peerId), details))
-            name = QString::fromUtf8(details.mNickname.c_str());
-        else if(!msg.peerName.empty())
-            name = QString::fromUtf8(msg.peerName.c_str());
-        else
-            name = QString::fromUtf8(msg.peerId.toStdString().c_str());
+        name = ChatWidget::gxsHistoryAuthorName(msg);
     } else {
         name = QString::fromUtf8(msg.peerName.c_str());
     }
@@ -477,9 +476,8 @@ QString ImHistoryBrowser::getCurrentItemsQuotedText()
 		uint32_t msgId = currentItem->data(ROLE_MSGID).toString().toInt();
 		HistoryMsg msg;
 		if (rsHistory->getMessage(msgId, msg)) {
-			RsIdentityDetails details;
-			QString name = (rsIdentity->getIdDetails(RsGxsId(msg.peerName), details))
-			        ? QString::fromUtf8(details.mNickname.c_str())
+			QString name = (m_chatId.isLobbyId() || m_chatId.isDistantChatId())
+			        ? ChatWidget::gxsHistoryAuthorName(msg)
 			        : QString::fromUtf8(msg.peerName.c_str());
 			QDateTime date = msg.incoming
 			        ? DateTime::DateTimeFromTime_t(msg.sendTime)
@@ -487,7 +485,7 @@ QString ImHistoryBrowser::getCurrentItemsQuotedText()
 			QTextDocument doc;
 			doc.setHtml(QString::fromUtf8(msg.message.c_str()));
 
-			return "> " + date.toString() + " " + name + ":" + doc.toPlainText().replace("\n","\n> ");
+			return "> " + DateTime::formatDateTime(date) + " " + name + ":" + doc.toPlainText().replace("\n","\n> ");
 		}
 	}
 	return  QString();

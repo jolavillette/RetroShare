@@ -107,6 +107,7 @@ private:
 	void handleCircleEvent(std::shared_ptr<const RsEvent> event);
 	void handleForumEvent(std::shared_ptr<const RsEvent> event);
 	void handleMailEvent(std::shared_ptr<const RsEvent> event);
+	void handleChatEvent(std::shared_ptr<const RsEvent> event);
 	void handlePostedEvent(std::shared_ptr<const RsEvent> event);
 	void handleChannelEvent(std::shared_ptr<const RsEvent> event);
 #ifdef RS_USE_WIRE
@@ -115,6 +116,7 @@ private:
 
 	void addFeedItem(FeedItem *item);
 	void addFeedItemIfUnique(FeedItem *item, bool replace);
+	void addPluginFeedItems(FeedNotify *feedNotify);
 	void remUniqueFeedItem(FeedItem *item);
 #if 0
 	void addFeedItemBlogNew(const RsFeedItem &fi);

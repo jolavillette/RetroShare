@@ -29,8 +29,8 @@
 #include "retroshare/rsinit.h"
 #include "retroshare/rspeers.h"
 #include "retroshare/rstor.h"
-#include <QTcpSocket>
 #include "util/misc.h"
+#include "util/RsNetUtil.h"
 
 #include "gui/common/FilesDefs.h"
 
@@ -60,7 +60,8 @@ TorStatus::TorStatus(QWidget *parent)
 void TorStatus::getTorStatus()
 {
 	statusTor->setVisible(!_compactMode);
-	QString text = _compactMode?statusTor->text():"";
+	// compact mode: the light's tooltip starts with the hidden label, then a space and the state
+	QString text = _compactMode ? statusTor->text() + " " : QString();
 
 	/* check local network state. We cannot make sure that Tor is running yet. */
 	RsNetState netState = rsConfig -> getNetState();
@@ -151,39 +152,49 @@ void TorStatus::getTorStatus()
 			std::string proxyaddr;
 			uint16_t proxyport;
 			uint32_t status ;
-			QTcpSocket socket ;
+			// The proxy answers later: the icon changes then, nothing waits for it.
+			const quint32 check = ++_lastCheck;
+
 			if(hiddentype == RS_HIDDEN_TYPE_TOR)
 			{
 				rsPeers->getProxyServer(RS_HIDDEN_TYPE_TOR, proxyaddr, proxyport, status);
-				socket.connectToHost(QString::fromStdString(proxyaddr),quint16(proxyport));
-				if(socket.waitForConnected(500))
+				RsNetUtil::checkTcpServer(QString::fromStdString(proxyaddr), quint16(proxyport), 500, this, [this, check, text, S](bool answers)
 				{
-					socket.disconnectFromHost();
-					torstatusLabel->setPixmap(FilesDefs::getPixmapFromQtResourcePath(":/icons/tor-on.png").scaledToHeight(S,Qt::SmoothTransformation));
-					torstatusLabel->setToolTip( text + tr("Tor proxy is OK"));
-				}
-				else
-				{
-					torstatusLabel->setPixmap(FilesDefs::getPixmapFromQtResourcePath(":/icons/tor-off.png").scaledToHeight(S,Qt::SmoothTransformation));
-					torstatusLabel->setToolTip( text + tr("Tor proxy is not available"));
-				}
+					if(check != _lastCheck)	// a newer check has started since
+						return;
+
+					if(answers)
+					{
+						torstatusLabel->setPixmap(FilesDefs::getPixmapFromQtResourcePath(":/icons/tor-on.png").scaledToHeight(S,Qt::SmoothTransformation));
+						torstatusLabel->setToolTip( text + tr("Tor proxy is OK"));
+					}
+					else
+					{
+						torstatusLabel->setPixmap(FilesDefs::getPixmapFromQtResourcePath(":/icons/tor-off.png").scaledToHeight(S,Qt::SmoothTransformation));
+						torstatusLabel->setToolTip( text + tr("Tor proxy is not available"));
+					}
+				});
 			}
 			else if(hiddentype == RS_HIDDEN_TYPE_I2P)
 			{
 				statusTor->setText("<strong>" + tr("I2P") + ":</strong>");
 				rsPeers->getProxyServer(RS_HIDDEN_TYPE_I2P, proxyaddr, proxyport, status);
-				socket.connectToHost(QString::fromStdString(proxyaddr),quint16(proxyport));
-				if(socket.waitForConnected(500))
+				RsNetUtil::checkTcpServer(QString::fromStdString(proxyaddr), quint16(proxyport), 500, this, [this, check, text, S](bool answers)
 				{
-					socket.disconnectFromHost();
-					torstatusLabel->setPixmap(FilesDefs::getPixmapFromQtResourcePath(":/icons/i2p-128.png").scaledToHeight(S,Qt::SmoothTransformation));
-					torstatusLabel->setToolTip( text + tr("i2p proxy is OK"));
-				}
-				else
-				{
-					torstatusLabel->setPixmap(FilesDefs::getPixmapFromQtResourcePath(":/icons/tile_downloading_48.png").scaledToHeight(S,Qt::SmoothTransformation));
-					torstatusLabel->setToolTip( text + tr("i2p proxy is not available"));
-				}
+					if(check != _lastCheck)	// a newer check has started since
+						return;
+
+					if(answers)
+					{
+						torstatusLabel->setPixmap(FilesDefs::getPixmapFromQtResourcePath(":/icons/i2p-128.png").scaledToHeight(S,Qt::SmoothTransformation));
+						torstatusLabel->setToolTip( text + tr("i2p proxy is OK"));
+					}
+					else
+					{
+						torstatusLabel->setPixmap(FilesDefs::getPixmapFromQtResourcePath(":/icons/tile_downloading_48.png").scaledToHeight(S,Qt::SmoothTransformation));
+						torstatusLabel->setToolTip( text + tr("i2p proxy is not available"));
+					}
+				});
 			}
 			else
 			{

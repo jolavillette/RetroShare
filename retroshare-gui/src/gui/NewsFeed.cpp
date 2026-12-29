@@ -31,7 +31,9 @@
 #include <retroshare/rspeers.h>
 #include <retroshare/rsplugin.h>
 #include <retroshare/rsposted.h>
+#ifdef RS_USE_WIRE
 #include <retroshare/rswire.h>
+#endif
 
 #include "util/misc.h"
 #include "util/qtthreadsutils.h"
@@ -50,8 +52,10 @@
 #include "feeds/PostedGroupItem.h"
 #include "feeds/SecurityItem.h"
 #include "feeds/SecurityIpItem.h"
+#ifdef RS_USE_WIRE
 #include "feeds/WireNotifyGroupItem.h"
 #include "feeds/WireNotifyPostItem.h"
+#endif
 #include "feeds/TLSItem.h"
 
 #include "settings/rsettingswin.h"
@@ -88,6 +92,7 @@ NewsFeed::NewsFeed(QWidget *parent) : MainPage(parent), ui(new Ui::NewsFeed),
         RsEventType::GXS_FORUMS                      ,
         RsEventType::GXS_POSTED                      ,
         RsEventType::MAIL_STATUS                     ,
+        RsEventType::CHAT_SERVICE                    ,
         RsEventType::WIRE
     })
 {
@@ -104,6 +109,15 @@ NewsFeed::NewsFeed(QWidget *parent) : MainPage(parent), ui(new Ui::NewsFeed),
 
 	if (!instance) {
 		instance = this;
+	}
+
+	/* Plugins keep their own news until feedItem() is called */
+	for (int i = 0; i < rsPlugins->nbPlugins(); ++i) {
+		RsPlugin *rsPlugin = rsPlugins->plugin(i);
+		FeedNotify *feedNotify = rsPlugin ? rsPlugin->qt_feedNotify() : nullptr;
+		if (feedNotify) {
+			connect(feedNotify, &FeedNotify::feedItemsPending, this, [this, feedNotify]() { addPluginFeedItems(feedNotify); });
+		}
 	}
 
 	ui->feedWidget->enableRemove(true);
@@ -124,16 +138,16 @@ NewsFeed::NewsFeed(QWidget *parent) : MainPage(parent), ui(new Ui::NewsFeed),
 	    "<h1><img width=\"%1\" src=\":/icons/help_64.png\">&nbsp;&nbsp;Activity Feed</h1>"
 	    "<p>The Activity Feed displays the last events on your network, sorted by the time you received them."
 	    "   This gives you a summary of the activity of your friends."
-	    "   You can configure which events to show by pressing on <b>Options</b>. </p>"
+	    "   You can choose which events to show in <b>Preferences</b> &gt; <b>Notify</b>. </p>"
 	    "<p>The various events shown are:"
 	    "   <ul>"
-	    "    <li>Connection attempts (useful to make friends with new people and control who's trying to reach you)</li>"
+	    "    <li>Connection attempts: nodes that reached your port but are not your friends. \"An unknown peer\" means that you do not have"
+	    "        its profile key, so its name cannot be known; it is not necessarily a deliberate friend request.</li>"
 	    "    <li>Channel, Forum and Board posts</li>"
 	    "    <li>Circle membership requests and invites</li>"
 	    "    <li>New Channels, Forums and Boards you can subscribe to</li>"
 	    "    <li>Channel and Board comments</li>"
 	    "    <li>New Mail messages</li>"
-	    "    <li>Private messages from your friends</li>"
 #ifdef RS_USE_WIRE
         "    <li>New Wire pulses and mentions</li>"
 #endif	
@@ -191,11 +205,27 @@ void NewsFeed::sortChanged(int index)
 	ui->feedWidget->setSortRole(ROLE_RECEIVED, sortOrder);
 }
 
+// A line a friend node sent us in a private chat: the only chat event shown in Activity
+static const ChatMessage *incomingPrivateChatLine(const RsEvent *event)
+{
+	const RsChatServiceEvent *e = dynamic_cast<const RsChatServiceEvent*>(event);
+
+	if(!e || e->mEventCode != RsChatServiceEventCode::CHAT_MESSAGE_RECEIVED || !e->mMsg.incoming || !e->mMsg.chat_id.isPeerId())
+		return nullptr;
+
+	return &e->mMsg;
+}
+
 // handler for the new notification system in libretroshare.
 
 void NewsFeed::handleEvent(std::shared_ptr<const RsEvent> event)
 {
 	// /!\ Absolutely no access to Qt structures (such as Settings) should happen here!!!
+
+	// Of the chat events, only a friend's private line goes on to the GUI thread (room lines, status strings and
+	// history changes do not)
+	if(event->mType == RsEventType::CHAT_SERVICE && !incomingPrivateChatLine(event.get()))
+		return;
 
 	RsQThreadUtils::postToObject( [=]() { handleEvent_main_thread(event); }, this );
 }
@@ -224,6 +254,9 @@ void NewsFeed::handleEvent_main_thread(std::shared_ptr<const RsEvent> event)
 
     if(event->mType == RsEventType::MAIL_STATUS && (!!(flags & RsFeedTypeFlags::RS_FEED_TYPE_MSG)))
 		handleMailEvent(event);
+
+    if(event->mType == RsEventType::CHAT_SERVICE && (!!(flags & RsFeedTypeFlags::RS_FEED_TYPE_CHAT)))
+		handleChatEvent(event);
 #ifdef RS_USE_WIRE
     if(event->mType == RsEventType::WIRE && (!!(flags & RsFeedTypeFlags::RS_FEED_TYPE_WIRE)))
 		handleWireEvent(event);
@@ -246,6 +279,15 @@ void NewsFeed::handleMailEvent(std::shared_ptr<const RsEvent> event)
 		break;
 	default: break;
 	}
+}
+
+void NewsFeed::handleChatEvent(std::shared_ptr<const RsEvent> event)
+{
+	const ChatMessage *msg = incomingPrivateChatLine(event.get());
+	if(!msg) return;
+
+	// one item per friend, with its last line
+	addFeedItemIfUnique(new ChatMsgItem(this, NEWSFEED_CHATMSGLIST, msg->chat_id.toPeerId(), msg->msg), true);
 }
 
 void NewsFeed::handlePostedEvent(std::shared_ptr<const RsEvent> event)
@@ -478,6 +520,11 @@ void NewsFeed::handleSecurityEvent(std::shared_ptr<const RsEvent> event)
         return;
 
     auto& e(*pe);
+    
+    // Profiles in the ignore list raise no security notification.
+    if(rsPeers->isIgnored(e.mPgpId))
+        return;
+
     RsFeedTypeFlags flags = (RsFeedTypeFlags)Settings->getNewsFeedFlags();
 
     // 1 - treat the case of unknown PeerID
@@ -511,7 +558,22 @@ void NewsFeed::handleSecurityEvent(std::shared_ptr<const RsEvent> event)
 		addFeedItemIfUnique(new PeerItem(this, NEWSFEED_PEERLIST, e.mSslId, PEER_TYPE_HELLO, false), true );
 		return;
 	}
-	
+
+    // 3 - a friend that authenticated fine but was refused by our own IP
+    // filter: show the IP item with the result of the check, as the library
+    // reported it, and the address it checked.
+
+    if(e.mErrorCode == RsAuthSslError::IP_IS_BLACKLISTED || e.mErrorCode == RsAuthSslError::IP_NOT_WHITELISTED)
+    {
+        if(!!(flags & RsFeedTypeFlags::RS_FEED_TYPE_SECURITY_IP))
+        {
+            uint32_t result = (e.mErrorCode == RsAuthSslError::IP_IS_BLACKLISTED) ? RSBANLIST_CHECK_RESULT_BLACKLISTED
+                                                                                    : RSBANLIST_CHECK_RESULT_NOT_WHITELISTED;
+            addFeedItemIfUnique(new SecurityIpItem(this, e.mSslId, e.mLocator.host(), result,
+                                                   RsFeedTypeFlags::RS_FEED_ITEM_SEC_IP_BLACKLISTED, false), true);
+        }
+        return;
+    }
 
     RsFeedTypeFlags FeedItemType(RsFeedTypeFlags::RS_FEED_TYPE_NONE);
 
@@ -525,10 +587,10 @@ void NewsFeed::handleSecurityEvent(std::shared_ptr<const RsEvent> event)
         FeedItemType = RsFeedTypeFlags::RS_FEED_ITEM_SEC_WRONG_SIGNATURE; break;
 	case RsAuthSslError::NOT_A_FRIEND:
         FeedItemType = RsFeedTypeFlags::RS_FEED_ITEM_SEC_CONNECT_ATTEMPT; break;
-	case RsAuthSslError::IP_IS_BLACKLISTED:
-        FeedItemType = RsFeedTypeFlags::RS_FEED_ITEM_SEC_IP_BLACKLISTED; break;
 	case RsAuthSslError::MISSING_CERTIFICATE:
         FeedItemType = RsFeedTypeFlags::RS_FEED_ITEM_SEC_MISSING_CERTIFICATE; break;
+	case RsAuthSslError::PEER_CLOSED_AFTER_AUTH:
+        FeedItemType = RsFeedTypeFlags::RS_FEED_ITEM_SEC_PEER_CLOSED_AFTER_AUTH; break;
 	default:
 		return; // display nothing
 	}
@@ -538,7 +600,11 @@ void NewsFeed::handleSecurityEvent(std::shared_ptr<const RsEvent> event)
 
 	addFeedItemIfUnique(new SecurityItem(this, NEWSFEED_SECLIST, e.mPgpId, e.mSslId, det.location, e.mLocator.toString(), FeedItemType, false), true );
 
-    if (Settings->getMessageFlags() & RshareSettings::RS_MESSAGE_CONNECT_ATTEMPT)
+    // The message says "wants to be friends with you": only true of a node
+    // outside the friend list, not of a certificate that failed to validate.
+    if ( (Settings->getMessageFlags() & RshareSettings::RS_MESSAGE_CONNECT_ATTEMPT)
+         && ( FeedItemType == RsFeedTypeFlags::RS_FEED_ITEM_SEC_CONNECT_ATTEMPT
+              || FeedItemType == RsFeedTypeFlags::RS_FEED_ITEM_SEC_MISSING_CERTIFICATE ) )
 		MessageComposer::addConnectAttemptMsg(e.mPgpId, e.mSslId, QString::fromStdString(det.name + "(" + det.location + ")"));
 }
 
@@ -676,6 +742,17 @@ void NewsFeed::addFeedItem(FeedItem *item)
 
 	ui->feedWidget->addFeedItem(item, ROLE_RECEIVED, QDateTime::currentDateTime());
 	sendNewsFeedChanged();
+}
+
+void NewsFeed::addPluginFeedItems(FeedNotify *feedNotify)
+{
+	if (!feedNotify->notifyEnabled()) {
+		return;
+	}
+
+	while (FeedItem *item = feedNotify->feedItem(this)) {
+		addFeedItem(item);
+	}
 }
 
 void NewsFeed::addFeedItemIfUnique(FeedItem *item, bool replace)

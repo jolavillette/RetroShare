@@ -21,6 +21,7 @@
 #include <retroshare/rsplugin.h>
 #include <retroshare/rsversion.h>
 #include <retroshare/rsinit.h>
+#include <util/rsdebug.h>
 #include <retroshare-gui/RsAutoUpdatePage.h>
 #include <QTranslator>
 #include <QApplication>
@@ -30,11 +31,13 @@
 
 #include "VOIPPlugin.h"
 #include "interface/rsVOIP.h"
+#include <retroshare/rsevents.h>
 
 #include "gui/VOIPConfigPanel.h"
 #include "gui/VOIPChatWidgetHolder.h"
 #include "gui/VOIPGUIHandler.h"
 #include "gui/VOIPNotify.h"
+#include "gui/VideoProcessor.h"
 #include "gui/SoundManager.h"
 #include "gui/chat/ChatWidget.h"
 
@@ -80,10 +83,10 @@ void VOIPPlugin::getPluginVersion(int& major, int& minor, int& build, int& svn_r
 VOIPPlugin::VOIPPlugin()
 {
 	qRegisterMetaType<RsPeerId>("RsPeerId");
-	mVOIP = NULL ;
 	mPlugInHandler = NULL;
 	mPeers = NULL;
 	config_page = NULL ;
+	mEventHandlerId = 0 ;
 	mIcon = NULL ;
 	mVOIPToasterNotify = NULL ;
 
@@ -104,9 +107,54 @@ VOIPPlugin::VOIPPlugin()
 #endif
 }
 
+VOIPPlugin::~VOIPPlugin()
+{
+	if (mEventHandlerId && rsEvents)
+		rsEvents->unregisterEventsHandler(mEventHandlerId);
+}
+
 void VOIPPlugin::setInterfaces(RsPlugInInterfaces &interfaces)
 {
     mPeers = interfaces.mPeers;
+
+    // libretroshare creates rsVoip before it hands the interfaces to the plugins.
+    if (rsVoip)
+        rsVoip->setVoipLocalCapabilities(VideoProcessor::canDecodeH264() ? RS_VOIP_CAPS_H264_VIDEO : 0) ;
+
+    if (!mEventHandlerId && rsEvents)
+        rsEvents->registerEventsHandler(
+                    [this](std::shared_ptr<const RsEvent> event) { handleVoipEvent(event); },
+                    mEventHandlerId, RsEventType::VOIP );
+}
+
+// Called on the events thread: VOIPNotify passes everything on to the GUI
+// through queued signals.
+void VOIPPlugin::handleVoipEvent(std::shared_ptr<const RsEvent> event)
+{
+	const RsVoipEvent *e = dynamic_cast<const RsVoipEvent*>(event.get());
+	if (!e)
+		return;
+
+	switch (e->mVoipEventCode)
+	{
+	case RsVoipEventCode::INVITATION_RECEIVED:
+		mVOIPNotify->notifyReceivedVoipInvite(e->mPeerId, e->mFlags);
+		break;
+	case RsVoipEventCode::ACCEPT_RECEIVED:
+		mVOIPNotify->notifyReceivedVoipAccept(e->mPeerId, e->mFlags);
+		break;
+	case RsVoipEventCode::HANGUP_RECEIVED:
+		mVOIPNotify->notifyReceivedVoipHangUp(e->mPeerId, e->mFlags);
+		break;
+	case RsVoipEventCode::BANDWIDTH_INFO_RECEIVED:
+		mVOIPNotify->notifyReceivedVoipBandwidth(e->mPeerId, e->mFlags);
+		break;
+	case RsVoipEventCode::DATA_RECEIVED:
+		mVOIPNotify->notifyReceivedVoipData(e->mPeerId);
+		break;
+	default:
+		break;
+	}
 }
 
 ConfigPage *VOIPPlugin::qt_config_page() const
@@ -145,22 +193,14 @@ ChatWidgetHolder *VOIPPlugin::qt_get_chat_widget_holder(ChatWidget *chatWidget) 
 {
 	switch (chatWidget->chatType()) {
 	case ChatWidget::CHATTYPE_PRIVATE:
+	case ChatWidget::CHATTYPE_DISTANT:
 		return new VOIPChatWidgetHolder(chatWidget, mVOIPNotify);
 	case ChatWidget::CHATTYPE_UNKNOWN:
 	case ChatWidget::CHATTYPE_LOBBY:
-	case ChatWidget::CHATTYPE_DISTANT:
 		break;
 	}
 
 	return NULL;
-}
-
-p3Service *VOIPPlugin::p3_service() const
-{
-	if(mVOIP == NULL)
-		rsVOIP = mVOIP = new p3VOIP(mPlugInHandler,mVOIPNotify) ; // , 3600 * 24 * 30 * 6); // 6 Months
-
-	return mVOIP ;
 }
 
 void VOIPPlugin::setPlugInHandler(RsPluginHandler *pgHandler)
@@ -237,7 +277,7 @@ void VOIPPlugin::qt_sound_events(SoundEvents &events) const
 
 ToasterNotify *VOIPPlugin::qt_toasterNotify(){
 	if (!mVOIPToasterNotify) {
-		mVOIPToasterNotify = new VOIPToasterNotify(mVOIP, mVOIPNotify);
+		mVOIPToasterNotify = new VOIPToasterNotify(rsVoip, mVOIPNotify);
 	}
 	return mVOIPToasterNotify;
 }

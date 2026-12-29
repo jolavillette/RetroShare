@@ -30,14 +30,16 @@
 
 struct ActionTag {
 	ChatLobbyId cli;
-	QString timeStamp;
+	QString timeStamp;	// key of the line in the unread list
 	bool removeALL;
+	QString anchor;		// anchor of the line in the chat widget
 };
 Q_DECLARE_METATYPE(ActionTag)
 
 struct MsgData {
 	QString text;
 	bool unread;
+	QString anchor;		// anchor of the line in the chat widget, shared by the lines of a same second
 };
 Q_DECLARE_METATYPE(MsgData)
 
@@ -64,6 +66,8 @@ public:
 	QString textToNotify() { return _textToNotify.join("\n");}
 	void setTextCaseSensitive(bool value);
 	bool isTextCaseSensitive() {return _bTextCaseSensitive;}
+	/// Unread lines of the distant chat rooms, counted with those of the chat rooms when unread lines are counted.
+	void setDistantRoomsUnread(unsigned int count);
 
 signals:
 	void countChanged(ChatLobbyId id, unsigned int count);
@@ -94,6 +98,7 @@ private:
 	bool _bCountSpecificText;
 	QStringList _textToNotify;
 	bool _bTextCaseSensitive;
+	unsigned int _distantRoomsUnread = 0;
 };
 
 #endif // CHATLOBBYUSERNOTIFY_H

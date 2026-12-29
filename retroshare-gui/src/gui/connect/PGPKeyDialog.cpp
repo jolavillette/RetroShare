@@ -366,7 +366,9 @@ void PGPKeyDialog::signGPGKey()
 
     if(!RsLoginHelper::askForPassword(tr("Profile password needed.").toStdString(), gpg_name + " (" + rsPeers->getOwnId().toStdString() + ")", false, gpg_password,cancelled))
     {
-        QMessageBox::critical(NULL,tr("Identity creation failed"),tr("Cannot create an identity linked to your profile without your profile password."));
+        // Cancelled by the user: nothing to say.
+        if(!cancelled)
+            QMessageBox::warning(NULL,tr("Signature Failure"),tr("Cannot sign this key without your profile password."));
         return;
     }
 

@@ -22,6 +22,10 @@
 #include <math.h>
 #include <QDir>
 #include <QCoreApplication>
+#include <QEvent>
+#include <QGuiApplication>
+#include <QScreen>
+#include <QTimer>
 #include <QStyleFactory>
 #include <QWidget>
 #include <lang/languagesupport.h>
@@ -38,6 +42,7 @@
 #endif
 
 #include <retroshare/rspeers.h>
+#include <retroshare/rsinit.h>
 
 #ifdef Q_OS_WIN
 #	include <util/retroshareWin32.h>
@@ -112,6 +117,7 @@ void RshareSettings::initSettings()
 	setDefault(SETTING_STYLE, "GTK+");
 #else
 #if defined(Q_OS_MAC)
+	// Not the native macOS style: it hides some input boxes, and on macOS 26 it draws the tab icons over their text.
 	setDefault(SETTING_STYLE, "Fusion");
 #else
 	static QStringList styles = QStyleFactory::keys();
@@ -133,7 +139,20 @@ void RshareSettings::initSettings()
 
 	setDefault(SETTING_LANGUAGE, LanguageSupport::defaultLanguageCode());
 	setDefault(SETTING_DATEFORMAT, (int)DateFormat_System);
-	setDefault(SETTING_SHEETNAME, ":Standard_Light");
+	// The dark style sheet when Windows shows its applications in dark mode: the light sheet's fixed
+	// colours would cover the dark palette set for that mode (RsApplication::loadStyleSheet()).
+	QString defaultSheet = ":Standard_Light";
+#ifdef Q_OS_WIN
+	{
+		QSettings personalize("HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", QSettings::NativeFormat);
+		bool ok = false;
+		const int appsUseLightTheme = personalize.value("AppsUseLightTheme").toInt(&ok);
+
+		if(ok && appsUseLightTheme == 0)
+			defaultSheet = ":Standard_Dark";
+	}
+#endif
+	setDefault(SETTING_SHEETNAME, defaultSheet);
 
 	/* defaults here are not ideal.... but dusent matter */
 
@@ -178,7 +197,14 @@ void RshareSettings::setLanguageCode(const QString& languageCode)
 /** Gets the interface style key (e.g., "windows", "motif", etc.) */
 QString RshareSettings::getInterfaceStyle()
 {
-	return value(SETTING_STYLE, "fusion").toString();
+	QString style = value(SETTING_STYLE, "fusion").toString();
+#if defined(Q_OS_MAC)
+	// Mac profiles made by earlier versions saved "cleanlooks" at their first start: a Qt 4 style that Qt 5 and 6
+	// lack, so QApplication::setStyle() would keep the native macOS style. Read it as the macOS default.
+	if (style.compare(QLatin1String("cleanlooks"), Qt::CaseInsensitive) == 0)
+		style = QStringLiteral("Fusion");
+#endif
+	return style;
 }
 
 /** Sets the interface style key. */
@@ -377,7 +403,8 @@ QString RshareSettings::getLastDir(enumLastDir type)
 		return "";
 	}
 
-	return valueFromGroup("LastDir", key).toString();
+	// Until the user picks a folder, the file dialogs open in the home folder (an empty path is the root).
+	return valueFromGroup("LastDir", key, QDir::homePath()).toString();
 }
 
 void RshareSettings::setLastDir(enumLastDir type, const QString &lastDir)
@@ -674,7 +701,8 @@ void RshareSettings::setToasterMargin(QPoint margin)
 
 QString RshareSettings::getChatScreenFont()
 {
-	return valueFromGroup("Chat", "ChatScreenFont").toString();
+	// No chat font chosen: the default font, not an empty string that QFont::fromString() rejects
+	return valueFromGroup("Chat", "ChatScreenFont", QFont().toString()).toString();
 }
 
 void RshareSettings::setChatScreenFont(const QString &font)
@@ -812,109 +840,6 @@ RshareSettings::setRunRetroshareOnBoot(bool run, bool minimized)
 #endif
 }
 
-static QString getAppPathForProtocol()
-{
-#if defined(Q_OS_WIN)
-	return "\"" + QDir::toNativeSeparators(QCoreApplication::applicationFilePath()) + "\" -r \"%1\"";
-#elif defined(Q_OS_LINUX)
-	return QDir::toNativeSeparators(QCoreApplication::applicationFilePath()) + " %U";
-#endif
-}
-
-/** Returns true if retroshare:// is registered as protocol */
-bool RshareSettings::getRetroShareProtocol()
-{
-#if defined(Q_OS_WIN)
-	/* Check key */
-	QSettings retroshare("HKEY_CURRENT_USER\\Software\\Classes\\retroshare", QSettings::NativeFormat);
-	if (retroshare.contains("Default")) {
-		/* URL Protocol */
-		if (retroshare.contains("URL Protocol")) {
-			/* Check app path */
-			QSettings command("HKEY_CURRENT_USER\\Software\\Classes\\retroshare\\shell\\open\\command", QSettings::NativeFormat);
-			if (command.value("Default").toString() == getAppPathForProtocol()) {
-				return true;
-			}
-		}
-	}
-#elif defined(Q_OS_LINUX)
-	QFile desktop("/usr/share/applications/retroshare.desktop");
-	if (!desktop.exists()) {
-		desktop.setFileName("/usr/share/applications/retroshare.desktop");
-	}
-	if (desktop.exists()) {
-		desktop.open(QIODevice::ReadOnly | QIODevice::Text);
-		QTextStream in(&desktop);
-		QStringList lines;
-		while(!in.atEnd()) {
-			lines << in.readLine();
-		}
-		desktop.close();
-		if (lines.contains("Exec=" + getAppPathForProtocol()))
-			if (lines.contains("MimeType=x-scheme-handler/retroshare;"))
-				return true;
-	}
-#else
-	/* Platforms not supported yet */
-#endif
-	return false;
-}
-
-/** Returns true if the user can set retroshare as protocol */
-bool RshareSettings::canSetRetroShareProtocol()
-{
-#if defined(Q_OS_WIN)
-	QSettings classRoot("HKEY_CURRENT_USER\\Software\\Classes", QSettings::NativeFormat);
-	return classRoot.isWritable();
-#elif defined(Q_OS_LINUX)
-	return RshareSettings::getRetroShareProtocol();
-#else
-	return false;
-#endif
-}
-
-/** Register retroshare:// as protocol */
-bool RshareSettings::setRetroShareProtocol(bool value, QString &error)
-{
-	error = "";
-#if defined(Q_OS_WIN)
-	if (value) {
-		QSettings retroshare("HKEY_CURRENT_USER\\Software\\Classes\\retroshare", QSettings::NativeFormat);
-		retroshare.setValue("Default", "URL: RetroShare protocol");
-
-		QSettings::Status state = retroshare.status();
-		if (state == QSettings::AccessError) {
-			error = tr("Registry Access Error. Maybe you need Administrator right.");
-			return false;
-		}
-		retroshare.setValue("URL Protocol", "");
-
-		QSettings command("HKEY_CURRENT_USER\\Software\\Classes\\retroshare\\shell\\open\\command", QSettings::NativeFormat);
-		command.setValue("Default", getAppPathForProtocol());
-		//state = command.status();
-	} else {
-		QSettings classRoot("HKEY_CURRENT_USER\\Software\\Classes", QSettings::NativeFormat);
-		classRoot.remove("retroshare");
-
-		QSettings::Status state = classRoot.status();
-		if (state == QSettings::AccessError) {
-			error = tr("Registry Access Error. Maybe you need Administrator right.");
-			return false;
-		}
-	}
-
-	return true;
-#elif defined(Q_OS_LINUX)
-	/* RetroShare protocol is always activated for Linux */
-	Q_UNUSED(value);
-	return true;
-#else
-	/* Platforms not supported yet */
-	Q_UNUSED(value);
-	return false;
-#endif
-}
-
 /** Returns true if this instance have to run Local Server*/
 bool RshareSettings::getUseLocalServer()
 {
@@ -957,6 +882,52 @@ void RshareSettings::saveWidgetInformation(QMainWindow *widget, QToolBar *toolBa
 	saveWidgetInformation(widget);
 }
 
+/* Keeps a window on its screen: shrunk to the screen's free area, never below its
+ * minimum size, and moved inside it. */
+static void fitWindowOnScreen(QWidget *widget)
+{
+	const QRect frame = widget->frameGeometry();
+	QScreen *screen = QGuiApplication::screenAt(frame.center());
+	if (!screen) screen = QGuiApplication::primaryScreen();
+	if (!screen) return;
+
+	const QRect free = screen->availableGeometry();
+	const QSize decoration = frame.size() - widget->size();
+	const QSize minimum = widget->minimumSize().expandedTo(widget->minimumSizeHint());
+	const QSize size = widget->size().boundedTo(free.size() - decoration).expandedTo(minimum);
+
+	if (size != widget->size())
+		widget->resize(size);
+
+	const QSize outer = size + decoration;
+	const int x = qMax(free.left(), qMin(frame.x(), free.right() + 1 - outer.width()));
+	const int y = qMax(free.top(), qMin(frame.y(), free.bottom() + 1 - outer.height()));
+
+	if (x != frame.x() || y != frame.y())
+		widget->move(x, y);
+}
+
+/* At the first show of a window, once Qt has sized it to its layout, fits it on its
+ * screen: a size saved on a larger screen, or a layout taller than a small screen,
+ * would leave its bottom out of reach. */
+class FitOnScreenAtShow : public QObject
+{
+public:
+	explicit FitOnScreenAtShow(QWidget *widget) : QObject(widget) { widget->installEventFilter(this); }
+
+protected:
+	bool eventFilter(QObject *object, QEvent *event) override
+	{
+		if (event->type() == QEvent::Show) {
+			QWidget *widget = static_cast<QWidget *>(object);
+			widget->removeEventFilter(this);
+			QTimer::singleShot(0, widget, [widget]() { fitWindowOnScreen(widget); });
+			deleteLater();
+		}
+		return false;
+	}
+};
+
 void RshareSettings::loadWidgetInformation(QWidget *widget)
 {
 	beginGroup("widgetInformation");
@@ -967,6 +938,9 @@ void RshareSettings::loadWidgetInformation(QWidget *widget)
 
 	endGroup();
 	endGroup();
+
+	if (widget->isWindow())
+		new FitOnScreenAtShow(widget);
 }
 
 void RshareSettings::loadWidgetInformation(QMainWindow *widget, QToolBar *toolBar)
@@ -1187,11 +1161,16 @@ void RshareSettings::setWebinterfaceEnabled(bool enabled)
 
 QString RshareSettings::getWebinterfaceFilesDirectory()
 {
-#ifdef WINDOWS_SYS
-	return valueFromGroup("Webinterface","directory","./webui/").toString();
-#else
-    return valueFromGroup("Webinterface","directory","/usr/share/retroshare/webui/").toString();
-#endif
+	/* The web UI files are shipped in the RetroShare data directory, which
+	 * libretroshare already locates per platform: the bundle Resources on
+	 * macOS, the executable directory on Windows, the install prefix (or the
+	 * relocated tree of an AppImage) on Linux. Hardcoding a path here instead
+	 * used to make the GUI look outside its own bundle. */
+	const QString defaultDirectory =
+	        QString::fromStdString(RsAccounts::systemDataDirectory(false))
+	        + "/webui/";
+
+	return valueFromGroup("Webinterface","directory",defaultDirectory).toString();
 }
 
 void RshareSettings::setWebinterfaceFilesDirectory(const QString& s)
@@ -1199,15 +1178,34 @@ void RshareSettings::setWebinterfaceFilesDirectory(const QString& s)
     setValueToGroup("Webinterface","directory",s);
 }
 
+QString RshareSettings::getTorExecutablePath()
+{
+	return valueFromGroup("Tor","executablePath",QString()).toString();
+}
+
+void RshareSettings::setTorExecutablePath(const QString& path)
+{
+	setValueToGroup("Tor","executablePath",path);
+}
+
 
 bool RshareSettings::getPageAlreadyDisplayed(const QString& page_name)
 {
+	// A page without a help text has no name (MainPage::showEvent() asks all
+	// the same): there is nothing to show for it, and QSettings refuses an
+	// empty key.
+	if(page_name.isEmpty())
+		return true;
+
 	return valueFromGroup("PageAlreadyDisplayed",page_name,false).toBool();
 }
 
 
 void RshareSettings::setPageAlreadyDisplayed(const QString& page_name,bool b)
 {
+	if(page_name.isEmpty())
+		return;
+
 	return setValueToGroup("PageAlreadyDisplayed",page_name,b);
 }
 
@@ -1276,16 +1274,32 @@ void RshareSettings::setJsonApiListenAddress(const QString& listenAddress)
 	setValueToGroup("JsonApi", "listenAddress", listenAddress);
 }
 
-QStringList RshareSettings::getJsonApiAuthTokens()
+#endif // RS_JSONAPI
+
+QStringList RshareSettings::getRecentDownloadDirectories()
 {
-	return valueFromGroup("JsonApi", "authTokens", QStringList()).toStringList();
+	return valueFromGroup("Transfer", "recentDownloadDirectories", QStringList()).toStringList();
 }
 
-void RshareSettings::setJsonApiAuthTokens(const QStringList& authTokens)
+void RshareSettings::addRecentDownloadDirectory(const QString& directory)
 {
-	setValueToGroup("JsonApi", "authTokens", authTokens);
+	if(directory.isEmpty())
+		return;
+
+	// The same directory written another way (a trailing separator, "..") is not kept twice.
+	const QString cleaned = QDir::cleanPath(directory);
+	QStringList directories;
+	directories << cleaned;
+
+	for(const QString& recent: getRecentDownloadDirectories())
+		if(QDir::cleanPath(recent) != cleaned)
+			directories << recent;
+
+	while(directories.size() > 5)
+		directories.removeLast();
+
+	setValueToGroup("Transfer", "recentDownloadDirectories", directories);
 }
-#endif // RS_JSONAPI
        
 int RshareSettings::getDateFormat()
 {

@@ -893,7 +893,7 @@ void WikiEditDialog::loadBaseHistory(const std::vector<RsWikiSnapshot> &snapshot
 			QString text;
 			QString sort;
 			sort = qtime.toString("yyyyMMdd_hhmmss");
-			text = qtime.toString("dd/MM/yy hh:mm");
+			text = DateTime::formatDateTime(qtime);
 			
 			modItem->setText(WET_COL_DATE, text);
 			modItem->setData(WET_COL_DATE, WET_ROLE_SORT, sort);
@@ -1018,7 +1018,7 @@ void WikiEditDialog::loadEditTreeData(const std::vector<RsWikiSnapshot> &snapsho
 			QString text;
 			QString sort;
 			sort = qtime.toString("yyyyMMdd_hhmmss");
-			text = qtime.toString("dd/MM/yy hh:mm");
+			text = DateTime::formatDateTime(qtime);
 			
 			modItem->setText(WET_COL_DATE, text);
 			modItem->setData(WET_COL_DATE, WET_ROLE_SORT, sort);
@@ -1102,7 +1102,8 @@ void WikiEditDialog::performMerge(
 
 		const QString authorName = getAuthorName(msgId);
 		const QDateTime dateTime = DateTime::DateTimeFromTime_t(timestamp);
-		const QString dateStr = dateTime.isValid() ? dateTime.toString() : tr("Unknown date");
+		/* Page content, read by everyone: ISO 8601 in UTC rather than the format of the local user */
+		const QString dateStr = dateTime.isValid() ? dateTime.toUTC().toString(Qt::ISODate) : tr("Unknown date");
 
 		mergedText += tr("<!-- Edit by %1 on %2 -->\n").arg(authorName, dateStr);
 		mergedText += QString::fromStdString(contentIt->second);

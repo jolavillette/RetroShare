@@ -36,6 +36,7 @@
 #include <QColorDialog>
 #include <QMenu>
 #include <QMessageBox>
+#include <QTimer>
 
 #include <time.h>
 
@@ -88,9 +89,9 @@ QString ChatPage::loadStyleInfo(ChatStyle::enumStyleType type, QComboBox *style_
 
     switch(type)
     {
-    case ChatStyle::TYPE_PUBLIC: on_publicList_currentRowChanged(activeItem);	break ;
-    case ChatStyle::TYPE_PRIVATE: on_privateList_currentRowChanged(activeItem);	break ;
-    case ChatStyle::TYPE_HISTORY: on_historyList_currentRowChanged(activeItem);	break ;
+    case ChatStyle::TYPE_PUBLIC: publicStyleChanged(activeItem);	break ;
+    case ChatStyle::TYPE_PRIVATE: privateStyleChanged(activeItem);	break ;
+    case ChatStyle::TYPE_HISTORY: historyStyleChanged(activeItem);	break ;
     default:
         break ;
     }
@@ -179,6 +180,8 @@ void ChatPage::updateHistoryParams()
     rsHistory->setSaveCount(RS_HISTORY_TYPE_LOBBY  , ui.lobbyChatSaveCount->value());
 	rsHistory->setSaveCount(RS_HISTORY_TYPE_DISTANT, ui.distantChatSaveCount->value());
 
+	if(rsChats->isHistorySharingAllowed() != ui.allowHistorySharing->isChecked())
+		rsChats->allowHistorySharing(ui.allowHistorySharing->isChecked()) ;
 }
 
 void ChatPage::updatePublicStyle()
@@ -233,6 +236,7 @@ ChatPage::ChatPage(QWidget * parent, Qt::WindowFlags flags)
     connect(ui.chatLobbies_TextCaseSensitive,  SIGNAL(toggled(bool)),this, SLOT(updateChatLobbyUserNotify())) ;
 
     connect(ui.distantChatComboBox,        SIGNAL(currentIndexChanged(int)), this, SLOT(distantChatComboBoxChanged(int)));
+    connect(ui.distantChatReadReceipts, &QCheckBox::toggled, this, [](bool checked) { rsChats->setChatReadReceipts(checked); });
 
 	connect(ui.checkBox_emoteprivchat,        SIGNAL(toggled(bool)),            this, SLOT(updateFontsAndEmotes()));
 	connect(ui.checkBox_emotegroupchat,       SIGNAL(toggled(bool)),            this, SLOT(updateFontsAndEmotes()));
@@ -242,7 +246,7 @@ ChatPage::ChatPage(QWidget * parent, Qt::WindowFlags flags)
 	connect(ui.minimumFontSize,               SIGNAL(valueChanged(int)),        this, SLOT(updateFontsAndEmotes()));
 	connect(ui.checkBox_enableBold,           SIGNAL(toggled(bool)),            this, SLOT(updateFontsAndEmotes()));
 	connect(ui.checkBox_enableItalics,        SIGNAL(toggled(bool)),            this, SLOT(updateFontsAndEmotes()));
-	connect(ui.minimumContrast,               SIGNAL(valueChanged(int)),        this, SLOT(updateFontsAndEmotes()));
+	connect(ui.minimumContrast, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, &ChatPage::updateFontsAndEmotes);
 
 	connect(ui.distantChatComboBox,        SIGNAL(currentIndexChanged(int)), this, SLOT(updateChatParams()));
 	connect(ui.sendMessageWithCtrlReturn,  SIGNAL(toggled(bool)),            this, SLOT(updateChatParams()));
@@ -274,6 +278,7 @@ ChatPage::ChatPage(QWidget * parent, Qt::WindowFlags flags)
 	connect(ui.privateChatSaveCount,       SIGNAL(valueChanged(int)),        this, SLOT(updateHistoryParams()));
 	connect(ui.lobbyChatSaveCount,         SIGNAL(valueChanged(int)),        this, SLOT(updateHistoryParams()));
 	connect(ui.distantChatSaveCount,       SIGNAL(valueChanged(int)),        this, SLOT(updateHistoryParams()));
+	connect(ui.allowHistorySharing,        SIGNAL(toggled(bool)),            this, SLOT(updateHistoryParams())) ;
 
 
     connect(ui.publicStyle,                SIGNAL(currentIndexChanged(int)),   this, SLOT(updatePublicStyle())) ;
@@ -295,9 +300,9 @@ ChatPage::ChatPage(QWidget * parent, Qt::WindowFlags flags)
 	connect(ui.chatLobby_Blink,            SIGNAL(toggled(bool)),            this, SLOT(updateChatLobbyFlags()));
 	connect(ui.chatLobby_HideJoinLeave,    SIGNAL(toggled(bool)),            this, SLOT(updateChatLobbyFlags()));
 
-	connect(ui.publicStyle,                SIGNAL(currentIndexChanged(int)), this,SLOT(on_publicList_currentRowChanged(int)));
-	connect(ui.privateStyle,               SIGNAL(currentIndexChanged(int)), this,SLOT(on_privateList_currentRowChanged(int)));
-	connect(ui.historyStyle,               SIGNAL(currentIndexChanged(int)), this,SLOT(on_historyList_currentRowChanged(int)));
+	connect(ui.publicStyle,  QOverload<int>::of(&QComboBox::currentIndexChanged), this, &ChatPage::publicStyleChanged);
+	connect(ui.privateStyle, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &ChatPage::privateStyleChanged);
+	connect(ui.historyStyle, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &ChatPage::historyStyleChanged);
 
 	//Resize system size square
 	qreal logicalPPCX = ui.systemSize_Frame->logicalDpiX()/2.54;
@@ -418,6 +423,8 @@ ChatPage::load()
             break ;
     }
 
+    whileBlocking(ui.distantChatReadReceipts)->setChecked(rsChats->getChatReadReceipts());
+
     fontTempChat.fromString(Settings->getChatScreenFont());
 
     whileBlocking(ui.sendMessageWithCtrlReturn)->setChecked(Settings->getChatSendMessageWithCtrlReturn());
@@ -465,6 +472,8 @@ ChatPage::load()
     whileBlocking(ui.labelChatFontPreview)->setText(fontname[0]);
     whileBlocking(ui.labelChatFontPreview)->setFont(fontTempChat);
 
+	whileBlocking(ui.allowHistorySharing)->setChecked(rsChats->isHistorySharingAllowed()) ;
+
 	whileBlocking(ui.max_storage_period)->setValue(rsHistory->getMaxStorageDuration()/86400) ;//24H
 
     /* Load styles */
@@ -503,7 +512,7 @@ ChatPage::load()
 		 QString tt ;
 		 tt +=        tr("Name :")+" " + QString::fromUtf8(detail.name.c_str()) ;
 		 tt += "\n" + tr("PGP id :")+" " + QString::fromStdString(invites[i].destination_pgp_id.toStdString()) ;
-		 tt += "\n" + tr("Valid until :")+" " + DateTime::DateTimeFromTime_t(invites[i].time_of_validity).toString() ;
+		 tt += "\n" + tr("Valid until :")+" " + DateTime::formatDateTime(invites[i].time_of_validity) ;
 
 		 item->setData(Qt::UserRole,QString::fromStdString(invites[i].pid.toStdString())) ;
 		 item->setToolTip(tt) ;
@@ -542,6 +551,7 @@ void ChatPage::setPreviewMessages(QString &stylePath, QString styleVariant, QTex
 {
     ChatStyle style;
     style.setStylePath(stylePath, styleVariant);
+    mPreviewSheet = Settings->getSheetName();
 
     textBrowser->clear();
 
@@ -566,7 +576,7 @@ void ChatPage::fillPreview(QComboBox *listWidget, QComboBox *comboBox, QTextBrow
 	setPreviewMessages(info.stylePath, comboBox->currentText(), textBrowser);
 }
 
-void ChatPage::on_publicList_currentRowChanged(int currentRow)
+void ChatPage::publicStyleChanged(int currentRow)
 {
     if (currentRow != -1) {
         ChatStyleInfo info = ui.publicStyle->itemData(currentRow,Qt::UserRole).value<ChatStyleInfo>();
@@ -601,7 +611,7 @@ void ChatPage::on_publicList_currentRowChanged(int currentRow)
     fillPreview(ui.publicStyle, ui.publicComboBoxVariant, ui.publicPreview);
 }
 
-void ChatPage::on_privateList_currentRowChanged(int currentRow)
+void ChatPage::privateStyleChanged(int currentRow)
 {
     if (currentRow != -1) {
         ChatStyleInfo info = ui.privateStyle->itemData(currentRow,Qt::UserRole).value<ChatStyleInfo>();
@@ -636,7 +646,7 @@ void ChatPage::on_privateList_currentRowChanged(int currentRow)
     fillPreview(ui.privateStyle, ui.privateComboBoxVariant, ui.privatePreview);
 }
 
-void ChatPage::on_historyList_currentRowChanged(int currentRow)
+void ChatPage::historyStyleChanged(int currentRow)
 {
     if (currentRow != -1) {
         ChatStyleInfo info = ui.historyStyle->itemData(currentRow,Qt::UserRole).value<ChatStyleInfo>();
@@ -718,4 +728,26 @@ void ChatPage::distantChatComboBoxChanged(int i)
 		break ;
 	}
 
+}
+
+void ChatPage::changeEvent(QEvent *event)
+{
+	ConfigPage::changeEvent(event);
+
+	// The previews are filled when the page is first shown. A style sheet chosen afterwards (Preferences > Appearance)
+	// brings its own background and its own colours for the chat styles (a style's dark.css on Standard_Dark): the
+	// previews are filled again once every widget has the new sheet, each one gets its StyleChange in turn.
+	if (event->type() != QEvent::StyleChange || !wasLoaded() || mPreviewRefillPending)
+		return;
+
+	mPreviewRefillPending = true;
+	QTimer::singleShot(0, this, [this]() {
+		mPreviewRefillPending = false;
+		if (Settings->getSheetName() == mPreviewSheet)
+			return;
+
+		fillPreview(ui.publicStyle, ui.publicComboBoxVariant, ui.publicPreview);
+		fillPreview(ui.privateStyle, ui.privateComboBoxVariant, ui.privatePreview);
+		fillPreview(ui.historyStyle, ui.historyComboBoxVariant, ui.historyPreview);
+	});
 }

@@ -93,7 +93,7 @@ void GxsCircleItem::setup()
 
         if (mType == RsFeedTypeFlags::RS_FEED_ITEM_CIRCLE_MEMB_REQ)
 		{
-			ui->titleLabel->setText(tr("You received a membership request a circle you're administrating:"));
+			ui->titleLabel->setText(tr("You received a membership request for a circle you're administrating:"));
 			ui->iconLabel->setPixmap(pixmap);
 			ui->gxsIdLabel->setId(mGxsId);
 
@@ -130,7 +130,7 @@ void GxsCircleItem::setup()
 		{
             if(circleDetails.mAmIAdmin)
 			{
-				ui->titleLabel->setText(idName + tr(" which you invited, has joined this circle you're administrating."));
+				ui->titleLabel->setText(tr("%1, which you invited, has joined this circle you're administrating.").arg(idName));
 				ui->inviteeButton->setHidden(false);
 				ui->inviteeButton->setText(tr("Revoke membership"));
 				ui->inviteeButton->setToolTip(tr("Revoke membership for that identity"));
@@ -163,7 +163,7 @@ void GxsCircleItem::setup()
 		}
         else if (mType == RsFeedTypeFlags::RS_FEED_ITEM_CIRCLE_MEMB_ACCEPTED)
 		{
-			ui->titleLabel->setText(tr("Your identity %1 as been accepted in this circle.").arg(idName));
+			ui->titleLabel->setText(tr("Your identity %1 has been accepted in this circle.").arg(idName));
 
 			ui->iconLabel->setPixmap(pixmap);
 			ui->gxsIdLabel->setId(mGxsId);
@@ -224,15 +224,18 @@ void GxsCircleItem::toggleCircleMembership()
 
 void GxsCircleItem::toggleCircleInvite()
 {
+    const RsGxsId gxsId = mGxsId;
+    const RsGxsCircleId circleId = mCircleId;
+
     if(mType == RsFeedTypeFlags::RS_FEED_ITEM_CIRCLE_MEMB_JOIN)
-		RsThread::async([this]()
+		RsThread::async([gxsId,circleId]()
 		{
-			rsGxsCircles->revokeIdsFromCircle(std::set<RsGxsId>( { mGxsId } ),mCircleId);
+			rsGxsCircles->revokeIdsFromCircle(std::set<RsGxsId>( { gxsId } ),circleId);
 		});
     else if(mType == RsFeedTypeFlags::RS_FEED_ITEM_CIRCLE_MEMB_REQ)
-		RsThread::async([this]()
+		RsThread::async([gxsId,circleId]()
 		{
-			rsGxsCircles->inviteIdsToCircle(std::set<RsGxsId>( { mGxsId } ),mCircleId);
+			rsGxsCircles->inviteIdsToCircle(std::set<RsGxsId>( { gxsId } ),circleId);
 		});
     else
         RsErr() << __PRETTY_FUNCTION__ << ": inconsistent call. mType is " << mType << std::endl;

@@ -21,6 +21,7 @@
 #include <algorithm>
 
 #include <QShortcut>
+#include <QTimer>
 #include <QWidgetAction>
 #include <QDateTime>
 #include <QPainter>
@@ -177,8 +178,8 @@ public:
 
 		QModelIndex index = sourceModel()->index(source_row,0,source_parent);
 
-		if(index.data(RsFriendListModel::TypeRole) == RsFriendListModel::ENTRY_TYPE_GROUP)  // always show groups, so we can delete them even when empty
-			return true;
+		if(index.data(RsFriendListModel::TypeRole) == RsFriendListModel::ENTRY_TYPE_GROUP)  // always show groups when not searching, so we can delete them even when empty
+			return index.data(RsFriendListModel::FilterRole).toString() == RsFriendListModel::FilterString ;
 
 		// Filter offline friends
 
@@ -226,6 +227,11 @@ NewFriendList::NewFriendList(QWidget */*parent*/) : /* RsAutoUpdatePage(5000,par
     mEventHandlerId_peer=0; // forces initialization
     mEventHandlerId_gssp=0; // forces initialization
 
+    mRefreshTimer = new QTimer(this);
+    mRefreshTimer->setSingleShot(true);
+    mRefreshTimer->setInterval(1000);
+    connect(mRefreshTimer, &QTimer::timeout, this, &NewFriendList::forceUpdateDisplay);
+
 //    rsEvents->registerEventsHandler( [this](std::shared_ptr<const RsEvent> e) { handleEvent(e); }, mEventHandlerId_pssc, RsEventType::PEER_STATE_CHANGED );
     rsEvents->registerEventsHandler( [this](std::shared_ptr<const RsEvent> e) { handleEvent(e); }, mEventHandlerId_peer, RsEventType::FRIEND_LIST );
     rsEvents->registerEventsHandler( [this](std::shared_ptr<const RsEvent> e) { handleEvent(e); }, mEventHandlerId_gssp, RsEventType::GOSSIP_DISCOVERY );
@@ -237,6 +243,7 @@ NewFriendList::NewFriendList(QWidget */*parent*/) : /* RsAutoUpdatePage(5000,par
     mProxyModel->setSortRole(RsFriendListModel::SortRole);
     mProxyModel->setSortCaseSensitivity(Qt::CaseInsensitive);
 	mProxyModel->setFilterRole(RsFriendListModel::FilterRole);
+	mProxyModel->setRecursiveFilteringEnabled(true);	// show the parents of a match
 	QSortFilterProxyModel_setFilterRegularExpression(mProxyModel, RsFriendListModel::FilterString);
 
 	ui->peerTreeWidget->setModel(mProxyModel);
@@ -246,16 +253,9 @@ NewFriendList::NewFriendList(QWidget */*parent*/) : /* RsAutoUpdatePage(5000,par
 	ui->peerTreeWidget->setItemDelegate(itemDelegate);
 	ui->peerTreeWidget->setWordWrap(false);
 
-    /* Add filter actions */
-    QString headerText = mModel->headerData(RsFriendListModel::COLUMN_THREAD_NAME,Qt::Horizontal,Qt::DisplayRole).toString();
-    ui->filterLineEdit->addFilter(QIcon(), headerText, RsFriendListModel::COLUMN_THREAD_NAME, QString("%1 %2").arg(tr("Search"), headerText));
-    ui->filterLineEdit->addFilter(QIcon(), tr("ID"), RsFriendListModel::COLUMN_THREAD_ID, tr("Search ID"));
-
     mActionSortByState = new QAction(tr("Online friends on top"), this);
     mActionSortByState->setCheckable(true);
 
-    //setting default filter by column as subject
-    ui->filterLineEdit->setCurrentFilter(RsFriendListModel::COLUMN_THREAD_NAME);
 	ui->peerTreeWidget->setSortingEnabled(true);
 
     /* Set sort */
@@ -311,7 +311,17 @@ void NewFriendList::handleEvent(std::shared_ptr<const RsEvent> /*e*/)
 	// /!\ The function we're in is called from a different thread. It's very important
 	//     to use this trick in order to avoid data races.
 
-	RsQThreadUtils::postToObject( [=]() { forceUpdateDisplay() ; }, this ) ;
+	// Each rebuild detaches the model, rebuilds it from the library and restores the tree. When
+	// the tree is fully expanded (any search expands it) that takes hundreds of ms, and peers keep
+	// sending such events, so rebuilding once per event piles them up and freezes the GUI.
+	// Start the timer only if it is not already running: the list is refreshed at most once per
+	// second, and never later than one second after the first event of a burst.
+
+	RsQThreadUtils::postToObject( [this]()
+	{
+		if(!mRefreshTimer->isActive())
+			mRefreshTimer->start();
+	}, this ) ;
 }
 
 NewFriendList::~NewFriendList()
@@ -363,7 +373,7 @@ void NewFriendList::headerContextMenuRequested(QPoint /*p*/)
 
     widget->setLayout(hbox);
 
-    QWidgetAction *widgetAction = new QWidgetAction(this);
+    QWidgetAction *widgetAction = new QWidgetAction(&displayMenu);
     widgetAction->setDefaultWidget(widget);
     displayMenu.addAction(widgetAction);
 
@@ -635,7 +645,7 @@ void NewFriendList::peerTreeWidgetCustomPopupMenu()
 
     widget->setLayout(hbox);
 
-    QWidgetAction *widgetAction = new QWidgetAction(this);
+    QWidgetAction *widgetAction = new QWidgetAction(&contextMenu);
     widgetAction->setDefaultWidget(widget);
     contextMenu.addAction(widgetAction);
 
@@ -778,6 +788,10 @@ void NewFriendList::peerTreeWidgetCustomPopupMenu()
 
 				if(!rsPeers->isHiddenNode(rsPeers->getOwnId()) || rsPeers->isHiddenNode( details.id ))
 					contextMenu.addAction(FilesDefs::getIconFromQtResourcePath(IMAGE_CONNECT), tr("Attempt to connect"), this, SLOT(connectNode()));
+
+				// For a node that refuses us; the list is in Preferences -> Notify.
+				contextMenu.addAction(rsPeers->isInNoDialList(details.id) ? tr("Call this node again") : tr("Stop calling this node"),
+				                      this, SLOT(toggleNoDialNode()));
 
 				contextMenu.addAction(FilesDefs::getIconFromQtResourcePath(IMAGE_COPYLINK), tr("Copy certificate link"), this, SLOT(copyFullCertificate()));
 
@@ -1066,6 +1080,18 @@ void NewFriendList::connectNode()
 	ConnectProgressDialog::showProgress(det.id);
 }
 
+void NewFriendList::toggleNoDialNode()
+{
+	RsFriendListModel::RsNodeDetails det;
+	if(!getCurrentNode(det) || !rsPeers)
+		return;
+
+	if(rsPeers->isInNoDialList(det.id))
+		rsPeers->removeFromNoDialList(det.id);
+	else
+		rsPeers->addToNoDialList(det.id);
+}
+
 /* GUI stuff -> don't do anything directly with Control */
 void NewFriendList::configureNode()
 {
@@ -1195,7 +1221,14 @@ void NewFriendList::applyWhileKeepingTree(std::function<void()> predicate)
     whileBlocking(ui->peerTreeWidget)->clearSelection();
 
     // 4. Save current column visibility and widths 
-    // Detaching the model resets these settings, so we must back them up
+    // Detaching the model resets these settings, so we must back them up.
+    // The header stretches the last visible column over the rest of the list and never makes it narrower than the
+    // width it was last given. The stretch is off while the widths are saved and given back, so that column keeps its
+    // own width and a narrower list (a longer translation, a moved splitter) does not scroll sideways.
+    QHeaderView *header = ui->peerTreeWidget->header();
+    const bool stretchLast = header->stretchLastSection();
+    header->setStretchLastSection(false);
+
     std::vector<bool> col_visible(RsFriendListModel::COLUMN_THREAD_NB_COLUMNS);
     std::vector<int> col_sizes(RsFriendListModel::COLUMN_THREAD_NB_COLUMNS);
 
@@ -1223,6 +1256,7 @@ void NewFriendList::applyWhileKeepingTree(std::function<void()> predicate)
         ui->peerTreeWidget->setColumnHidden(i, !col_visible[i]);
         ui->peerTreeWidget->setColumnWidth(i, col_sizes[i]);
     }
+    header->setStretchLastSection(stretchLast);
 
     // 9. Re-apply the current sorting to the list 
     mProxyModel->setSortingEnabled(true);
@@ -1659,6 +1693,8 @@ void NewFriendList::setColumnVisible(int col,bool visible)
     std::cerr << "Setting column " << col << " to be visible: " << visible << std::endl;
 #endif
     ui->peerTreeWidget->setColumnHidden(col, !visible);
+    if(!ui->filterLineEdit->text().isEmpty())
+        filterItems(ui->filterLineEdit->text());
 }
 void NewFriendList::toggleColumnVisible()
 {
@@ -1671,6 +1707,8 @@ void NewFriendList::toggleColumnVisible()
 	bool visible = action->isChecked();
 
     ui->peerTreeWidget->setColumnHidden(column, !visible);
+    if(!ui->filterLineEdit->text().isEmpty())
+        filterItems(ui->filterLineEdit->text());
 }
 
 void NewFriendList::setShowState(bool show)
@@ -1692,17 +1730,19 @@ void NewFriendList::setShowGroups(bool show)
 }
 
 /**
- * Hides all items that don't contain text in the name column.
+ * Hides all items that don't contain text in one of the visible columns.
  */
 void NewFriendList::filterItems(const QString &text)
 {
     QStringList lst = text.split(' ',QtSkipEmptyParts);
-	int filterColumn = ui->filterLineEdit->currentFilter();
 
-    if(filterColumn == 0)
-		mModel->setFilter(RsFriendListModel::FILTER_TYPE_NAME,lst);
-    else
-		mModel->setFilter(RsFriendListModel::FILTER_TYPE_ID,lst);
+    uint8_t ft = RsFriendListModel::FILTER_TYPE_NONE;
+
+    if(!ui->peerTreeWidget->isColumnHidden(RsFriendListModel::COLUMN_THREAD_NAME)) ft |= RsFriendListModel::FILTER_TYPE_NAME;
+    if(!ui->peerTreeWidget->isColumnHidden(RsFriendListModel::COLUMN_THREAD_IP))   ft |= RsFriendListModel::FILTER_TYPE_IP;
+    if(!ui->peerTreeWidget->isColumnHidden(RsFriendListModel::COLUMN_THREAD_ID))   ft |= RsFriendListModel::FILTER_TYPE_ID;
+
+    mModel->setFilter(ft,lst);
 
     // We do this in order to trigger a new filtering action in the proxy model.
 	QSortFilterProxyModel_setFilterRegularExpression(mProxyModel, QString(RsFriendListModel::FilterString)) ;

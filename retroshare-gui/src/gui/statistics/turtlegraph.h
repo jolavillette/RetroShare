@@ -40,6 +40,8 @@ class TurtleGraphSource: public RSGraphSource
             values.insert(std::make_pair(QObject::tr("Data forward").toStdString(),(float)info.unknown_updn_Bps)) ;
 		}
 
+    virtual qreal unitBase() const { return 1024.0 ; }
+
     virtual QString displayValue(float v) const
     {
         if(v < 1000)
@@ -72,12 +74,7 @@ class TurtleGraph: public RSGraphWidget
 			resetFlags(RSGRAPH_FLAGS_PAINT_STYLE_PLAIN) ;
 			setFlags(RSGRAPH_FLAGS_SHOW_LEGEND) ;
 
-			int graphColor = Settings->valueFromGroup("BandwidthStatsWidget", "cmbGraphColor", 0).toInt();
-
-			if(graphColor==0)
-				resetFlags(RSGraphWidget::RSGRAPH_FLAGS_DARK_STYLE);
-			else
-				setFlags(RSGraphWidget::RSGRAPH_FLAGS_DARK_STYLE);
+			setGraphColor(Settings->valueFromGroup("BandwidthStatsWidget", "cmbGraphColor", 0).toInt());
         }
 };
 

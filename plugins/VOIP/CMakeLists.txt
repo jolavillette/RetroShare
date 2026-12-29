@@ -3,7 +3,22 @@ cmake_minimum_required(VERSION 3.18)
 project(VOIPPlugin)
 
 # --- Dependencies ---
-find_package(Qt5 COMPONENTS Core Widgets Multimedia Xml Network REQUIRED)
+# Version-agnostic Qt detection: probe Qt6 first, fall back to Qt5 (mirrors
+# retroshare-gui/CMakeLists.txt). All Qt usage goes through ${QT_VERSION_MAJOR}
+# so the plugin builds against whichever Qt the GUI uses.
+find_package(Qt6 QUIET COMPONENTS Core)
+if(Qt6_FOUND)
+    set(QT_VERSION_MAJOR 6)
+else()
+    find_package(Qt5 COMPONENTS Core REQUIRED)
+    set(QT_VERSION_MAJOR 5)
+endif()
+find_package(Qt${QT_VERSION_MAJOR} COMPONENTS Core Widgets Multimedia Xml Network REQUIRED)
+if(QT_VERSION_MAJOR EQUAL 6)
+    # Core5Compat provides QRegExp/QTextCodec etc. referenced via shared
+    # retroshare-gui headers; matches the GUI's own link.
+    find_package(Qt6 COMPONENTS Core5Compat REQUIRED)
+endif()
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(AVCODEC REQUIRED libavcodec)
 pkg_check_modules(AVUTIL REQUIRED libavutil)
@@ -20,8 +35,6 @@ set(CMAKE_AUTOUIC ON)
 set(VOIP_SOURCES
     VOIPPlugin.cpp
     gui/VOIPConfigPanel.cpp
-    services/p3VOIP.cc
-    services/rsVOIPItems.cc
     gui/AudioStats.cpp
     gui/AudioWizard.cpp
     gui/SpeexProcessor.cpp
@@ -34,6 +47,21 @@ set(VOIP_SOURCES
     gui/VOIPToasterItem.cpp
     gui/VOIPToasterNotify.cpp
 )
+
+# macOS + Qt6: the camera is driven straight from AVFoundation (Objective-C++),
+# both for the access request and for frame capture. Qt6's QPermission API never
+# contacts the OS for the camera on macOS, and its QMediaCaptureSession/QVideoSink
+# pipeline delivers no frames there. See gui/MacCamera{Permission,Capture}.{h,mm}.
+# Qt5 on macOS keeps the plain Qt camera pipeline.
+if(APPLE AND QT_VERSION_MAJOR EQUAL 6)
+    list(APPEND VOIP_SOURCES gui/MacCameraPermission.mm gui/MacCameraCapture.mm)
+    # Both files are written for ARC (__bridge_transfer, strong properties, no
+    # release calls). Without -fobjc-arc nothing they allocate is ever freed: every
+    # camera start leaked the capture session, its input and output and the frame
+    # grabber.
+    set_source_files_properties(gui/MacCameraPermission.mm gui/MacCameraCapture.mm
+                                PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+endif()
 
 set(VOIP_FORMS
     gui/AudioStats.ui
@@ -50,10 +78,10 @@ set(VOIP_RESOURCES
 
 # --- Translations (.ts -> .qm) ---
 file(GLOB TS_FILES "lang/*.ts")
-if(Qt5LinguistTools_FOUND)
-    qt5_add_translation(QM_FILES ${TS_FILES})
+if(Qt${QT_VERSION_MAJOR}LinguistTools_FOUND)
+    qt_add_translation(QM_FILES ${TS_FILES})
 else()
-    find_program(LRELEASE_EXECUTABLE NAMES lrelease-qt5 lrelease)
+    find_program(LRELEASE_EXECUTABLE NAMES lrelease-qt${QT_VERSION_MAJOR} lrelease-qt5 lrelease)
     foreach(ts_file ${TS_FILES})
         get_filename_component(ts_name ${ts_file} NAME_WE)
         set(qm_src_file "${CMAKE_CURRENT_SOURCE_DIR}/lang/${ts_name}.qm")
@@ -105,19 +133,42 @@ if(WIN32)
     target_link_libraries(VOIP PRIVATE retroshare retroshare-gui)
 endif()
 
-# NOTE: VOIP makes no direct use of OpenSSL (it relies on libretroshare for any
-# cryptography), so it does not find_package/link OpenSSL itself.
+# pkg-config gives the FFmpeg/speex libs by name only (avcodec, avutil, ...);
+# their directory must be added explicitly or the linker won't find them when
+# they live outside the default search path (e.g. Homebrew /opt/homebrew/... on
+# macOS -> "ld: library 'avcodec' not found"). Harmless on Linux/Windows where
+# these dirs are already on the default path.
+target_link_directories(VOIP PRIVATE
+    ${AVCODEC_LIBRARY_DIRS}
+    ${AVUTIL_LIBRARY_DIRS}
+    ${SPEEX_LIBRARY_DIRS}
+    ${SPEEXDSP_LIBRARY_DIRS}
+)
+
+# NOTE: the VOIP plugin makes no direct use of OpenSSL. The VOIP service, distant
+# calls included, is in libretroshare (option RS_VOIP, set by the top-level
+# CMakeLists.txt when the plugins are built): the plugin is its desktop front end.
 target_link_libraries(VOIP PRIVATE
-    Qt5::Core
-    Qt5::Widgets
-    Qt5::Multimedia
-    Qt5::Xml
-    Qt5::Network
+    Qt${QT_VERSION_MAJOR}::Core
+    Qt${QT_VERSION_MAJOR}::Widgets
+    Qt${QT_VERSION_MAJOR}::Multimedia
+    Qt${QT_VERSION_MAJOR}::Xml
+    Qt${QT_VERSION_MAJOR}::Network
     ${AVCODEC_LIBRARIES}
     ${AVUTIL_LIBRARIES}
     ${SPEEX_LIBRARIES}
     ${SPEEXDSP_LIBRARIES}
 )
+if(QT_VERSION_MAJOR EQUAL 6)
+    target_link_libraries(VOIP PRIVATE Qt6::Core5Compat)
+endif()
+
+# macOS + Qt6: MacCameraPermission.mm / MacCameraCapture.mm call into AVFoundation.
+if(APPLE AND QT_VERSION_MAJOR EQUAL 6)
+    target_link_libraries(VOIP PRIVATE
+        "-framework AVFoundation" "-framework Foundation"
+        "-framework CoreVideo" "-framework CoreMedia")
+endif()
 
 target_compile_options(VOIP PRIVATE "-Wno-deprecated-declarations")
 target_compile_definitions(VOIP PRIVATE RS_NO_WARN_DEPRECATED)
@@ -130,7 +181,6 @@ endif()
 target_include_directories(VOIP PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/gui
-    ${CMAKE_CURRENT_SOURCE_DIR}/services
     ${CMAKE_CURRENT_SOURCE_DIR}/interface
     ${CMAKE_SOURCE_DIR}/libretroshare/src
     ${CMAKE_SOURCE_DIR}/retroshare-gui/src
@@ -144,3 +194,17 @@ target_include_directories(VOIP PRIVATE
 
 # --- Installation ---
 install(TARGETS VOIP DESTINATION lib/retroshare/plugins)
+
+# The plugin plays its call sounds from <data directory>/sounds: install them
+# there, with the sounds of RetroShare-GUI (see retroshare-gui/CMakeLists.txt,
+# same conditions). Their credits go next to the GUI's, under a name of their
+# own.
+if(RS_SERVICE_DESKTOP AND UNIX AND NOT APPLE AND RS_DATA_DIR)
+	install(
+		FILES gui/sounds/incomingcall.wav gui/sounds/outgoingcall.wav
+		DESTINATION "${RS_DATA_DIR}/sounds" )
+	install(
+		FILES gui/sounds/CREDITS
+		DESTINATION "${RS_DATA_DIR}/sounds"
+		RENAME CREDITS-VOIP )
+endif()

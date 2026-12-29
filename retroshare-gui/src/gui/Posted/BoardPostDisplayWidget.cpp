@@ -18,6 +18,7 @@
  *                                                                             *
  *******************************************************************************/
 
+#include <QApplication>
 #include <QDateTime>
 #include <QMenu>
 #include <QStyle>
@@ -63,6 +64,24 @@ BoardPostDisplayWidgetBase::BoardPostDisplayWidgetBase(const RsPostedPost& post,
 {
 }
 
+
+void BoardPostDisplayWidgetBase::updatePost(const RsPostedPost& post)
+{
+	if(post.mMeta.mMsgId != mPost.mMeta.mMsgId)
+		return;
+
+	mPost = post;
+	scoreLabel()->setText(QString::number(mPost.mTopScore));
+	setCommentsSize(mPost.mComments);
+	setReadStatus(IS_MSG_NEW(mPost.mMeta.mMsgStatus), IS_MSG_UNREAD(mPost.mMeta.mMsgStatus) || IS_MSG_NEW(mPost.mMeta.mMsgStatus));
+
+	// A post whose author is banned keeps its buttons greyed, as setup() leaves them.
+	const bool redacted = rsReputations->overallReputationLevel(mPost.mMeta.mAuthorId) == RsReputationLevel::LOCALLY_NEGATIVE;
+	const bool voted = mPost.mMeta.mMsgStatus & GXS_SERV::GXS_MSG_STATUS_VOTE_MASK;
+	voteUpButton()->setEnabled(!voted && !redacted);
+	voteDownButton()->setEnabled(!voted && !redacted);
+	commentButton()->setEnabled(!redacted);
+}
 
 void BoardPostDisplayWidgetBase::setCommentsSize(int comNb)
 {
@@ -169,12 +188,12 @@ void BoardPostDisplayWidgetBase::baseSetup()
     QObject::connect(voteDownButton(), SIGNAL(clicked()), this, SLOT(makeDownVote()));
     QObject::connect(readButton(), SIGNAL(clicked()), this, SLOT(readToggled()));
 
-    QAction *CopyLinkAction = new QAction(QIcon(""),tr("Copy RetroShare Link"), this);
-    connect(CopyLinkAction, SIGNAL(triggered()), this, SLOT(handleCopyLinkClicked()));
-
     readButton()->setChecked(false);
 
 #ifdef TO_REMOVE
+    QAction *CopyLinkAction = new QAction(QIcon(""),tr("Copy RetroShare Link"), this);
+    connect(CopyLinkAction, SIGNAL(triggered()), this, SLOT(handleCopyLinkClicked()));
+
     QMenu *menu = new QMenu();
     menu->addAction(CopyLinkAction);
     menu->addSeparator();
@@ -196,7 +215,9 @@ void BoardPostDisplayWidgetBase::baseSetup()
         voteUpButton()->setDisabled(true);
         voteDownButton()->setDisabled(true);
         fromLabel()->setId(mPost.mMeta.mAuthorId);
-        titleLabel()->setText(tr( "<p><font color=\"#ff0000\"><b>The author of this message (with ID %1) is banned.</b>").arg(QString::fromStdString(mPost.mMeta.mAuthorId.toStdString()))) ;
+        // ElidedLabel draws plain text only: the colour is set on the label.
+        titleLabel()->setText(tr("The author of this message (with ID %1) is banned.").arg(QString::fromStdString(mPost.mMeta.mAuthorId.toStdString()))) ;
+        titleLabel()->setTextColor(Qt::red) ;
         QDateTime qtime = DateTime::DateTimeFromTime_t(mPost.mMeta.mPublishTs);
 	QString timestamp = DateTime::formatDateTime(qtime);
         dateLabel()->setText(timestamp);
@@ -231,15 +252,17 @@ void BoardPostDisplayWidgetBase::baseSetup()
         }
 
         ElidedLabel *label = titleLabel();
-        label->setText( QString::fromUtf8(mPost.mMeta.mMsgName.c_str()) );
+        QString title = QString::fromUtf8(mPost.mMeta.mMsgName.c_str());
+        label->setText(title);
+        label->setToolTip(title);	// the label cuts a long title
 
         if (urlOkay)
         {
             QString siteurl = url.toEncoded();
 
-            label->setStyleSheet("text-decoration: underline; color:#2255AA;");
+            label->setStyleSheet("text-decoration: underline; color:" + QApplication::palette().color(QPalette::Link).name() + ";");
             label->setCursor(QCursor(Qt::PointingHandCursor));
-            label->setToolTip(siteurl);
+            label->setToolTip(title + "\n" + siteurl);
 
             connect(label, &ElidedLabel::clicked, this, [url] () {
                 QDesktopServices::openUrl(url);
@@ -280,6 +303,13 @@ void BoardPostDisplayWidgetBase::baseSetup()
     emit sizeChanged(this);
 #endif
 }
+void BoardPostDisplayWidgetBase::viewPicture()
+{
+    // PostedListWidgetWithModel catches to show the PhotoView with the full list.
+    emit showGalleryRequest(mPost.mMeta.mMsgId);
+    emit thumbnailOpenned(); // Keep this for legacy compatibility
+}
+
 #ifdef TO_REMOVE
 void BoardPostDisplayWidgetBase::handleShareButtonClicked()
 {
@@ -390,11 +420,6 @@ void BoardPostDisplayWidget_compact::setup()
 #endif
 }
 
-void BoardPostDisplayWidget_compact::viewPicture() {
-    // PostedListWidgetWithModel catches to show the PhotoView with the full list.
-    emit showGalleryRequest(mPost.mMeta.mMsgId);
-    emit thumbnailOpenned(); // Keep this for legacy compatibility
-}
 
 QToolButton    *BoardPostDisplayWidget_compact::voteUpButton()   { return ui->voteUpButton; }
 QToolButton    *BoardPostDisplayWidget_compact::commentButton()  { return ui->commentButton; }
@@ -429,6 +454,11 @@ BoardPostDisplayWidget_card::~BoardPostDisplayWidget_card()
 
 void BoardPostDisplayWidget_card::setup()
 {
+    // A click on the picture opens the gallery (see baseSetup()). No hover
+    // frame: it would shrink the scaled picture under the mouse.
+    ui->pictureLabel->setUseStyleSheet(false);
+    ui->pictureLabel->setCursor(Qt::PointingHandCursor);
+
     baseSetup();
 
     RsReputationLevel overall_reputation = rsReputations->overallReputationLevel(mPost.mMeta.mAuthorId);

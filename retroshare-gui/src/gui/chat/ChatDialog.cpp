@@ -26,8 +26,10 @@
 #include <QWidgetAction>
 
 #include "ChatDialog.h"
+#include "gui/simple/SimpleUi.h"
 #include "gui/common/PeerDefs.h"
 #include "PopupChatDialog.h"
+#include "gui/RsGUIEventManager.h"
 #include "PopupDistantChatDialog.h"
 #include "ChatLobbyDialog.h"
 #include "PopupChatWindow.h"
@@ -171,13 +173,24 @@ void ChatDialog::init(const ChatId &id, const QString &title)
     if(msg.chat_id.isBroadcast())
         return; // broadcast is not handled by a chat dialog
 
+    // In the simple interface no chat window of the classic one opens by itself (the message is in the history).
+    if(SimpleUi::active())
+        return;
+
     if(msg.incoming && (msg.chat_id.isPeerId() || msg.chat_id.isDistantChatId()))
         // play sound when recv a message
         SoundManager::play(SOUND_NEW_CHAT_MESSAGE);
 
+    bool newConversation = (getExistingChat(msg.chat_id) == NULL);
+
     ChatDialog *cd = getChat(msg.chat_id, (RsChatFlags)Settings->getChatFlags());
     if(cd)
+    {
         cd->addChatMsg(msg);
+
+        if(msg.chat_id.isDistantChatId() && RsGUIEventManager::getInstance())
+            RsGUIEventManager::getInstance()->notifyDistantChatMessage(cd, msg, newConversation);
+    }
     else
         std::cerr << "ChatDialog::chatMessageReceived(): no ChatDialog for this message. Ignoring Message: " << msg.msg << std::endl;
 }

@@ -116,7 +116,7 @@ void RsCollection::merge_in(const QString& fname,uint64_t size,const RsFileHash&
 }
 void RsCollection::merge_in(const RsFileTree& tree, RsFileTree::DirIndex parent_index)
 {
-    recursMergeTree(mFileTree->root(),tree,tree.directoryData(parent_index)) ;
+    recursMergeTree(parent_index,tree,tree.directoryData(tree.root())) ;
 }
 
 void RsCollection::recursMergeTree(RsFileTree::DirIndex parent,const RsFileTree& tree,const RsFileTree::DirData& dd)
@@ -165,7 +165,7 @@ QString RsCollection::errorString(RsCollectionErrorCode code)
     default: [[fallthrough]] ;
     case RsCollectionErrorCode::UNKNOWN_ERROR:                 return QObject::tr("Unknown error");
     case RsCollectionErrorCode::COLLECTION_NO_ERROR:           return QObject::tr("No error");
-    case RsCollectionErrorCode::FILE_READ_ERROR:               return QObject::tr("Error while openning file");
+    case RsCollectionErrorCode::FILE_READ_ERROR:               return QObject::tr("Error while opening file");
     case RsCollectionErrorCode::FILE_CONTAINS_HARMFUL_STRINGS: return QObject::tr("Collection file contains potentially harmful code");
     case RsCollectionErrorCode::INVALID_ROOT_NODE:             return QObject::tr("Invalid root node. RsCollection node was expected.");
     case RsCollectionErrorCode::XML_PARSING_ERROR:             return QObject::tr("XML parsing error in collection file");
@@ -210,6 +210,8 @@ RsCollection::RsCollection(const QString& fileName, RsCollectionErrorCode& error
         error = RsCollectionErrorCode::INVALID_ROOT_NODE;
         return;
     }
+
+    mHashes.clear();
 
     if(!recursParseXml(xml_doc,root,0))
         error = RsCollectionErrorCode::XML_PARSING_ERROR;
@@ -325,7 +327,6 @@ bool RsCollection::save(const QString& fileName) const
 
 bool RsCollection::recursParseXml(QDomDocument& doc,const QDomNode& e,const RsFileTree::DirIndex parent)
 {
-    mHashes.clear();
     QDomNode n = e.firstChild() ;
 #ifdef COLLECTION_DEBUG
     std::cerr << "Parsing element " << e.tagName().toStdString() << std::endl;

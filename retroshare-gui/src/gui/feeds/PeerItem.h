@@ -60,9 +60,13 @@ private slots:
 	void openChat();
 
 	void updateItem();
+	void toggleNoDial();
 	
 
 private:
+	void updateNoDialButton();
+
+	QToolButton *mNoDialButton = nullptr;
 
     RsPeerId mPeerId;
 	uint32_t mType;
