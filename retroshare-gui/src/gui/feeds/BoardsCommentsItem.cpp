@@ -277,9 +277,6 @@ QString BaseBoardsCommentsItem::messageName()
 
 void BaseBoardsCommentsItem::loadComments()
 {
-	std::cerr << "BaseBoardsCommentsItem::loadComments()";
-	std::cerr << std::endl;
-
 	if (mFeedHolder)
 	{
 		/* window will destroy itself! */
@@ -289,7 +286,10 @@ void BaseBoardsCommentsItem::loadComments()
 			return ;
 
 		MainWindow::showWindow(MainWindow::Posted);
-		postedDialog->navigate(mPost.mMeta.mGroupId, mPost.mMeta.mMsgId) ;
+
+		// Once the comment is loaded, messageId() is the id of the post it belongs to.
+		const RsGxsMessageId postId = messageId();
+		postedDialog->showComments(groupId(), QVector<RsGxsMessageId>(1, postId), postId, messageName());
 	}
 }
 void BaseBoardsCommentsItem::readToggled(bool checked)
@@ -382,6 +382,8 @@ void BoardsCommentsItem::setup()
 	ui->datetimeLabel->clear();
 	ui->replyFrame->hide();
 
+	ui->commentButton->setIcon(FilesDefs::getIconFromQtResourcePath(":/icons/png/comment.png"));
+	ui->commentButton->hide();	// shown by fill(), once the post of the comment is known
 	ui->copyLinkButton->setIcon(FilesDefs::getIconFromQtResourcePath(":/icons/png/copy.png"));
 	ui->expandButton->setIcon(FilesDefs::getIconFromQtResourcePath(":/icons/png/down-arrow.png"));
 	ui->readAndClearButton->setIcon(FilesDefs::getIconFromQtResourcePath(":/icons/png/correct.png"));
@@ -397,6 +399,7 @@ void BoardsCommentsItem::setup()
 	connect(ui->readButton, SIGNAL(toggled(bool)), this, SLOT(readToggled(bool)));
 	connect(ui->readAndClearButton, SIGNAL(clicked()), this, SLOT(readAndClearItem()));
 	connect(ui->copyLinkButton, SIGNAL(clicked()), this, SLOT(copyMessageLink()));
+	connect(ui->commentButton, SIGNAL(clicked()), this, SLOT(loadComments()));
 
 	// hide voting buttons, backend is not implemented yet
 	ui->voteUpButton->hide();
@@ -487,7 +490,7 @@ void BoardsCommentsItem::fill()
 	{
 		// feed.
 		//frame_comment->show();
-		//ui->commentButton->show();
+		ui->commentButton->show();
 
 		/*if (mPost.mComments)
 		{

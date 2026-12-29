@@ -79,6 +79,7 @@ private slots:
 	void readAndClearItem();
 	void readToggled(bool checked);
     void viewPicture();
+    void loadComments();
 
 signals:
 	void vote(const RsGxsGrpMsgIdPair& msgId, bool up);	
