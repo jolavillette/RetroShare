@@ -64,7 +64,6 @@
        <widget class="RSComboBox" name="f_fontsize">
         <property name="font">
          <font>
-          <family>MS Sans Serif</family>
           <pointsize>10</pointsize>
          </font>
         </property>
@@ -563,11 +562,6 @@
    </item>
    <item>
     <widget class="MimeTextEdit" name="f_textedit">
-     <property name="font">
-      <font>
-       <family>MS Sans Serif</family>
-      </font>
-     </property>
      <property name="autoFormatting">
       <set>QTextEdit::AutoNone</set>
      </property>

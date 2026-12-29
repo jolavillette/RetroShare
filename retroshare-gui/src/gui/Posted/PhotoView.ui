@@ -21,7 +21,6 @@
     <widget class="QLabel" name="titleLabel">
      <property name="font">
       <font>
-       <family>MS Sans Serif</family>
        <weight>75</weight>
        <italic>true</italic>
        <bold>true</bold>
@@ -112,7 +111,6 @@
       <widget class="QLabel" name="label">
        <property name="font">
         <font>
-         <family>MS Sans Serif</family>
          <weight>50</weight>
          <bold>false</bold>
         </font>
@@ -142,7 +140,6 @@
       <widget class="GxsIdLabel" name="nameLabel">
        <property name="font">
         <font>
-         <family>MS Sans Serif</family>
          <weight>75</weight>
          <italic>true</italic>
          <bold>true</bold>
@@ -155,11 +152,6 @@
      </item>
      <item>
       <widget class="QLabel" name="timeLabel">
-       <property name="font">
-        <font>
-         <family>MS Sans Serif</family>
-        </font>
-       </property>
        <property name="text">
         <string>TextLabel</string>
        </property>
@@ -167,11 +159,6 @@
      </item>
      <item>
       <widget class="QLabel" name="agoLabel">
-       <property name="font">
-        <font>
-         <family>MS Sans Serif</family>
-        </font>
-       </property>
        <property name="text">
         <string>ago</string>
        </property>
