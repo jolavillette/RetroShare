@@ -187,11 +187,6 @@ bool PostedDialog::getGroupData(std::list<RsGxsGenericGroupData*>& groupInfo)
 	return true;
 }
 
-bool PostedDialog::getGroupStatistics(const RsGxsGroupId& groupId,GxsGroupStatistic& stat)
-{
-    return rsPosted->getBoardStatistics(groupId,stat);
-}
-
 bool PostedDialog::getBoardsCounts(std::map<RsGxsGroupId,GxsGroupStatistic>& counts)
 {
     return rsPosted->getBoardsCounts(counts);

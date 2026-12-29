@@ -27,6 +27,7 @@ GxsForumUserNotify::GxsForumUserNotify(RsGxsIfaceHelper *ifaceImpl, const GxsSta
     GxsUserNotify(ifaceImpl, g, parent)
 {
 	mCountChildMsgs = true;
+	mCountUnreadMsgs = true;
 }
 
 bool GxsForumUserNotify::hasSetting(QString *name, QString *group)

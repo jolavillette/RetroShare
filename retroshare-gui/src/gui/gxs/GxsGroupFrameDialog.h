@@ -106,8 +106,6 @@ protected:
 	virtual void groupInfoToGroupItemInfo(const RsGxsGenericGroupData *groupInfo, GroupItemInfo &groupItemInfo);
     virtual void checkRequestGroup(const RsGxsGroupId& /* grpId */) {}	// overload this one in order to retrieve full group data when the group is browsed
 
-	void updateMessageSummaryList(RsGxsGroupId groupId);
-
     virtual const std::set<TurtleRequestId> getSearchRequests() const { return std::set<TurtleRequestId>(); } // overload this for subclasses that provide distant search
 
     // This needs to be overloaded by subclasses, calling the blocking API, since it is used asynchronously.
@@ -116,13 +114,9 @@ protected:
     typedef bool (*GroupListLoader)(std::list<RsGxsGenericGroupData*>& groupInfo);
     virtual GroupListLoader groupListLoader() const = 0;
 
-    void updateMessageSummaryListReal(RsGxsGroupId groupId);
-
 private slots:
 	void todo();
 
-	/** Counts the posts of the groups that wait for it */
-	void updatePendingCounts();
 
 	/** Create the context popup menu and it's submenus */
 	void groupTreeCustomPopupMenu(QPoint point);
@@ -183,7 +177,6 @@ private:
 	void groupSubscribe(bool subscribe);
 
 	void processSettings(bool load);
-	void schedulePendingCounts();
 
 	// New Request/Response Loading Functions.
 	void insertGroupsData(const std::list<RsGxsGenericGroupData *> &groupList);
@@ -213,8 +206,6 @@ protected:
 
 	void updateSearchResults(const TurtleRequestId &sid);
 	void updateSearchResults();	// update all searches
-    virtual void updateGroupStatistics(const RsGxsGroupId &groupId);
-    virtual void updateGroupStatisticsReal(const RsGxsGroupId &groupId);
 
 private:
     /*! Re-apply the known local post/unread counts after a group tree refill. */
@@ -222,18 +213,12 @@ private:
 
 protected:
 
-    // This needs to be overloaded by subclasses, possibly calling the blocking API, since it is used asynchronously.
-    // It gives a function of the subclass that needs no dialog: the job runs in a worker thread,
-    // and the dialog may be deleted before the job ends (at shutdown).
-    typedef bool (*GroupStatisticsLoader)(const RsGxsGroupId& groupId, GxsGroupStatistic& stat);
-    virtual GroupStatisticsLoader groupStatisticsLoader() const = 0;
-
-    // A subclass whose service keeps the counts of its groups gives them here, and calls startServiceCounts() in its
-    // constructor, then updateServiceCounts() each time the service says that they have changed. The page then only
-    // shows them, and counts nothing. The function returns at once, false when the counts are not known yet: the
-    // counts of the last exit are shown until then.
+    // The service keeps the counts of its groups, this page only shows them. The subclass gives them here, calls
+    // startServiceCounts() in its constructor, then updateServiceCounts() each time the service says that they have
+    // changed. The function returns at once, false when the counts are not known yet: the counts of the last exit
+    // are shown until then.
     typedef bool (*ServiceCountsLoader)(std::map<RsGxsGroupId,GxsGroupStatistic>& counts);
-    virtual ServiceCountsLoader serviceCountsLoader() const { return nullptr; }
+    virtual ServiceCountsLoader serviceCountsLoader() const = 0;
     void startServiceCounts();
     void updateServiceCounts();
 
@@ -246,13 +231,10 @@ protected:
     // getServiceStatistics() is called at every refresh, and each write to the settings ends in a save of
     // the whole file on the GUI thread.
     void saveServiceStatistics();
-    bool mServiceKeepsCounts = false;	// startServiceCounts() was called
     bool mServiceCountsKnown = false;	// mCachedGroupStats comes from the service, not from the last exit
 
     mutable GxsServiceStatistic mServiceStatsToSave;
     mutable bool mServiceStatsSavePending;
-    bool mShouldUpdateGroupStatistics;
-    std::set<RsGxsGroupId> mGroupStatisticsToUpdate;
     bool mCountChildMsgs;
     RsGxsGroupId mNavigatePendingGroupId;
     RsGxsMessageId mNavigatePendingMsgId;
@@ -279,16 +261,6 @@ private:
 	QTreeWidgetItem *mPopularGroups;
 	QTreeWidgetItem *mOtherGroups;
 
-    // Message summary list update
-
-	bool mShouldUpdateMessageSummaryList ; // whether we should update the counting for groups. This takes some CPU so we only do it when needed.
-    std::set<RsGxsGroupId> mGroupIdsSummaryToUpdate;
-
-    // GroupStatistics update
-    rstime_t mLastGroupStatisticsUpdateTs;
-    std::set<RsGxsGroupId> mGroupStatisticsAsked;	// groups counted at least once
-    QTimer *mPendingCountsTimer;
-
 	/** Qt Designer generated object */
 	Ui::GxsGroupFrameDialog *ui;
 
@@ -296,11 +268,6 @@ private:
 
     std::map<uint32_t,QTreeWidgetItem*> mSearchGroupsItems ;
     std::map<uint32_t,std::set<RsGxsGroupId> > mKnownGroups;
-
-    // Group statistics asked by updateGroupStatisticsReal(): one job at a time
-    void startGroupStatisticsJob();
-    std::set<RsGxsGroupId> mStatsJobPending; // asked while a job runs
-    bool mStatsJobRunning = false;
 };
 
 #endif
