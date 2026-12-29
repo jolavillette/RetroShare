@@ -832,11 +832,9 @@ Files: plugins/FeedReader/gui/images/Feed.png
        retroshare-gui/src/gui/icons/RTT128.png
        retroshare-gui/src/gui/icons/anonymous_blue_128.png
        retroshare-gui/src/gui/icons/bandwidth128.png
-       retroshare-gui/src/gui/icons/board.png
        retroshare-gui/src/gui/icons/cancel.svg
        retroshare-gui/src/gui/icons/collections.png
        retroshare-gui/src/gui/icons/connection.svg
-       retroshare-gui/src/gui/icons/feeds_board.png
        retroshare-gui/src/gui/icons/feeds_forum.png
        retroshare-gui/src/gui/icons/feeds_forum_default.png
        retroshare-gui/src/gui/icons/filetype/any.svg
@@ -933,7 +931,6 @@ Files: plugins/FeedReader/gui/images/Feed.png
        retroshare-gui/src/gui/icons/png/phone.png
        retroshare-gui/src/gui/icons/png/phone_hangup.png
        retroshare-gui/src/gui/icons/png/play.png
-       retroshare-gui/src/gui/icons/png/postedlinks.png
        retroshare-gui/src/gui/icons/png/profile.png
        retroshare-gui/src/gui/icons/png/search.png
        retroshare-gui/src/gui/icons/png/send-message.png
@@ -961,7 +958,6 @@ Files: plugins/FeedReader/gui/images/Feed.png
        retroshare-gui/src/gui/icons/settings/notify.svg
        retroshare-gui/src/gui/icons/settings/permissions.svg
        retroshare-gui/src/gui/icons/settings/plugins.svg
-       retroshare-gui/src/gui/icons/settings/posted.svg
        retroshare-gui/src/gui/icons/settings/profile.svg
        retroshare-gui/src/gui/icons/settings/sound.svg
        retroshare-gui/src/gui/icons/settings/webinterface.svg
@@ -1194,6 +1190,15 @@ Files: plugins/FeedReader/gui/images/Folder.png
 Copyright: 2026, Retroshare Team <contact@retroshare.cc>
 License: AGPL-3.0-or-later
 Comment: drawn for RetroShare.
+
+Files: retroshare-gui/src/gui/icons/board.png
+       retroshare-gui/src/gui/icons/feeds_board.png
+       retroshare-gui/src/gui/icons/png/postedlinks.png
+       retroshare-gui/src/gui/icons/settings/posted.svg
+Copyright: 2026, Retroshare Team <contact@retroshare.cc>
+License: AGPL-3.0-or-later
+Comment: drawn for RetroShare; the coastlines come from Natural Earth
+ (naturalearthdata.com), which is in the public domain.
 
 Files: retroshare-gui/src/gui/icons/biohazard_red.png
        retroshare-gui/src/gui/icons/biohazard_yellow.png
