@@ -109,6 +109,7 @@ public:
 
 	void focusDialog();
 	QToolButton* getNotifyButton();
+	QWidget* getTitleBar();
 	void setNotify(ChatLobbyUserNotify* clun);
 	void scrollToAnchor(QString anchor);
 	void addToParent(QWidget *newParent);

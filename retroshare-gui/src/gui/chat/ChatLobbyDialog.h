@@ -90,6 +90,7 @@ protected:
 	virtual void init(const ChatId &id, const QString &title);
 	virtual bool canClose();
     virtual void addChatMsg(const ChatMessage &msg);
+	virtual void showEvent(QShowEvent *event) override;
 
 protected slots:
     void changeNickname();
@@ -101,6 +102,7 @@ protected slots:
 
 private:
 	void updateParticipantsList();
+	void updateParticipantAvatars();
 	void initParticipantsContextMenu(QMenu* contextMnu, QList<RsGxsId> idList);
 
 	void filterIds();
@@ -137,6 +139,7 @@ private:
 
 	bool mWindowedSetted;
 	PopupChatWindow* mPCWindow;
+	bool mAvatarsToRedraw = false; // the font of the list changed while the room was hidden
 
 	FontSizeHandler mFontSizeHandler;
 
