@@ -507,6 +507,8 @@ Files: retroshare-gui/data/icons/png/channels.png
        retroshare-gui/data/icons/svg/posted.svg
        retroshare-gui/data/icons/svg/posted-notify.svg
        retroshare-gui/data/icons/svg/upload.svg
+       retroshare-gui/data/icons/png/channel.png
+       retroshare-gui/data/icons/settings/channels.svg
 Copyright: Freepik (www.flaticon.com)
            Eleonor Wang (www.flaticon.com/authors/eleonor-wang)
            defnax
@@ -1093,7 +1095,6 @@ Files: plugins/FeedReader/gui/images/Folder.png
        retroshare-gui/data/icons/global_switch_on_128.png
        retroshare-gui/data/icons/i2p-128.png
        retroshare-gui/data/icons/no-tor.png
-       retroshare-gui/data/icons/png/channel.png
        retroshare-gui/data/icons/png/chats-private.png
        retroshare-gui/data/icons/png/chats-signed.png
        retroshare-gui/data/icons/png/chats.png
@@ -1103,7 +1104,6 @@ Files: plugins/FeedReader/gui/images/Folder.png
        retroshare-gui/data/icons/png/network2.png
        retroshare-gui/data/icons/png/next-unread.png
        retroshare-gui/data/icons/png/photo.png
-       retroshare-gui/data/icons/settings/channels.svg
        retroshare-gui/data/icons/settings/jasonapi.svg
        retroshare-gui/data/icons/svg/listlayout.svg
        retroshare-gui/data/icons/svg/picture.svg
