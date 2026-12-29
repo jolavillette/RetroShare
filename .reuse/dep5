@@ -817,7 +817,6 @@ Files: plugins/FeedReader/gui/images/Feed.png
        retroshare-gui/data/icons/bandwidth128.png
        retroshare-gui/data/icons/biohazard_red.png
        retroshare-gui/data/icons/biohazard_yellow.png
-       retroshare-gui/data/icons/board.png
        retroshare-gui/data/icons/cancel.svg
        retroshare-gui/data/icons/channel.png
        retroshare-gui/data/icons/collections.png
@@ -916,7 +915,6 @@ Files: plugins/FeedReader/gui/images/Feed.png
        retroshare-gui/data/icons/png/phone.png
        retroshare-gui/data/icons/png/phone_hangup.png
        retroshare-gui/data/icons/png/play.png
-       retroshare-gui/data/icons/png/postedlinks.png
        retroshare-gui/data/icons/png/profile.png
        retroshare-gui/data/icons/png/search.png
        retroshare-gui/data/icons/png/send-message.png
@@ -944,7 +942,6 @@ Files: plugins/FeedReader/gui/images/Feed.png
        retroshare-gui/data/icons/settings/notify.svg
        retroshare-gui/data/icons/settings/permissions.svg
        retroshare-gui/data/icons/settings/plugins.svg
-       retroshare-gui/data/icons/settings/posted.svg
        retroshare-gui/data/icons/settings/profile.svg
        retroshare-gui/data/icons/settings/sound.svg
        retroshare-gui/data/icons/settings/webinterface.svg
@@ -1193,6 +1190,14 @@ Files: plugins/FeedReader/gui/images/Folder.png
 Copyright: 2026, Retroshare Team <contact@retroshare.cc>
 License: AGPL-3.0-or-later
 Comment: drawn for RetroShare.
+
+Files: retroshare-gui/data/icons/board.png
+       retroshare-gui/data/icons/png/postedlinks.png
+       retroshare-gui/data/icons/settings/posted.svg
+Copyright: 2026, Retroshare Team <contact@retroshare.cc>
+License: AGPL-3.0-or-later
+Comment: drawn for RetroShare; the coastlines come from Natural Earth
+ (naturalearthdata.com), which is in the public domain.
 
 Files: retroshare-gui/data/icons/bullet_green_yellow_star_128.png
        retroshare-gui/data/icons/filetype/video.svg
