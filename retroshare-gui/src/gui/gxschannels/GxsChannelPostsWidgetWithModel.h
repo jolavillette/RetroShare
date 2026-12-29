@@ -70,6 +70,8 @@ class ChannelPostDelegate: public QAbstractItemDelegate
 
         int cellSize(int col, const QFont& font, uint32_t parent_width) const;
         void zoom(bool zoom_or_unzoom) ;
+        void setZoom(float zoom) ;
+        float zoom() const { return mZoom ; }
         void setWidgetGrid(bool use_grid) ;
         void setAspectRatio(ChannelPostThumbnailView::AspectRatio r) ;
 
