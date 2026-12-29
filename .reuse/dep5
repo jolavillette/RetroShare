@@ -696,8 +696,6 @@ Files: plugins/FeedReader/gui/images/FeedErrorOverlay.png
        plugins/FeedReader/gui/images/Root.png
        retroshare-gui/data/icons/avatar_128.png
        retroshare-gui/data/icons/avatar_grey_128.png
-       retroshare-gui/data/icons/browsable_blue_128.png
-       retroshare-gui/data/icons/browsable_green_128.png
        retroshare-gui/data/icons/star_overlay_128.png
        retroshare-gui/data/icons/switch00_128.png
        retroshare-gui/data/icons/switch01_128.png
@@ -709,8 +707,6 @@ Files: plugins/FeedReader/gui/images/FeedErrorOverlay.png
        retroshare-gui/data/images/avatar_refused.png
        retroshare-gui/data/images/avatar_request.png
        retroshare-gui/data/images/avatar_request_unknown.png
-       retroshare-gui/data/images/browsable_128_blue.png
-       retroshare-gui/data/images/browsable_128_green.png
        retroshare-gui/data/images/closehover.png
        retroshare-gui/data/images/closenormal.png
        retroshare-gui/data/images/closepressed.png
@@ -719,7 +715,6 @@ Files: plugins/FeedReader/gui/images/FeedErrorOverlay.png
        retroshare-gui/data/images/dht32.png
        retroshare-gui/data/images/edit_add24.png
        retroshare-gui/data/images/edit_remove24.png
-       retroshare-gui/data/images/filecomments.png
        retroshare-gui/data/images/fileshare64.png
        retroshare-gui/data/images/firewall_24.png
        retroshare-gui/data/images/folder-draft.png
@@ -780,7 +775,6 @@ Files: plugins/FeedReader/gui/images/FeedErrorOverlay.png
        retroshare-gui/data/images/user/user_request48.png
        retroshare-gui/src/gui/PhotoShare/images/album_create_64.png
        retroshare-gui/src/gui/PhotoShare/images/album_default_128.png
-       retroshare-gui/src/gui/PhotoShare/images/album_subscribe.png
        retroshare-gui/src/gui/PhotoShare/images/album_unsubscribe.png
        retroshare-gui/src/gui/PhotoShare/images/friends_album_48.png
        retroshare-gui/src/gui/PhotoShare/images/kview_24.png
@@ -811,14 +805,10 @@ Files: plugins/FeedReader/gui/images/Feed.png
        plugins/VOIP/gui/images/speaker.png
        plugins/VOIP/gui/images/speaker_mute.png
        retroshare-gui/data/icons/DHT128.png
-       retroshare-gui/data/icons/GRouter128.png
        retroshare-gui/data/icons/RTT128.png
        retroshare-gui/data/icons/anonymous_blue_128.png
        retroshare-gui/data/icons/bandwidth128.png
-       retroshare-gui/data/icons/biohazard_red.png
-       retroshare-gui/data/icons/biohazard_yellow.png
        retroshare-gui/data/icons/cancel.svg
-       retroshare-gui/data/icons/channel.png
        retroshare-gui/data/icons/collections.png
        retroshare-gui/data/icons/connection.svg
        retroshare-gui/data/icons/filetype/any.svg
@@ -992,7 +982,6 @@ Files: plugins/FeedReader/gui/images/Feed.png
        retroshare-gui/data/images/anonymous_128_blue.png
        retroshare-gui/data/images/extension_32.png
        retroshare-gui/data/images/extension_48.png
-       retroshare-gui/data/images/hide_toolbox_frame.png
        retroshare-gui/data/images/junk.png
        retroshare-gui/data/images/junk_off.png
        retroshare-gui/data/images/junk_on.png
@@ -1000,7 +989,6 @@ Files: plugins/FeedReader/gui/images/Feed.png
        retroshare-gui/data/images/pause.png
        retroshare-gui/data/images/pin32.png
        retroshare-gui/data/images/resume.png
-       retroshare-gui/data/images/show_toolbox_frame.png
        retroshare-gui/data/images/start.png
        retroshare-gui/data/images/startall.png
        retroshare-gui/data/images/thumb-default-video.png
@@ -1235,3 +1223,34 @@ Files: retroshare-gui/data/images/network_map.png
 Copyright: 2017, Cyril Soler <csoler@users.sourceforge.net>
 License: AGPL-3.0-or-later
 Comment: drawn for RetroShare.
+
+Files: retroshare-gui/data/icons/GRouter128.png
+       retroshare-gui/data/icons/browsable_blue_128.png
+       retroshare-gui/data/icons/browsable_green_128.png
+       retroshare-gui/data/images/browsable_128_blue.png
+       retroshare-gui/data/images/browsable_128_green.png
+       retroshare-gui/data/images/filecomments.png
+       retroshare-gui/data/images/hide_toolbox_frame.png
+       retroshare-gui/data/images/show_toolbox_frame.png
+       retroshare-gui/src/gui/PhotoShare/images/album_subscribe.png
+Copyright: 2026, Retroshare Team <contact@retroshare.cc>
+License: AGPL-3.0-or-later
+Comment: drawn for RetroShare.
+
+Files: retroshare-gui/data/icons/biohazard_red.png
+       retroshare-gui/data/icons/biohazard_yellow.png
+Copyright: 2026, Retroshare Team <contact@retroshare.cc>
+           Pictogrammers and contributors, Google LLC
+License: AGPL-3.0-or-later AND Apache-2.0
+Comment: drawn for RetroShare with shapes of Material Design Icons.
+
+Files: retroshare-gui/data/icons/channel.png
+Copyright: Freepik (www.flaticon.com)
+           Eleonor Wang (www.flaticon.com/authors/eleonor-wang)
+           defnax
+License: CC-BY-3.0
+Comment: the symbols are Flaticon icons by Freepik and Eleonor Wang, credited
+ "licensed by CC 3.0 BY" in gui/help/licence.html when they were added
+ (6682a7a49, 5241a7d4c, 2016); circles (45198121f, 2016) belongs to the same
+ set, and circles-gray and forums-newpost/nopost/red (2018-19) are recolours.
+ The coloured discs are defnax's own work (RetroShare#3342).
