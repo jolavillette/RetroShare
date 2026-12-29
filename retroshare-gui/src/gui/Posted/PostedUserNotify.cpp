@@ -26,6 +26,7 @@
 PostedUserNotify::PostedUserNotify(RsGxsIfaceHelper *ifaceImpl, const GxsStatisticsProvider *g, QObject *parent) :
     GxsUserNotify(ifaceImpl, g, parent)
 {
+	mCountUnreadMsgs = true;
 }
 
 bool PostedUserNotify::hasSetting(QString *name, QString *group)

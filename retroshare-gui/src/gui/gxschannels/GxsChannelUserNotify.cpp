@@ -26,6 +26,7 @@
 GxsChannelUserNotify::GxsChannelUserNotify(RsGxsIfaceHelper *ifaceImpl, const GxsStatisticsProvider *g, QObject *parent) :
     GxsUserNotify(ifaceImpl, g, parent)
 {
+	mCountUnreadMsgs = true;
 }
 
 bool GxsChannelUserNotify::hasSetting(QString *name, QString *group)

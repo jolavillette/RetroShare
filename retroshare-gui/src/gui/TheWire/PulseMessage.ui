@@ -64,7 +64,6 @@
     <widget class="QTextBrowser" name="textBrowser">
      <property name="font">
       <font>
-       <family>MS Sans Serif</family>
        <pointsize>11</pointsize>
       </font>
      </property>

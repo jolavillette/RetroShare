@@ -53,6 +53,8 @@ GxsForumsDialog::GxsForumsDialog(QWidget *parent) :
     connect(mUpdateTimer, SIGNAL(timeout()), this, SLOT(timerUpdate()));
 
     addGxsSyncNowButton(this);
+
+    startServiceCounts();
 }
 
 void GxsForumsDialog::handleEvent_main_thread(std::shared_ptr<const RsEvent> event)
@@ -66,10 +68,8 @@ void GxsForumsDialog::handleEvent_main_thread(std::shared_ptr<const RsEvent> eve
 
         switch(e->mForumEventCode)
         {
-		case RsForumEventCode::NEW_MESSAGE:
-		case RsForumEventCode::UPDATED_MESSAGE:        // [[fallthrough]];
-		case RsForumEventCode::READ_STATUS_CHANGED:
-			updateGroupStatisticsReal(e->mForumGroupId); // update the list immediately
+		case RsForumEventCode::COUNTS_CHANGED:
+			updateServiceCounts();
             break;
 
         case RsForumEventCode::NEW_FORUM:           // [[fallthrough]];
@@ -80,18 +80,8 @@ void GxsForumsDialog::handleEvent_main_thread(std::shared_ptr<const RsEvent> eve
             break;
 
         case RsForumEventCode::STATISTICS_CHANGED:
-            // This event means a *peer* reported new statistics for a forum (how
-            // many messages it holds, how many suppliers). It says nothing about
-            // our own database, so the local message and unread counts cannot
-            // have changed and there is nothing to recompute here. The group
-            // summary refresh below already picks up the network side.
-            //
-            // Recomputing them anyway was ruinous: during a sync the node gets
-            // one such event per known forum, and each one rebuilt that forum's
-            // whole post hierarchy in its own detached thread. Measured on a node
-            // knowing ~1300 forums: 839 statistics jobs finishing in the same
-            // second and 104 requests dying on the 5 s waitToken cap, which is
-            // why the unread counters took forever to show up at startup.
+            // A peer reported new statistics for a forum (how many messages it holds, how many suppliers). The
+            // local counts have not changed.
             if(!mUpdateTimer->isActive()) mUpdateTimer->start(1000);
             break;
 
@@ -119,23 +109,9 @@ bool GxsForumsDialog::getGroupData(std::list<RsGxsGenericGroupData*>& groupInfo)
     return true;
 }
 
-bool GxsForumsDialog::getGroupStatistics(const RsGxsGroupId& groupId,GxsGroupStatistic& stat)
+bool GxsForumsDialog::getForumsCounts(std::map<RsGxsGroupId,GxsGroupStatistic>& counts)
 {
-    RsGxsForumStatistics s;
-
-    if(!rsGxsForums->getForumStatistics(groupId,s))
-        return false;
-
-    stat.mGrpId = groupId;
-    stat.mNumMsgs = s.mNumberOfMessages;
-
-    stat.mTotalSizeOfMsgs = 0;	// hopefuly unused. Required the loading of the full channel data, so not very convenient.
-    stat.mNumThreadMsgsNew = s.mNumberOfNewMessages;
-    stat.mNumThreadMsgsUnread = s.mNumberOfUnreadMessages;
-    stat.mNumChildMsgsNew = 0;
-    stat.mNumChildMsgsUnread = 0;
-
-    return true;
+    return rsGxsForums->getForumsCounts(counts);
 }
 
 QString GxsForumsDialog::getHelpString() const
