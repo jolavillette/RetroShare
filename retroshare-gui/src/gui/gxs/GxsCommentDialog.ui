@@ -118,7 +118,7 @@
        </property>
        <item>
         <property name="text">
-         <string>Hot</string>
+         <string>Popular now</string>
         </property>
         <property name="icon">
          <iconset resource="../icons.qrc">

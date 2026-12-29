@@ -98,7 +98,7 @@
               <item>
                <widget class="QCheckBox" name="shrinkChatTextEdit">
                 <property name="toolTip">
-                 <string>When focus on text browser after showing chat room</string>
+                 <string>In chat rooms, makes the input field smaller while you read older messages. It gets its size back when you type.</string>
                 </property>
                 <property name="text">
                  <string>Shrink text edit field when not needed</string>
@@ -129,7 +129,7 @@
               <item>
                <widget class="QCheckBox" name="cbSearch_ShowBar">
                 <property name="text">
-                 <string>Show Bar by default</string>
+                 <string>Show the search bar by default</string>
                 </property>
                </widget>
               </item>
@@ -138,7 +138,7 @@
                 <item>
                  <widget class="QLabel" name="lSearch_CharToStart">
                   <property name="text">
-                   <string>Threshold for automatic search</string>
+                   <string>Start searching after this number of characters</string>
                   </property>
                  </widget>
                 </item>
@@ -188,7 +188,7 @@
               <item>
                <widget class="QCheckBox" name="cbSearch_WithoutLimit">
                 <property name="text">
-                 <string>Color All Text Found</string>
+                 <string>Highlight every match (slower)</string>
                 </property>
                </widget>
               </item>
@@ -197,7 +197,7 @@
                 <item>
                  <widget class="QLabel" name="lSearch_MaxLimitColor">
                   <property name="text">
-                   <string>Maximum count for coloring matching text</string>
+                   <string>Otherwise, highlight at most this many matches</string>
                   </property>
                  </widget>
                 </item>
@@ -420,7 +420,7 @@
              <item>
               <widget class="QLabel" name="info_Label_SystemSize">
                <property name="text">
-                <string>If your system is set up correctly, this next square should measure 1 cm.</string>
+                <string>If the screen resolution is set correctly, this square measures 1 cm:</string>
                </property>
                <property name="wordWrap">
                 <bool>true</bool>
@@ -456,7 +456,7 @@
              <item>
               <widget class="QLabel" name="info_Label_SystemFontSize">
                <property name="text">
-                <string>This next square is scaled accordingly to your system font size.</string>
+                <string>This square grows with the font size of your system:</string>
                </property>
                <property name="wordWrap">
                 <bool>true</bool>
@@ -529,10 +529,10 @@
          <item>
           <widget class="QCheckBox" name="chatLobbies_TextCaseSensitive">
            <property name="toolTip">
-            <string>Checked, if the identity and the text above occurrences must be in the same case to trigger count.</string>
+            <string>Count your name and the texts below only when upper and lower case match. Unchecked: &quot;Bob&quot; also matches &quot;bob&quot;.</string>
            </property>
            <property name="text">
-            <string>Case sensitive search</string>
+            <string>Match case when counting</string>
            </property>
           </widget>
          </item>

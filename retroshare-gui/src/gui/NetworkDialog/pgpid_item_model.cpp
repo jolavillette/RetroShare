@@ -51,16 +51,16 @@ QVariant pgpid_item_model::headerData(int section, Qt::Orientation orientation, 
                 return QString(tr("Name of the profile"));
                 break;
             case PGP_ITEM_MODEL_COLUMN_I_AUTH_PEER:
-                return QString(tr("This column indicates the trust level you indicated and whether you signed the profile PGP key"));
+                return QString(tr("The trust level you gave, and whether you signed this key"));
                 break;
             case PGP_ITEM_MODEL_COLUMN_PEER_AUTH_ME:
-                return QString(tr("Did that peer sign your own profile PGP key"));
+                return QString(tr("Whether this person signed your key"));
                 break;
             case PGP_ITEM_MODEL_COLUMN_PEERID:
-                return QString(tr("PGP Key Id of that profile"));
+                return QString(tr("ID of the key of this profile"));
                 break;
             case PGP_ITEM_MODEL_COLUMN_LAST_USED:
-                return QString(tr("Last time this key was used (received time, or to check connection)"));
+                return QString(tr("Last time this key was received or used for a connection"));
                 break;
             }
         }
@@ -200,7 +200,7 @@ QVariant pgpid_item_model::data(const QModelIndex &index, int role) const
             {
                 switch(detail.trustLvl)
                 {
-                    case RS_TRUST_LVL_MARGINAL: return tr("Marginally trusted peer") ; break;
+                    case RS_TRUST_LVL_MARGINAL: return tr("Partially trusted") ; break;
                     case RS_TRUST_LVL_FULL:
                     case RS_TRUST_LVL_ULTIMATE: return tr("Fully trusted peer") ; break ;
                     case RS_TRUST_LVL_UNKNOWN:

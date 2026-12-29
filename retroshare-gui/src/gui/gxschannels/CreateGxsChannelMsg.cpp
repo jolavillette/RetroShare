@@ -236,12 +236,12 @@ void CreateGxsChannelMsg::pasteLink()
 #ifdef TO_REMOVE
 	if(!not_have.empty())
 	{
-		QString msg = tr("You are about to add files you're not actually sharing. Do you still want this to happen?")+"<br><br>" ;
+		QString msg = tr("Your node does not share these files: nobody will be able to download them from you. Add them anyway?")+"<br><br>" ;
 
 		for(QList<RetroShareLink>::const_iterator it(not_have.begin());it!=not_have.end();++it)
 			msg += (*it).toString() + "<br>" ;
 
-		if(QMessageBox::YesToAll == QMessageBox::question(NULL,tr("About to post un-owned files to a channel."),msg,QMessageBox::YesToAll | QMessageBox::No))
+		if(QMessageBox::YesToAll == QMessageBox::question(NULL,tr("Files you do not share"),msg,QMessageBox::YesToAll | QMessageBox::No))
 			for(QList<RetroShareLink>::const_iterator it(not_have.begin());it!=not_have.end();++it)
 				addAttachment(RsFileHash((*it).hash().toStdString()), (*it).name().toUtf8().constData(), (*it).size(), false, RsPeerId()) ;
 	}
@@ -557,7 +557,7 @@ bool CreateGxsChannelMsg::addAttachment(const std::string &path)
 	for(it= mAttachments.begin(); it != mAttachments.end(); ++it){
 
 		if((*it)->FilePath() == path){
-            QMessageBox::warning(this, tr("RetroShare"), tr("This file already in this post:")+"<br/>"+QString::fromStdString(path), QMessageBox::Ok, QMessageBox::Ok);
+            QMessageBox::warning(this, tr("RetroShare"), tr("This file is already in the post:")+"<br/>"+QString::fromStdString(path), QMessageBox::Ok, QMessageBox::Ok);
 
             return false;
 		}
@@ -825,8 +825,8 @@ void CreateGxsChannelMsg::confirmAndSendMessage(const std::string &subject, cons
         for(auto& file: missing_files)
             filesstr += "<br/>" /*+QString::fromStdString(file.mHash.toStdString()) + " "*/ + QString::fromStdString(file.mName) ;
 
-        if(QMessageBox::Cancel == QMessageBox::warning(nullptr,tr("Post refers to non shared files"),
-                                tr("This post contains files that you are currently not sharing. Do you still want to post?")+filesstr,QMessageBox::Ok,QMessageBox::Cancel))
+        if(QMessageBox::Cancel == QMessageBox::warning(nullptr,tr("Files you do not share"),
+                                tr("Your node does not share these files of the post: nobody will be able to download them from you. Post anyway?")+filesstr,QMessageBox::Ok,QMessageBox::Cancel))
             return;
     }
     if(!files_only_extra.empty())
@@ -837,7 +837,7 @@ void CreateGxsChannelMsg::confirmAndSendMessage(const std::string &subject, cons
             filesstr += "<br/>" /*+QString::fromStdString(file.mHash.toStdString()) + " "*/ + QString::fromStdString(file.mName) ;
 
         QMessageBox::information(nullptr,
-                                tr("Post refers to temporary shared files"),
+                                tr("Files shared for 30 days only"),
                                 tr("The following files will only be shared for 30 days. Think about adding them to a shared directory.")
                                                            +filesstr);
     }

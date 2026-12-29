@@ -625,7 +625,7 @@ QVariant RsGxsForumModel::toolTipRole(const ForumModelPostEntry& fmpe,int column
 		{
 		case 3: return QVariant(tr("Information for this identity is currently missing.")) ;
 		case 2: return QVariant(tr("You have banned this ID. The message will not be\ndisplayed nor forwarded to your friends.")) ;
-		case 1: return QVariant(tr("You have not set an opinion for this person,\n and your friends do not vote positively: Spam regulation \nprevents the message to be forwarded to your friends.")) ;
+		case 1: return QVariant(tr("This message is not passed on to your friends: this forum requires a positive\nreputation for this kind of author, and neither you nor your friends gave one.")) ;
 		case 0: return QVariant(tr("Message will be forwarded to your friends.")) ;
 		default:
 			return QVariant("[ERROR: missing reputation level information - contact the developers]");
@@ -725,7 +725,7 @@ QVariant RsGxsForumModel::displayRole(const ForumModelPostEntry& fmpe,int col) c
 	switch(col)
 	{
 		case COLUMN_THREAD_TITLE:  if(fmpe.mPostFlags & ForumModelPostEntry::FLAG_POST_IS_REDACTED)
-									return QVariant(tr("[ ... Redacted message ... ]"));
+									return QVariant(tr("[Message hidden: its author is banned]"));
 //                                else if(fmpe.mPostFlags & ForumModelPostEntry::FLAG_POST_IS_PINNED)
 //                                    return QVariant( QString("<img src=\":/icons/pinned_64.png\" height=%1/>").arg(QFontMetricsF(mFont).height())
 //                                                     + QString::fromUtf8(fmpe.mTitle.c_str()));
