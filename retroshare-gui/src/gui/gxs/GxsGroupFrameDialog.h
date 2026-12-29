@@ -228,6 +228,15 @@ protected:
     typedef bool (*GroupStatisticsLoader)(const RsGxsGroupId& groupId, GxsGroupStatistic& stat);
     virtual GroupStatisticsLoader groupStatisticsLoader() const = 0;
 
+    // A subclass whose service keeps the counts of its groups gives them here, and calls startServiceCounts() in its
+    // constructor, then updateServiceCounts() each time the service says that they have changed. The page then only
+    // shows them, and counts nothing. The function returns at once, false when the counts are not known yet: the
+    // counts of the last exit are shown until then.
+    typedef bool (*ServiceCountsLoader)(std::map<RsGxsGroupId,GxsGroupStatistic>& counts);
+    virtual ServiceCountsLoader serviceCountsLoader() const { return nullptr; }
+    void startServiceCounts();
+    void updateServiceCounts();
+
     QString mSettingsName;
     RsGxsIfaceHelper *mInterface;
     bool mDistSyncAllowed;
@@ -237,6 +246,8 @@ protected:
     // getServiceStatistics() is called at every refresh, and each write to the settings ends in a save of
     // the whole file on the GUI thread.
     void saveServiceStatistics();
+    bool mServiceKeepsCounts = false;	// startServiceCounts() was called
+    bool mServiceCountsKnown = false;	// mCachedGroupStats comes from the service, not from the last exit
 
     mutable GxsServiceStatistic mServiceStatsToSave;
     mutable bool mServiceStatsSavePending;

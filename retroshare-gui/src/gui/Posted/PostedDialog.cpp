@@ -57,6 +57,8 @@ PostedDialog::PostedDialog(QWidget *parent):
     connect(mUpdateTimer, SIGNAL(timeout()), this, SLOT(timerUpdate()));
 
     addGxsSyncNowButton(this);
+
+    startServiceCounts();
 }
 
 void PostedDialog::handleEvent_main_thread(std::shared_ptr<const RsEvent> event)
@@ -68,11 +70,8 @@ void PostedDialog::handleEvent_main_thread(std::shared_ptr<const RsEvent> event)
 
 		switch(e->mPostedEventCode)
 		{
-		case RsPostedEventCode::NEW_MESSAGE:
-		case RsPostedEventCode::UPDATED_MESSAGE:        // [[fallthrough]];
-		case RsPostedEventCode::NEW_COMMENT:            // [[fallthrough]];
-		case RsPostedEventCode::READ_STATUS_CHANGED:   // [[fallthrough]];
-			updateGroupStatisticsReal(e->mPostedGroupId); // update the list immediately
+		case RsPostedEventCode::COUNTS_CHANGED:
+			updateServiceCounts();
             break;
 
 		case RsPostedEventCode::NEW_POSTED_GROUP:       // [[fallthrough]];
@@ -83,7 +82,6 @@ void PostedDialog::handleEvent_main_thread(std::shared_ptr<const RsEvent> event)
 
         case RsPostedEventCode::STATISTICS_CHANGED:
             if(!mUpdateTimer->isActive()) mUpdateTimer->start(200);
-            updateGroupStatistics(e->mPostedGroupId);
             break;
 
 		default: break;
@@ -192,6 +190,11 @@ bool PostedDialog::getGroupData(std::list<RsGxsGenericGroupData*>& groupInfo)
 bool PostedDialog::getGroupStatistics(const RsGxsGroupId& groupId,GxsGroupStatistic& stat)
 {
     return rsPosted->getBoardStatistics(groupId,stat);
+}
+
+bool PostedDialog::getBoardsCounts(std::map<RsGxsGroupId,GxsGroupStatistic>& counts)
+{
+    return rsPosted->getBoardsCounts(counts);
 }
 
 GxsGroupDialog *PostedDialog::createNewGroupDialog()

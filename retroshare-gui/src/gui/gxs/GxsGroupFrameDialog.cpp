@@ -201,6 +201,17 @@ GxsGroupFrameDialog::~GxsGroupFrameDialog()
 	if(mServiceStatsSavePending)
 		saveServiceStatistics();
 
+	if(mServiceCountsKnown)
+	{
+		QStringList counts;
+
+		for(const auto& it: mCachedGroupStats)
+			counts.append(QString("%1:%2:%3:%4").arg(QString::fromStdString(it.first.toStdString()))
+			              .arg(it.second.mNumMsgs).arg(it.second.mNumThreadMsgsUnread).arg(it.second.mNumChildMsgsUnread));
+
+		Settings->setValueToGroup(mSettingsName, "GroupCounts", counts);
+	}
+
 	delete(ui);
 }
 
@@ -1510,7 +1521,7 @@ void GxsGroupFrameDialog::groupSummaryJobEnded(bool collected)
 
 void GxsGroupFrameDialog::getServiceStatistics(GxsServiceStatistic& stats) const
 {
-    if(!mCachedGroupStats.empty())
+    if(!mCachedGroupStats.empty() || mServiceCountsKnown)
     {
         stats = GxsServiceStatistic(); // clears everything
 
@@ -1551,6 +1562,48 @@ void GxsGroupFrameDialog::getServiceStatistics(GxsServiceStatistic& stats) const
 
         Settings->endGroup();
     }
+}
+
+void GxsGroupFrameDialog::startServiceCounts()
+{
+    mServiceKeepsCounts = true;
+
+    for(const QString& entry: Settings->valueFromGroup(mSettingsName, "GroupCounts").toStringList())
+    {
+        const QStringList fields = entry.split(':');
+
+        if(fields.size() != 4)
+            continue;
+
+        const RsGxsGroupId groupId(fields[0].toStdString());
+
+        if(groupId.isNull())
+            continue;
+
+        GxsGroupStatistic& stat(mCachedGroupStats[groupId]);
+        stat.mGrpId = groupId;
+        stat.mNumMsgs = fields[1].toUInt();
+        stat.mNumThreadMsgsUnread = fields[2].toUInt();
+        stat.mNumChildMsgsUnread = fields[3].toUInt();
+    }
+
+    // Asks the service to keep the counts. Not from here: the subclass is still being constructed.
+    QTimer::singleShot(0, this, [this]() { updateServiceCounts(); });
+}
+
+void GxsGroupFrameDialog::updateServiceCounts()
+{
+    const ServiceCountsLoader loader = serviceCountsLoader();
+    std::map<RsGxsGroupId,GxsGroupStatistic> counts;
+
+    if(!loader || !loader(counts))
+        return;
+
+    mCachedGroupStats.swap(counts);
+    mServiceCountsKnown = true;
+
+    restoreCachedGroupCounts();
+    getUserNotify()->updateIcon();
 }
 
 void GxsGroupFrameDialog::saveServiceStatistics()
@@ -1609,6 +1662,9 @@ void GxsGroupFrameDialog::distantRequestGroupData()
 
 void GxsGroupFrameDialog::updateGroupStatistics(const RsGxsGroupId &groupId)
 {
+    if(mServiceKeepsCounts)
+        return;
+
     mGroupStatisticsToUpdate.insert(groupId);
     mShouldUpdateGroupStatistics = true;
     schedulePendingCounts();
@@ -1616,6 +1672,9 @@ void GxsGroupFrameDialog::updateGroupStatistics(const RsGxsGroupId &groupId)
 
 void GxsGroupFrameDialog::updateGroupStatisticsReal(const RsGxsGroupId &groupId)
 {
+    if(mServiceKeepsCounts)
+        return;
+
     /* The events that ask for this come one per new post or read status
      * change, thousands of them while groups sync. The groups they name are
      * gathered and one job at a time computes their statistics, in one thread;

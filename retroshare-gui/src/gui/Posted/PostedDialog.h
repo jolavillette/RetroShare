@@ -54,6 +54,8 @@ protected:
 	GroupListLoader groupListLoader() const override { return &getGroupData; }
 	static bool getGroupStatistics(const RsGxsGroupId& groupId,GxsGroupStatistic& stat);
 	GroupStatisticsLoader groupStatisticsLoader() const override { return &getGroupStatistics; }
+	static bool getBoardsCounts(std::map<RsGxsGroupId,GxsGroupStatistic>& counts);
+	ServiceCountsLoader serviceCountsLoader() const override { return &getBoardsCounts; }
 
 private:
 	/* GxsGroupFrameDialog */
