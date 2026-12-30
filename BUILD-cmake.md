@@ -79,7 +79,7 @@ NSIS and 7-Zip are only needed for the installer and the portable archives.
 git clone -b bleeding-edge https://github.com/jolavillette/RetroShare.git
 cd RetroShare
 git submodule update --init libretroshare retroshare-webui supportlibs/openpgpsdk supportlibs/rapidjson
-git clone -b feature/retroshare-cmake-targets https://github.com/jolavillette/RetroChess.git plugins/RetroChess
+git clone -b bleeding-edge https://github.com/jolavillette/RetroChess.git plugins/RetroChess
 ```
 
 Never add `--remote` to `git submodule update`: it would move libretroshare
