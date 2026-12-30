@@ -36,7 +36,7 @@ endif()
 project(retroshare-service
 	# the version of the RetroShare repository this program is part of,
 	# like retroshare-gui
-	VERSION 0.6.7.3
+	VERSION 0.6.7.4
 	LANGUAGES CXX
 )
 
@@ -154,12 +154,21 @@ else()
 		string(STRIP "${PROJECT_VERSION_FULL}" PROJECT_VERSION_FULL)
 	else()
 		include(GetGitRevisionDescription)
-		git_describe_working_tree(PROJECT_VERSION_FULL --dirty --match "v*.*.*")
+		git_describe_working_tree(PROJECT_VERSION_FULL --tags --dirty --match "v*.*.*")
 	endif()
 	# no test for ${PROJECT_SOURCE_DIR}/.git: this directory is inside the
 	# RetroShare repository, whose tags git describe reads from here
 	if(PROJECT_VERSION_FULL)
 		string(SUBSTRING ${PROJECT_VERSION_FULL} 1 -1 PROJECT_VERSION_FULL)
+		# The version is the one of the tag: the one declared at the top is for a
+		# source tree without git.
+		if(PROJECT_VERSION_FULL MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)(\\.([0-9]+))?(-|$)")
+			set(PROJECT_VERSION_MAJOR "${CMAKE_MATCH_1}")
+			set(PROJECT_VERSION_MINOR "${CMAKE_MATCH_2}")
+			set(PROJECT_VERSION_PATCH "${CMAKE_MATCH_3}")
+			set(PROJECT_VERSION_TWEAK "${CMAKE_MATCH_5}")
+			set(PROJECT_VERSION "${CMAKE_MATCH_1}.${CMAKE_MATCH_2}.${CMAKE_MATCH_3}${CMAKE_MATCH_4}")
+		endif()
 		string(FIND ${PROJECT_VERSION_FULL}- ${PROJECT_VERSION}- pos)
 		if(NOT pos EQUAL 0)
 			message(WARNING "${PROJECT_NAME_PRETTY} version mismatch!"
