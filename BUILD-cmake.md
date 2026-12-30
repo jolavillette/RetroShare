@@ -196,14 +196,14 @@ in `Build/` makes a plain `.zip` of the same programs instead.
 ## Android and iOS
 
 The mobile app is
-[jolavillette/retroshare-mobile](https://github.com/jolavillette/retroshare-mobile/tree/combo),
+[jolavillette/retroshare-mobile](https://github.com/jolavillette/retroshare-mobile/tree/bleeding-edge),
 branch `combo`. It runs the libretroshare of `bleeding-edge` inside the app. Its
 README has every command, from the dependencies to the installed app:
 
-- [Android](https://github.com/jolavillette/retroshare-mobile/blob/combo/README.md#android):
+- [Android](https://github.com/jolavillette/retroshare-mobile/blob/bleeding-edge/README.md#android):
   libretroshare as an Android archive (AAR), then the APK with Flutter. On Linux,
   or WSL 2 on Windows; arm64 phones, Android 9 or later.
-- [iOS](https://github.com/jolavillette/retroshare-mobile/blob/combo/README.md#ios):
+- [iOS](https://github.com/jolavillette/retroshare-mobile/blob/bleeding-edge/README.md#ios):
   libretroshare as a static library (`misc/iOS/build-ios-core.sh`), then the app
   with Flutter. On a Mac with Apple silicon and Xcode; it runs in the iOS
   simulator, there is no iPhone build yet.
