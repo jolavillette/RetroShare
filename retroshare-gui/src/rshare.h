@@ -85,6 +85,8 @@ public:
   static QString libretroshareVersion();
   /** Day of the build as YYYYMMDD */
   static QString buildDate();
+  /** When the version was compiled in, clock of the build machine */
+  static QDateTime buildTime();
   /** The three lines that name a build: "RetroShare Build <day>",
    * "UI <version>" and "libretroshare <version>" */
   static QStringList buildDescription();
