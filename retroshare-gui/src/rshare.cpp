@@ -521,6 +521,11 @@ QString RsApplication::buildDate()
 	return date.toString("yyyyMMdd");
 }
 
+QDateTime RsApplication::buildTime()
+{
+	return QLocale::c().toDateTime(QString(__DATE__ " " __TIME__).simplified(), "MMM d yyyy hh:mm:ss");
+}
+
 QStringList RsApplication::buildDescription()
 {
 	return { tr("RetroShare Build %1").arg(buildDate()),

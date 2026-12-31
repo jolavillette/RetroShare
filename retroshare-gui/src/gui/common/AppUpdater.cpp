@@ -332,24 +332,6 @@ static QMap<QString, QString> postHeader(const QString& message)
 	return header;
 }
 
-/* Whether version a ("<commits>-g<commit> lib <commits>-g<commit>") counts
- * more commits than b: the application's first, then the library's. An
- * unreadable version is not newer. */
-static bool countsAbove(const QString& a, const QString& b)
-{
-	static const QRegularExpression version("^(\\d+)-g\\w+ lib (\\d+)-g\\w+$");
-	const QRegularExpressionMatch ma = version.match(a);
-	const QRegularExpressionMatch mb = version.match(b);
-	if(!ma.hasMatch())
-		return false;
-	if(!mb.hasMatch())
-		return true;
-	const qulonglong appA = ma.captured(1).toULongLong(), appB = mb.captured(1).toULongLong();
-	if(appA != appB)
-		return appA > appB;
-	return ma.captured(2).toULongLong() > mb.captured(2).toULongLong();
-}
-
 static QString packageSuffix(const QString& kind)
 {
 	if(kind == "appimage") return ".appimage";
@@ -419,6 +401,7 @@ void AppUpdater::check()
 					QVariantMap post;
 					post["text"] = QString::fromUtf8(p.mMsg.c_str());
 					post["files"] = files;
+					post["published"] = (qlonglong)p.mMeta.mPublishTs;
 					posts << post;
 				}
 			}
@@ -442,7 +425,7 @@ void AppUpdater::checked(bool channelKnown, const QList<QVariantMap>& posts)
 		return;
 	}
 
-	struct Package { QString version, name, hash, md5; quint64 size; };
+	struct Package { QString version, name, hash, md5; quint64 size; qint64 published; };
 	QList<Package> mine; // newest post first
 
 	const QString suffix = packageSuffix(packageKind());
@@ -460,7 +443,7 @@ void AppUpdater::checked(bool channelKnown, const QList<QVariantMap>& posts)
 				continue;
 			mine << Package { header.value("version"), file["name"].toString(),
 			                  file["hash"].toString(), header.value("md5").toLower(),
-			                  file["size"].toULongLong() };
+			                  file["size"].toULongLong(), post["published"].toLongLong() };
 			break;
 		}
 	}
@@ -474,7 +457,9 @@ void AppUpdater::checked(bool channelKnown, const QList<QVariantMap>& posts)
 
 	// The newest one is an update unless it is this very version. When this
 	// version is in the channel, what was posted after it is newer; when it is
-	// not (a build made elsewhere), the commit counts decide.
+	// not (a build not posted, or posted long ago), a package posted after this
+	// program was built is newer. The commit counts say nothing: they can
+	// start again from a small number.
 	const Package& newest = mine.first();
 	bool newer;
 	if(newest.version == own)
@@ -482,7 +467,7 @@ void AppUpdater::checked(bool channelKnown, const QList<QVariantMap>& posts)
 	else if(std::any_of(mine.begin(), mine.end(), [&own](const Package& p) { return p.version == own; }))
 		newer = true;
 	else
-		newer = countsAbove(newest.version, own);
+		newer = newest.published > RsApplication::buildTime().toSecsSinceEpoch();
 
 	if(!newer)
 	{
