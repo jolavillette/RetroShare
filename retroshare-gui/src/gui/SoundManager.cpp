@@ -21,7 +21,9 @@
 #include <QApplication>
 #include <QFile>
 #include <QProcess>
+#include <QThread>
 #include <QDir>
+#include <atomic>
 
 #if QT_VERSION >= QT_VERSION_CHECK (6, 0, 0)
 #include <QAudioDevice>
@@ -48,6 +50,7 @@
 #include "settings/rsharesettings.h"
 #include "retroshare/rsinit.h"
 #include <retroshare/rsplugin.h>
+#include "util/rsdebug.h"
 
 #define GROUP_MAIN      "Sound"
 #define GROUP_ENABLE    "Enable"
@@ -101,9 +104,53 @@ void SoundManager::create()
 	}
 }
 
+#ifdef SOUND_ON_OWN_THREAD
+/* Plays the sounds on the sound thread. It does not use the SoundManager, which
+ * may be deleted while this thread still waits for the sound server. */
+class SoundPlayer : public QObject
+{
+public:
+	void play(const QString &filename)
+	{
+		// One sound waits at most: none pile up while the sound server does not answer
+		if (mPending.exchange(true))
+			return;
+
+		QMetaObject::invokeMethod(this, [this, filename]() {
+			if (QMediaDevices::audioOutputs().isEmpty()) {
+				SoundManager::playExternal(filename);
+			} else {
+				if (!mSoundEffect)
+					mSoundEffect = new QSoundEffect(this);
+				mSoundEffect->setSource(QUrl::fromLocalFile(filename));
+				mSoundEffect->play();
+			}
+			mPending = false;
+		}, Qt::QueuedConnection);
+	}
+
+private:
+	QSoundEffect *mSoundEffect = nullptr; // made and used on the sound thread only
+	std::atomic<bool> mPending{false};
+};
+#endif
+
 SoundManager::SoundManager() : QObject()
 {
-#if QT_VERSION >= QT_VERSION_CHECK (6, 0, 0)
+#ifdef SOUND_ON_OWN_THREAD
+	/* Qt Multimedia waits without a time limit for the answers of the sound
+	 * server, also from a timer of its own that connects again after the server
+	 * went away. A sound server that does not answer would freeze the window for
+	 * good. That timer runs on the thread that uses Qt Multimedia first: here,
+	 * and only here, everything is done on a thread of the sound manager.
+	 * Linux only: on macOS the audio engine has to start on the GUI thread. */
+	mSoundThread = new QThread;
+	mSoundThread->setObjectName("RS sound");
+	mSoundPlayer = new SoundPlayer;
+	mSoundPlayer->moveToThread(mSoundThread);
+	connect(mSoundThread, &QThread::finished, mSoundPlayer, &QObject::deleteLater);
+	mSoundThread->start();
+#elif QT_VERSION >= QT_VERSION_CHECK (6, 0, 0)
 	mSoundEffectRelease.setSingleShot(true);
 	mSoundEffectRelease.setInterval(10 * 1000);
 	connect(&mSoundEffectRelease, &QTimer::timeout, this, &SoundManager::releaseIdleSoundEffect);
@@ -117,7 +164,21 @@ SoundManager::SoundManager() : QObject()
 #endif
 }
 
-#if QT_VERSION >= QT_VERSION_CHECK (6, 0, 0)
+SoundManager::~SoundManager()
+{
+#ifdef SOUND_ON_OWN_THREAD
+	mSoundThread->quit();
+	if (mSoundThread->wait(2000)) {
+		delete mSoundThread;
+	} else {
+		/* Still waiting for the sound server. A running QThread must not be
+		 * deleted: leave it to the end of the process. */
+		RsWarn() << "SoundManager: the sound server does not answer, sound thread left running";
+	}
+#endif
+}
+
+#if QT_VERSION >= QT_VERSION_CHECK (6, 0, 0) && !defined(SOUND_ON_OWN_THREAD)
 /* The sound effect exists only while sounds play, and for ten seconds after the last one. A QSoundEffect
  * follows the default audio output: at each change notification of the audio devices it lists the outputs
  * again, on the GUI thread. Windows notifies a change for any property of any audio device, which remote
@@ -353,6 +414,11 @@ void SoundManager::playFile(const QString &filename)
 	ChatTiming timing("sound file", -1);
 	QString playFilename = realFilename(filename);
 	timing.lap("real name");
+
+#ifdef SOUND_ON_OWN_THREAD
+	if (soundManager)
+		soundManager->mSoundPlayer->play(playFilename);
+#else
         bool played = false ;
 
 #if QT_VERSION >= QT_VERSION_CHECK (6, 0, 0)
@@ -390,29 +456,21 @@ void SoundManager::playFile(const QString &filename)
         }
 
         if(!played)	// let's go for the hard core stuff
-    {
-        // #ifdef QMEDIAPLAYER
-        //         static QMediaPlayer *qmplayer;
-        //         if (qmplayer == NULL) {
-        //             qmplayer = new QMediaPlayer();
-        //             qmplayer->setMedia(QMediaContent(QUrl::fromLocalFile(playFilename)));
-        //         }
-        //         std::cerr << "Play QMediaPlayer" << std::endl;
-        //         qmplayer->play();
-        //         return;
-        // #endif
-
-#ifdef Q_OS_LINUX
-        QString player_cmd = soundDetectPlayer();
-        QStringList args = player_cmd.split(' ');
-        args += filename;
-        QString prog = args.takeFirst();
-        //std::cerr << "Play " << prog.toStdString() << std::endl;
-        QProcess::startDetached(prog, args);
+            playExternal(playFilename);
 #endif
-    }
 }
 
+void SoundManager::playExternal(const QString &filename)
+{
+#ifdef Q_OS_LINUX
+	QStringList args = soundDetectPlayer().split(' ');
+	args += filename;
+	QString prog = args.takeFirst();
+	QProcess::startDetached(prog, args);
+#else
+	Q_UNUSED(filename);
+#endif
+}
 
 #ifdef Q_OS_LINUX
 /** Detect default player helper on unix like systems
