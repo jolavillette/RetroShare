@@ -768,11 +768,11 @@ bool AppUpdater::launchInstaller(QString& error)
 		return true;
 	}
 	// A portable copy: once this process is gone, the package is unpacked
-	// aside, the program's files are copied into .update-old (the profile,
-	// Data, the runtime logs, log, and the portable mark are not touched,
-	// but for the package's plugins in Data\extensions6, the only folder a
-	// portable copy loads them from), the new files written over them, the
-	// old ones they do not replace removed, and the new version started.
+	// aside, the files it replaces are copied into .update-old, its files are
+	// written over them, and the new version is started. Nothing else in the
+	// folder is touched: it can hold the user's own files. The package gives
+	// nothing to the profile (Data) but its plugins, in Data\extensions6, the
+	// only folder a portable copy loads them from.
 	// Any failure copies the previous files back from .update-old, which is
 	// removed only once all of them are back, and starts them again. A file
 	// in use is tried again for 12 s; before each start, a missing program,
@@ -801,8 +801,8 @@ function Fail($why) {
 $Dir = Split-Path -Parent $Exe
 $Name = Split-Path -Leaf $Exe
 $Backup = Join-Path $Dir '.update-old'
-# Never touched: the profile (Data), the runtime logs (log), the portable
-# mark and the copy of the previous version.
+# Never taken from a package: the profile (Data), the runtime logs (log), the
+# portable mark and the copy of the previous version.
 $Keep = @('Data', 'log', 'portable', '.update-old', 'rs-relaunch.cmd')
 # The program's files under $Root, as paths relative to it.
 function Files($Root) {
@@ -907,9 +907,7 @@ function Restore {
 	try {
 		$Old = @(Files $Backup) + @(PluginFiles $Backup)
 		if ($Old.Count -eq 0) { Say "$Backup holds no file: nothing put back"; return $false }
-		foreach ($f in @(Files $Dir) + $NewPlugins) {
-			if ($Old -notcontains $f) { DropItem (Join-Path $Dir $f) | Out-Null }
-		}
+		foreach ($f in $Added) { DropItem (Join-Path $Dir $f) | Out-Null }
 		$Left = @()
 		foreach ($f in $Old) {
 			$Copy = Join-Path $Backup $f
@@ -940,15 +938,17 @@ $Found = Get-ChildItem -LiteralPath $Temp -Recurse -Filter $Name | Select-Object
 if (-not $Found) { DropItem $Temp | Out-Null; Fail "the package has no $Name"; Launch $OldNeed $Backup | Out-Null; exit 1 }
 $New = $Found.DirectoryName
 $NewNeed = Needed $New
-$NewPlugins = @(PluginFiles $New)
-# The previous version is copied into .update-old, not moved: its files stay
-# in place until the new ones are written over them.
+$NewFiles = @(Files $New) + @(PluginFiles $New)
+$Replaced = @($NewFiles | Where-Object { Test-Path -LiteralPath (Join-Path $Dir $_) -PathType Leaf })
+$Added = @($NewFiles | Where-Object { $Replaced -notcontains $_ })
+# The files the package replaces are copied into .update-old, not moved: they
+# stay in place until the new ones are written over them.
 try {
 	if (Test-Path -LiteralPath $Backup) {
 		Say 'removing the .update-old of an earlier update'
 		if (-not (DropItem $Backup)) { throw 'cannot remove the .update-old of an earlier update' }
 	}
-	foreach ($f in @(Files $Dir) + @($NewPlugins | Where-Object { Test-Path -LiteralPath (Join-Path $Dir $_) -PathType Leaf })) {
+	foreach ($f in $Replaced) {
 		if (-not (PutFile (Join-Path $Dir $f) (Join-Path $Backup $f))) { throw "cannot copy $f" }
 	}
 } catch {
@@ -961,8 +961,7 @@ try {
 }
 Say "previous version copied into $Backup"
 try {
-	$NewFiles = @(Files $New)
-	foreach ($f in $NewFiles + $NewPlugins) {
+	foreach ($f in $NewFiles) {
 		if (-not (PutFile (Join-Path $New $f) (Join-Path $Dir $f))) { throw "cannot write $f" }
 	}
 } catch {
@@ -975,12 +974,6 @@ try {
 	exit 1
 }
 Say 'new version in place'
-# The files of the previous version that the new one does not have.
-try {
-	foreach ($f in @(Files $Dir)) {
-		if ($NewFiles -notcontains $f) { DropItem (Join-Path $Dir $f) | Out-Null }
-	}
-} catch { Say "cannot remove the files of the previous version ($_)" }
 $p = Launch $NewNeed $New
 DropItem $Temp | Out-Null
 for ($n = 0; $n -lt 300; $n++) {
