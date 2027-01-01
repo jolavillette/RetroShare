@@ -1170,7 +1170,14 @@ static QString defaultWebinterfaceFilesDirectory()
 
 QString RshareSettings::getWebinterfaceFilesDirectory()
 {
-	return valueFromGroup("Webinterface","directory",defaultWebinterfaceFilesDirectory()).toString();
+	const QString directory = valueFromGroup("Webinterface","directory").toString();
+
+	/* A stored directory without the web UI is ignored: it can be the folder of
+	 * an AppImage that ran earlier. */
+	if(directory.isEmpty() || !QDir(directory).exists("index.html"))
+		return defaultWebinterfaceFilesDirectory();
+
+	return directory;
 }
 
 void RshareSettings::setWebinterfaceFilesDirectory(const QString& s)
