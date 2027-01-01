@@ -331,8 +331,18 @@ void GxsCommentTreeWidget::customPopUpMenu(const QPoint& point)
 {
     QTreeWidgetItem *item = itemAt(point);
 
+	// The comments may be reloaded while the menu is open, which clears the current comment. The actions
+	// work on the comment the menu was opened on.
+	const RsGxsGroupId groupId = mGroupId;
+	const RsGxsMessageId threadId = mLatestMsgId;
+	const RsGxsMessageId commentId = mCurrentCommentMsgId;
+	const QString commentText = mCurrentCommentText;
+	const QString commentAuthor = mCurrentCommentAuthor;
+	const RsGxsId commentAuthorId = mCurrentCommentAuthorId;
+
 	QMenu contextMnu( this );
-	QAction* action = contextMnu.addAction(FilesDefs::getIconFromQtResourcePath(IMAGE_REPLY), tr("Reply to Comment"), this, SLOT(replyToComment()));
+	QAction* action = contextMnu.addAction(FilesDefs::getIconFromQtResourcePath(IMAGE_REPLY), tr("Reply to Comment"));
+	connect(action, &QAction::triggered, this, [=]() { replyToComment(groupId, threadId, commentId, commentText, commentAuthor, commentAuthorId); });
 	action->setDisabled(!item || mCurrentCommentMsgId.isNull());
 
 	action = contextMnu.addAction(FilesDefs::getIconFromQtResourcePath(IMAGE_MESSAGE), tr("Submit Comment"), this, SLOT(makeComment()));
@@ -344,15 +354,18 @@ void GxsCommentTreeWidget::customPopUpMenu(const QPoint& point)
 
 	contextMnu.addSeparator();
 
-	action = contextMnu.addAction(FilesDefs::getIconFromQtResourcePath(IMAGE_VOTEUP), tr("Vote Up"), this, SLOT(voteUp()));
+	action = contextMnu.addAction(FilesDefs::getIconFromQtResourcePath(IMAGE_VOTEUP), tr("Vote Up"));
+	connect(action, &QAction::triggered, this, [=]() { vote(groupId, threadId, commentId, mVoterId, true); });
 	action->setDisabled(!item || mCurrentCommentMsgId.isNull() || mVoterId.isNull());
 
-	action = contextMnu.addAction(FilesDefs::getIconFromQtResourcePath(IMAGE_VOTEDOWN), tr("Vote Down"), this, SLOT(voteDown()));
+	action = contextMnu.addAction(FilesDefs::getIconFromQtResourcePath(IMAGE_VOTEDOWN), tr("Vote Down"));
+	connect(action, &QAction::triggered, this, [=]() { vote(groupId, threadId, commentId, mVoterId, false); });
 	action->setDisabled(!item || mCurrentCommentMsgId.isNull() || mVoterId.isNull());
 
 	contextMnu.addSeparator();
 
-	action = contextMnu.addAction(tr("Show Author"), this, SLOT(showAuthor()));
+	action = contextMnu.addAction(tr("Show Author"));
+	connect(action, &QAction::triggered, this, [=]() { showAuthor(commentAuthorId); });
 	action->setDisabled(!item || mCurrentCommentMsgId.isNull() || mVoterId.isNull());
 
 	if (!mCurrentCommentMsgId.isNull())
@@ -376,27 +389,6 @@ void GxsCommentTreeWidget::customPopUpMenu(const QPoint& point)
 	contextMnu.exec(QCursor::pos());
 }
 
-
-void GxsCommentTreeWidget::voteUp()
-{
-#ifdef DEBUG_GXSCOMMENT_TREEWIDGET
-    std::cerr << "GxsCommentTreeWidget::voteUp()";
-	std::cerr << std::endl;
-#endif
-
-	vote(mGroupId, mLatestMsgId, mCurrentCommentMsgId, mVoterId, true);
-}
-
-
-void GxsCommentTreeWidget::voteDown()
-{
-#ifdef DEBUG_GXSCOMMENT_TREEWIDGET
-    std::cerr << "GxsCommentTreeWidget::voteDown()";
-	std::cerr << std::endl;
-#endif
-
-	vote(mGroupId, mLatestMsgId, mCurrentCommentMsgId, mVoterId, false);
-}
 
 void GxsCommentTreeWidget::setVoteId(const RsGxsId &voterId)
 {
@@ -469,19 +461,17 @@ void GxsCommentTreeWidget::makeComment()
 	pcc.exec();
 }
 
-void GxsCommentTreeWidget::replyToComment()
+void GxsCommentTreeWidget::replyToComment(const RsGxsGroupId &groupId, const RsGxsMessageId &threadId, const RsGxsMessageId &commentId,
+					const QString &text, const QString &author, const RsGxsId &authorId)
 {
-	RsGxsGrpMsgIdPair msgId;
-	msgId.first = mGroupId;
-	msgId.second = mCurrentCommentMsgId;
-    GxsCreateCommentDialog pcc(mCommentService, msgId, mLatestMsgId, mVoterId,this);
+    GxsCreateCommentDialog pcc(mCommentService, std::make_pair(groupId,commentId), threadId, mVoterId,this);
 
-	pcc.loadComment(mCurrentCommentText, mCurrentCommentAuthor, mCurrentCommentAuthorId);
+	pcc.loadComment(text, author, authorId);
 	pcc.exec();
 }
 
 
-void GxsCommentTreeWidget::showAuthor()
+void GxsCommentTreeWidget::showAuthor(const RsGxsId &authorId)
 {
 	/* window will destroy itself! */
 	IdDialog *idDialog = dynamic_cast<IdDialog*>(MainWindow::getPage(MainWindow::People));
@@ -490,7 +480,7 @@ void GxsCommentTreeWidget::showAuthor()
 		return ;
 
 	MainWindow::showWindow(MainWindow::People);
-	idDialog->navigate(RsGxsId(mCurrentCommentAuthorId));
+	idDialog->navigate(authorId);
 }
 
 void GxsCommentTreeWidget::copyComment()

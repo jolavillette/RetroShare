@@ -71,13 +71,8 @@ public slots:
 
 
     void makeComment();
-    void replyToComment();
-    void showAuthor();
 
     void copyComment();
-
-    void voteUp();
-    void voteDown();
 
     void showReputation();
     void markInteresting();
@@ -91,6 +86,9 @@ protected:
 
 	void vote(const RsGxsGroupId &groupId, const RsGxsMessageId &threadId,
 			const RsGxsMessageId &parentId, const RsGxsId &authorId, bool up);
+	void replyToComment(const RsGxsGroupId &groupId, const RsGxsMessageId &threadId, const RsGxsMessageId &commentId,
+			const QString &text, const QString &author, const RsGxsId &authorId);
+	void showAuthor(const RsGxsId &authorId);
 
     /* Data */
     RsGxsGroupId mGroupId;
