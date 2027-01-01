@@ -38,6 +38,11 @@
 #include <cstdio>
 #include <set>
 
+#if defined(Q_OS_LINUX) || defined(Q_OS_MACOS)
+#	include <fcntl.h>
+#	include <unistd.h>
+#endif
+
 #include "gui/MainWindow.h"
 #include "gui/settings/rsharesettings.h"
 #include "idle/idle.h"
@@ -715,6 +720,20 @@ watch() {
 	echo "still starting after 10 minutes: left as it is"
 }
 )SH";
+
+/* The script outlives this process: without this it would keep the ports and
+ * the lock file of this node open while the new version starts. */
+static void closeFilesInChildren()
+{
+	const long limit = sysconf(_SC_OPEN_MAX);
+	const int count = limit < 0 || limit > 65536 ? 65536 : int(limit);
+	for(int fd = 3; fd < count; ++fd)
+	{
+		const int flags = fcntl(fd, F_GETFD);
+		if(flags >= 0)
+			fcntl(fd, F_SETFD, flags | FD_CLOEXEC);
+	}
+}
 #endif
 
 bool AppUpdater::launchInstaller(QString& error)
@@ -757,6 +776,7 @@ bool AppUpdater::launchInstaller(QString& error)
 	            "if ! mv -f \"$T.update\" \"$T\"; then fail \"cannot put the new version in place\"; start; exit 1; fi\n"
 	            "start\n"
 	            "watch\n");
+	closeFilesInChildren();
 	if(!QProcess::startDetached("/bin/sh", { "-c", script, appImage, QString::number(pid),
 	                                         stateFile(), logFile(), from, mVersion }))
 	{
@@ -1082,6 +1102,7 @@ Say 'still starting after 10 minutes: left as it is'
 	            "limit 60 xattr -dr com.apple.quarantine \"$B\"\n"
 	            "relaunch\n"
 	            "watch\n");
+	closeFilesInChildren();
 	if(!QProcess::startDetached("/bin/sh", { "-c", script, bundle, mPath, QString::number(pid),
 	                                         stateFile(), logFile(), from, mVersion }))
 	{
