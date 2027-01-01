@@ -70,6 +70,8 @@ static const int POSTS_LOOKED_AT = 60;
 static const char SETTINGS_GROUP[] = "Updates";
 static const char SETTINGS_AUTOMATIC[] = "Automatic";
 static const char SETTINGS_WHEN_IDLE[] = "InstallWhenIdle";
+// The version whose installation failed last: no longer installed by itself.
+static const char SETTINGS_FAILED[] = "FailedVersion";
 static const int IDLE_BEFORE_INSTALL_S = 10 * 60;
 
 static const int FIRST_CHECK_MS = 2 * 60 * 1000;
@@ -162,6 +164,11 @@ void AppUpdater::setAutomatic(bool on)
 	emit changed();
 }
 
+static bool failedBefore(const QString& version)
+{
+	return Settings->valueFromGroup(SETTINGS_GROUP, SETTINGS_FAILED, QString()).toString() == version;
+}
+
 bool AppUpdater::installWhenIdle() const
 {
 	return Settings->valueFromGroup(SETTINGS_GROUP, SETTINGS_WHEN_IDLE, false).toBool();
@@ -175,10 +182,13 @@ void AppUpdater::setInstallWhenIdle(bool on)
 }
 
 /* A downloaded version, both switches on: watch how long nobody has used
- * this computer, and install once it is 10 minutes. */
+ * this computer, and install once it is 10 minutes. A version whose
+ * installation failed waits for the user: tried again by itself, it would
+ * stop the node each time. */
 void AppUpdater::watchIdle()
 {
-	const bool wanted = mState == State::Ready && automatic() && installWhenIdle();
+	const bool wanted = mState == State::Ready && automatic() && installWhenIdle()
+	                    && !failedBefore(mVersion);
 	if(!wanted)
 	{
 		if(mIdle)
@@ -593,7 +603,7 @@ void AppUpdater::ready(const QString& path)
 {
 	mPath = path;
 	setState(State::Ready, tr("Version %1 is downloaded and checked.").arg(mVersion)
-	         + (automatic() && installWhenIdle()
+	         + (automatic() && installWhenIdle() && !failedBefore(mVersion)
 	            ? " " + tr("It installs by itself once nobody has used this computer for 10 minutes.")
 	            : QString()));
 	watchIdle();
@@ -661,6 +671,7 @@ void AppUpdater::reportPreviousUpdate()
 		setState(State::UpToDate, tr("Updated from %1 to %2.").arg(from, to));
 		return;
 	}
+	Settings->setValueToGroup(SETTINGS_GROUP, SETTINGS_FAILED, to);
 	const QString reason = state.value("reason", tr("the new version did not start"));
 	setState(State::Failed, tr("The update to %1 failed (%2): this is %3 again. Details in %4.")
 	         .arg(to, reason, ownVersion(), logFile()));
@@ -1019,7 +1030,8 @@ Say 'still starting after 10 minutes: left as it is'
 	// Once this process is gone: mount the .dmg, move the running bundle
 	// aside (.old), copy the new application in its place and start it; the
 	// old one comes back if the copy fails or the new one stops before it
-	// has started.
+	// has started. Each step has a time limit: macOS can hold one until a
+	// permission question is answered, with nobody at the screen.
 	const QString bundle = runningBundle();
 	if(!writeState(from, mVersion, bundle + ".old"))
 	{
@@ -1032,28 +1044,42 @@ Say 'still starting after 10 minutes: left as it is'
 	            "echo \"$(date) update of $B from $FROM to $TO\"\n")
 	        + SH_FAIL + QString(
 	            "alive() { pgrep -f \"$B/Contents/MacOS/\" >/dev/null; }\n"
+	            // limit <seconds> <command>: fails when the command takes longer.
+	            "limit() {\n"
+	            "\ts=\"$1\"; shift\n"
+	            "\t\"$@\" & c=$!; i=0\n"
+	            "\twhile kill -0 \"$c\" 2>/dev/null; do\n"
+	            "\t\tif [ \"$i\" -ge \"$s\" ]; then\n"
+	            "\t\t\techo \"stopped after $s s: $*\"\n"
+	            "\t\t\tkill \"$c\" 2>/dev/null; sleep 2; kill -9 \"$c\" 2>/dev/null\n"
+	            "\t\t\treturn 1\n"
+	            "\t\tfi\n"
+	            "\t\tsleep 1; i=$((i+1))\n"
+	            "\tdone\n"
+	            "\twait \"$c\"\n"
+	            "}\n"
 	            // The new bundle goes aside before the previous one comes
 	            // back: mv onto a folder still there would put the previous
 	            // bundle inside it. What cannot be moved stays, logged.
 	            "restore() {\n"
-	            "\trm -rf \"$B.failed\"\n"
-	            "\tif [ -e \"$B\" ] && { [ -e \"$B.failed\" ] || ! mv \"$B\" \"$B.failed\"; }; then echo \"cannot move $B aside: the previous version stays in $B.old\"; return 1; fi\n"
-	            "\tmv \"$B.old\" \"$B\" || { echo \"cannot move $B.old back: it stays there\"; return 1; }\n"
-	            "\trm -rf \"$B.failed\"\n"
+	            "\tlimit 120 rm -rf \"$B.failed\"\n"
+	            "\tif [ -e \"$B\" ] && { [ -e \"$B.failed\" ] || ! limit 120 mv \"$B\" \"$B.failed\"; }; then echo \"cannot move $B aside: the previous version stays in $B.old\"; return 1; fi\n"
+	            "\tlimit 120 mv \"$B.old\" \"$B\" || { echo \"cannot move $B.old back: it stays there\"; return 1; }\n"
+	            "\tlimit 120 rm -rf \"$B.failed\"\n"
 	            "\techo \"the previous version is back\"\n"
 	            "}\n"
-	            "relaunch() { open \"$B\"; }\n"
+	            "relaunch() { limit 60 open \"$B\"; }\n"
 	            "while kill -0 \"$PID\" 2>/dev/null; do sleep 1; done\n"
 	            "mnt=$(mktemp -d /tmp/rs-update.XXXXXX) || { fail \"no temporary folder\"; relaunch; exit 1; }\n"
-	            "hdiutil attach -nobrowse -readonly -mountpoint \"$mnt\" \"$DMG\" || { fail \"cannot open the disk image\"; relaunch; exit 1; }\n"
+	            "limit 600 hdiutil attach -nobrowse -readonly -mountpoint \"$mnt\" \"$DMG\" || { fail \"cannot open the disk image\"; relaunch; exit 1; }\n"
 	            "app=$(ls -d \"$mnt\"/*.app | head -n 1)\n"
-	            "[ -n \"$app\" ] || { hdiutil detach \"$mnt\"; fail \"no application in the disk image\"; relaunch; exit 1; }\n"
-	            "rm -rf \"$B.old\"\n"
-	            "[ ! -e \"$B.old\" ] || { hdiutil detach \"$mnt\"; fail \"cannot remove $B.old\"; relaunch; exit 1; }\n"
-	            "mv \"$B\" \"$B.old\" || { hdiutil detach \"$mnt\"; fail \"cannot move the running application aside\"; relaunch; exit 1; }\n"
-	            "if ! ditto \"$app\" \"$B\"; then restore; hdiutil detach \"$mnt\"; fail \"cannot copy the new version\"; relaunch; exit 1; fi\n"
-	            "hdiutil detach \"$mnt\"\n"
-	            "xattr -dr com.apple.quarantine \"$B\"\n"
+	            "[ -n \"$app\" ] || { limit 60 hdiutil detach \"$mnt\"; fail \"no application in the disk image\"; relaunch; exit 1; }\n"
+	            "limit 120 rm -rf \"$B.old\"\n"
+	            "[ ! -e \"$B.old\" ] || { limit 60 hdiutil detach \"$mnt\"; fail \"cannot remove $B.old\"; relaunch; exit 1; }\n"
+	            "limit 300 mv \"$B\" \"$B.old\" || { [ -e \"$B\" ] || restore; limit 60 hdiutil detach \"$mnt\"; fail \"cannot move the running application aside\"; relaunch; exit 1; }\n"
+	            "if ! limit 600 ditto \"$app\" \"$B\"; then restore; limit 60 hdiutil detach \"$mnt\"; fail \"cannot copy the new version\"; relaunch; exit 1; fi\n"
+	            "limit 60 hdiutil detach \"$mnt\"\n"
+	            "limit 60 xattr -dr com.apple.quarantine \"$B\"\n"
 	            "relaunch\n"
 	            "watch\n");
 	if(!QProcess::startDetached("/bin/sh", { "-c", script, bundle, mPath, QString::number(pid),
