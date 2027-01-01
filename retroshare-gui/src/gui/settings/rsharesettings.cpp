@@ -1186,20 +1186,26 @@ void RshareSettings::setWebinterfaceEnabled(bool enabled)
     setValueToGroup("Webinterface", "enabled", enabled);
 }
 
+/* The web UI files are installed in the RetroShare data directory, which
+ * libretroshare locates on each platform. */
+static QString defaultWebinterfaceFilesDirectory()
+{
+	return QString::fromStdString(RsAccounts::systemDataDirectory(false)) + "/webui/";
+}
+
 QString RshareSettings::getWebinterfaceFilesDirectory()
 {
-	/* The web UI files are installed in the RetroShare data directory, which
-	 * libretroshare locates on each platform. */
-	const QString defaultDirectory =
-	        QString::fromStdString(RsAccounts::systemDataDirectory(false))
-	        + "/webui/";
-
-	return valueFromGroup("Webinterface","directory",defaultDirectory).toString();
+	return valueFromGroup("Webinterface","directory",defaultWebinterfaceFilesDirectory()).toString();
 }
 
 void RshareSettings::setWebinterfaceFilesDirectory(const QString& s)
 {
-    setValueToGroup("Webinterface","directory",s);
+	/* The default directory is not stored: it changes when RetroShare is moved,
+	 * and at each start of an AppImage. A null value removes the key. */
+	if(QDir::cleanPath(s) == QDir::cleanPath(defaultWebinterfaceFilesDirectory()))
+		setValueToGroup("Webinterface","directory",QVariant());
+	else
+		setValueToGroup("Webinterface","directory",s);
 }
 
 
