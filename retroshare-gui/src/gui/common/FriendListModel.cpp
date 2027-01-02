@@ -1237,7 +1237,7 @@ RsFriendListModel::EntryType RsFriendListModel::getType(const QModelIndex& i) co
     return e.type;
 }
 
-std::map<RsPgpId,uint32_t>::const_iterator RsFriendListModel::createInvalidatedProfile(const RsPgpId& _pgp_id,const RsPgpFingerprint& fpr,std::map<RsPgpId,uint32_t>& pgp_indices,std::vector<HierarchicalProfileInformation>& mProfiles)
+std::map<RsPgpId,uint32_t>::const_iterator RsFriendListModel::createInvalidatedProfile(const RsPgpId& _pgp_id,const RsPgpFingerprint& fpr,const std::string& name,std::map<RsPgpId,uint32_t>& pgp_indices,std::vector<HierarchicalProfileInformation>& mProfiles)
 {
     // This is necessary by the time the full fingerprint is used in PeerNetItem.
 
@@ -1272,7 +1272,9 @@ std::map<RsPgpId,uint32_t>::const_iterator RsFriendListModel::createInvalidatedP
     hprof.profile_info.isOnlyGPGdetail = true;
 	hprof.profile_info.gpg_id = pgp_id;
 
-	hprof.profile_info.name = tr("Profile ID ").toStdString() + pgp_id.toStdString() + tr(" (Not yet validated)").toStdString();
+	// The PGP key comes at the first connection. Until then the name is the one of the short invite, if it is known.
+	const QString shown_name = name.empty() ? tr("Profile ID ") + QString::fromStdString(pgp_id.toStdString()) : QString::fromUtf8(name.c_str());
+	hprof.profile_info.name = tr("%1 (not connected yet)").arg(shown_name).toUtf8().constData();
 	hprof.profile_info.issuer = pgp_id;
 
 	hprof.profile_info.fpr = fpr; /* pgp fingerprint */
@@ -1363,7 +1365,7 @@ void RsFriendListModel::updateInternalData()
         {
             // This peer's pgp key hasn't been validated yet. We list such peers at the end.
 
-            it2 = createInvalidatedProfile(hnode.node_info.gpg_id,hnode.node_info.fpr,pgp_indices,mProfiles);
+            it2 = createInvalidatedProfile(hnode.node_info.gpg_id,hnode.node_info.fpr,hnode.node_info.name,pgp_indices,mProfiles);
         }
 
 		mProfiles[it2->second].child_node_indices.push_back(mLocations.size());

@@ -181,6 +181,7 @@ private:
 
 	std::map<RsPgpId,uint32_t>::const_iterator createInvalidatedProfile(const RsPgpId& pgp_id,
                                                                         const RsPgpFingerprint& fpr,
+                                                                        const std::string& name,
 	                                                                    std::map<RsPgpId,uint32_t>& pgp_indices,
 	                                                                    std::vector<HierarchicalProfileInformation>& mProfiles);
 
