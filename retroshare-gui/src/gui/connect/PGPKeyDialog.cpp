@@ -123,12 +123,53 @@ void PGPKeyDialog::loadAll()
     for(QMap<RsPgpId , PGPKeyDialog*>::iterator it = instances_pgp.begin(); it != instances_pgp.end(); ++it)  it.value()->load();
 }
 
+bool PGPKeyDialog::getDetailsWithoutKey(RsPeerDetails& detail) const
+{
+    std::list<RsPeerId> nodes;
+    rsPeers->getAssociatedSSLIds(pgpId, nodes);
+
+    for(const RsPeerId& node : nodes)
+        if(rsPeers->getPeerDetails(node, detail) && detail.skip_pgp_signature_validation)
+            return true;
+
+    return false;
+}
+
+void PGPKeyDialog::loadWithoutKey(const RsPeerDetails& detail)
+{
+    ui.name->setText(detail.name.empty() ? tr("Unknown") : QString::fromUtf8(detail.name.c_str()));
+    ui.label_pgpfingerprint->setText(detail.fpr.isNull() ? tr("Profile ID :") : tr("Fingerprint :"));
+    ui.pgpfingerprint->setText(detail.fpr.isNull() ? QString::fromStdString(pgpId.toStdString())
+                                                   : misc::fingerPrintStyleSplit(QString::fromStdString(detail.fpr.toStdString())));
+
+    ui.signersLabel->setWordWrap(true);
+    ui.signersLabel->setText(tr("This friend has not connected to you yet. The PGP key of the profile will be received at the first connection. The other details will then be shown here."));
+
+    // All of this needs the key
+    ui.label_trustlevel->hide();
+    ui.trustlevel_CB->hide();
+    ui.label_signKey->hide();
+    ui.signKeyButton->hide();
+    ui.make_friend_button->hide();
+    ui.denyFriendButton->hide();
+    ui.signers->hide();
+    ui.is_signing_me->hide();
+    ui.stabWidget->setCurrentIndex(PageDetails);
+    ui.stabWidget->setTabEnabled(PageKey, false);
+    ui.stabWidget->setTabEnabled(FRIEND_OPTIONS_TAB_INDEX, false);
+}
+
 void PGPKeyDialog::load()
 {
     RsPeerDetails detail;
 
     if(!rsPeers->getGPGDetails(pgpId, detail))
     {
+        if(getDetailsWithoutKey(detail))
+        {
+            loadWithoutKey(detail);
+            return;
+        }
         QMessageBox::information(this,
                                  tr("RetroShare"),
                                  tr("Error : cannot get peer details."));
@@ -146,6 +187,13 @@ void PGPKeyDialog::load()
         ui.make_friend_button->setEnabled(true) ;
         ui.make_friend_button->setToolTip("") ;
     }
+
+    // Hidden or disabled by loadWithoutKey(), if the key was received since
+    ui.label_pgpfingerprint->setText(tr("Fingerprint :"));
+    ui.label_signKey->show();
+    ui.signKeyButton->show();
+    ui.signers->show();
+    ui.stabWidget->setTabEnabled(PageKey, true);
 
     ui.name->setText(QString::fromUtf8(detail.name.c_str()));
     ui.pgpfingerprint->setText(misc::fingerPrintStyleSplit(QString::fromStdString(detail.fpr.toStdString())));
@@ -308,6 +356,14 @@ void PGPKeyDialog::applyDialog()
 {
     std::cerr << "PGPKeyDialog::applyDialog() called" << std::endl ;
     RsPeerDetails detail;
+
+    // Without the key, nothing can be changed here
+    if(!rsPeers->getGPGDetails(pgpId, detail) && getDetailsWithoutKey(detail))
+    {
+        close();
+        return;
+    }
+
     if (!rsPeers->getPeerDetails(peerId, detail))
     {
         if (!rsPeers->getGPGDetails(pgpId, detail)) {

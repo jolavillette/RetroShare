@@ -25,6 +25,8 @@
 #include "ui_PGPKeyDialog.h"
 #include <retroshare/rstypes.h>
 
+struct RsPeerDetails;
+
 class PGPKeyDialog : public QDialog
 {
     Q_OBJECT
@@ -69,6 +71,10 @@ private:
     static PGPKeyDialog *instance(const RsPgpId &pgp_id);
 
     void load();
+    void loadWithoutKey(const RsPeerDetails& detail);
+
+    /** What a short invite said of a friend whose PGP key is not received yet */
+    bool getDetailsWithoutKey(RsPeerDetails& detail) const;
 
 private slots:
     void applyDialog();
