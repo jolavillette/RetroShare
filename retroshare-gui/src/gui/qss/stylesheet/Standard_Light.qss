@@ -2672,4 +2672,4 @@ StartDialog QPushButton#loadButton:hover {
 }
 
 /* AvatarWidget */
-AvatarWidget{border-width: 2px;}
+AvatarWidget{border-width: 3px;}
